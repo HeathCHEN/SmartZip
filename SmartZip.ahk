@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.30
+;@Ahk2Exe-SetProductVersion 3.5.31
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 30
+buildVersion := 31
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -1224,7 +1224,7 @@ class SmartZip
             if candidate = "rar" && !this.winrarExe && !this.unrarExe
                 continue
 
-            linkDir := dir "\__SmartZip_winrar_" A_TickCount "_" A_Index
+            linkDir := A_Temp "\SmartZip_winrar_" A_TickCount "_" A_Index
             try
                 DirCreate(linkDir)
             catch
@@ -1247,7 +1247,7 @@ class SmartZip
             if isUnrar
                 baseCmd := '"' this.unrarExe '" x -o+ -y'
             else if this.winrarExe
-                baseCmd := '"' this.winrarExe '" x -ibck -o+ -y'
+                baseCmd := '"' this.winrarExe '" x -o+ -y'
             else
             {
                 try DirDelete(linkDir, 1)
@@ -1275,7 +1275,7 @@ class SmartZip
                     if isUnrar
                     {
                         start := A_TickCount
-                        while (A_TickCount - start) < 6000
+                        while (A_TickCount - start) < 10000
                         {
                             if this.DirSize(tmpDir) > 0
                                 break
@@ -1290,7 +1290,7 @@ class SmartZip
                         }
                     }
 
-                    this.WaitForDirStable(tmpDir, 1800, 6)
+                    this.WaitForDirStable(tmpDir, 1800, 10)
                     if ProcessExist(pid)
                         try ProcessClose(pid)
                 }
@@ -1324,7 +1324,7 @@ class SmartZip
                         pid := 0
                     if pid
                     {
-                        this.WaitForDirStable(tmpDir, 1800, 6)
+                        this.WaitForDirStable(tmpDir, 1800, 10)
                         if ProcessExist(pid)
                             try ProcessClose(pid)
                     }
