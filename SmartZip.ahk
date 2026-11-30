@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.23
+;@Ahk2Exe-SetProductVersion 3.5.24
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 23
+buildVersion := 24
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -492,7 +492,9 @@ class SmartZip
                                 FallbackSuccess()
                                 return
                             }
-                            if !this.failReason
+                            if this.IsMp4File(path)
+                                this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
+                            else if !this.failReason
                                 this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
                             return
                     }
@@ -507,7 +509,9 @@ class SmartZip
                         FallbackSuccess()
                         return
                     }
-                    if !this.failReason
+                    if this.IsMp4File(path)
+                        this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
+                    else if !this.failReason
                         this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
                     return
                 }
@@ -725,6 +729,8 @@ class SmartZip
             {
                 if !isDir && ext = ori
                 {
+                    if this.IsArchiveExt(out) && !this.IsArchiveFile(path)
+                        continue
                     name := nameNoExt '.' out
                     break
                 }
@@ -1008,6 +1014,70 @@ class SmartZip
         return n
     }
 
+    IsArchiveFile(path)
+    {
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            magic := f.ReadUInt()
+            if (magic & 0xFFFF) = 0x4B50
+                return true
+            if magic = 0x21726152
+                return true
+            if magic = 0xAFBC7A37
+            {
+                if f.ReadUShort() = 0x1C27
+                    return true
+            }
+            if magic = 0x4643534D
+                return true
+            if magic = 0x587A37FD
+                return true
+            if (magic & 0xFFFF) = 0x8B1F
+                return true
+            if (magic & 0xFFFFFF) = 0x685A42
+                return true
+
+            try
+            {
+                f.Seek(257)
+                if f.Read(5) = "ustar"
+                    return true
+                f.Seek(32769)
+                if f.Read(5) = "CD001"
+                    return true
+            }
+            return false
+        }
+        catch
+            return false
+        finally
+        {
+            try f.Close()
+        }
+    }
+
+    IsMp4File(path)
+    {
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            f.Seek(4)
+            return f.Read(4) = "ftyp"
+        }
+        catch
+            return false
+        finally
+        {
+            try f.Close()
+        }
+    }
+
+
     DirSize(dir)
     {
         total := 0
@@ -1071,7 +1141,14 @@ class SmartZip
                 break
             }
         }
-        if !targetExt || !this.IsArchiveExt(targetExt)
+        if !targetExt
+        {
+            if this.IsArchiveExt(ext) && this.IsArchiveFile(path)
+                targetExt := StrLower(ext)
+            else
+                return false
+        }
+        if !this.IsArchiveExt(targetExt)
             return false
 
         candidates := [targetExt]
