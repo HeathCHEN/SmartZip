@@ -5,29 +5,60 @@
 ;@Ahk2Exe-SetOrigFilename Contextmenu.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion  3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.25
+;@Ahk2Exe-SetProductVersion 3.5.26
 ;@Ahk2Exe-ExeName Contextmenu.exe
 #SingleInstance Ignore
 #NoTrayIcon
 SetWorkingDir(A_ScriptDir)
 
-ClipSaved := ClipboardAll()
-A_Clipboard := ""
-Send("^c")
-ClipWait(1)
-args := A_Args.Length ? A_Args[1] : "x"
-temp := A_Clipboard
-A_Clipboard := ClipSaved
-
-if temp
+action := A_Args.Length ? A_Args[1] : "x"
+temp := GetSelectedPaths()
+if !temp
 {
-    for i in StrSplit(temp, "`r`n")
-        args .= ' "' i '"'
-} else
+    ClipSaved := ClipboardAll()
+    A_Clipboard := ""
+    Send("^c")
+    ClipWait(1)
+    temp := A_Clipboard
+    A_Clipboard := ClipSaved
+}
+if !temp
 {
-    ToolTip("未复制到路径,请重试")
+    ToolTip("未获取到选中的文件,请重试")
     Sleep(1500)
     ExitApp
+}
+args := action
+for i in StrSplit(temp, "`n", "`r")
+    if i
+        args .= ' "' i '"'
+
+GetSelectedPaths()
+{
+    try
+    {
+        active := WinExist("A")
+        if !active
+            return ""
+        shell := ComObject("Shell.Application")
+        windows := shell.Windows
+        loop windows.Count
+        {
+            try
+            {
+                w := windows.Item(A_Index - 1)
+                if (w.HWND != active)
+                    continue
+                items := w.Document.SelectedItems()
+                out := ""
+                loop items.Count
+                    out .= (out ? "`n" : "") items.Item(A_Index - 1).Path
+                if out
+                    return out
+            }
+        }
+    }
+    return ""
 }
 
 if FileExist("SmartZip.ahk")

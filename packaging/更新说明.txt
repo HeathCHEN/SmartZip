@@ -1,5 +1,8 @@
-SmartZip 3.5 (build 25) 更新说明
+SmartZip 3.5 (build 26) 更新说明
 
+- 修复右键多选只传一个文件、导致看起来在排队的问题：
+  Contextmenu 改为直接读取资源管理器当前选中的项目（Shell.Application.SelectedItems），
+  一次把所有选中文件传给 SmartZip，再按“同时解压数量”并行。
 - 修复 MP4+ZIP 复合文件被误判为普通 MP4：
   检测文件尾有效 ZIP EOCD，允许 mp4→zip 改名，
   并让 WinRAR 取出内嵌 ZIP 后继续嵌套解压；

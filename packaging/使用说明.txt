@@ -1,4 +1,4 @@
-SmartZip 3.5 (build 25) 使用说明
+SmartZip 3.5 (build 26) 使用说明
 
 1. 本包已内置 7-Zip，位于 7-zip 文件夹。
    当前 SmartZip.ini 的 zipDir 为 C:\Program Files\7-Zip\；
@@ -9,6 +9,7 @@ SmartZip 3.5 (build 25) 使用说明
      - 解压后复制到文件夹：勾选后，把智能解压得到的文件/文件夹复制到指定文件夹；源文件保留。
    - “其他”页：
      - 同时解压数量：默认 2，可填 1-16。1 为旧版单线程；并行时可能同时出现多个 7-Zip 进度窗口，按 Esc 可取消。
+     - 右键多选：直接读取资源管理器当前选中的全部文件，一次传给 SmartZip，按“同时解压数量”并行；不需要重新注册右键。
      - 7-Zip 失败时尝试 WinRAR：默认开启。7-Zip 无法打开时，会按 renameExt 目标后缀（并额外尝试 .zip/.rar）调用 WinRAR/UnRAR；需要安装 WinRAR，路径留空自动检测。
        受 WinRAR 许可证限制，本包不附带 WinRAR；也可以把 WinRAR 文件夹放到 SmartZip.exe 旁边，程序会优先使用。
        源后缀本身就是 .zip/.rar 时，只要文件头是压缩包，或文件尾有有效 ZIP EOCD（MP4+ZIP 复合文件），也会尝试 WinRAR。
