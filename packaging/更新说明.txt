@@ -1,5 +1,8 @@
-SmartZip 3.5 (build 35) 更新说明
+SmartZip 3.5 (build 37) 更新说明
 
+- 修复关联页菜单名乱码：live ini 改为 ANSI/GBK，与 IniRead/IniWrite 一致；
+- 新增“打开SmartZip控制面板”右键菜单和发送到菜单注册项。
+- 新增“日志”页：每个外层文件一条，嵌套步骤合并，记录密码/引擎/renameExt/文件数/大小/错误；默认保留100条可调。
 - bsdtar 试密码增加进度窗口：显示“正在试第 x / N 个密码”、进度条和当前引擎；
   解压窗口标明“解压引擎：bsdtar / libarchive”；WinRAR/7-Zip 增加引擎提示。
 - 密码动态排序默认开启：按命中次数降序，命中率高的密码排前面，并写回 SmartZip.ini。

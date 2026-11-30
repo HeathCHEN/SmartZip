@@ -1,4 +1,4 @@
-SmartZip 3.5 (build 35) 使用说明
+SmartZip 3.5 (build 37) 使用说明
 
 1. 本包已内置 7-Zip，位于 7-zip 文件夹。
    当前 SmartZip.ini 的 zipDir 为 C:\Program Files\7-Zip\；

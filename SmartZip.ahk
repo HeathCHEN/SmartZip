@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.35
+;@Ahk2Exe-SetProductVersion 3.5.50
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 35
+buildVersion := 50
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -102,6 +102,12 @@ class SmartZip
 
         this.continue := this.guiShow := this.cmdHide := false
         this.pid := this.log := this.testLog := ''
+        this.logs := []
+        this.logMax := 100
+        this.currentLog := ""
+        this.logEdit := ""
+        this.logFile := A_ScriptDir "\SmartZip.log"
+        this.LoadLog()
         this.exitCode := -1
 
         this.settingsLoaded := false
@@ -302,7 +308,10 @@ class SmartZip
             if !loopPath && A_WorkingDir != this.defaultDir
                 SetWorkingDir(this.defaultDir)
             if !loopPath
+            {
                 this.index := A_Index
+                this.BeginLog(i)
+            }
 
             this.temp := tmpDir := "C:\SZ_" A_Now "_" DllCall("GetCurrentProcessId") "_" A_TickCount
 
@@ -313,6 +322,9 @@ class SmartZip
             if this.partSkip && !part
             {
                 this.AddSkip(i, "不是第一卷分卷，已跳过")
+                this.AddStep("跳过: 不是第一卷分卷")
+                if !loopPath
+                    this.EndLog("跳过")
                 continue
             }
 
@@ -340,6 +352,8 @@ class SmartZip
                     this.AddFailure(i, this.failReason)
                 else
                     this.AddFailure(i, "未能解压出任何文件（可能是密码错误、格式不支持或压缩包已损坏）")
+                if !loopPath
+                    this.EndLog("失败")
                 continue
             }
 
@@ -358,8 +372,12 @@ class SmartZip
             {
                 this.AddFailure(i, this.failReason ? this.failReason : "解压完成但没有得到任何文件")
                 this.RecycleItem(tmpDir, A_LineNumber, true)
+                if !loopPath
+                    this.EndLog("失败")
                 continue
             }
+
+            this.AddStep("输出: " this.FileCount(tmpDir) " 个文件 / " this.DirSize(tmpDir) " 字节")
 
             notDir := 0
             loop files tmpDir "\*.*", "FR"
@@ -383,9 +401,12 @@ class SmartZip
                 if InStr(outFile, tmpDir)
                 {
                     this.AddFailure(i, "无法把解压结果移动到目标文件夹（可能权限不足、路径过长或目标被占用）")
+                    if !loopPath
+                        this.EndLog("失败")
                     continue
                 }
 
+                this.AddStep("移动: " outFile)
                 this.AddOutput(outFile)
                 if !loopPath
                     this.successCount++
@@ -393,7 +414,11 @@ class SmartZip
                 this.RecycleItem(tmpDir, A_LineNumber, true)
 
                 if !this.nesting || !this.nestingMuilt
+                {
+                    if !loopPath
+                        this.EndLog("成功")
                     continue
+                }
 
                 if !isDir
                 {
@@ -402,6 +427,8 @@ class SmartZip
                 } else if this.nestingMuilt
                     loop files outFile "\*.*", "F"
                         UnZipNesting(A_LoopFileFullPath, A_LoopFileExt)
+                if !loopPath
+                    this.EndLog("成功")
 
             } else	;多个文件
             {
@@ -411,9 +438,12 @@ class SmartZip
                 if InStr(outFile, tmpDir)
                 {
                     this.AddFailure(i, "无法把解压结果移动到目标文件夹（可能权限不足、路径过长或目标被占用）")
+                    if !loopPath
+                        this.EndLog("失败")
                     continue
                 }
 
+                this.AddStep("移动: " outFile)
                 this.AddOutput(outFile)
                 if !loopPath
                     this.successCount++
@@ -421,6 +451,8 @@ class SmartZip
                 if this.nestingMuilt
                     loop files outFile "\*.*", "F"
                         UnZipNesting(A_LoopFileFullPath, A_LoopFileExt)
+                if !loopPath
+                    this.EndLog("成功")
             }
         }
 
@@ -445,6 +477,7 @@ class SmartZip
         ;执行解压
         zipx(path)
         {
+            this.AddStep("7-Zip 探测: " path)
             if this.logLevel
                 this.log .= '`n#####`n' path '`n'
 
@@ -690,8 +723,9 @@ class SmartZip
         ;解压嵌套
         UnZipNesting(path, ext)
         {
-            if !this.IsArchive(ext) || !(part := this.IsPart(path))
+            if !this.IsArchiveExt(ext) || !this.IsArchiveFile(path) || !(part := this.IsPart(path))
                 return
+            this.AddStep("嵌套: " path)
 
             timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
             this.exitCode := -1
@@ -725,7 +759,10 @@ class SmartZip
 
             for i in obj.deleteExp
                 if name ~= i
+                {
+                    this.AddStep("删除: " path "（匹配 deleteExp）")
                     return this.RecycleItem(path, A_LineNumber)
+                }
 
             for ori, out in obj.rename.ext
             {
@@ -747,7 +784,10 @@ class SmartZip
                     name := RegExReplace(name, needle, replaceText)
 
             if path != dir "\" name
+            {
+                this.AddStep("renameExt: " path " -> " dir "\" name)
                 this.MoveItem(path, dir "\" name, isDir, A_LineNumber)
+            }
         }
 
     }
@@ -775,6 +815,7 @@ class SmartZip
             this.bsdtarExe := A_WinDir "\System32\tar.exe"
         if DirExist(this.bsdtarExe)
             this.bsdtarExe := this.bsdtarExe "\tar.exe"
+        this.logMax := Max(1, Integer(ini.logMax || 100))
         this.mojibakeFix := ini.mojibakeFix = "" ? 1 : Integer(ini.mojibakeFix)
         this.mojibakeExe := RelativePath(ini.mojibakeExe || "")
         if !this.mojibakeExe
@@ -1028,7 +1069,7 @@ class SmartZip
     FileCount(dir)
     {
         n := 0
-        loop files dir "\*.*", "RDF"
+        loop files dir "\*.*", "RF"
             n++
         return n
     }
@@ -1219,6 +1260,7 @@ class SmartZip
         passPwd := ""
         if RegExMatch(pass, '-p"(.*)"', &m)
             passPwd := m[1]
+        this.AddStep("WinRAR: 密码 " passPwd)
 
         pwds := [""]
         seen := Map()
@@ -1427,12 +1469,14 @@ class SmartZip
         if found && !cancelled
         {
             txt.Value := "已命中第 " foundIdx " / " pwds.Length " 个密码（引擎：bsdtar）"
+            this.AddStep("bsdtar: 密码 " found "；命中 " foundIdx "/" pwds.Length)
             bar.Value := 100
             Sleep(200)
         }
 
         if !found || cancelled
         {
+            this.AddStep("ERROR: bsdtar 未识别密码")
             try pg.Destroy()
             if !this.failReason
                 this.failReason := "bsdtar 无法识别密码"
@@ -1440,6 +1484,7 @@ class SmartZip
         }
 
         txt.Value := "正在用 bsdtar 解压...（引擎：bsdtar / libarchive）"
+        this.AddStep("bsdtar: 解压 -> " tmpDir)
         pid := 0
         try
             Run('"' this.bsdtarExe '" --passphrase "' found '" -xf "' path '" -C "' tmpDir '"', , "Hide", &pid)
@@ -1564,6 +1609,7 @@ class SmartZip
 
     AddFailure(file, reason)
     {
+        this.AddStep("ERROR: " reason)
         if !file && !reason
             return
         for f in this.failures
@@ -2353,7 +2399,11 @@ class SmartZip
     {
         try
         {
-            (isDir ? DirMove : FileMove)(souce, oPath := this.PathDupl(dest, isdir))
+            oPath := this.PathDupl(dest, isdir)
+            if isdir
+                RunWait('robocopy "' souce '" "' oPath '" /E /MOVE /R:1 /W:1 /NFL /NDL /NJH /NJS', , "Hide")
+            else
+                FileMove(souce, oPath, 1)
             this.Loging(souce " <--> " oPath, lineNum, 2)
             return oPath
         } catch
@@ -2390,11 +2440,11 @@ class SmartZip
             if (StrLower(k) = ext) && this.IsArchiveExt(v)
                 return true
 
-        if this.ext.Has(zip)
+        if this.ext.Has("zip")
             return true
 
         for i, n in this.ext
-            if InStr(i, ext)
+            if InStr(n, ext)
                 return true
 
         for i in this.extExp
@@ -2527,9 +2577,126 @@ class SmartZip
         }
     }
 
+    ; ===== 日志系统 =====
+    EnsureLogState()
+    {
+        if !this.HasOwnProp("logs")
+            this.logs := []
+        if !this.HasOwnProp("logMax")
+            this.logMax := 100
+        if !this.HasOwnProp("currentLog")
+            this.currentLog := ""
+        if !this.HasOwnProp("logEdit")
+            this.logEdit := ""
+    }
+
+    AddLog(entry)
+    {
+        this.EnsureLogState()
+        if !entry
+            return
+        text := "[" entry.time "] " entry.file "`n"
+        text .= "  结果: " (entry.result ? entry.result : "成功") "`n"
+        if entry.files
+            text .= "  输出: " entry.files " 个文件 / " entry.size " 字节`n"
+        for step in entry.steps
+            text .= "  - " step "`n"
+        this.logs.Push(text)
+        while this.logs.Length > this.logMax
+            this.logs.RemoveAt(1)
+        this.RenderLog()
+        this.SaveLog()
+    }
+
+    BeginLog(file)
+    {
+        this.EnsureLogState()
+        if this.currentLog
+            return
+        this.currentLog := { time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: file, steps: [], result: "", files: 0, size: 0 }
+    }
+
+    AddStep(text)
+    {
+        this.EnsureLogState()
+        if this.currentLog
+            this.currentLog.steps.Push(SubStr(text, 1, 2000))
+    }
+
+    EndLog(result := "")
+    {
+        this.EnsureLogState()
+        if !this.currentLog
+            return
+        this.currentLog.result := result
+        this.AddLog(this.currentLog)
+        this.currentLog := ""
+    }
+
+    RenderLog()
+    {
+        this.EnsureLogState()
+        if !this.logEdit
+            return
+        s := ""
+        for l in this.logs
+            s .= l "`n"
+        this.logEdit.Value := s ? s : "暂无日志"
+    }
+
+    SaveLog()
+    {
+        this.EnsureLogState()
+        try
+        {
+            s := ""
+            for l in this.logs
+                s .= l "`n===== SmartZip log =====`n"
+            f := FileOpen(A_ScriptDir "\SmartZip.log", "w", "UTF-8")
+            if f
+            {
+                f.Write(s)
+                f.Close()
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    LoadLog()
+    {
+        this.EnsureLogState()
+        if !FileExist(A_ScriptDir "\SmartZip.log")
+            return
+        try
+        {
+            text := FileRead(A_ScriptDir "\SmartZip.log", "UTF-8")
+            this.logs := []
+            for block in StrSplit(text, "===== SmartZip log =====")
+            {
+                block := Trim(block, "`r`n ")
+                if block
+                    this.logs.Push(block "`n")
+            }
+            while this.logs.Length > this.logMax
+                this.logs.RemoveAt(1)
+        }
+    }
+
+    ClearLog()
+    {
+        this.EnsureLogState()
+        this.logs := []
+        this.RenderLog()
+        this.SaveLog()
+    }
+
     ; 关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5
     Loging(log, lineNum, level := 5)
     {
+        if this.currentLog
+            this.AddStep(log)
         if !this.logLevel || level > this.logLevel
             return
 
@@ -2558,6 +2725,7 @@ Setting()
     unZipNameLnk := sendToDir ini.unZipName ".lnk"
     addZipNameLnk := sendToDir ini.addZipName ".lnk"
     unZipCPNameLnk := sendToDir ini.unZipCPName ".lnk"
+    panelNameLnk := sendToDir ini.panelName ".lnk"
 
     if zip.setShow
         return WinActivate(app " ahk_class AutoHotkeyGUI")
@@ -2597,7 +2765,7 @@ Setting()
     ini.ReadLoop("excludeName", var.excludeName)
     ini.ReadLoop("deleteExp", var.deleteExp)
 
-    Tab := set.AddTab3(, ["主要", "处理", "其他", "自定义", "关联", "关于"])
+    Tab := set.AddTab3(, ["主要", "处理", "其他", "自定义", "关联", "关于", "日志"])
     Tab.OnEvent("Change", TabChange)
 
     lineGeneration
@@ -2655,12 +2823,6 @@ Setting()
     Tab.UseTab(3)
     lineGeneration()
     GuiCheckBox("partSkip", ini.partSkip, "跳过分卷压缩包", "第一卷会被解压,其他的跳过`n分卷不会自动删除", "Section")
-    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能")
-    GuiCheckBox("cmdLog", ini.cmdLog, "启用测试日志", "检查文件时的测试日志,与下文的日志等级无关")
-    lineGeneration("xs")
-    GuiUpDownEdit("logLevel", "日志等级", ini.logLevel, 5, "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5")
-    GuiUpDownEdit("hideRunSize", "隐藏运行", ini.hideRunSize, , "源文件大小(单位 MB)小于此值的会隐藏运行", "xs")
-    GuiUpDownEdit("parallel", "同时解压数量", ini.parallel, 16, "智能解压多个文件时同时运行的数量`n1 为单线程（旧版行为），建议 2-4`n过大可能使磁盘负载过高", "xs")
     lineGeneration("xs")
     GuiCheckBox("winrarFallback", ini.winrarFallback, "7-Zip 失败时尝试 WinRAR", "7-Zip 无法打开时，按 renameExt 目标后缀并尝试 .zip/.rar 调用 WinRAR/UnRAR", "Section")
     set.AddText("xs", "WinRAR路径")
@@ -2670,11 +2832,6 @@ Setting()
     set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? winrarEdit.Value := p : ""))
     GuiUpDownEdit("successPercent", "判断解压成功百分比", ini.successPercent, 100, "部分文件可能解压后大小会小于源文件`n只要解压到一定百分比就判断解压成功", "xs")
     set.AddText("xs")
-    if FileExist(A_ScriptDir "\log.txt")
-        set.AddButton("", "查看日志").OnEvent("Click", (*) => Run(A_ScriptDir "\log.txt"))
-    lineGeneration("xs")
-    if FileExist(A_ScriptDir "\cmdLog.txt")
-        set.AddButton(, "查看测试日志").OnEvent("Click", (*) => Run(A_ScriptDir "\cmdLog.txt"))
     lineGeneration("xs")
     set.AddButton("yp x400", "更多设置").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.ini"))
 
@@ -2687,6 +2844,7 @@ Setting()
     GuiEdit2("unZipName", "unZip名称", ini.unZipName)
     GuiEdit2("addZipName", "addZip名称", ini.addZipName)
     GuiEdit2("unZipCPName", "unZipCP名称", ini.unZipCPName)
+    GuiEdit2("panelName", "控制面板名称", ini.panelName)
 
     Tab.UseTab(5)
     lineGeneration
@@ -2694,19 +2852,21 @@ Setting()
     GuiComboBox("格式正则", var.extExp, "此格式会尝试解压,`n举例: ^\d+$  代表后缀名由纯数字组成")
     GuiComboBox("打开格式", var.extForOpen, "此格式会当作压缩包打开")
     lineGeneration("xs")
-    set.Add("GroupBox", "Section  w200 h220", "右键菜单").GetPos(&x, &y, &w, &h)
+    set.Add("GroupBox", "Section  w200 h260", "右键菜单").GetPos(&x, &y, &w, &h)
     x1 := set.AddCheckbox("xs+10 ys+20 r1.5 Checked" IsContextMenuVisible("openZip"), ini.openZipName)
     o1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("unZip"), ini.unZipName)
     a1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("addZip"), ini.addZipName)
     xc1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("unZipCP"), ini.unZipCPName)
-    set.AddButton(" y+10", "注册").OnEvent("Click", (*) => ContextMenu(x1.Value, o1.Value, a1.Value, xc1.Value))
-    set.Add("GroupBox", " Section  w200 h220 x" x + w + 30 ' y' y, "发送到菜单")
+    p1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("SmartZipPanel"), ini.panelName)
+    set.AddButton(" y+10", "注册").OnEvent("Click", (*) => ContextMenu(x1.Value, o1.Value, a1.Value, xc1.Value, p1.Value))
+    set.Add("GroupBox", " Section  w200 h260 x" x + w + 30 ' y' y, "发送到菜单")
     x2 := set.AddCheckbox("xs+10 ys+20 r1.5 Checked" IsSendToVisible(openZipLnk, "o"), ini.openZipName)
     o2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(unZipNameLnk, "x"), ini.unZipName)
     a2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(addZipNameLnk, "a"), ini.addZipName)
     xc2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(unZipCPNameLnk, "xc"), ini.unZipCPName)
+    p2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(panelNameLnk, ""), ini.panelName)
     sendToBtn := set.AddButton(" y+10", "注册")
-    sendToBtn.OnEvent("Click", (*) => SendTo(x2.Value, o2.Value, a2.Value, xc2.Value))
+    sendToBtn.OnEvent("Click", (*) => SendTo(x2.Value, o2.Value, a2.Value, xc2.Value, p2.Value))
     sendToBtn.ToolTip := "如要修改菜单名称请在修改前先卸载(取消所有选中注册)`n否则可能出现多个菜单"
 
     Tab.UseTab(6)
@@ -2724,6 +2884,30 @@ Setting()
     donateBtn := set.AddButton("y+80 x+50", "支持作者")
     donateBtn.OnEvent("Click", (*) => Donate())
     donateBtn.ToolTip := "如软件对您有帮助,可考虑捐助"
+
+    Tab.UseTab(7)
+    lineGeneration
+    set.AddText("", "每个外层文件一条日志；嵌套解压合并；记录密码、引擎、renameExt、输出数量/大小和错误。")
+    zip.logEdit := set.AddEdit("vlogView w700 r16 ReadOnly -Wrap +VScroll", "")
+    lineGeneration("xs")
+    GuiNum("logMax", "保留条数", ini.logMax, 9999, "超过条数时删除最旧记录；默认 100", 10)
+    set.AddButton("x250 yp", "清空日志").OnEvent("Click", (*) => zip.ClearLog())
+    set.AddButton("x340 yp", "打开日志文件").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.log"))
+    lineGeneration("xs")
+    GuiCheckBox("cmdLog", ini.cmdLog, "启用调试日志（命令行）", "写入 log.txt 的命令行明细；与上方用户日志独立", "x10 y+10")
+    GuiNum("logLevel", "调试等级", ini.logLevel, 5, "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5", 370)
+    lineGeneration("xs")
+    GuiNum("hideRunSize", "隐藏运行MB", ini.hideRunSize, 3600, "源文件大小小于此值的隐藏运行", 10)
+    GuiNum("parallel", "同时解压数", ini.parallel, 16, "同时运行数量；建议 2-4", 370)
+    lineGeneration("xs")
+    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x10 y+10")
+    lineGeneration("xs")
+    if FileExist(A_ScriptDir "\log.txt")
+        set.AddButton("", "查看调试日志").OnEvent("Click", (*) => Run(A_ScriptDir "\log.txt"))
+    if FileExist(A_ScriptDir "\cmdLog.txt")
+        set.AddButton("", "查看命令行日志").OnEvent("Click", (*) => Run(A_ScriptDir "\cmdLog.txt"))
+    zip.LoadLog()
+    zip.RenderLog()
 
     Tab.UseTab()
     set.AddButton("", "取消").OnEvent("Click", Close)
@@ -2908,6 +3092,15 @@ Setting()
         return v
     }
 
+    GuiNum(var, title, choose, rangeMax, tips, x)
+    {
+        set.AddText("x" x " yp", title)
+        v := set.AddEdit("v" var " Number yp x" (x + 140) " w60", choose)
+        set.AddUpDown("+0x80 Range0-" rangeMax, choose)
+        v.ToolTip := tips
+        return v
+    }
+
     GuiComboBox(title, arr, tips := "", opt := "xs")
     {
         set.AddText(opt, title)
@@ -2930,11 +3123,15 @@ Setting()
 
     IsSendToVisible(lnk, to)
     {
-        if !FileExist(lnk) || (FileGetShortcut(lnk, &target, , &args), target != A_ScriptFullPath || args != to)
+        if !FileExist(lnk)
             return false
-        return true
+        try
+            FileGetShortcut(lnk, &target, , &args)
+        catch
+            return false
+        return target = A_ScriptFullPath && args = to
     }
-    SendTo(x, o, a, xc)
+    SendTo(x, o, a, xc, p)
     {
         set.Opt("+OwnDialogs")
 
@@ -2956,7 +3153,12 @@ Setting()
         else
             try FileDelete(unZipCPNameLnk)
 
-        if x || o || a || xc
+        if p
+            CreateLnk(panelNameLnk, "")
+        else
+            try FileDelete(panelNameLnk)
+
+        if x || o || a || xc || p
             MsgBox("已注册发送到菜单")
         else
             MsgBox("已删除发送到菜单")
@@ -2976,14 +3178,16 @@ Setting()
     {
         if what = "UnZip" || what = "unZipCP"
             return InStr(RegRead(keyPathForFile "\" what "\command", , ""), A_ScriptDir "\Contextmenu") ? true : false
+        else if what = "SmartZipPanel"
+            return InStr(RegRead(keyPathForAll "\" what "\command", , ""), A_ScriptFullPath) ? true : false
         else
             return InStr(RegRead(keyPathForAll "\" what "\command", , ""), A_ScriptDir "\Contextmenu") ? true : false
     }
-    ContextMenu(x, o, a, xc)
+    ContextMenu(x, o, a, xc, p)
     {
         set.Opt("+OwnDialogs")
 
-        if x || o || a || xc
+        if x || o || a || xc || p
         {
             menuPath := A_ScriptDir "\Contextmenu"
             if FileExist(menuPath ".ahk")
@@ -3027,7 +3231,15 @@ Setting()
         } else
             try RegDeleteKey("HKCU\SOFTWARE\Classes\*\shell\unZipCP")
 
-        if x || o || a || xc
+        if p
+        {
+            RegWrite(icon, "REG_SZ", keyPathForAll "\SmartZipPanel", "Icon")
+            RegWrite(ini.panelName, "REG_SZ", keyPathForAll "\SmartZipPanel")
+            RegWrite('"' A_ScriptFullPath '"', "REG_SZ", keyPathForAll "\SmartZipPanel\command")
+        } else
+            try RegDeleteKey(keyPathForAll "\SmartZipPanel")
+
+        if x || o || a || xc || p
             MsgBox("已注册右键")
         else
             MsgBox("已删除右键")
@@ -3116,11 +3328,13 @@ class ini
             winrarDir: ["", "set"],
             bsdtarFallback: [1, "set"],
             bsdtarExe: ["%SystemRoot%\System32\tar.exe", "set"],
+            logMax: [100, "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             openZipName: ["", "menu"],
             unZipName: ["", "menu"],
             unZipCPName: ["", "menu"],
+            panelName: ["打开SmartZip控制面板", "menu"],
             addZipName: ["", "menu"],
             add: ["", "7z"],
             openAdd: ["", "7z"],
@@ -3227,6 +3441,7 @@ IniCreate()
         ini.setWrite("winrarDir")
         ini.setWrite("bsdtarFallback", 1)
         ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
+        ini.setWrite("logMax", 100)
         ini.setWrite("mojibakeFix", 1)
         ini.setWrite("mojibakeExe", "%SmartZipDir%\日文乱码处理软件.exe")
 
@@ -3237,6 +3452,7 @@ IniCreate()
         ini.setWrite("openZipName", "用7-Zip打开")
         ini.setWrite("unZipName", "智能解压")
         ini.setWrite("unZipCPName", "手动指定代码页解压")
+        ini.setWrite("panelName", "打开SmartZip控制面板")
         ini.setWrite("addZipName", "压缩")
 
         ini.Write("zip", 1, "ext")
@@ -3316,8 +3532,12 @@ IniCreate()
             ini.setWrite("bsdtarFallback", 1)
         if ini.Read("bsdtarExe", , "set") = ""
             ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
+        if ini.Read("logMax", , "set") = ""
+            ini.setWrite("logMax", 100)
         if ini.Read("mojibakeFix", , "set") = ""
             ini.setWrite("mojibakeFix", 1)
+        if ini.Read("panelName", , "menu") = ""
+            ini.setWrite("panelName", "打开SmartZip控制面板")
         if ini.Read("mojibakeExe", , "set") = ""
             ini.setWrite("mojibakeExe", "%SmartZipDir%\日文乱码处理软件.exe")
     }
