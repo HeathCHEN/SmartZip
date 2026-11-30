@@ -1,5 +1,8 @@
-SmartZip 3.5 (build 32) 更新说明
+SmartZip 3.5 (build 33) 更新说明
 
+- 修复 WinRAR 大文件解压被提前收尾：
+  改为等待 WinRAR 进程真正退出，避免 3.9GB 内层 ZIP 被截断/写坏；
+  完整链路 MP4→WinRAR 内层→bsdtar→304 文件/7.4GB 已实测通过。
 - 新增 bsdtar/libarchive fallback：
   7-Zip 打不开的 ZIP 先用 bsdtar 测试第一个加密文件识别密码（23 个密码约 0.09 秒），
   再解到短路径（避免 260 字符限制），带进度窗口；

@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.32
+;@Ahk2Exe-SetProductVersion 3.5.33
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 32
+buildVersion := 33
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -1299,7 +1299,7 @@ class SmartZip
                         }
                     }
 
-                    this.WaitForDirStable(tmpDir, 1800, 10)
+                    try ProcessWaitClose(pid, 1800)
                     if ProcessExist(pid)
                         try ProcessClose(pid)
                 }
