@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.24
+;@Ahk2Exe-SetProductVersion 3.5.25
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 24
+buildVersion := 25
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -1049,6 +1049,31 @@ class SmartZip
                 if f.Read(5) = "CD001"
                     return true
             }
+
+            ;MP4+ZIP 复合文件：ZIP 尾部 EOCD 可能不在文件最后，往前找 64KB
+            size := f.Length
+            tailLen := size < 65557 ? size : 65557
+            if tailLen >= 22
+            {
+                f.Seek(size - tailLen)
+                buf := Buffer(tailLen)
+                f.RawRead(buf, tailLen)
+                loop tailLen - 3
+                {
+                    o := A_Index - 1
+                    if (NumGet(buf, o, "UChar") = 0x50
+                        && NumGet(buf, o + 1, "UChar") = 0x4B
+                        && NumGet(buf, o + 2, "UChar") = 0x05
+                        && NumGet(buf, o + 3, "UChar") = 0x06)
+                    {
+                        nTotal := NumGet(buf, o + 10, "UShort")
+                        cdSize := NumGet(buf, o + 12, "UInt")
+                        cdOff := NumGet(buf, o + 16, "UInt")
+                        if (nTotal > 0 && cdSize > 0 && cdOff + cdSize <= size)
+                            return true
+                    }
+                }
+            }
             return false
         }
         catch
@@ -1124,6 +1149,8 @@ class SmartZip
         if !this.winrarFallback
             return false
         if DirExist(path)
+            return false
+        if this.IsMp4File(path) && !this.IsArchiveFile(path)
             return false
         if !this.winrarExe && !this.unrarExe
         {
@@ -2186,6 +2213,10 @@ class SmartZip
 
         if !ext
             return true
+
+        for k, v in this.renameExtMap
+            if (StrLower(k) = ext) && this.IsArchiveExt(v)
+                return true
 
         if this.ext.Has(zip)
             return true
