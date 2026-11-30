@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.33
+;@Ahk2Exe-SetProductVersion 3.5.35
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 33
+buildVersion := 35
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -869,7 +869,7 @@ class SmartZip
 
             if !this.passwordMap.Has(pass)
             {
-                this.dynamicPassArr.Push([pass, 0]), this.passwordMap[pass] := this.dynamicPassArr.Length
+                this.dynamicPassArr.Push([pass, 1]), this.passwordMap[pass] := this.dynamicPassArr.Length
                 if this.autoAddPass && !this.worker
                     ini.Write(pass, this.passwordMap.Count, "password")
             } else
@@ -929,6 +929,17 @@ class SmartZip
             if ini.Read(A_Index, , "password") != i[1]
                 ini.Write(i[1], A_Index, "password")
         }
+
+        ; 当前这一轮也按命中次数重排，不必等下次启动
+        newPassword := ["", ini.lastPass, this.FormatPassword(A_Clipboard)]
+        seen := Map()
+        for p in newPassword
+            if p
+                seen[p] := true
+        for i in this.dynamicPassArr
+            if i[1] && !seen.Has(i[1])
+                newPassword.Push(i[1]), seen[i[1]] := true
+        this.password := newPassword
 
         loop
         {
@@ -1274,6 +1285,7 @@ class SmartZip
                 cmd .= ' "' linkPath '" "' tmpDir '\"'
 
                 pid := 0
+                ToolTip("解压引擎：WinRAR" (isUnrar ? " / UnRAR" : "") "（正在解压...）")
                 try
                     Run(cmd, dir, "Hide", &pid)
                 catch
@@ -1302,6 +1314,7 @@ class SmartZip
                     try ProcessWaitClose(pid, 1800)
                     if ProcessExist(pid)
                         try ProcessClose(pid)
+                    ToolTip()
                 }
 
                 if this.DirSize(tmpDir) > 0
@@ -1384,25 +1397,38 @@ class SmartZip
 
         pg := Gui("+AlwaysOnTop", "SmartZip - bsdtar")
         pg.SetFont("s10")
-        txt := pg.AddText("w460", "正在识别密码...")
+        eng := pg.AddText("w460", "解压引擎：bsdtar / libarchive（" this.bsdtarExe "）")
+        txt := pg.AddText("w460", "正在准备测试密码...")
         bar := pg.AddProgress("w460 h20 Range0-100")
         btn := pg.AddButton("w100", "取消")
         cancelled := false
         btn.OnEvent("Click", (*) => cancelled := true)
-        pg.Show("w500 h120")
+        pg.Show("w500 h160")
 
         found := ""
-        for pwd in pwds
+        foundIdx := 0
+        for idx, pwd in pwds
         {
             if cancelled
                 break
+            txt.Value := "正在试第 " idx " / " pwds.Length " 个密码（引擎：bsdtar）"
+            bar.Value := Round((idx - 1) / pwds.Length * 100)
+            Sleep(30)
             cmd := 'cmd /c ""' this.bsdtarExe '" --passphrase "' pwd '" -xOf "' path '" "' first '" >NUL 2>NUL"'
             code := RunWait(cmd, , "Hide")
             if (code = 0)
             {
                 found := pwd
+                foundIdx := idx
                 break
             }
+        }
+
+        if found && !cancelled
+        {
+            txt.Value := "已命中第 " foundIdx " / " pwds.Length " 个密码（引擎：bsdtar）"
+            bar.Value := 100
+            Sleep(200)
         }
 
         if !found || cancelled
@@ -1413,11 +1439,10 @@ class SmartZip
             return false
         }
 
-        txt.Value := "正在用 bsdtar 解压..."
-        cmd := 'cmd /c ""' this.bsdtarExe '" --passphrase "' found '" -xf "' path '" -C "' tmpDir '" >NUL 2>NUL"'
+        txt.Value := "正在用 bsdtar 解压...（引擎：bsdtar / libarchive）"
         pid := 0
         try
-            Run(cmd, , "Hide", &pid)
+            Run('"' this.bsdtarExe '" --passphrase "' found '" -xf "' path '" -C "' tmpDir '"', , "Hide", &pid)
         catch
             pid := 0
         if !pid
@@ -1438,6 +1463,8 @@ class SmartZip
             bar.Value := pct
             Sleep(200)
         }
+        if !cancelled
+            try ProcessWaitClose(pid, 1800)
         try pg.Destroy()
 
         if this.DirSize(tmpDir) > 0 && !cancelled
@@ -2269,7 +2296,9 @@ class SmartZip
             SetTimer(WinGetPID, 10)
         else if !this.guiShow
             this.cmdHide := true
+        ToolTip("解压引擎：7-Zip（" (is7z ? "7z" : "7zG") "）")
         this.exitCode := RunWait((is7z ? this.7z : this.7zG) ' ' xa ' "' path args, , hide ? "hide" : "")
+        ToolTip()
 
         SetTimer(WinGetPID, 0)
         if log
@@ -3075,7 +3104,7 @@ class ini
             nestingMuilt: [0, "set"],
             hideRunSize: [0x7FFFFFFFFFFFFFFF, "set"],
             cmdLog: [0, "set"],
-            dynamicPassSort: [0, "set"],
+            dynamicPassSort: [1, "set"],
             test: [0, "set"],
             partSkip: [0, "set"],
             autoRemovePass: [0, "set"],
@@ -3183,7 +3212,7 @@ IniCreate()
         ini.setWrite("delSource", 0)
         ini.setWrite("delWhenHasPass", 0)
         ini.setWrite("autoAddPass", 0)
-        ini.setWrite("dynamicPassSort", 0)
+        ini.setWrite("dynamicPassSort", 1)
         ini.setWrite("autoRemovePass", 0)
         ini.setWrite("targetDir")
         ini.setWrite("test", 0)

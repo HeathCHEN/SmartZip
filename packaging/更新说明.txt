@@ -1,5 +1,8 @@
-SmartZip 3.5 (build 33) 更新说明
+SmartZip 3.5 (build 35) 更新说明
 
+- bsdtar 试密码增加进度窗口：显示“正在试第 x / N 个密码”、进度条和当前引擎；
+  解压窗口标明“解压引擎：bsdtar / libarchive”；WinRAR/7-Zip 增加引擎提示。
+- 密码动态排序默认开启：按命中次数降序，命中率高的密码排前面，并写回 SmartZip.ini。
 - 修复 WinRAR 大文件解压被提前收尾：
   改为等待 WinRAR 进程真正退出，避免 3.9GB 内层 ZIP 被截断/写坏；
   完整链路 MP4→WinRAR 内层→bsdtar→304 文件/7.4GB 已实测通过。
