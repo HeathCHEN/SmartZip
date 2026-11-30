@@ -1,5 +1,12 @@
-SmartZip 3.5 (build 27) 更新说明
+SmartZip 3.5 (build 30) 更新说明
 
+- WinRAR 密码输入框改为屏幕居中，避免出现在屏幕外；
+- WinRAR fallback 密码列表未匹配时弹出密码输入框：
+  每个密码尝试等待缩短到 6 秒，不再静默卡十几分钟；
+  输入正确密码后继续 WinRAR 解压并写入密码列表。
+- 修复内层 .zip 被 7-Zip 判为 Unexpected end 后不再尝试 WinRAR：
+  源后缀是 .zip/.rar 时，7-Zip 失败后强制再试 WinRAR/UnRAR，
+  不再被文件头判断拦住；适合 MP4→zip→WinRAR→带密码 ZIP→密码解压 的多层流程。
 - 修复残缺 ZIP 被误判为有效压缩包：
   只把 PK 03 04 / PK 05 06 / PK 06 06 / PK 06 07 当作 ZIP 结构，
   PK 07 08（data descriptor）不再进入 WinRAR fallback，避免卡住并留下临时目录。

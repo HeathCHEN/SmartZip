@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.27
+;@Ahk2Exe-SetProductVersion 3.5.30
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 27
+buildVersion := 30
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -1171,7 +1171,9 @@ class SmartZip
         }
         if !targetExt
         {
-            if this.IsArchiveExt(ext) && this.IsArchiveFile(path)
+            ;7-Zip 失败后，源后缀本身是压缩包就强制再试 WinRAR/UnRAR；
+            ;不按文件头拦截，否则 WinRAR 能开的 ZIP 会被误跳过。
+            if this.IsArchiveExt(ext)
                 targetExt := StrLower(ext)
             else
                 return false
@@ -1214,6 +1216,7 @@ class SmartZip
         }
 
         tried := ""
+        prompted := false
         for candidate in candidates
         {
             if candidate = "zip" && !this.winrarExe
@@ -1272,7 +1275,7 @@ class SmartZip
                     if isUnrar
                     {
                         start := A_TickCount
-                        while (A_TickCount - start) < 20000
+                        while (A_TickCount - start) < 6000
                         {
                             if this.DirSize(tmpDir) > 0
                                 break
@@ -1287,7 +1290,7 @@ class SmartZip
                         }
                     }
 
-                    this.WaitForDirStable(tmpDir, 1800, pwd ? 20 : 60)
+                    this.WaitForDirStable(tmpDir, 1800, 6)
                     if ProcessExist(pid)
                         try ProcessClose(pid)
                 }
@@ -1303,6 +1306,38 @@ class SmartZip
                 }
             }
 
+            if !prompted && (candidate = targetExt)
+            {
+                prompted := true
+                ix := Max(0, (A_ScreenWidth - 600) // 2)
+                iy := Max(0, (A_ScreenHeight - 260) // 2)
+                ib := InputBox("WinRAR 解压需要密码，密码列表未匹配。" Chr(10) Chr(10) name Chr(10) Chr(10) "请输入密码（取消则放弃）：", app " - WinRAR 密码", "w600 h260 x" ix " y" iy)
+                if (ib.Result = "OK" && ib.Value != "")
+                {
+                    try DirDelete(tmpDir, 1)
+                    try DirCreate(tmpDir)
+                    cmd := baseCmd ' -p"' ib.Value '" "' linkPath '" "' A_WorkingDir "\" tmpDir '\"'
+                    pid := 0
+                    try
+                        Run(cmd, dir, "Hide", &pid)
+                    catch
+                        pid := 0
+                    if pid
+                    {
+                        this.WaitForDirStable(tmpDir, 1800, 6)
+                        if ProcessExist(pid)
+                            try ProcessClose(pid)
+                    }
+                    if this.DirSize(tmpDir) > 0
+                    {
+                        this.AddPass(ib.Value, false)
+                        try DirDelete(linkDir, 1)
+                        this.exitCode := 0
+                        this.failReason := ""
+                        return true
+                    }
+                }
+            }
             try DirDelete(linkDir, 1)
             tried .= (tried ? "/" : "") candidate "(" pwds.Length ")"
             try DirDelete(tmpDir, 1)
