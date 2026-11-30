@@ -1,5 +1,9 @@
-SmartZip 3.5 (build 31) 更新说明
+SmartZip 3.5 (build 32) 更新说明
 
+- 新增 bsdtar/libarchive fallback：
+  7-Zip 打不开的 ZIP 先用 bsdtar 测试第一个加密文件识别密码（23 个密码约 0.09 秒），
+  再解到短路径（避免 260 字符限制），带进度窗口；
+  MP4→内层 ZIP 仍由 WinRAR 处理。
 - WinRAR 改为可见窗口解压，带进度条；每个密码等待放宽到 10 秒；
   WinRAR 临时链接移到系统临时目录，下载目录只保留一个 __7z 工作目录。
 - WinRAR 密码输入框改为屏幕居中，避免出现在屏幕外；

@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.31
+;@Ahk2Exe-SetProductVersion 3.5.32
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 31
+buildVersion := 32
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -121,6 +121,8 @@ class SmartZip
         this.winrarDir := ""
         this.winrarExe := ""
         this.unrarExe := ""
+        this.bsdtarFallback := 1
+        this.bsdtarExe := ""
         this.mojibakeFix := 1
         this.mojibakeExe := ""
 
@@ -302,7 +304,7 @@ class SmartZip
             if !loopPath
                 this.index := A_Index
 
-            this.temp := tmpDir := '__7z' A_Now '_' DllCall("GetCurrentProcessId") '_' A_TickCount
+            this.temp := tmpDir := "C:\SZ_" A_Now "_" DllCall("GetCurrentProcessId") "_" A_TickCount
 
             this.currentSize := FileGetSize(i)
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
@@ -767,6 +769,12 @@ class SmartZip
         this.copyToDir := RelativePath(ini.copyToDir || "")
         this.winrarFallback := ini.winrarFallback = "" ? 1 : Integer(ini.winrarFallback)
         this.winrarDir := RelativePath(ini.winrarDir || "")
+        this.bsdtarFallback := ini.bsdtarFallback = "" ? 1 : Integer(ini.bsdtarFallback)
+        this.bsdtarExe := RelativePath(ini.bsdtarExe || "")
+        if !this.bsdtarExe
+            this.bsdtarExe := A_WinDir "\System32\tar.exe"
+        if DirExist(this.bsdtarExe)
+            this.bsdtarExe := this.bsdtarExe "\tar.exe"
         this.mojibakeFix := ini.mojibakeFix = "" ? 1 : Integer(ini.mojibakeFix)
         this.mojibakeExe := RelativePath(ini.mojibakeExe || "")
         if !this.mojibakeExe
@@ -1147,6 +1155,8 @@ class SmartZip
 
     TryWinRAR(path, tmpDir, pass)
     {
+        if this.TryBsdtar(path, tmpDir, pass)
+            return true
         if !this.winrarFallback
             return false
         if DirExist(path)
@@ -1216,7 +1226,6 @@ class SmartZip
         }
 
         tried := ""
-        prompted := false
         for candidate in candidates
         {
             if candidate = "zip" && !this.winrarExe
@@ -1262,7 +1271,7 @@ class SmartZip
                 cmd := baseCmd
                 if pwd
                     cmd .= ' -p"' pwd '"'
-                cmd .= ' "' linkPath '" "' A_WorkingDir "\" tmpDir '\"'
+                cmd .= ' "' linkPath '" "' tmpDir '\"'
 
                 pid := 0
                 try
@@ -1306,44 +1315,142 @@ class SmartZip
                 }
             }
 
-            if !prompted && (candidate = targetExt)
-            {
-                prompted := true
-                ix := Max(0, (A_ScreenWidth - 600) // 2)
-                iy := Max(0, (A_ScreenHeight - 260) // 2)
-                ib := InputBox("WinRAR 解压需要密码，密码列表未匹配。" Chr(10) Chr(10) name Chr(10) Chr(10) "请输入密码（取消则放弃）：", app " - WinRAR 密码", "w600 h260 x" ix " y" iy)
-                if (ib.Result = "OK" && ib.Value != "")
-                {
-                    try DirDelete(tmpDir, 1)
-                    try DirCreate(tmpDir)
-                    cmd := baseCmd ' -p"' ib.Value '" "' linkPath '" "' A_WorkingDir "\" tmpDir '\"'
-                    pid := 0
-                    try
-                        Run(cmd, dir, "Hide", &pid)
-                    catch
-                        pid := 0
-                    if pid
-                    {
-                        this.WaitForDirStable(tmpDir, 1800, 10)
-                        if ProcessExist(pid)
-                            try ProcessClose(pid)
-                    }
-                    if this.DirSize(tmpDir) > 0
-                    {
-                        this.AddPass(ib.Value, false)
-                        try DirDelete(linkDir, 1)
-                        this.exitCode := 0
-                        this.failReason := ""
-                        return true
-                    }
-                }
-            }
             try DirDelete(linkDir, 1)
             tried .= (tried ? "/" : "") candidate "(" pwds.Length ")"
             try DirDelete(tmpDir, 1)
         }
 
         this.failReason := (this.failReason ? this.failReason "；" : "") "已尝试 WinRAR 解压 " (tried ? tried : "（无可用目标后缀）") "，仍失败"
+        return false
+    }
+
+    TryBsdtar(path, tmpDir, pass)
+    {
+        if !this.bsdtarFallback || !this.bsdtarExe || !FileExist(this.bsdtarExe)
+            return false
+        if DirExist(path)
+            return false
+        if this.IsMp4File(path)
+            return false
+
+        lines := []
+        try
+            this.RunCmd('"' this.bsdtarExe '" -tvf "' path '"', "CP0", (num, line) => lines.Push(line))
+        catch
+            return false
+
+        total := 0
+        first := ""
+        for line in lines
+        {
+            if !line
+                continue
+            if RegExMatch(line, "^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s+.*?\s+\d{2}:\d{2}\s+(.*)$", &m)
+            {
+                size := Integer(m[1])
+                name := m[2]
+                if SubStr(name, -1) = "/"
+                    continue
+                total += size
+                if !first
+                    first := name
+            }
+        }
+        if !first
+            return false
+
+        pwds := []
+        seen := Map()
+        addPwd(p)
+        {
+            if p && !seen.Has(p)
+            {
+                seen[p] := true
+                pwds.Push(p)
+            }
+        }
+        passPwd := ""
+        if RegExMatch(pass, '-p"(.*)"', &m)
+            passPwd := m[1]
+        addPwd(passPwd)
+        if this.lastPass
+            addPwd(this.lastPass)
+        for p in this.password
+            addPwd(p)
+        if !pwds.Length
+            return false
+
+        try DirCreate(tmpDir)
+
+        pg := Gui("+AlwaysOnTop", "SmartZip - bsdtar")
+        pg.SetFont("s10")
+        txt := pg.AddText("w460", "正在识别密码...")
+        bar := pg.AddProgress("w460 h20 Range0-100")
+        btn := pg.AddButton("w100", "取消")
+        cancelled := false
+        btn.OnEvent("Click", (*) => cancelled := true)
+        pg.Show("w500 h120")
+
+        found := ""
+        for pwd in pwds
+        {
+            if cancelled
+                break
+            cmd := 'cmd /c ""' this.bsdtarExe '" --passphrase "' pwd '" -xOf "' path '" "' first '" >NUL 2>NUL"'
+            code := RunWait(cmd, , "Hide")
+            if (code = 0)
+            {
+                found := pwd
+                break
+            }
+        }
+
+        if !found || cancelled
+        {
+            try pg.Destroy()
+            if !this.failReason
+                this.failReason := "bsdtar 无法识别密码"
+            return false
+        }
+
+        txt.Value := "正在用 bsdtar 解压..."
+        cmd := 'cmd /c ""' this.bsdtarExe '" --passphrase "' found '" -xf "' path '" -C "' tmpDir '" >NUL 2>NUL"'
+        pid := 0
+        try
+            Run(cmd, , "Hide", &pid)
+        catch
+            pid := 0
+        if !pid
+        {
+            try pg.Destroy()
+            return false
+        }
+
+        while ProcessExist(pid)
+        {
+            if cancelled
+            {
+                try ProcessClose(pid)
+                break
+            }
+            size := this.DirSize(tmpDir)
+            pct := total ? Min(99, Round(size / total * 100)) : 0
+            bar.Value := pct
+            Sleep(200)
+        }
+        try pg.Destroy()
+
+        if this.DirSize(tmpDir) > 0 && !cancelled
+        {
+            if found != passPwd
+                this.AddPass(found, false)
+            this.exitCode := 0
+            this.failReason := ""
+            return true
+        }
+
+        if !this.failReason
+            this.failReason := "bsdtar 解压失败"
         return false
     }
 
@@ -2509,6 +2616,13 @@ Setting()
     set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? mojibakeEdit.Value := p : ""))
     set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? mojibakeEdit.Value := p : ""))
 
+    lineGeneration("xs")
+    GuiCheckBox("bsdtarFallback", ini.bsdtarFallback, "7-Zip 失败时尝试 bsdtar/libarchive", "使用 Windows 自带 tar.exe/libarchive 处理 7-Zip 打不开的 ZIP；支持密码列表", "Section")
+    set.AddText("xs", "bsdtar路径")
+    bsdtarEdit := set.AddEdit("vbsdtarExe yp x150 w220 -Multi", ini.bsdtarExe)
+    bsdtarEdit.ToolTip := "默认 %SystemRoot%\System32\tar.exe"
+    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? bsdtarEdit.Value := p : ""))
+
     Tab.UseTab(3)
     lineGeneration()
     GuiCheckBox("partSkip", ini.partSkip, "跳过分卷压缩包", "第一卷会被解压,其他的跳过`n分卷不会自动删除", "Section")
@@ -2971,6 +3085,8 @@ class ini
             copyToDir: ["", "set"],
             winrarFallback: [1, "set"],
             winrarDir: ["", "set"],
+            bsdtarFallback: [1, "set"],
+            bsdtarExe: ["%SystemRoot%\System32\tar.exe", "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             openZipName: ["", "menu"],
@@ -3080,6 +3196,8 @@ IniCreate()
         ini.setWrite("copyToDir")
         ini.setWrite("winrarFallback", 1)
         ini.setWrite("winrarDir")
+        ini.setWrite("bsdtarFallback", 1)
+        ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
         ini.setWrite("mojibakeFix", 1)
         ini.setWrite("mojibakeExe", "%SmartZipDir%\日文乱码处理软件.exe")
 
@@ -3165,6 +3283,10 @@ IniCreate()
             ini.setWrite("winrarFallback", 1)
         if ini.Read("winrarDir", , "set") = ""
             ini.setWrite("winrarDir")
+        if ini.Read("bsdtarFallback", , "set") = ""
+            ini.setWrite("bsdtarFallback", 1)
+        if ini.Read("bsdtarExe", , "set") = ""
+            ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
         if ini.Read("mojibakeFix", , "set") = ""
             ini.setWrite("mojibakeFix", 1)
         if ini.Read("mojibakeExe", , "set") = ""
