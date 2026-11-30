@@ -1,5 +1,8 @@
-SmartZip 3.5 (build 26) 更新说明
+SmartZip 3.5 (build 27) 更新说明
 
+- 修复残缺 ZIP 被误判为有效压缩包：
+  只把 PK 03 04 / PK 05 06 / PK 06 06 / PK 06 07 当作 ZIP 结构，
+  PK 07 08（data descriptor）不再进入 WinRAR fallback，避免卡住并留下临时目录。
 - 修复右键多选只传一个文件、导致看起来在排队的问题：
   Contextmenu 改为直接读取资源管理器当前选中的项目（Shell.Application.SelectedItems），
   一次把所有选中文件传给 SmartZip，再按“同时解压数量”并行。

@@ -5,7 +5,7 @@
 ;@Ahk2Exe-SetOrigFilename Contextmenu.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion  3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.26
+;@Ahk2Exe-SetProductVersion 3.5.27
 ;@Ahk2Exe-ExeName Contextmenu.exe
 #SingleInstance Ignore
 #NoTrayIcon

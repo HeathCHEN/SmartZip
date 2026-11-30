@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.26
+;@Ahk2Exe-SetProductVersion 3.5.27
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 26
+buildVersion := 27
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -1022,7 +1022,8 @@ class SmartZip
             if !f
                 return false
             magic := f.ReadUInt()
-            if (magic & 0xFFFF) = 0x4B50
+            ;只接受 ZIP 本地头/EOCD/ZIP64 结构；PK 07 08 是 data descriptor，不是合法起点
+            if (magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50)
                 return true
             if magic = 0x21726152
                 return true
