@@ -1,4 +1,13 @@
-﻿#SingleInstance Ignore
+;@Ahk2Exe-SetName         SmartZip Contextmenu
+;@Ahk2Exe-SetDescription  SmartZip 右键菜单调用器
+;@Ahk2Exe-SetCopyright    Copyright (c) since 2022
+;@Ahk2Exe-SetCompanyName  viv
+;@Ahk2Exe-SetOrigFilename Contextmenu.exe
+;@Ahk2Exe-SetMainIcon     ico.ico
+;@Ahk2Exe-SetFileVersion  3.5.0.0
+;@Ahk2Exe-SetProductVersion 3.5.23
+;@Ahk2Exe-ExeName Contextmenu.exe
+#SingleInstance Ignore
 #NoTrayIcon
 SetWorkingDir(A_ScriptDir)
 

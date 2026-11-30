@@ -24,12 +24,19 @@
 | ------------- | ------------- | ------------- | ------------- | ------------- | ------------- |
 | 7zipDir  | set | 2.0(0) | %SmartZipDir%\7-zip | 7-zip所在文件夹
 | muiltNesting  | set | 2.11(9) | 0 | 启用多文件嵌套解压 | 单文件嵌套总是会被解压
-| partSkip  | set | 2.21(14) | 1 | 启用跳过分卷压缩包 | 跳过非第一卷
+| partSkip  | set | 2.21(14) | 1 | 启用跳过分卷压缩包 | 跳过非第一卷,支持 .part2.rar/.002/.z02 等
 | test  | set | 2.20(13) | 0 | 启用处于测试状态的功能
 | autoAddPass  | set | 2.20(13) | 0 | 自动新增使用过的密码
 | dynamicPassSort  | set | 2.20(13) | 0 | 密码动态排序 | 使用次数多的密码会排在前面
 | autoRemovePass  | set | 2.21(14) | 0 | 自动移除密码 | 0禁用,`密码总数>值`时自动移除
 | targetDir  | set | 2.21(14) |  | 设置解压的目标目录 | 为空时为第一个文件所在的目录
+| parallel  | set | 3.5(21) | 2 | 智能解压同时处理的文件数 | 1为单线程,建议2-4,过大可能使磁盘负载过高
+| copyTo  | set | 3.5(21) | 0 | 启用解压后复制到指定文件夹 | 复制不是移动,源文件保留
+| copyToDir  | set | 3.5(21) |  | 复制目标文件夹 | 为空时不复制,不存在时会自动创建
+| winrarFallback  | set | 3.5(22) | 1 | 7-Zip 失败时尝试 WinRAR | 需要安装 WinRAR；按 renameExt 目标后缀并额外尝试 .zip/.rar
+| winrarDir  | set | 3.5(22) |  | WinRAR 文件夹或 WinRAR.exe 路径 | 留空自动检测注册表/Program Files
+| mojibakeFix  | set | 3.5(23) | 1 | 解压后检测文件名乱码 | 明显乱码时调用日文乱码处理软件
+| mojibakeExe  | set | 3.5(23) | %SmartZipDir%\日文乱码处理软件.exe | 乱码处理软件路径 | 可填 exe 或文件夹
 | delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 嵌套压缩包总是会被删除
 | delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`
 | hideRunSize  | set | 2.11(9) | 10 `MB` | 源大小 `<` `值`时隐藏界面运行 | 无干扰但稍慢 `0-100ms`
