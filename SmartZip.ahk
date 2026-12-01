@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.67
+;@Ahk2Exe-SetProductVersion 3.5.68
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 67
+buildVersion := 68
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/02 01:12:00"
+buileTime := "2026/12/02 03:22:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -131,10 +131,6 @@ class SmartZip
         this.parallel := 1
         this.copyTo := 0
         this.copyToDir := ""
-        this.winrarFallback := 1
-        this.winrarDir := ""
-        this.winrarExe := ""
-        this.unrarExe := ""
         this.bsdtarFallback := 1
         this.bsdtarExe := ""
         this.mojibakeFix := 1
@@ -553,7 +549,7 @@ class SmartZip
                             this.PassGuiClose()
                         }
                         case 3:
-                            if this.TryWinRAR(path, tmpDir, pass)
+                            if this.TryBsdtar(path, tmpDir, pass)
                             {
                                 FallbackSuccess()
                                 return
@@ -570,7 +566,7 @@ class SmartZip
 
                 if this.continue
                 {
-                    if this.TryWinRAR(path, tmpDir, pass)
+                    if this.TryBsdtar(path, tmpDir, pass)
                     {
                         FallbackSuccess()
                         return
@@ -609,7 +605,7 @@ class SmartZip
                     else if this.delSource || (pass && this.delWhenHasPass)
                         this.RecycleItem(path, A_LineNumber)
                 }
-                else if this.TryWinRAR(path, tmpDir, pass)
+                else if this.TryBsdtar(path, tmpDir, pass)
                 {
                     FallbackSuccess()
                     return
@@ -634,7 +630,7 @@ class SmartZip
                 success := IsSuccess()
                 if success && part = -1 && this.delWhenHasPass
                     this.RecycleItem(path, A_LineNumber)	;密码错误需手动输入密码
-                else if !success && this.TryWinRAR(path, tmpDir, pass)
+                else if !success && this.TryBsdtar(path, tmpDir, pass)
                 {
                     FallbackSuccess()
                     return
@@ -853,8 +849,6 @@ class SmartZip
         this.parallel := Max(1, Integer(ini.parallel || 1))
         this.copyTo := Integer(ini.copyTo || 0)
         this.copyToDir := RelativePath(ini.copyToDir || "")
-        this.winrarFallback := ini.winrarFallback = "" ? 1 : Integer(ini.winrarFallback)
-        this.winrarDir := RelativePath(ini.winrarDir || "")
         this.bsdtarFallback := ini.bsdtarFallback = "" ? 1 : Integer(ini.bsdtarFallback)
         this.bsdtarExe := RelativePath(ini.bsdtarExe || "")
         if !this.bsdtarExe
@@ -908,7 +902,6 @@ class SmartZip
         }
 
         this.fileSystemObject := ComObject("Scripting.FileSystemObject")
-        this.FindWinRAR()
         this.settingsLoaded := true
     }
 
@@ -1043,59 +1036,6 @@ class SmartZip
 
     FormatPassword(str) => StrLen(str) < 100 ? Trim(RegExReplace(str, "(\R*)")) : ""
 
-    FindWinRAR()
-    {
-        this.winrarExe := ""
-        this.unrarExe := ""
-        if !this.winrarFallback
-            return
-
-        dirs := []
-        if this.winrarDir
-            dirs.Push(this.winrarDir)
-        dirs.Push(A_ScriptDir "\WinRAR")
-
-        for key in ["HKLM\SOFTWARE\WinRAR", "HKLM\SOFTWARE\WOW6432Node\WinRAR", "HKCU\SOFTWARE\WinRAR"]
-        {
-            exe := ""
-            try exe := RegRead(key, "exe64")
-            if !exe
-                try exe := RegRead(key, "exe32")
-            if exe
-                dirs.Push(exe)
-        }
-
-        for base in [EnvGet("ProgramFiles"), EnvGet("ProgramFiles(x86)")]
-            if base
-                dirs.Push(base "\WinRAR")
-
-        for p in dirs
-        {
-            if DirExist(p)
-            {
-                if FileExist(p "\WinRAR.exe")
-                    this.winrarExe := p "\WinRAR.exe"
-                if FileExist(p "\UnRAR.exe")
-                    this.unrarExe := p "\UnRAR.exe"
-            } else if FileExist(p)
-            {
-                SplitPath(p, &fileName, &d)
-                if fileName = "UnRAR.exe"
-                {
-                    this.unrarExe := p
-                    if FileExist(d "\WinRAR.exe")
-                        this.winrarExe := d "\WinRAR.exe"
-                } else if fileName = "WinRAR.exe"
-                {
-                    this.winrarExe := p
-                    if FileExist(d "\UnRAR.exe")
-                        this.unrarExe := d "\UnRAR.exe"
-                }
-            }
-            if this.winrarExe || this.unrarExe
-                break
-        }
-    }
 
     IsArchiveExt(ext)
     {
@@ -1279,187 +1219,6 @@ class SmartZip
         this.passGui := ""
     }
 
-    TryWinRAR(path, tmpDir, pass)
-    {
-        if this.TryBsdtar(path, tmpDir, pass)
-            return true
-        if !this.winrarFallback
-            return false
-        if DirExist(path)
-            return false
-        if this.IsMp4File(path) && !this.IsArchiveFile(path)
-            return false
-        if !this.winrarExe && !this.unrarExe
-        {
-            this.failReason := (this.failReason ? this.failReason "；" : "") "未找到 WinRAR/UnRAR，无法尝试 fallback"
-            return false
-        }
-
-        SplitPath(path, &name, &dir, &ext, &nameNoExt)
-        targetExt := ""
-        for k, v in this.renameExtMap
-        {
-            if (k = ext)
-            {
-                targetExt := StrLower(v)
-                break
-            }
-        }
-        if !targetExt
-        {
-            ;7-Zip 失败后，源后缀本身是压缩包就强制再试 WinRAR/UnRAR；
-            ;不按文件头拦截，否则 WinRAR 能开的 ZIP 会被误跳过。
-            if this.IsArchiveExt(ext)
-                targetExt := StrLower(ext)
-            else
-                return false
-        }
-        if !this.IsArchiveExt(targetExt)
-            return false
-
-        candidates := [targetExt]
-        for v in ["zip", "rar"]
-        {
-            if this.IsArchiveExt(v) && v != StrLower(ext)
-            {
-                exists := false
-                for c in candidates
-                    if c = v
-                        exists := true
-                if !exists
-                    candidates.Push(v)
-            }
-        }
-
-        passPwd := ""
-        if RegExMatch(pass, '-p"(.*)"', &m)
-            passPwd := m[1]
-
-        pwds := [""]
-        seen := Map()
-        if passPwd
-        {
-            seen[passPwd] := true
-            pwds.Push(passPwd)
-        }
-        for p in this.password
-        {
-            if p && !seen.Has(p)
-            {
-                seen[p] := true
-                pwds.Push(p)
-            }
-        }
-
-        tried := ""
-        for candidate in candidates
-        {
-            if candidate = "zip" && !this.winrarExe
-                continue
-            if candidate = "rar" && !this.winrarExe && !this.unrarExe
-                continue
-
-            linkDir := A_Temp "\SmartZip_winrar_" A_TickCount "_" A_Index
-            try
-                DirCreate(linkDir)
-            catch
-                continue
-
-            linkPath := linkDir "\" nameNoExt "." candidate
-            if !this.CreateHardLink(linkPath, path)
-            {
-                try
-                    FileCopy(path, linkPath, 0)
-                catch
-                {
-                    try DirDelete(linkDir, 1)
-                    continue
-                }
-            }
-
-            isUnrar := (candidate = "rar" && this.unrarExe)
-            baseCmd := ""
-            if isUnrar
-                baseCmd := '"' this.unrarExe '" x -o+ -y'
-            else if this.winrarExe
-                baseCmd := '"' this.winrarExe '" x -o+ -y'
-            else
-            {
-                try DirDelete(linkDir, 1)
-                continue
-            }
-
-            totalPwd := pwds.Length
-            this.AddStep("WinRAR: 尝试 " totalPwd " 个候选密码（" candidate "）")
-            this.PassGuiShow("WinRAR", totalPwd)
-            pwdIdx := 0
-            for pwd in pwds
-            {
-                pwdIdx += 1
-                this.PassGuiUpdate(pwdIdx, totalPwd, "WinRAR")
-                try DirDelete(tmpDir, 1)
-                try DirCreate(tmpDir)
-
-                cmd := baseCmd
-                if pwd
-                    cmd .= ' -p"' pwd '"'
-                cmd .= ' "' linkPath '" "' tmpDir '\"'
-
-                pid := 0
-                ToolTip("解压引擎：WinRAR" (isUnrar ? " / UnRAR" : "") "（正在解压...）")
-                try
-                    Run(cmd, dir, "Hide", &pid)
-                catch
-                    pid := 0
-
-                if pid
-                {
-                    if isUnrar
-                    {
-                        start := A_TickCount
-                        while (A_TickCount - start) < 10000
-                        {
-                            if this.DirSize(tmpDir) > 0
-                                break
-                            if !ProcessExist(pid)
-                                break
-                            Sleep(200)
-                        }
-                        if this.DirSize(tmpDir) = 0 && !ProcessExist(pid)
-                        {
-                            try DirDelete(tmpDir, 1)
-                            continue
-                        }
-                    }
-
-                    try ProcessWaitClose(pid, 1800)
-                    if ProcessExist(pid)
-                        try ProcessClose(pid)
-                    ToolTip()
-                }
-
-                if this.DirSize(tmpDir) > 0
-                {
-                    this.AddStep("密码: " (pwd ? pwd : "（无密码）") "（第 " pwdIdx " / " totalPwd " 个，引擎 WinRAR）")
-                    if pwd && pwd != passPwd
-                        this.AddPass(pwd, false)
-                    try DirDelete(linkDir, 1)
-                    this.PassGuiClose()
-                    this.exitCode := 0
-                    this.failReason := ""
-                    return true
-                }
-            }
-            this.PassGuiClose()
-
-            try DirDelete(linkDir, 1)
-            tried .= (tried ? "/" : "") candidate "(" pwds.Length ")"
-            try DirDelete(tmpDir, 1)
-        }
-
-        this.failReason := (this.failReason ? this.failReason "；" : "") "已尝试 WinRAR 解压 " (tried ? tried : "（无可用目标后缀）") "，仍失败"
-        return false
-    }
 
     TryBsdtar(path, tmpDir, pass)
     {
@@ -3169,8 +2928,6 @@ class SmartZip
         text := RegExReplace(text, "[A-Za-z]:.SZ_\d+_\d+_\d+", "<tmp>")
         if this.HasOwnProp("7z") && this.7z
             text := StrReplace(text, this.7z, "7z.exe")
-        if this.HasOwnProp("winrarExe") && this.winrarExe
-            text := StrReplace(text, this.winrarExe, "WinRAR.exe")
         if this.HasOwnProp("bsdtarExe") && this.bsdtarExe
             text := StrReplace(text, this.bsdtarExe, "tar.exe")
         return text
@@ -3412,12 +3169,6 @@ Setting()
     lineGeneration()
     GuiCheckBox("partSkip", ini.partSkip, "跳过分卷压缩包", "第一卷会被解压,其他的跳过`n分卷不会自动删除", "Section")
     lineGeneration("xs")
-    GuiCheckBox("winrarFallback", ini.winrarFallback, "7-Zip 失败时尝试 WinRAR", "7-Zip 无法打开时，按 renameExt 目标后缀并尝试 .zip/.rar 调用 WinRAR/UnRAR", "Section")
-    set.AddText("xs", "WinRAR路径")
-    winrarEdit := set.AddEdit("vwinrarDir yp x150 w220 -Multi", ini.winrarDir)
-    winrarEdit.ToolTip := "可填 WinRAR 文件夹或 WinRAR.exe 完整路径`n留空自动检测；支持 %SmartZipDir% 相对路径"
-    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "WinRAR.exe"), p ? winrarEdit.Value := p : ""))
-    set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? winrarEdit.Value := p : ""))
     GuiUpDownEdit("successPercent", "判断解压成功百分比", ini.successPercent, 100, "部分文件可能解压后大小会小于源文件`n只要解压到一定百分比就判断解压成功", "xs")
     set.AddText("xs")
     lineGeneration("xs")
@@ -3916,8 +3667,6 @@ class ini
             parallel: [2, "set"],
             copyTo: [0, "set"],
             copyToDir: ["", "set"],
-            winrarFallback: [1, "set"],
-            winrarDir: ["", "set"],
             bsdtarFallback: [1, "set"],
             bsdtarExe: ["%SystemRoot%\System32\tar.exe", "set"],
             logMax: [100, "set"],
@@ -4029,8 +3778,6 @@ IniCreate()
         ini.setWrite("parallel", 2)
         ini.setWrite("copyTo", 0)
         ini.setWrite("copyToDir")
-        ini.setWrite("winrarFallback", 1)
-        ini.setWrite("winrarDir")
         ini.setWrite("bsdtarFallback", 1)
         ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
         ini.setWrite("logMax", 100)
@@ -4116,10 +3863,6 @@ IniCreate()
             ini.setWrite("copyTo", 0)
         if ini.Read("copyToDir", , "set") = ""
             ini.setWrite("copyToDir")
-        if ini.Read("winrarFallback", , "set") = ""
-            ini.setWrite("winrarFallback", 1)
-        if ini.Read("winrarDir", , "set") = ""
-            ini.setWrite("winrarDir")
         if ini.Read("bsdtarFallback", , "set") = ""
             ini.setWrite("bsdtarFallback", 1)
         if ini.Read("bsdtarExe", , "set") = ""
