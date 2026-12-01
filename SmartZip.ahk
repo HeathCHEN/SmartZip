@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.66
+;@Ahk2Exe-SetProductVersion 3.5.67
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 66
+buildVersion := 67
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/02 01:05:00"
+buileTime := "2026/12/02 01:12:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -3012,8 +3012,10 @@ class SmartZip
         if !this.currentLog
             return
         text := SubStr(text, 1, 2000)
-        if this.currentLog.steps.Length && this.currentLog.steps[this.currentLog.steps.Length] = text
+        ; 每一步带时间戳（去重时忽略时间戳）
+        if this.currentLog.steps.Length && RegExReplace(this.currentLog.steps[this.currentLog.steps.Length], "^\d\d:\d\d:\d\d ", "") = text
             return
+        text := FormatTime(A_Now, "HH:mm:ss") " " text
         this.currentLog.steps.Push(text)
         try
             FileAppend(StrReplace(StrReplace(text, "`r`n", "`n"), "`n", " / ") "`n", this.RunFilePath(), "UTF-8")
