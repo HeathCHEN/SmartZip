@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.64
+;@Ahk2Exe-SetProductVersion 3.5.65
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 64
+buildVersion := 65
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/02 00:05:00"
+buileTime := "2026/12/02 00:52:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -2428,9 +2428,16 @@ class SmartZip
             SetTimer(WinGetPID, 10)
         else if !this.guiShow
             this.cmdHide := true
-        ToolTip("解压引擎：7-Zip（" (is7z ? "7z" : "7zG") "）")
-        this.exitCode := RunWait((is7z ? this.7z : this.7zG) ' ' xa ' "' path args, , hide ? "hide" : "")
-        ToolTip()
+        ;解压引擎直接写进 7zG 窗口标题，不再单独弹一个悬浮提示
+        if !is7z
+            SetTimer(EngineTitle, 10)
+        try
+            this.exitCode := RunWait((is7z ? this.7z : this.7zG) ' ' xa ' "' path args, , hide ? "hide" : "")
+        finally
+        {
+            if !is7z
+                SetTimer(EngineTitle, 0)
+        }
 
         SetTimer(WinGetPID, 0)
         if log
@@ -2465,6 +2472,22 @@ class SmartZip
                 try
                     size := ControlGetText("Static15", "ahk_pid " this.pid)
                 return size
+            }
+        }
+
+        EngineTitle()
+        {
+            if !this.pid
+                return
+            DetectHiddenWindows(1)
+            try
+            {
+                if !(hwnd := WinExist("ahk_pid " this.pid))
+                    return
+                suffix := " · 7-Zip（7zG）"
+                title := WinGetTitle(hwnd)
+                if !InStr(title, suffix)
+                    WinSetTitle(title suffix, hwnd)
             }
         }
     }
