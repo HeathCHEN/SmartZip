@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.65
+;@Ahk2Exe-SetProductVersion 3.5.66
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 65
+buildVersion := 66
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/02 00:52:00"
+buileTime := "2026/12/02 01:05:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -1813,41 +1813,202 @@ class SmartZip
             return
         }
 
-        destPrefix := RTrim(destRoot, "\") "\"
         sep := SubStr(destRoot, -1) = "\" ? "" : "\"
 
+        ; 先收集待复制项（跳过位于目标内部的、已复制过的）
+        pending := []
         for src in this.outputs
         {
             if !FileExist(src) || this.copied.Has(src)
                 continue
-
             srcPrefix := RTrim(src, "\") "\"
-            if DirExist(src) && InStr(destPrefix, srcPrefix) = 1
+            if DirExist(src) && InStr(RTrim(destRoot, "\") "\", srcPrefix) = 1
             {
                 this.AddFailure(src, "复制目标文件夹位于源文件夹内部，已跳过复制")
                 continue
             }
-
-            SplitPath(src, &name)
-            if !name
-                continue
-            dest := this.PathDupl(destRoot sep name, DirExist(src))
-
-            try
-            {
-                if DirExist(src)
-                    DirCopy(src, dest, 1)
-                else
-                    FileCopy(src, dest, 1)
-                this.AddStep("复制: " dest)
-            }
-            catch as err
-            {
-                this.AddStep("复制失败: " dest "（" err.Message "）")
-                this.AddFailure(src, "复制到指定文件夹失败：" err.Message)
-            }
-            this.copied[src] := true
+            pending.Push(src)
         }
+        if !pending.Length
+            return
+
+        ; 统计总量，进度条按字节走
+        totalFiles := 0, totalBytes := 0
+        for src in pending
+        {
+            if DirExist(src)
+            {
+                totalFiles += this.FileCount(src)
+                totalBytes += this.DirSize(src)
+            }
+            else
+            {
+                totalFiles += 1
+                totalBytes += FileGetSize(src)
+            }
+        }
+
+        this.AddStep("开始复制: " destRoot "（" totalFiles " 个文件 / " this.SizeText(totalBytes) "）")
+
+        this.copyCancelled := false
+        ui := this.CopyGuiShow(destRoot, totalFiles, totalBytes)
+        startTick := A_TickCount
+        lastTick := 0, copiedFiles := 0, copiedBytes := 0, failCount := 0
+        cancelled := false
+
+        try
+        {
+            for src in pending
+            {
+                if this.copyCancelled
+                {
+                    cancelled := true
+                    break
+                }
+                SplitPath(src, &name)
+                if !name
+                    continue
+                dest := this.PathDupl(destRoot sep name, DirExist(src))
+                try
+                {
+                    if DirExist(src)
+                    {
+                        base := RTrim(src, "\")
+                        DirCreate(dest)
+                        loop files, base "\*.*", "RDF"
+                        {
+                            if this.copyCancelled
+                                break
+                            from := RTrim(A_LoopFilePath, "\")
+                            rel := LTrim(SubStr(from, StrLen(base) + 1), "\")
+                            target := dest (rel ? "\" rel : "")
+                            if DirExist(from)
+                                DirCreate(target)
+                            else
+                            {
+                                SplitPath(target, , &tDir)
+                                if !DirExist(tDir)
+                                    DirCreate(tDir)
+                                FileCopy(from, target, 1)
+                                copiedFiles += 1
+                                copiedBytes += A_LoopFileSize
+                                if (A_TickCount - lastTick > 80)
+                                {
+                                    lastTick := A_TickCount
+                                    this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, rel)
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        size := FileGetSize(src)
+                        if (size >= 33554432)
+                        {
+                            ; 大文件分块复制，让进度条持续走动
+                            inF := FileOpen(src, "r")
+                            outF := FileOpen(dest, "w")
+                            buf := Buffer(4194304)
+                            remain := size
+                            while (remain > 0 && !this.copyCancelled)
+                            {
+                                n := inF.RawRead(buf, Min(4194304, remain))
+                                if (n <= 0)
+                                    break
+                                outF.RawWrite(buf, n)
+                                remain -= n
+                                copiedBytes += n
+                                if (A_TickCount - lastTick > 80)
+                                {
+                                    lastTick := A_TickCount
+                                    this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, name)
+                                }
+                            }
+                            inF.Close()
+                            outF.Close()
+                            if (remain > 0 && !this.copyCancelled)
+                                throw Error("复制中断，剩余 " remain " 字节")
+                            copiedFiles += 1
+                        }
+                        else
+                        {
+                            FileCopy(src, dest, 1)
+                            copiedFiles += 1
+                            copiedBytes += size
+                            this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, name)
+                        }
+                    }
+                    if this.copyCancelled
+                        cancelled := true
+                    else
+                        this.AddStep("复制: " dest)
+                }
+                catch as err
+                {
+                    failCount += 1
+                    this.AddStep("复制失败: " dest "（" err.Message "）")
+                    this.AddFailure(src, "复制到指定文件夹失败：" err.Message)
+                }
+                this.copied[src] := true
+                if cancelled || this.copyCancelled
+                {
+                    cancelled := true
+                    break
+                }
+            }
+        }
+        finally
+        {
+            try ui.gui.Destroy()
+        }
+
+        elapsed := Round((A_TickCount - startTick) / 1000, 1)
+        if cancelled
+            this.AddStep("复制已取消: 已复制 " copiedFiles " / " totalFiles " 个文件（" this.SizeText(copiedBytes) "）")
+        else if failCount
+            this.AddStep("复制结束: " copiedFiles " 个文件 / " this.SizeText(copiedBytes) "，失败 " failCount " 项，用时 " elapsed " 秒")
+        else
+            this.AddStep("复制完成: " copiedFiles " 个文件 / " this.SizeText(copiedBytes) "，用时 " elapsed " 秒")
+    }
+
+    SizeText(bytes)
+    {
+        if (bytes >= 1073741824)
+            return Round(bytes / 1073741824, 1) " GB"
+        if (bytes >= 1048576)
+            return Round(bytes / 1048576, 1) " MB"
+        if (bytes >= 1024)
+            return Round(bytes / 1024, 1) " KB"
+        return bytes " 字节"
+    }
+
+    CopyGuiShow(dest, totalFiles, totalBytes)
+    {
+        g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在复制")
+        g.SetFont("s10")
+        g.AddText("w460", "复制到：" dest)
+        info := g.AddText("w460", totalFiles " 个文件 / " this.SizeText(totalBytes))
+        cur := g.AddText("w460", "正在准备…")
+        bar := g.AddProgress("w460 h16 Range0-100")
+        g.AddButton("w100", "取消").OnEvent("Click", (*) => this.copyCancelled := true)
+        g.OnEvent("Close", (*) => this.copyCancelled := true)
+        g.Show("w500 h170 Center NoActivate")
+        return { gui: g, info: info, cur: cur, bar: bar }
+    }
+
+    CopyGuiUpdate(ui, files, totalFiles, bytes, totalBytes, name)
+    {
+        if !ui
+            return
+        pct := 0
+        if (totalBytes > 0)
+            pct := Round(bytes / totalBytes * 100)
+        else if (totalFiles > 0)
+            pct := Round(files / totalFiles * 100)
+        ui.bar.Value := Min(100, Max(0, pct))
+        ui.info.Value := files " / " totalFiles " 个文件 · " this.SizeText(bytes) " / " this.SizeText(totalBytes)
+        ui.cur.Value := "正在复制：" (StrLen(name) > 56 ? "…" SubStr(name, -55) : name)
+        Sleep(1)
     }
 
     WriteResult()
