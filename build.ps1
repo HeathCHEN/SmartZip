@@ -71,6 +71,16 @@ if (Test-Path (Join-Path $repo '日文乱码处理软件.exe')) {
     Write-Warning '未找到 日文乱码处理软件.exe，自动乱码处理不可用'
 }
 
+# 随包带一份 bsdtar(tar.exe)：用户机器上没有或没指定路径时直接用它
+$sysRoot = [Environment]::GetFolderPath('Windows')
+if (-not $sysRoot) { $sysRoot = 'C:\Windows' }
+$tarSource = Join-Path $sysRoot 'System32\tar.exe'
+if (Test-Path $tarSource) {
+    Copy-Item $tarSource (Join-Path $package 'tar.exe') -Force
+} else {
+    Write-Warning '未找到系统 tar.exe，bsdtar 兜底只能依赖用户本机'
+}
+
 Copy-Item $SevenZipSource (Join-Path $package '7-zip') -Recurse
 Remove-Item (Join-Path $package '7-zip\Uninstall.exe') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $package '7-zip\descript.ion') -Force -ErrorAction SilentlyContinue
@@ -89,6 +99,9 @@ if (-not $NoDeploy) {
     Copy-Item (Join-Path $package 'ico.ico') $DeployDir -Force
     if (Test-Path (Join-Path $package '日文乱码处理软件.exe')) {
         Copy-Item (Join-Path $package '日文乱码处理软件.exe') $DeployDir -Force
+    }
+    if (Test-Path (Join-Path $package 'tar.exe')) {
+        Copy-Item (Join-Path $package 'tar.exe') $DeployDir -Force
     }
     foreach ($doc in @('使用说明.txt', '更新说明.txt', 'README.md', 'ini.md')) {
         Copy-Item (Join-Path $package $doc) $DeployDir -Force

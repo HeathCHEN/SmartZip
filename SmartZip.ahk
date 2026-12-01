@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.68
+;@Ahk2Exe-SetProductVersion 3.5.69
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 68
+buildVersion := 69
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/02 03:22:00"
+buileTime := "2026/12/02 03:50:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -851,10 +851,14 @@ class SmartZip
         this.copyToDir := RelativePath(ini.copyToDir || "")
         this.bsdtarFallback := ini.bsdtarFallback = "" ? 1 : Integer(ini.bsdtarFallback)
         this.bsdtarExe := RelativePath(ini.bsdtarExe || "")
-        if !this.bsdtarExe
-            this.bsdtarExe := A_WinDir "\System32\tar.exe"
         if DirExist(this.bsdtarExe)
             this.bsdtarExe := this.bsdtarExe "\tar.exe"
+        ; 没设置或指向的文件不存在时，优先用随包带的 tar.exe
+        if !this.bsdtarExe || !FileExist(this.bsdtarExe)
+            if FileExist(A_ScriptDir "\tar.exe")
+                this.bsdtarExe := A_ScriptDir "\tar.exe"
+        if !this.bsdtarExe || !FileExist(this.bsdtarExe)
+            this.bsdtarExe := A_WinDir "\System32\tar.exe"
         this.logMax := Max(1, Integer(ini.logMax || 100))
         this.mojibakeFix := ini.mojibakeFix = "" ? 1 : Integer(ini.mojibakeFix)
         this.mojibakeExe := this.MojibakeExePath()
@@ -3162,7 +3166,7 @@ Setting()
     GuiCheckBox("bsdtarFallback", ini.bsdtarFallback, "7-Zip 失败时尝试 bsdtar/libarchive", "使用 Windows 自带 tar.exe/libarchive 处理 7-Zip 打不开的 ZIP；支持密码列表", "Section")
     set.AddText("xs", "bsdtar路径")
     bsdtarEdit := set.AddEdit("vbsdtarExe yp x150 w220 -Multi", ini.bsdtarExe)
-    bsdtarEdit.ToolTip := "默认 %SystemRoot%\System32\tar.exe"
+    bsdtarEdit.ToolTip := "默认用随包自带的 tar.exe（%SmartZipDir%\tar.exe）；清空或文件缺失时先用随包的，再回退系统 System32\tar.exe"
     set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? bsdtarEdit.Value := p : ""))
 
     Tab.UseTab(3)
@@ -3668,7 +3672,7 @@ class ini
             copyTo: [0, "set"],
             copyToDir: ["", "set"],
             bsdtarFallback: [1, "set"],
-            bsdtarExe: ["%SystemRoot%\System32\tar.exe", "set"],
+            bsdtarExe: ["%SmartZipDir%\tar.exe", "set"],
             logMax: [100, "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
@@ -3779,7 +3783,7 @@ IniCreate()
         ini.setWrite("copyTo", 0)
         ini.setWrite("copyToDir")
         ini.setWrite("bsdtarFallback", 1)
-        ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
+        ini.setWrite("bsdtarExe", "%SmartZipDir%\tar.exe")
         ini.setWrite("logMax", 100)
         ini.setWrite("mojibakeFix", 1)
         ini.setWrite("mojibakeExe", "%SmartZipDir%\日文乱码处理软件.exe")
@@ -3866,7 +3870,7 @@ IniCreate()
         if ini.Read("bsdtarFallback", , "set") = ""
             ini.setWrite("bsdtarFallback", 1)
         if ini.Read("bsdtarExe", , "set") = ""
-            ini.setWrite("bsdtarExe", "%SystemRoot%\System32\tar.exe")
+            ini.setWrite("bsdtarExe", "%SmartZipDir%\tar.exe")
         if ini.Read("logMax", , "set") = ""
             ini.setWrite("logMax", 100)
         if ini.Read("mojibakeFix", , "set") = ""
