@@ -5,9 +5,9 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.50
+;@Ahk2Exe-SetProductVersion 3.5.54
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 50
+buildVersion := 54
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/11/30 15:30:00"
@@ -2886,22 +2886,17 @@ Setting()
     donateBtn.ToolTip := "如软件对您有帮助,可考虑捐助"
 
     Tab.UseTab(7)
-    lineGeneration
-    set.AddText("", "每个外层文件一条日志；嵌套解压合并；记录密码、引擎、renameExt、输出数量/大小和错误。")
-    zip.logEdit := set.AddEdit("vlogView w700 r16 ReadOnly -Wrap +VScroll", "")
-    lineGeneration("xs")
-    GuiNum("logMax", "保留条数", ini.logMax, 9999, "超过条数时删除最旧记录；默认 100", 10)
-    set.AddButton("x250 yp", "清空日志").OnEvent("Click", (*) => zip.ClearLog())
-    set.AddButton("x340 yp", "打开日志文件").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.log"))
-    lineGeneration("xs")
-    GuiCheckBox("cmdLog", ini.cmdLog, "启用调试日志（命令行）", "写入 log.txt 的命令行明细；与上方用户日志独立", "x10 y+10")
-    GuiNum("logLevel", "调试等级", ini.logLevel, 5, "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5", 370)
-    lineGeneration("xs")
-    GuiNum("hideRunSize", "隐藏运行MB", ini.hideRunSize, 3600, "源文件大小小于此值的隐藏运行", 10)
-    GuiNum("parallel", "同时解压数", ini.parallel, 16, "同时运行数量；建议 2-4", 370)
-    lineGeneration("xs")
-    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x10 y+10")
-    lineGeneration("xs")
+    set.AddText("x20 y20", "每个外层文件一条日志；嵌套解压合并；记录密码、引擎、renameExt、输出数量/大小和错误。")
+    logMaxEdit := GuiNum("logMax", "保留条数", ini.logMax, 9999, "超过条数时删除最旧记录；默认 100", 20, 60)
+    set.AddButton("x240 y56 w90", "清空日志").OnEvent("Click", (*) => zip.ClearLog())
+    set.AddButton("x340 y56 w110", "打开日志文件").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.log"))
+    zip.logEdit := set.AddEdit("vlogView x20 y90 w1000 h400 ReadOnly -Wrap +VScroll", "")
+    set.Add("GroupBox", "x20 y510 w1000 h160", "调试与运行")
+    GuiCheckBox("cmdLog", ini.cmdLog, "启用调试日志（命令行）", "写入 log.txt 的命令行明细；与上方用户日志独立", "x40 y540")
+    GuiNum("logLevel", "调试等级", ini.logLevel, 5, "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5", 520, 540)
+    GuiNum("hideRunSize", "隐藏运行MB", ini.hideRunSize, 3600, "源文件大小小于此值的隐藏运行", 40, 585)
+    GuiNum("parallel", "同时解压数", ini.parallel, 16, "同时运行数量；建议 2-4", 520, 585)
+    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x40 y630")
     if FileExist(A_ScriptDir "\log.txt")
         set.AddButton("", "查看调试日志").OnEvent("Click", (*) => Run(A_ScriptDir "\log.txt"))
     if FileExist(A_ScriptDir "\cmdLog.txt")
@@ -2946,6 +2941,7 @@ Setting()
 
     Apply(GuiCtrlObj, Info)
     {
+        zip.logMax := Max(1, Integer(logMaxEdit.Value))
         v := set.Submit(false)
         for i, n in v.OwnProps()
             if ini.%i% != n
@@ -3092,10 +3088,10 @@ Setting()
         return v
     }
 
-    GuiNum(var, title, choose, rangeMax, tips, x)
+    GuiNum(var, title, choose, rangeMax, tips, x, y := 0)
     {
-        set.AddText("x" x " yp", title)
-        v := set.AddEdit("v" var " Number yp x" (x + 140) " w60", choose)
+        set.AddText("x" x (y ? " y" y : " yp"), title)
+        v := set.AddEdit("v" var " Number x" (x + 140) (y ? " y" (y - 4) : " yp") " w60", choose)
         set.AddUpDown("+0x80 Range0-" rangeMax, choose)
         v.ToolTip := tips
         return v
