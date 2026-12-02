@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.1
+;@Ahk2Exe-SetProductVersion 4.0.2
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 1
+buildVersion := 2
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 00:18:00"
+buileTime := "2026/12/03 00:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -332,10 +332,19 @@ class SmartZip
             ExitApp
     }
 
+    ScheduleSourceDelete(path, pass, part, isNested)
+    {
+        if isNested || part != -1
+            return
+        if this.delSource || (pass && this.delWhenHasPass)
+            this.pendingDeleteSources.Push(path)
+    }
+
     Unzip(loopPath := "")
     {
         if !loopPath
         {
+            this.pendingDeleteSources := []
             if !this.settingsLoaded
                 this.LoadUnzipSettings()
             arr := this.arr
@@ -512,6 +521,19 @@ class SmartZip
                 this.CopyOutputs()
         }
 
+        ;只有整次处理没有任何错误、跳过、取消或复制问题时，才删除源文件
+        if !this.worker && this.pendingDeleteSources.Length
+        {
+            clean := !this.failures.Length && !this.skips.Length && !this.copyFailed && !this.copyWasCancelled && !this.copyWasSkipped && !this.mojibakeSkippedCopy && !this.wasCancelled
+            if clean
+            {
+                for src in this.pendingDeleteSources
+                    if FileExist(src)
+                        this.RecycleItem(src, A_LineNumber)
+            }
+            this.pendingDeleteSources := []
+        }
+
         if !this.worker && !this.resultNotify
         {
             if this.failures.Length
@@ -636,8 +658,8 @@ class SmartZip
                         return
                     if loopPath
                         this.RecycleItem(path, A_LineNumber, true)
-                    else if this.delSource || (pass && this.delWhenHasPass)
-                        this.RecycleItem(path, A_LineNumber)
+                    else
+                        this.ScheduleSourceDelete(path, pass, part, loopPath)
                 }
                 else if this.TryWinRAR(path, tmpDir, pass)
                 {
@@ -662,8 +684,13 @@ class SmartZip
                 }
 
                 success := IsSuccess()
-                if success && part = -1 && this.delWhenHasPass
-                    this.RecycleItem(path, A_LineNumber)	;密码错误需手动输入密码
+                if success && part = -1
+                {
+                    if loopPath
+                        this.RecycleItem(path, A_LineNumber, true)
+                    else if this.delSource || this.delWhenHasPass
+                        this.ScheduleSourceDelete(path, "manual", part, loopPath)	;密码错误需手动输入密码
+                }
                 else if !success && this.TryWinRAR(path, tmpDir, pass)
                 {
                     FallbackSuccess()
@@ -677,8 +704,8 @@ class SmartZip
                     return
                 if loopPath
                     this.RecycleItem(path, A_LineNumber, true)
-                else if this.delSource || (pass && this.delWhenHasPass)
-                    this.RecycleItem(path, A_LineNumber)
+                else
+                    this.ScheduleSourceDelete(path, pass, part, loopPath)
             }
 
             TrackPass()
@@ -4086,8 +4113,8 @@ Setting()
     lineGeneration("xs")
     GuiCheckBox("nesting", ini.nesting, "解压嵌套压缩包", "解压成功删除源文件,只针对单文件")
     GuiCheckBox("nestingMuilt", ini.nestingMuilt, "解压嵌套文件夹", "只检查第一层文件夹,解压成功删除源文件", "x+170 yp")
-    GuiCheckBox("delSource", ini.delSource, "解压后删除源文件", "仅在解压成功时删除")
-    GuiCheckBox("delWhenHasPass", ini.delWhenHasPass, "仅删除包含密码的源文件", "不需要选中 解压后删除源文件", "yp x+90")
+    GuiCheckBox("delSource", ini.delSource, "解压后删除源文件", "仅在整个处理流程没有失败、跳过、取消或复制问题时删除")
+    GuiCheckBox("delWhenHasPass", ini.delWhenHasPass, "仅删除包含密码的源文件", "不需要选中 解压后删除源文件；有错误、跳过或复制问题时保留源文件", "yp x+90")
 
     GuiCheckBox("autoAddPass", ini.autoAddPass, "自动添加密码", "在7-Zip输入密码框选中显示密码保存")
     GuiCheckBox("resultNotify", ini.resultNotify, "解压结果通知", "解压结束或失败后弹框显示最终结果和处理过程`n失败详情会合并到这个弹框里", "x+190 yp")

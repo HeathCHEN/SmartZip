@@ -40,8 +40,8 @@
 | winrarDir  | set | 3.5(22) |  | WinRAR 文件夹或 WinRAR.exe 路径 | 留空自动检测注册表/Program Files
 | mojibakeFix  | set | 3.5(23) | 1 | 解压后检测文件名乱码 | 明显乱码时调用日文乱码处理软件
 | mojibakeExe  | set | 3.5(23) | %SmartZipDir%\日文乱码处理软件.exe | 乱码处理软件路径 | 可填 exe 或文件夹
-| delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 嵌套压缩包总是会被删除
-| delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`
+| delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 仅整次处理无错误、无跳过、无复制问题时删除；嵌套压缩包总是会被删除
+| delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`；仅整次处理无错误时删除
 | hideRunSize  | set | 2.11(9) | 10 `MB` | 源大小 `<` `值`时隐藏界面运行 | 无干扰但稍慢 `0-100ms`
 | successPercent  | set | 2.0(0) | 10 `MB` | 判断是否解压成功 | `源大小 - 目标大小 > 源大小 * 10%`
 | successMinSize  | set | 2.12(10) | 10 `KB` | 判断是否解压成功 | `源大小 < 10kb` (可测试压缩只有一个链接的txt比较大小)
