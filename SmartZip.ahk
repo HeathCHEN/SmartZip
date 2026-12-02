@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.9
+;@Ahk2Exe-SetProductVersion 4.1.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 9
-MainVersion := "4.0"
+buildVersion := 10
+MainVersion := "4.1"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:31:00"
+buileTime := "2026/12/03 01:35:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -2042,7 +2042,7 @@ class SmartZip
         ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
         if !FileExist(ps)
             ps := "powershell.exe"
-        current := MainVersion "." buildVersion
+        current := MainVersion
         resultFile := A_Temp "\SmartZip_update_" DllCall("GetCurrentProcessId") ".txt"
         try FileDelete(resultFile)
 
@@ -4257,7 +4257,7 @@ Setting()
 
     Tab.UseTab(7)
     set.AddText()
-    set.AddText("", app " " MainVersion " (" buildVersion ")")
+    set.AddText("", app " " MainVersion)
     lineGeneration
     set.AddText("", "修改时间 " buileTime)
     lineGeneration

@@ -27,7 +27,7 @@ jobs:
           $source = Get-Content SmartZip.ahk -Raw
           $main = [regex]::Match($source, 'MainVersion\s*:=\s*"([^"]+)"').Groups[1].Value
           $build = [regex]::Match($source, 'buildVersion\s*:=\s*(\d+)').Groups[1].Value
-          $version = "$main.$build"
+          $version = $main
           $tag = "${{ github.ref_name }}".TrimStart('v')
           if ($tag -ne $version) { throw "Tag '$tag' does not match source version '$version'" }
           "VERSION=$version" >> $env:GITHUB_ENV
@@ -43,10 +43,8 @@ jobs:
           "@ | Set-Content ci.ini -Encoding UTF8
           .\build.ps1 -NoDeploy -IniSource .\ci.ini
           $src = "Releases/SmartZip_$env:MAIN.zip"
-          $dst = "Releases/SmartZip_$env:VERSION.zip"
           if (!(Test-Path $src)) { throw "Missing $src" }
-          Copy-Item $src $dst -Force
-          "ASSET=$dst" >> $env:GITHUB_ENV
+          "ASSET=$src" >> $env:GITHUB_ENV
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

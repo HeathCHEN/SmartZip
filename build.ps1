@@ -67,7 +67,7 @@ Copy-Item (Join-Path $repo 'packaging\使用说明.txt') $package
 Copy-Item (Join-Path $repo 'packaging\更新说明.txt') $package
 Copy-Item (Join-Path $repo 'Update.ps1') $package
 $featureDoc = Get-Content (Join-Path $repo 'packaging\功能说明.md') -Raw
-$featureDoc = $featureDoc.Replace('{{VERSION}}', "$mainVersion（build $buildVersion）")
+$featureDoc = $featureDoc.Replace('{{VERSION}}', $mainVersion)
 Set-Content -Path (Join-Path $package '功能说明.md') -Value $featureDoc -Encoding UTF8
 $pkgReadme = Get-Content (Join-Path $package 'README.md') -Raw
 $pkgReadme = $pkgReadme.Replace('packaging/功能说明.md', '功能说明.md')
