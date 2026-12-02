@@ -118,16 +118,40 @@ function Copy-PackageItem {
     }
 }
 
+$mutex = $null
 $temp = $null
+$exePath = $null
+$oldExePath = $null
+try {
+    $mutex = New-Object System.Threading.Mutex($false, 'Global\SmartZipUpdate')
+    if (-not $mutex.WaitOne(0)) {
+        Write-UpdateLog '已有另一个更新进程在运行，退出'
+        exit 3
+    }
+} catch {
+    $mutex = $null
+}
+
 try {
     if (-not $InstallDir -or -not (Test-Path -LiteralPath $InstallDir)) {
         throw "安装目录不存在: $InstallDir"
     }
+    $exePath = Join-Path $InstallDir 'SmartZip.exe'
     Write-UpdateLog "开始更新到 $Version，来源 $Url"
 
     if ($WaitPid -gt 0) {
         try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction Stop }
         catch { Start-Sleep -Seconds 1 }
+    }
+
+    #等待同一个安装目录下的其他 SmartZip 实例退出，避免覆盖 exe 时被占用
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        $running = @(Get-Process -Name 'SmartZip' -ErrorAction SilentlyContinue | Where-Object {
+            try { $_.Path -and ($_.Path -ieq $exePath) } catch { $false }
+        })
+        if ($running.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 500
     }
 
     $probe = Join-Path $InstallDir '.smartzip_write_test'
@@ -156,8 +180,18 @@ try {
     Write-UpdateLog '下载更新包'
     $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
     if (Test-Path -LiteralPath $curl) {
-        & $curl -L --fail --retry 3 --connect-timeout 20 --max-time 600 -sS -o $zip $Url
-        if ($LASTEXITCODE -ne 0) { throw "curl 下载失败，退出码 $LASTEXITCODE" }
+        $downloaded = $false
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            & $curl -L --fail --retry 3 --retry-delay 2 --retry-connrefused --connect-timeout 20 --max-time 600 -sS -o $zip $Url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $zip) -and (Get-Item -LiteralPath $zip).Length -gt 0) {
+                $downloaded = $true
+                break
+            }
+            Write-UpdateLog "下载失败，重试 $attempt / 3（curl 退出码 $LASTEXITCODE）"
+            Start-Sleep -Seconds 3
+        }
+        if (-not $downloaded) { throw 'curl 下载失败（已重试 3 次）' }
     } else {
         Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
     }
@@ -179,6 +213,17 @@ try {
         }
     }
 
+    #运行中的 exe 不能直接覆盖，先改名让出文件名，失败时再恢复
+    if (Test-Path -LiteralPath $exePath) {
+        $oldExePath = Join-Path $backup 'SmartZip.exe.old'
+        try {
+            Move-Item -LiteralPath $exePath -Destination $oldExePath -Force
+            Write-UpdateLog '已将旧 SmartZip.exe 改名备份'
+        } catch {
+            Write-UpdateLog ("无法改名旧 SmartZip.exe: " + $_.Exception.Message)
+        }
+    }
+
     Write-UpdateLog '复制新版本（保留 SmartZip.ini）'
     foreach ($item in Get-ChildItem -LiteralPath $source -Force) {
         if ($item.Name -ieq 'SmartZip.ini') { continue }
@@ -186,7 +231,18 @@ try {
             Write-UpdateLog '保留现有 7-zip 目录（避免 7z.dll 占用）'
             continue
         }
-        Copy-PackageItem -Source $item.FullName -Destination (Join-Path $InstallDir $item.Name)
+        $itemCopied = $false
+        for ($attempt = 1; $attempt -le 5; $attempt++) {
+            try {
+                Copy-PackageItem -Source $item.FullName -Destination (Join-Path $InstallDir $item.Name)
+                $itemCopied = $true
+                break
+            } catch {
+                if ($attempt -eq 5) { throw }
+                Write-UpdateLog ("复制 $($item.Name) 失败，重试 $attempt / 5: " + $_.Exception.Message)
+                Start-Sleep -Seconds 1
+            }
+        }
     }
 
     Write-UpdateLog '启动新版本'
@@ -199,9 +255,16 @@ try {
     if ($temp -and (Test-Path -LiteralPath $temp)) {
         Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
-    $startExe = Join-Path $InstallDir 'SmartZip.exe'
-    if (Test-Path -LiteralPath $startExe) {
-        Start-Process -FilePath $startExe -WorkingDirectory $InstallDir
+    if ($oldExePath -and -not (Test-Path -LiteralPath $exePath) -and (Test-Path -LiteralPath $oldExePath)) {
+        try { Move-Item -LiteralPath $oldExePath -Destination $exePath -Force } catch {}
+    }
+    if ($exePath -and (Test-Path -LiteralPath $exePath)) {
+        Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
     }
     exit 1
+} finally {
+    if ($mutex) {
+        try { $mutex.ReleaseMutex() } catch {}
+        try { $mutex.Dispose() } catch {}
+    }
 }
