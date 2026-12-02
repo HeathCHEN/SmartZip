@@ -5197,6 +5197,46 @@ IniCreate()
         }
     }
 
+    EnsureIniCoreDefaults()
+
     if !iniExist || version != buildVersion
         ini.setWrite("version", buildVersion)
+}
+
+EnsureIniCoreDefaults()
+{
+    ;旧版/下载版 ini 可能只有 [set]，缺少扩展名和命令行判断规则，补齐但不覆盖已有配置
+    if ini.Read(1, , "ext") = ""
+    {
+        exts := ["zip", "rar", "7z", "001", "cab", "bz2", "gz", "gzip", "tar"]
+        for i, e in exts
+            ini.Write(e, i, "ext")
+    }
+    if ini.Read(1, , "extExp") = ""
+    {
+        for i, e in ["^\d+$", "zi", "7", "z"]
+            ini.Write(e, i, "extExp")
+    }
+    if ini.Read(1, , "extForOpen") = ""
+    {
+        for i, e in ["iso", "apk", "wim", "exe"]
+            ini.Write(e, i, "extForOpen")
+    }
+    if ini.Read(1, , "unZipCheckError") = ""
+    {
+        for i, e in ["Wrong password<--->1", "Cannot open encrypted archive<--->1", "No files to process<--->1", "ERROR:<--->10"]
+            ini.Write(e, i, "unZipCheckError")
+    }
+    if ini.Read(1, , "unZipCheckSuccess") = ""
+        ini.Write("Everything is Ok<--->1", 1, "unZipCheckSuccess")
+    if ini.Read(1, , "openZipCheckError") = ""
+    {
+        ini.Write("Errors: 1<--->1", 1, "openZipCheckError")
+        ini.Write("ERROR:<--->1", 2, "openZipCheckError")
+    }
+    if ini.Read(1, , "openZipCheckSuccess") = ""
+    {
+        ini.Write("Enter password (will not be echoed):<--->1", 1, "openZipCheckSuccess")
+        ini.Write("\d*-\d*-\d* *\d*:\d*:\d* *\d* *\d* *(\d*) files(, (\d*) folders)?<--->1", 2, "openZipCheckSuccess")
+    }
 }
