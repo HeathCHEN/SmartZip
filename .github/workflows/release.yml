@@ -37,10 +37,10 @@ jobs:
         shell: pwsh
         run: |
           @"
-[set]
-zipDir=%SmartZipDir%\7-zip
-icon=
-"@ | Set-Content ci.ini -Encoding UTF8
+          [set]
+          zipDir=%SmartZipDir%\7-zip
+          icon=
+          "@ | Set-Content ci.ini -Encoding UTF8
           .\build.ps1 -NoDeploy -IniSource .\ci.ini
           $src = "Releases/SmartZip_$env:MAIN.zip"
           $dst = "Releases/SmartZip_$env:VERSION.zip"
