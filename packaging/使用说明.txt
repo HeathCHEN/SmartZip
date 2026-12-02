@@ -1,4 +1,4 @@
-SmartZip 4.0 (build 4) 使用说明
+SmartZip 4.0 (build 5) 使用说明
 
 完整功能用法、示例和实际效果见同目录的 功能说明.md。
 

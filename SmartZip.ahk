@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.4
+;@Ahk2Exe-SetProductVersion 4.0.5
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 4
+buildVersion := 5
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:02:00"
+buileTime := "2026/12/03 01:06:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5058,7 +5058,7 @@ IniCreate()
         ini.Write("\d*-\d*-\d* *\d*:\d*:\d* *\d* *\d* *(\d*) files(, (\d*) folders)?<--->1", 1, "openZipCheckSuccessExp")	;多少个文件多少个文件夹则可能是压缩文件
     }
 
-    if iniExist && version < buildVersion
+    if iniExist
     {
         if ini.Read("resultNotify", , "set") = ""
             ini.setWrite("resultNotify", 1)
@@ -5097,6 +5097,6 @@ IniCreate()
         }
     }
 
-    if VersionsCompare(buildVersion)
+    if !iniExist || version != buildVersion
         ini.setWrite("version", buildVersion)
 }
