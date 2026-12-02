@@ -2,6 +2,8 @@ name: Build and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -14,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install 7-Zip
         shell: pwsh
@@ -21,19 +25,39 @@ jobs:
           choco install 7zip -y --no-progress
           if (!(Test-Path 'C:\Program Files\7-Zip')) { throw '7-Zip install failed' }
 
-      - name: Validate version tag
+      - name: Validate version
         shell: pwsh
         run: |
           $source = Get-Content SmartZip.ahk -Raw
           $main = [regex]::Match($source, 'MainVersion\s*:=\s*"([^"]+)"').Groups[1].Value
           $build = [regex]::Match($source, 'buildVersion\s*:=\s*(\d+)').Groups[1].Value
+          if (-not $main) { throw 'Cannot read MainVersion from SmartZip.ahk' }
           $version = $main
-          $tag = "${{ github.ref_name }}".TrimStart('v')
-          if ($tag -ne $version) { throw "Tag '$tag' does not match source version '$version'" }
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF_NAME.TrimStart('v')
+            if ($tag -ne $version) { throw "Tag '$tag' does not match MainVersion '$version'" }
+          }
           "VERSION=$version" >> $env:GITHUB_ENV
           "MAIN=$main" >> $env:GITHUB_ENV
+          "BUILD=$build" >> $env:GITHUB_ENV
+
+      - name: Check existing release
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$env:VERSION" --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Release v$env:VERSION already exists; skipping build."
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Release v$env:VERSION does not exist; will build and release."
+          }
 
       - name: Build package
+        if: steps.check.outputs.exists != 'true'
         shell: pwsh
         run: |
           @"
@@ -46,9 +70,12 @@ jobs:
           if (!(Test-Path $src)) { throw "Missing $src" }
           "ASSET=$src" >> $env:GITHUB_ENV
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release and tag
+        if: steps.check.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION }}
           name: "SmartZip v${{ env.VERSION }}"
           files: ${{ env.ASSET }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
