@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.4.0
+;@Ahk2Exe-SetProductVersion 4.5.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 13
-MainVersion := "4.4"
+buildVersion := 14
+MainVersion := "4.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:54:00"
+buileTime := "2026/12/03 01:56:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4264,6 +4264,7 @@ Setting()
     lineGeneration
     GuiCheckBox("autoUpdate", ini.autoUpdate, "启动时自动检查更新", "从 GitHub Releases 检查新版本；下载后自动安装并重启", "Section")
     set.AddButton("xs y+10", "检查更新").OnEvent("Click", (*) => zip.CheckForUpdates(true))
+    set.AddButton("yp x+80", "打开更新说明").OnEvent("Click", (*) => (f := A_ScriptDir "\更新说明.txt", FileExist(f) ? Run(f) : MsgBox("未找到更新说明文件：`n`n" f, app " - 更新说明", "Icon!")))
     set.AddText()
     set.AddText(, "相关链接")
     set.AddLink(, '<a id="GitHub" href="https://github.com/HeathCHEN/SmartZip">GitHub</a>')
