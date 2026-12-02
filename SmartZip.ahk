@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.2.0
+;@Ahk2Exe-SetProductVersion 4.3.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 11
-MainVersion := "4.2"
+buildVersion := 12
+MainVersion := "4.3"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:46:00"
+buileTime := "2026/12/03 01:52:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4821,9 +4821,23 @@ UpdateLockActive()
 }
 
 ;密码库安全读取/修复：避免大量乱码密码拖死排序和界面
+IsLikelyMojibake(s)
+{
+    for m in ["锟斤拷", "烫烫烫", "屯屯屯", "ï»¿", "â€"]
+        if InStr(s, m)
+            return true
+    n := 0
+    for m in ["Ã", "Â", "æ", "ç", "è", "é", "å", "ä", "ã"]
+        if InStr(s, m)
+            n++
+    return n >= 2
+}
+
 RepairMojibakeText(s)
 {
     if !s || StrLen(s) > 256 || !RegExMatch(s, "[^\x00-\x7F]")
+        return s
+    if !IsLikelyMojibake(s)
         return s
     cur := s
     loop 2
@@ -4880,26 +4894,28 @@ ReadPasswordSection(path)
     if !FileExist(path)
         return res
 
-    try f := FileOpen(path, "r")
-    catch
-        return res
-    if !f
+    ;按 ini 实际编码读取，不能把 GBK 文件当 UTF-8 解析，否则中文密码会坏
+    text := ReadTextFileAuto(path)
+    if !text
         return res
 
     section := ""
     kept := []
     seen := Map()
-    while !f.AtEOF
+    oldCounts := Map()
+    for line in StrSplit(text, "`n", "`r")
     {
-        line := f.ReadLine()
         if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
         {
             section := Trim(m[1])
             continue
         }
-        if section != "password"
+        if section = "passwordSort" && RegExMatch(line, "^\s*(\d+)\s*=(.*)$", &m)
+        {
+            oldCounts[Integer(m[1])] := m[2]
             continue
-        if !RegExMatch(line, "^\s*(\d+)\s*=(.*)$", &m)
+        }
+        if section != "password" || !RegExMatch(line, "^\s*(\d+)\s*=(.*)$", &m)
             continue
 
         res.total++
@@ -4915,28 +4931,6 @@ ReadPasswordSection(path)
         }
         seen[p] := true
         kept.Push([Integer(m[1]), p])
-    }
-    try f.Close()
-
-    oldCounts := Map()
-    try f := FileOpen(path, "r")
-    catch
-        f := 0
-    if f
-    {
-        section := ""
-        while !f.AtEOF
-        {
-            line := f.ReadLine()
-            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
-            {
-                section := Trim(m[1])
-                continue
-            }
-            if section = "passwordSort" && RegExMatch(line, "^\s*(\d+)\s*=(.*)$", &m)
-                oldCounts[Integer(m[1])] := m[2]
-        }
-        try f.Close()
     }
 
     for i, item in kept
@@ -5002,7 +4996,7 @@ ReadTextFileAuto(path)
     try u := FileRead(path, "UTF-8")
     if (u != "" && !InStr(u, Chr(0xFFFD)) && RegExMatch(u, "[^\x00-\x7F]"))
         return u
-    return FileRead(path)
+    return FileRead(path, "CP0")
 }
 
 ParseIniPasswordValues(text)
