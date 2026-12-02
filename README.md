@@ -105,9 +105,9 @@
  - 拖拽文件到 `SmartZip.exe` 上会触发智能解压
 
 ## 自动发布与更新
-  - 修改 `SmartZip.ahk` 里的 `MainVersion`（例如 4.2）并推送到 main，GitHub Actions 会自动创建对应 tag（v4.5）和 Release，不需要手动打 tag
+  - 修改 `SmartZip.ahk` 里的 `MainVersion`（例如 4.2）并推送到 main，GitHub Actions 会自动创建对应 tag（v4.6）和 Release，不需要手动打 tag
     - 在 Windows runner 上安装 7-Zip、编译 SmartZip.exe / Contextmenu.exe、打包并创建 Release
-    - Release 资产名形如 `SmartZip_4.5.zip`
+    - Release 资产名形如 `SmartZip_4.6.zip`
     - 如果 Release 已存在则跳过，不会重复发版
   - 应用启动时默认检查 GitHub Releases（关于页可关闭或手动检查）
   - 发现新版本并确认后，下载 zip、自动替换程序文件并重启；`SmartZip.ini` 会保留
