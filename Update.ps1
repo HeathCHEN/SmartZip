@@ -118,10 +118,80 @@ function Copy-PackageItem {
     }
 }
 
+function New-UpdateUi {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        $form = New-Object System.Windows.Forms.Form
+        $form.Text = 'SmartZip 更新'
+        $form.Size = New-Object System.Drawing.Size(500, 190)
+        $form.StartPosition = 'CenterScreen'
+        $form.FormBorderStyle = 'FixedDialog'
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $false
+        $form.ControlBox = $false
+        $form.TopMost = $true
+        $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+        $title = New-Object System.Windows.Forms.Label
+        $title.SetBounds(20, 18, 450, 34)
+        $title.Text = '正在准备更新 SmartZip...'
+        $bar = New-Object System.Windows.Forms.ProgressBar
+        $bar.SetBounds(20, 62, 450, 22)
+        $bar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
+        $bar.MarqueeAnimationSpeed = 30
+        $status = New-Object System.Windows.Forms.Label
+        $status.SetBounds(20, 95, 450, 40)
+        $status.Text = '请稍候...'
+        $form.Controls.Add($title)
+        $form.Controls.Add($bar)
+        $form.Controls.Add($status)
+        $form.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+        try {
+            Add-Type -Namespace Win32 -Name Console -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'
+            $console = [Win32.Console]::GetConsoleWindow()
+            if ($console -ne [IntPtr]::Zero) { [Win32.Console]::ShowWindow($console, 0) | Out-Null }
+        } catch {}
+        return [pscustomobject]@{ Form = $form; Title = $title; Bar = $bar; Status = $status }
+    } catch {
+        try { Add-Content -LiteralPath (Join-Path $InstallDir 'update-gui.log') -Value $_.Exception.Message -Encoding UTF8 } catch {}
+        return $null
+    }
+}
+
+function Set-UpdateUi {
+    param($Ui, [string]$Text = '', [string]$Style = '', [int]$Value = 0)
+    if (-not $Ui) { return }
+    try {
+        if ($Text) { $Ui.Title.Text = $Text }
+        if ($Style -eq 'Marquee') {
+            $Ui.Bar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
+        } elseif ($Style -eq 'Continuous') {
+            $Ui.Bar.Style = [System.Windows.Forms.ProgressBarStyle]::Continuous
+            $Ui.Bar.Value = [Math]::Min(100, [Math]::Max(0, $Value))
+        }
+        $Ui.Form.Refresh()
+        [System.Windows.Forms.Application]::DoEvents()
+    } catch {}
+}
+
+function Close-UpdateUi {
+    param($Ui)
+    if (-not $Ui) { return }
+    try {
+        $Ui.Form.Close()
+        $Ui.Form.Dispose()
+        [System.Windows.Forms.Application]::DoEvents()
+    } catch {}
+}
+
 $mutex = $null
 $temp = $null
 $exePath = $null
 $oldExePath = $null
+$ui = $null
+$lockFile = $null
+$failedFile = $null
 try {
     $mutex = New-Object System.Threading.Mutex($false, 'Global\SmartZipUpdate')
     if (-not $mutex.WaitOne(0)) {
@@ -137,7 +207,12 @@ try {
         throw "安装目录不存在: $InstallDir"
     }
     $exePath = Join-Path $InstallDir 'SmartZip.exe'
+    $lockFile = Join-Path $InstallDir '.smartzip_updating'
+    $failedFile = Join-Path $InstallDir '.smartzip_update_failed'
+    try { Set-Content -LiteralPath $lockFile -Value ("pid=$PID" + [Environment]::NewLine + "version=$Version") -Encoding UTF8 } catch {}
     Write-UpdateLog "开始更新到 $Version，来源 $Url"
+    $ui = New-UpdateUi
+    Set-UpdateUi $ui '正在准备更新 SmartZip...' 'Marquee'
 
     if ($WaitPid -gt 0) {
         try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction Stop }
@@ -145,6 +220,7 @@ try {
     }
 
     #等待同一个安装目录下的其他 SmartZip 实例退出，避免覆盖 exe 时被占用
+    Set-UpdateUi $ui '正在等待其他 SmartZip 实例退出...' 'Marquee'
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
         $running = @(Get-Process -Name 'SmartZip' -ErrorAction SilentlyContinue | Where-Object {
@@ -168,6 +244,7 @@ try {
             '-InstallDir', ('"' + $InstallDir + '"'),
             '-WaitPid', '0'
         )
+        Close-UpdateUi $ui
         Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs
         exit 0
     }
@@ -178,24 +255,36 @@ try {
     $zip = Join-Path $temp 'update.zip'
 
     Write-UpdateLog '下载更新包'
+    Set-UpdateUi $ui '正在下载更新包...' 'Marquee'
     $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
     if (Test-Path -LiteralPath $curl) {
         $downloaded = $false
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-            & $curl -L --fail --retry 3 --retry-delay 2 --retry-connrefused --connect-timeout 20 --max-time 600 -sS -o $zip $Url
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $zip) -and (Get-Item -LiteralPath $zip).Length -gt 0) {
+            $cp = Start-Process -FilePath $curl -ArgumentList @('-L', '--fail', '--retry', '3', '--retry-delay', '2', '--retry-connrefused', '--connect-timeout', '20', '--max-time', '600', '-sS', '-o', $zip, $Url) -PassThru -WindowStyle Hidden
+            while (-not $cp.HasExited) {
+                if (Test-Path -LiteralPath $zip) {
+                    $mb = [Math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
+                    Set-UpdateUi $ui ("正在下载更新包... " + $mb + " MB") 'Marquee'
+                }
+                Start-Sleep -Milliseconds 200
+            }
+            $cp.WaitForExit()
+            if ($cp.ExitCode -eq 0 -and (Test-Path -LiteralPath $zip) -and (Get-Item -LiteralPath $zip).Length -gt 0) {
                 $downloaded = $true
                 break
             }
-            Write-UpdateLog "下载失败，重试 $attempt / 3（curl 退出码 $LASTEXITCODE）"
+            Write-UpdateLog "下载失败，重试 $attempt / 3（curl 退出码 $($cp.ExitCode)）"
+            Set-UpdateUi $ui "下载失败，正在重试 $attempt / 3..." 'Marquee'
             Start-Sleep -Seconds 3
         }
         if (-not $downloaded) { throw 'curl 下载失败（已重试 3 次）' }
     } else {
+        Set-UpdateUi $ui '正在下载更新包...' 'Marquee'
         Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
     }
     Write-UpdateLog '解压更新包'
+    Set-UpdateUi $ui '正在解压更新包...' 'Marquee'
     Expand-Archive -LiteralPath $zip -DestinationPath $pkg -Force
 
     $exeFile = Get-ChildItem -LiteralPath $pkg -Filter 'SmartZip.exe' -File -Recurse | Select-Object -First 1
@@ -225,7 +314,12 @@ try {
     }
 
     Write-UpdateLog '复制新版本（保留 SmartZip.ini）'
-    foreach ($item in Get-ChildItem -LiteralPath $source -Force) {
+    Set-UpdateUi $ui '正在替换程序文件...' 'Continuous' 0
+    $items = @(Get-ChildItem -LiteralPath $source -Force)
+    $itemIndex = 0
+    foreach ($item in $items) {
+        $itemIndex++
+        Set-UpdateUi $ui ("正在替换程序文件... " + $item.Name) 'Continuous' ([int](100 * $itemIndex / [Math]::Max(1, $items.Count)))
         if ($item.Name -ieq 'SmartZip.ini') { continue }
         if ($item.Name -ieq '7-zip' -and (Test-Path -LiteralPath (Join-Path $InstallDir '7-zip'))) {
             Write-UpdateLog '保留现有 7-zip 目录（避免 7z.dll 占用）'
@@ -246,18 +340,30 @@ try {
     }
 
     Write-UpdateLog '启动新版本'
+    Set-UpdateUi $ui '更新完成，正在启动新版本...' 'Continuous' 100
+    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $failedFile -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
+    Close-UpdateUi $ui
     Start-Process -FilePath (Join-Path $InstallDir 'SmartZip.exe') -WorkingDirectory $InstallDir
     Write-UpdateLog '更新完成'
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     exit 0
 } catch {
     Write-UpdateLog ("更新失败: " + $_.Exception.Message)
+    Set-UpdateUi $ui ("更新失败：" + $_.Exception.Message) 'Marquee'
+    if ($failedFile -and $Version) {
+        try { Set-Content -LiteralPath $failedFile -Value $Version -Encoding UTF8 } catch {}
+    }
+    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
     if ($temp -and (Test-Path -LiteralPath $temp)) {
         Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($oldExePath -and -not (Test-Path -LiteralPath $exePath) -and (Test-Path -LiteralPath $oldExePath)) {
         try { Move-Item -LiteralPath $oldExePath -Destination $exePath -Force } catch {}
     }
+    Start-Sleep -Seconds 3
+    Close-UpdateUi $ui
     if ($exePath -and (Test-Path -LiteralPath $exePath)) {
         Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
     }

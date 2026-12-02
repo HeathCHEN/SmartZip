@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.6
+;@Ahk2Exe-SetProductVersion 4.0.7
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 6
+buildVersion := 7
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:14:00"
+buileTime := "2026/12/03 01:23:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -25,6 +25,12 @@ icon := FileExist(icon := RelativePath(ini.icon)) ? icon : ""
 
 if icon
     TraySetIcon(icon)
+
+if UpdateLockActive()
+{
+    MsgBox("SmartZip 正在更新，请稍候。`n`n更新完成后会自动打开新版本。", app " - 正在更新", "Iconi")
+    ExitApp
+}
 
 if A_Args.Length
     zip.Init(A_Args).Exec()
@@ -2026,6 +2032,12 @@ class SmartZip
                 MsgBox("未找到 Update.ps1，无法检查更新。", app " - 检查更新", "Icon!")
             return
         }
+        if UpdateLockActive()
+        {
+            if manual
+                MsgBox("SmartZip 正在更新，请稍候。", app " - 正在更新", "Iconi")
+            return
+        }
 
         ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
         if !FileExist(ps)
@@ -2098,15 +2110,34 @@ class SmartZip
             return
         }
 
+        if !manual && FileExist(UpdateFailedPath())
+        {
+            failedVer := ""
+            try failedVer := Trim(FileRead(UpdateFailedPath(), "UTF-8"))
+            if failedVer = latest
+                return
+        }
+
         if MsgBox("发现新版本：" latest "`n当前版本：" current "`n`n是否下载并自动安装？`n`n安装完成后会自动重启 SmartZip。", app " - 自动更新", "Icon! YN") = "No"
             return
 
         upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' url '" -Version "' latest '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
-        try Run(upCmd, A_ScriptDir, "Hide")
+        lockFile := UpdateLockPath()
+        try FileDelete(UpdateFailedPath())
+        try FileDelete(lockFile)
+        try FileAppend("pid=0`nversion=" latest "`n", lockFile, "UTF-8")
+        pid := 0
+        try Run(upCmd, A_ScriptDir, "Min", &pid)
         catch as err
         {
+            try FileDelete(lockFile)
             MsgBox("启动自动更新失败：`n`n" err.Message, app " - 自动更新", "IconX")
             return
+        }
+        if pid
+        {
+            try FileDelete(lockFile)
+            try FileAppend("pid=" pid "`nversion=" latest "`n", lockFile, "UTF-8")
         }
         ExitApp(0)
     }
@@ -4745,6 +4776,36 @@ ToSmartZipPath(str)
     if str && InStr(str, A_ScriptDir) = 1
         return "%SmartZipDir%" SubStr(str, StrLen(A_ScriptDir) + 1)
     return str
+}
+
+UpdateLockPath() => A_ScriptDir "\\.smartzip_updating"
+UpdateFailedPath() => A_ScriptDir "\\.smartzip_update_failed"
+
+UpdateLockActive()
+{
+    path := UpdateLockPath()
+    if !FileExist(path)
+        return false
+    text := ""
+    try text := FileRead(path, "UTF-8")
+    pid := 0
+    if RegExMatch(text, "pid=(\\d+)", &m)
+        pid := Integer(m[1])
+    if pid {
+        if ProcessExist(pid)
+            return true
+        try FileDelete(path)
+        return false
+    }
+    try
+    {
+        if DateDiff("S", FileGetTime(path, "M"), A_Now) > 120
+        {
+            FileDelete(path)
+            return false
+        }
+    }
+    return true
 }
 
 ;密码库安全读取/修复：避免大量乱码密码拖死排序和界面
