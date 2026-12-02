@@ -182,6 +182,10 @@ try {
     Write-UpdateLog '复制新版本（保留 SmartZip.ini）'
     foreach ($item in Get-ChildItem -LiteralPath $source -Force) {
         if ($item.Name -ieq 'SmartZip.ini') { continue }
+        if ($item.Name -ieq '7-zip' -and (Test-Path -LiteralPath (Join-Path $InstallDir '7-zip'))) {
+            Write-UpdateLog '保留现有 7-zip 目录（避免 7z.dll 占用）'
+            continue
+        }
         Copy-PackageItem -Source $item.FullName -Destination (Join-Path $InstallDir $item.Name)
     }
 
