@@ -4571,32 +4571,6 @@ Setting()
             MsgBox("已删除右键")
     }
 
-    Donate()
-    {
-        static hwnd := 0
-        if WinExist(hwnd)
-            WinActivate
-        wexin := A_Temp "\05330e88467ebffcb9b614d091ab1297e3396e063e28074c92c69e8eb36acc32"
-        alipay := A_Temp "\dd64f3fcf719e9e263e0aa116e65aa1eb8ebb81ca2615841b23d7e1a902f10df"
-        if !FileExist(wexin)
-            FileInstall("donate\wexin.png", wexin)
-        if !FileExist(alipay)
-            FileInstall("donate\alipay.jpg", alipay)
-
-        donateG := Gui("+ToolWindow +Owner" set.Hwnd, "捐助")
-        donateG.SetFont(, "Segoe UI")
-        donateG.AddText("", "如软件对您有帮助`n可扫描下方二维码通过微信或支付宝捐助`n感谢支持")
-        ; donateG.AddLink("", '<a id="donate" href="https://github.com/vvyoko/SmartZip/blob/main/donate.md">支持者名单</a>').ToolTip := "如有隐私考虑可在备注上说明"
-        donateG.AddText()
-        donateG.AddPicture("w150 h-1", wexin)
-        donateG.AddPicture("yp x+30 w150 h-1", alipay)
-        donateG.AddText()
-        donateG.Show()
-        hwnd := donateG.Hwnd
-        donateG.OnEvent("Escape", (*) => donateG.Destroy())
-        donateG.OnEvent("Close", (*) => donateG.Destroy())
-    }
-
     lineGeneration(opt := "") => set.AddText(opt " h1 BackgroundD8D8D8 w400")
 }
 

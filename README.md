@@ -134,10 +134,3 @@
  - 批量压缩界面
 
 ![unZip](pic/unZip.jpg)
-
-
-## 相关链接
-  - [7-zip](https://www.7-zip.org/)
-    - 测试基于 7-Zip 21.07 版本
-  - [小众软件](https://www.appinn.com/smartzip-for-7zip/)
-  - [小众软件发现频道](https://meta.appinn.net/t/topic/33555)
