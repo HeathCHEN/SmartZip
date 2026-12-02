@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 3.5.92
+;@Ahk2Exe-SetProductVersion 3.5.93
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 92
+buildVersion := 93
 MainVersion := "3.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 00:01:00"
+buileTime := "2026/12/03 00:03:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4067,7 +4067,7 @@ Setting()
     ini.ReadLoop("excludeName", var.excludeName)
     ini.ReadLoop("deleteExp", var.deleteExp)
 
-    Tab := set.AddTab3(, ["主要", "处理", "其他", "自定义", "关联", "关于", "日志"])
+    Tab := set.AddTab3(, ["主要", "处理", "其他", "自定义", "关联", "日志", "关于"])
     Tab.OnEvent("Change", TabChange)
 
     lineGeneration
@@ -4185,7 +4185,7 @@ Setting()
     sendToBtn.OnEvent("Click", (*) => SendTo(x2.Value, o2.Value, a2.Value, xc2.Value, p2.Value))
     sendToBtn.ToolTip := "如要修改菜单名称请在修改前先卸载(取消所有选中注册)`n否则可能出现多个菜单"
 
-    Tab.UseTab(6)
+    Tab.UseTab(7)
     set.AddText()
     set.AddText("", app " " MainVersion " (" buildVersion ")")
     lineGeneration
@@ -4197,7 +4197,7 @@ Setting()
     set.AddText(, "相关链接")
     set.AddLink(, '<a id="GitHub" href="https://github.com/HeathCHEN/SmartZip">GitHub</a>')
 
-    Tab.UseTab(7)
+    Tab.UseTab(6)
     logMaxEdit := GuiNum("logMax", "保留条数", ini.logMax, 9999, "超过条数时删除最旧记录；默认 100", 20, 72)
     set.AddText("x390 y72", "搜索")
     zip.logSearch := set.AddEdit("vlogSearch x440 y68 w270", "")
