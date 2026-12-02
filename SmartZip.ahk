@@ -466,7 +466,7 @@ class SmartZip
 
                 this.RecycleItem(tmpDir, A_LineNumber, true)
 
-                if !this.nesting || !this.nestingMuilt
+                if !this.nesting && !this.nestingMuilt
                 {
                     if !loopPath
                     {
@@ -5234,6 +5234,11 @@ EnsureIniCoreDefaults()
         ini.Write("Errors: 1<--->1", 1, "openZipCheckError")
         ini.Write("ERROR:<--->1", 2, "openZipCheckError")
     }
+    if ini.Read("add", , "7z") = ""
+        ini.Write('.zip"', "add", "7z")
+    if ini.Read("openAdd", , "7z") = ""
+        ini.Write('.zip" -tzip -mx=0 -aou -ad', "openAdd", "7z")
+
     if ini.Read(1, , "openZipCheckSuccess") = ""
     {
         ini.Write("Enter password (will not be echoed):<--->1", 1, "openZipCheckSuccess")
