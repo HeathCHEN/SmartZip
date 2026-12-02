@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.3
+;@Ahk2Exe-SetProductVersion 4.0.4
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 3
+buildVersion := 4
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 00:34:00"
+buileTime := "2026/12/03 01:02:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4139,10 +4139,10 @@ Setting()
     lineGeneration("xs")
     GuiCheckBox("mojibakeFix", ini.mojibakeFix, "解压后检测乱码并调用日文乱码处理", "检测到解压结果文件名明显乱码时，自动打开日文乱码处理软件", "Section")
     set.AddText("xs", "乱码处理软件")
-    mojibakeEdit := set.AddEdit("vmojibakeExe yp x150 w220 -Multi", zip.MojibakeExePath())
+    mojibakeEdit := set.AddEdit("vmojibakeExe yp x150 w220 -Multi", ini.mojibakeExe ? ini.mojibakeExe : "%SmartZipDir%\日文乱码处理软件.exe")
     mojibakeEdit.ToolTip := "默认 %SmartZipDir%\日文乱码处理软件.exe；可填 exe 或文件夹"
-    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? mojibakeEdit.Value := p : ""))
-    set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? mojibakeEdit.Value := p : ""))
+    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
+    set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
 
     lineGeneration("xs")
     GuiCheckBox("bsdtarFallback", ini.bsdtarFallback, "7-Zip 失败时尝试 bsdtar/libarchive", "使用 Windows 自带 tar.exe/libarchive 处理 7-Zip 打不开的 ZIP；支持密码列表", "Section")
@@ -4740,6 +4740,13 @@ class ini
 
 RelativePath(str) => StrReplace(str, "%SmartZipDir%", A_ScriptDir)
 
+ToSmartZipPath(str)
+{
+    if str && InStr(str, A_ScriptDir) = 1
+        return "%SmartZipDir%" SubStr(str, StrLen(A_ScriptDir) + 1)
+    return str
+}
+
 ;密码库安全读取/修复：避免大量乱码密码拖死排序和界面
 RepairMojibakeText(s)
 {
@@ -5081,6 +5088,13 @@ IniCreate()
             ini.setWrite("panelName", "打开SmartZip控制面板")
         if ini.Read("mojibakeExe", , "set") = ""
             ini.setWrite("mojibakeExe", "%SmartZipDir%\日文乱码处理软件.exe")
+        mi := ini.Read("mojibakeExe", , "set")
+        if mi
+        {
+            mi2 := ToSmartZipPath(mi)
+            if mi2 != mi
+                ini.setWrite("mojibakeExe", mi2)
+        }
     }
 
     if VersionsCompare(buildVersion)

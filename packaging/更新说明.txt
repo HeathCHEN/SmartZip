@@ -1,4 +1,6 @@
-SmartZip 4.0 (build 3) 更新说明
+SmartZip 4.0 (build 4) 更新说明
+
+- 乱码处理软件路径默认显示为随包相对路径 %SmartZipDir%\日文乱码处理软件.exe；旧 ini 里的本目录绝对路径会自动转换。
 
 - 更新时保留安装目录已有的 7-zip，避免 7z.dll 被占用导致复制失败。
 
