@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.8
+;@Ahk2Exe-SetProductVersion 4.0.9
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 8
+buildVersion := 9
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:25:00"
+buileTime := "2026/12/03 01:31:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4200,10 +4200,22 @@ Setting()
     lineGeneration("xs")
     set.Add("GroupBox", "x20 y360 w1000 h190", "调试与运行")
     GuiCheckBox("cmdLog", ini.cmdLog, "启用调试日志（命令行）", "写入 log.txt 的命令行明细；与上方用户日志独立", "x40 y390")
-    GuiNum("logLevel", "调试等级", ini.logLevel, 5, "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5", 520, 390)
-    GuiNum("hideRunSize", "隐藏运行MB", ini.hideRunSize, 3600, "源文件大小小于此值的隐藏运行", 40, 435)
-    GuiNum("parallel", "同时解压数", ini.parallel, 64, "0=全部同时（不排队）`n大于0时限制同时启动的独立进程数；建议 2-4", 520, 435)
-    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x40 y480")
+    set.AddText("x520 y392", "调试等级")
+    logLevelEdit := set.AddEdit("vlogLevel Number x660 y388 w60 h23", ini.logLevel)
+    set.AddUpDown("+0x80 Range0-5 h20", ini.logLevel)
+    logLevelEdit.ToolTip := "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5"
+
+    set.AddText("x40 y437", "隐藏运行MB")
+    hideRunSizeEdit := set.AddEdit("vhideRunSize Number x180 y433 w60 h23", ini.hideRunSize)
+    set.AddUpDown("+0x80 Range0-3600 h20", ini.hideRunSize)
+    hideRunSizeEdit.ToolTip := "源文件大小小于此值的隐藏运行"
+
+    set.AddText("x520 y437", "同时解压数")
+    parallelEdit := set.AddEdit("vparallel Number x660 y433 w60 h23", ini.parallel)
+    set.AddUpDown("+0x80 Range0-64 h20", ini.parallel)
+    parallelEdit.ToolTip := "0=全部同时（不排队）`n大于0时限制同时启动的独立进程数；建议 2-4"
+
+    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x40 y482")
     if FileExist(A_ScriptDir "\log.txt")
         set.AddButton("x40 y515", "查看调试日志").OnEvent("Click", (*) => Run(A_ScriptDir "\log.txt"))
     if FileExist(A_ScriptDir "\cmdLog.txt")
