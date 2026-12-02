@@ -118,6 +118,7 @@ function Copy-PackageItem {
     }
 }
 
+$temp = $null
 try {
     if (-not $InstallDir -or -not (Test-Path -LiteralPath $InstallDir)) {
         throw "安装目录不存在: $InstallDir"
@@ -191,6 +192,9 @@ try {
     exit 0
 } catch {
     Write-UpdateLog ("更新失败: " + $_.Exception.Message)
+    if ($temp -and (Test-Path -LiteralPath $temp)) {
+        Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $startExe = Join-Path $InstallDir 'SmartZip.exe'
     if (Test-Path -LiteralPath $startExe) {
         Start-Process -FilePath $startExe -WorkingDirectory $InstallDir

@@ -1,4 +1,6 @@
-SmartZip 3.5 (build 91) 更新说明
+SmartZip 3.5 (build 92) 更新说明
+
+- 更新失败时自动清理临时更新目录，避免残留大文件。
 
 - 修复 GitHub API 限流 403 时无法检查更新：API 失败后自动从 GitHub 发布页读取最新 tag。
 - 更新包下载改用系统 curl，避免 PowerShell Invoke-WebRequest 在部分网络卡住。
