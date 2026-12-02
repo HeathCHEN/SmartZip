@@ -1,0 +1,56 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install 7-Zip
+        shell: pwsh
+        run: |
+          choco install 7zip -y --no-progress
+          if (!(Test-Path 'C:\Program Files\7-Zip')) { throw '7-Zip install failed' }
+
+      - name: Validate version tag
+        shell: pwsh
+        run: |
+          $source = Get-Content SmartZip.ahk -Raw
+          $main = [regex]::Match($source, 'MainVersion\s*:=\s*"([^"]+)"').Groups[1].Value
+          $build = [regex]::Match($source, 'buildVersion\s*:=\s*(\d+)').Groups[1].Value
+          $version = "$main.$build"
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if ($tag -ne $version) { throw "Tag '$tag' does not match source version '$version'" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "MAIN=$main" >> $env:GITHUB_ENV
+
+      - name: Build package
+        shell: pwsh
+        run: |
+          @"
+[set]
+zipDir=%SmartZipDir%\7-zip
+icon=
+"@ | Set-Content ci.ini -Encoding UTF8
+          .\build.ps1 -NoDeploy -IniSource .\ci.ini
+          $src = "Releases/SmartZip_$env:MAIN.zip"
+          $dst = "Releases/SmartZip_$env:VERSION.zip"
+          if (!(Test-Path $src)) { throw "Missing $src" }
+          Copy-Item $src $dst -Force
+          "ASSET=$dst" >> $env:GITHUB_ENV
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "SmartZip v${{ env.VERSION }}"
+          files: ${{ env.ASSET }}
+          generate_release_notes: true

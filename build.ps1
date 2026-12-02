@@ -28,7 +28,7 @@ $packageName = "SmartZip_$mainVersion"
 $package = Join-Path $releases $packageName
 $zipPath = Join-Path $releases "$packageName.zip"
 
-foreach ($p in @($IniSource, $SevenZipSource, $Ahk2Exe, $BaseExe, (Join-Path $repo 'ico.ico'))) {
+foreach ($p in @($IniSource, $SevenZipSource, $Ahk2Exe, $BaseExe, (Join-Path $repo 'ico.ico'), (Join-Path $repo 'Update.ps1'), (Join-Path $repo 'packaging\功能说明.md'))) {
     if (-not (Test-Path $p)) { throw "缺少文件/目录: $p" }
 }
 
@@ -65,6 +65,13 @@ Copy-Item (Join-Path $repo 'README.md') $package
 Copy-Item (Join-Path $repo 'ini.md') $package
 Copy-Item (Join-Path $repo 'packaging\使用说明.txt') $package
 Copy-Item (Join-Path $repo 'packaging\更新说明.txt') $package
+Copy-Item (Join-Path $repo 'Update.ps1') $package
+$featureDoc = Get-Content (Join-Path $repo 'packaging\功能说明.md') -Raw
+$featureDoc = $featureDoc.Replace('{{VERSION}}', "$mainVersion（build $buildVersion）")
+Set-Content -Path (Join-Path $package '功能说明.md') -Value $featureDoc -Encoding UTF8
+$pkgReadme = Get-Content (Join-Path $package 'README.md') -Raw
+$pkgReadme = $pkgReadme.Replace('packaging/功能说明.md', '功能说明.md')
+Set-Content -Path (Join-Path $package 'README.md') -Value $pkgReadme -Encoding UTF8
 if (Test-Path (Join-Path $repo '日文乱码处理软件.exe')) {
     Copy-Item (Join-Path $repo '日文乱码处理软件.exe') $package
 } else {
@@ -103,7 +110,7 @@ if (-not $NoDeploy) {
     if (Test-Path (Join-Path $package 'tar.exe')) {
         Copy-Item (Join-Path $package 'tar.exe') $DeployDir -Force
     }
-    foreach ($doc in @('使用说明.txt', '更新说明.txt', 'README.md', 'ini.md')) {
+    foreach ($doc in @('使用说明.txt', '更新说明.txt', 'README.md', 'ini.md', 'Update.ps1', '功能说明.md')) {
         Copy-Item (Join-Path $package $doc) $DeployDir -Force
     }
     # 目标目录没有 7-zip 时才复制包内的；已有 7-Zip 不覆盖（可能比包内新）

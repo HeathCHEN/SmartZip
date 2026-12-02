@@ -1,0 +1,166 @@
+﻿[CmdletBinding()]
+param(
+    [switch]$Check,
+    [string]$CurrentVersion = "",
+    [string]$Repo = "HeathCHEN/SmartZip",
+    [string]$ResultFile = "",
+    [string]$Url = "",
+    [string]$Version = "",
+    [string]$InstallDir = "",
+    [int]$WaitPid = 0
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+
+function Write-Result {
+    param(
+        [string]$Status,
+        [string]$Version = "",
+        [string]$Url = "",
+        [string]$Name = "",
+        [string]$Message = ""
+    )
+    $lines = @(
+        "STATUS=$Status",
+        "VERSION=$Version",
+        "URL=$Url",
+        "NAME=$Name",
+        "MESSAGE=$Message"
+    )
+    if ($ResultFile) {
+        Set-Content -LiteralPath $ResultFile -Value $lines -Encoding UTF8
+    } else {
+        $lines | Write-Output
+    }
+}
+
+if ($Check) {
+    try {
+        $headers = @{
+            'User-Agent' = 'SmartZip-Updater'
+            'Accept' = 'application/vnd.github+json'
+        }
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 15
+        $tag = [string]$release.tag_name
+        $latest = $tag.TrimStart([char[]]'vV')
+        $asset = @($release.assets) | Where-Object { $_.name -like 'SmartZip*.zip' } | Select-Object -First 1
+        if (-not $asset) {
+            $asset = @($release.assets) | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+        }
+        if (-not $asset) {
+            Write-Result -Status 'error' -Version $latest -Message 'latest release has no zip asset'
+            exit 2
+        }
+        $isNew = $true
+        try { $isNew = ([version]$latest -gt [version]$CurrentVersion) } catch { $isNew = $true }
+        if ($isNew) {
+            Write-Result -Status 'update' -Version $latest -Url $asset.browser_download_url -Name $asset.name
+        } else {
+            Write-Result -Status 'latest' -Version $latest
+        }
+        exit 0
+    } catch {
+        Write-Result -Status 'error' -Message $_.Exception.Message
+        exit 1
+    }
+}
+
+if (-not $Url) {
+    exit 2
+}
+
+$logPath = Join-Path $InstallDir 'update.log'
+function Write-UpdateLog {
+    param([string]$Message)
+    try {
+        $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
+        Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    } catch {}
+}
+
+function Copy-PackageItem {
+    param([string]$Source, [string]$Destination)
+    if (Test-Path -LiteralPath $Source -PathType Container) {
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
+            Copy-PackageItem -Source $item.FullName -Destination (Join-Path $Destination $item.Name)
+        }
+    } else {
+        Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    }
+}
+
+try {
+    if (-not $InstallDir -or -not (Test-Path -LiteralPath $InstallDir)) {
+        throw "安装目录不存在: $InstallDir"
+    }
+    Write-UpdateLog "开始更新到 $Version，来源 $Url"
+
+    if ($WaitPid -gt 0) {
+        try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction Stop }
+        catch { Start-Sleep -Seconds 1 }
+    }
+
+    $probe = Join-Path $InstallDir '.smartzip_write_test'
+    try {
+        Set-Content -LiteralPath $probe -Value 'x' -Encoding ASCII
+        Remove-Item -LiteralPath $probe -Force
+    } catch {
+        Write-UpdateLog '安装目录需要管理员权限，尝试提升'
+        $argList = @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', ('"' + $PSCommandPath + '"'),
+            '-Url', ('"' + $Url + '"'),
+            '-Version', ('"' + $Version + '"'),
+            '-InstallDir', ('"' + $InstallDir + '"'),
+            '-WaitPid', '0'
+        )
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs
+        exit 0
+    }
+
+    $temp = Join-Path $env:TEMP ('SmartZip_update_' + [guid]::NewGuid().ToString('N'))
+    $pkg = Join-Path $temp 'pkg'
+    New-Item -ItemType Directory -Path $pkg -Force | Out-Null
+    $zip = Join-Path $temp 'update.zip'
+
+    Write-UpdateLog '下载更新包'
+    Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
+    Write-UpdateLog '解压更新包'
+    Expand-Archive -LiteralPath $zip -DestinationPath $pkg -Force
+
+    $exeFile = Get-ChildItem -LiteralPath $pkg -Filter 'SmartZip.exe' -File -Recurse | Select-Object -First 1
+    if (-not $exeFile) {
+        throw '更新包中没有 SmartZip.exe'
+    }
+    $source = $exeFile.Directory.FullName
+
+    $backup = Join-Path $InstallDir ('backup_update_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    New-Item -ItemType Directory -Path $backup -Force | Out-Null
+    foreach ($n in @('SmartZip.exe', 'Contextmenu.exe', 'Update.ps1')) {
+        $p = Join-Path $InstallDir $n
+        if (Test-Path -LiteralPath $p) {
+            Copy-Item -LiteralPath $p -Destination $backup -Force
+        }
+    }
+
+    Write-UpdateLog '复制新版本（保留 SmartZip.ini）'
+    foreach ($item in Get-ChildItem -LiteralPath $source -Force) {
+        if ($item.Name -ieq 'SmartZip.ini') { continue }
+        Copy-PackageItem -Source $item.FullName -Destination (Join-Path $InstallDir $item.Name)
+    }
+
+    Write-UpdateLog '启动新版本'
+    Start-Process -FilePath (Join-Path $InstallDir 'SmartZip.exe') -WorkingDirectory $InstallDir
+    Write-UpdateLog '更新完成'
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+    exit 0
+} catch {
+    Write-UpdateLog ("更新失败: " + $_.Exception.Message)
+    $startExe = Join-Path $InstallDir 'SmartZip.exe'
+    if (Test-Path -LiteralPath $startExe) {
+        Start-Process -FilePath $startExe -WorkingDirectory $InstallDir
+    }
+    exit 1
+}

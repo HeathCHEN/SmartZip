@@ -1,4 +1,11 @@
-SmartZip 3.5 (build 37) 更新说明
+SmartZip 3.5 (build 89) 更新说明
+
+- 多选智能解压改为每个压缩包一个独立进程：各自日志、各自结果通知、互不阻塞。
+- 某个文件解压完就先复制它自己的结果，不再等全部文件解压完。
+- 复制确认改为只在“结果全是压缩包”或“只有一个结果且是压缩包”时弹出；游戏目录里夹带 zip 不再拦截。
+- 新增 GitHub Actions 自动打包/发布：推送 v* tag 后在 Windows runner 编译并创建 Release。
+- 新增自动更新：启动时检查 GitHub Releases，确认后下载 zip、自动替换程序并重启，保留 SmartZip.ini。
+- 关于页新增“启动时自动检查更新”和“检查更新”按钮。
 
 - 修复关联页菜单名乱码：live ini 改为 ANSI/GBK，与 IniRead/IniWrite 一致；
 - 新增“打开SmartZip控制面板”右键菜单和发送到菜单注册项。

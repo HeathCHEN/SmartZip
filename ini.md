@@ -29,10 +29,13 @@
 | autoAddPass  | set | 2.20(13) | 0 | 自动新增使用过的密码
 | dynamicPassSort  | set | 2.20(13) | 0 | 密码动态排序 | 使用次数多的密码会排在前面
 | autoRemovePass  | set | 2.21(14) | 0 | 自动移除密码 | 0禁用,`密码总数>值`时自动移除
+| resultNotify  | set | 3.5(70) | 1 | 解压结束或失败后弹框显示最终结果和处理过程 | 处理过程按解压/改名/嵌套解压/复制描述，失败详情会合并显示
+| autoUpdate  | set | 3.5(88) | 1 | 启动时自动检查更新 | 从 GitHub Releases 检查，下载后自动安装并重启
 | targetDir  | set | 2.21(14) |  | 设置解压的目标目录 | 为空时为第一个文件所在的目录
-| parallel  | set | 3.5(21) | 2 | 智能解压同时处理的文件数 | 1为单线程,建议2-4,过大可能使磁盘负载过高
+| parallel  | set | 3.5(21) | 0 | 多选时同时启动的独立进程数 | 0为全部同时(不排队),1为一次一个,大于0时限制同时启动数
 | copyTo  | set | 3.5(21) | 0 | 启用解压后复制到指定文件夹 | 复制不是移动,源文件保留
 | copyToDir  | set | 3.5(21) |  | 复制目标文件夹 | 为空时不复制,不存在时会自动创建
+| delAfterCopy  | set | 3.5(78) | 0 | 复制成功后删除解压产物 | 源压缩包和复制目标不受影响
 | winrarFallback  | set | 3.5(22) | 1 | 7-Zip 失败时尝试 WinRAR | 需要安装 WinRAR；按 renameExt 目标后缀并额外尝试 .zip/.rar
 | winrarDir  | set | 3.5(22) |  | WinRAR 文件夹或 WinRAR.exe 路径 | 留空自动检测注册表/Program Files
 | mojibakeFix  | set | 3.5(23) | 1 | 解压后检测文件名乱码 | 明显乱码时调用日文乱码处理软件
