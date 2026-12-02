@@ -55,6 +55,7 @@ jobs:
             "exists=false" >> $env:GITHUB_OUTPUT
             Write-Host "Release v$env:VERSION does not exist; will build and release."
           }
+          exit 0
 
       - name: Build package
         if: steps.check.outputs.exists != 'true'
