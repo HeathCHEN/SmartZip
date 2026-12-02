@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.1.0
+;@Ahk2Exe-SetFileVersion 4.2.0.0
+;@Ahk2Exe-SetProductVersion 4.2.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 10
-MainVersion := "4.1"
+buildVersion := 11
+MainVersion := "4.2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:35:00"
+buileTime := "2026/12/03 01:46:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5157,6 +5157,14 @@ IniCreate()
             ini.setWrite("logMax", 100)
         if ini.Read("mojibakeFix", , "set") = ""
             ini.setWrite("mojibakeFix", 1)
+        if ini.Read("openZipName", , "menu") = ""
+            ini.setWrite("openZipName", "用7-Zip打开")
+        if ini.Read("unZipName", , "menu") = ""
+            ini.setWrite("unZipName", "智能解压")
+        if ini.Read("unZipCPName", , "menu") = ""
+            ini.setWrite("unZipCPName", "手动指定代码页解压")
+        if ini.Read("addZipName", , "menu") = ""
+            ini.setWrite("addZipName", "压缩")
         if ini.Read("panelName", , "menu") = ""
             ini.setWrite("panelName", "打开SmartZip控制面板")
         if ini.Read("mojibakeExe", , "set") = ""
