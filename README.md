@@ -105,9 +105,9 @@
  - 拖拽文件到 `SmartZip.exe` 上会触发智能解压
 
 ## 自动发布与更新
-  - 推送 tag（格式 `v3.5.90`，必须与源码里的 MainVersion/buildVersion 一致）会触发 GitHub Actions：
+  - 推送 tag（格式 `v3.5.91`，必须与源码里的 MainVersion/buildVersion 一致）会触发 GitHub Actions：
     - 在 Windows runner 上安装 7-Zip、编译 SmartZip.exe / Contextmenu.exe、打包并创建 Release
-    - Release 资产名形如 `SmartZip_3.5.90.zip`
+    - Release 资产名形如 `SmartZip_3.5.91.zip`
   - 应用启动时默认检查 GitHub Releases（关于页可关闭或手动检查）
   - 发现新版本并确认后，下载 zip、自动替换程序文件并重启；`SmartZip.ini` 会保留
 

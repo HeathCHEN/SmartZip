@@ -35,35 +35,62 @@ function Write-Result {
     }
 }
 
+function Get-LatestFromPage {
+    param([string]$RepoName)
+    $page = Invoke-WebRequest -Uri "https://github.com/$RepoName/releases/latest" -UseBasicParsing -TimeoutSec 20
+    $final = [string]$page.BaseResponse.RequestMessage.RequestUri
+    if (-not $final) { $final = [string]$page.BaseResponse.ResponseUri }
+    $m = [regex]::Match($final, '/releases/tag/([^/?#]+)')
+    if (-not $m.Success) {
+        $m = [regex]::Match([string]$page.Content, '/releases/tag/(v?[0-9][0-9A-Za-z._-]*)')
+    }
+    if (-not $m.Success) { throw '无法从 GitHub 发布页读取最新版本' }
+    $tag = $m.Groups[1].Value
+    $ver = $tag.TrimStart([char[]]'vV')
+    $assetName = "SmartZip_$ver.zip"
+    $assetUrl = "https://github.com/$RepoName/releases/download/v$ver/$assetName"
+    return [pscustomobject]@{ tag_name = $tag; version = $ver; name = $assetName; url = $assetUrl }
+}
+
 if ($Check) {
+    $latest = ""
+    $downloadUrl = ""
+    $assetName = ""
     try {
         $headers = @{
             'User-Agent' = 'SmartZip-Updater'
             'Accept' = 'application/vnd.github+json'
         }
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 15
-        $tag = [string]$release.tag_name
-        $latest = $tag.TrimStart([char[]]'vV')
+        $latest = ([string]$release.tag_name).TrimStart([char[]]'vV')
         $asset = @($release.assets) | Where-Object { $_.name -like 'SmartZip*.zip' } | Select-Object -First 1
         if (-not $asset) {
             $asset = @($release.assets) | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
         }
-        if (-not $asset) {
-            Write-Result -Status 'error' -Version $latest -Message 'latest release has no zip asset'
-            exit 2
-        }
-        $isNew = $true
-        try { $isNew = ([version]$latest -gt [version]$CurrentVersion) } catch { $isNew = $true }
-        if ($isNew) {
-            Write-Result -Status 'update' -Version $latest -Url $asset.browser_download_url -Name $asset.name
-        } else {
-            Write-Result -Status 'latest' -Version $latest
-        }
-        exit 0
+        if (-not $asset) { throw 'latest release has no zip asset' }
+        $downloadUrl = $asset.browser_download_url
+        $assetName = $asset.name
     } catch {
-        Write-Result -Status 'error' -Message $_.Exception.Message
-        exit 1
+        $apiError = $_.Exception.Message
+        try {
+            $page = Get-LatestFromPage -RepoName $Repo
+            $latest = $page.version
+            $downloadUrl = $page.url
+            $assetName = $page.name
+        } catch {
+            Write-Result -Status 'error' -Message ($apiError + ' / ' + $_.Exception.Message)
+            exit 1
+        }
     }
+
+    $isNew = $true
+    try { $isNew = ([version]$latest -gt [version]$CurrentVersion) } catch { $isNew = $true }
+    if ($isNew) {
+        Write-Result -Status 'update' -Version $latest -Url $downloadUrl -Name $assetName
+    } else {
+        Write-Result -Status 'latest' -Version $latest
+    }
+    exit 0
 }
 
 if (-not $Url) {
@@ -126,7 +153,13 @@ try {
     $zip = Join-Path $temp 'update.zip'
 
     Write-UpdateLog '下载更新包'
-    Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
+    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (Test-Path -LiteralPath $curl) {
+        & $curl -L --fail --retry 3 --connect-timeout 20 --max-time 600 -sS -o $zip $Url
+        if ($LASTEXITCODE -ne 0) { throw "curl 下载失败，退出码 $LASTEXITCODE" }
+    } else {
+        Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
+    }
     Write-UpdateLog '解压更新包'
     Expand-Archive -LiteralPath $zip -DestinationPath $pkg -Force
 
