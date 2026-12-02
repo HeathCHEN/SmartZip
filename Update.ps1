@@ -301,6 +301,12 @@ try {
             Copy-Item -LiteralPath $p -Destination $backup -Force
         }
     }
+    try {
+        Get-ChildItem -LiteralPath $InstallDir -Directory -Filter 'backup_update_*' |
+            Sort-Object Name -Descending |
+            Select-Object -Skip 3 |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    } catch {}
 
     #运行中的 exe 不能直接覆盖，先改名让出文件名，失败时再恢复
     if (Test-Path -LiteralPath $exePath) {

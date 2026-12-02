@@ -100,6 +100,12 @@ if (-not $NoDeploy) {
         $srcFile = Join-Path $DeployDir $f
         if (Test-Path $srcFile) { Copy-Item $srcFile $backup }
     }
+    try {
+        Get-ChildItem -LiteralPath $DeployDir -Directory -Filter 'backup_before_*' |
+            Sort-Object Name -Descending |
+            Select-Object -Skip 3 |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    } catch {}
 
     Copy-Item $smartExe (Join-Path $DeployDir 'SmartZip.exe') -Force
     Copy-Item $menuExe (Join-Path $DeployDir 'Contextmenu.exe') -Force

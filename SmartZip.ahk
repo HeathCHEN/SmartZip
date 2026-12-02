@@ -5,18 +5,19 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.3.0
+;@Ahk2Exe-SetProductVersion 4.4.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 12
-MainVersion := "4.3"
+buildVersion := 13
+MainVersion := "4.4"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:52:00"
+buileTime := "2026/12/03 01:54:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
 
 ini.Init(A_ScriptDir "\" app ".ini")
 IniCreate
+CleanOldBackups()
 RepairPasswordDatabase()
 zip := SmartZip(RelativePath(ini.zipDir))
 
@@ -4788,6 +4789,30 @@ ToSmartZipPath(str)
     if str && InStr(str, A_ScriptDir) = 1
         return "%SmartZipDir%" SubStr(str, StrLen(A_ScriptDir) + 1)
     return str
+}
+
+CleanOldBackups()
+{
+    for prefix in ["backup_update_", "backup_before_"]
+    {
+        arr := []
+        loop files A_ScriptDir "\\" prefix "*", "D"
+            arr.Push(A_LoopFilePath)
+        if (arr.Length <= 3)
+            continue
+        loop arr.Length - 1
+        {
+            i := A_Index
+            while (i >= 1 && StrCompare(arr[i], arr[i + 1]) < 0)
+            {
+                tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
+                i--
+            }
+        }
+        for i, path in arr
+            if (i > 3)
+                try DirDelete(path, 1)
+    }
 }
 
 UpdateLockPath() => A_ScriptDir "\\.smartzip_updating"
