@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 3.5.0.0
-;@Ahk2Exe-SetProductVersion 4.0.7
+;@Ahk2Exe-SetProductVersion 4.0.8
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 7
+buildVersion := 8
 MainVersion := "4.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 01:23:00"
+buileTime := "2026/12/03 01:25:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -2127,7 +2127,7 @@ class SmartZip
         try FileDelete(lockFile)
         try FileAppend("pid=0`nversion=" latest "`n", lockFile, "UTF-8")
         pid := 0
-        try Run(upCmd, A_ScriptDir, "Min", &pid)
+        try Run(upCmd, A_ScriptDir, "", &pid)
         catch as err
         {
             try FileDelete(lockFile)
