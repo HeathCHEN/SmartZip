@@ -109,10 +109,10 @@
   - 攒够一批改动后再发版：
     1. 修改 `SmartZip.ahk` 里的 `MainVersion`（例如 4.7）
     2. 提交并推送 main
-    3. 打 tag（如 `v4.7`）并推送 tag
+    3. 打 tag（如 `v4.8`）并推送 tag
     4. GitHub Actions 自动在 Windows runner 上编译、打包并创建 Release
   - 每次 Release 都必须有 tag，tag 必须与 `MainVersion` 一致
-  - Release 资产名形如 `SmartZip_4.7.zip`；Release 已存在则跳过，不会重复发版
+  - Release 资产名形如 `SmartZip_4.8.zip`；Release 已存在则跳过，不会重复发版
   - 应用启动时默认检查 GitHub Releases（关于页可关闭或手动检查）
   - 发现新版本并确认后，下载 zip、自动替换程序文件并重启；`SmartZip.ini` 会保留
 
