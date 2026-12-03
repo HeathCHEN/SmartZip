@@ -9,7 +9,8 @@ param(
     [string]$DeployDir = 'F:\系统软件\SmartZip',
     [switch]$Deploy,
     [switch]$NoDeploy,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [switch]$KillRunning
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,8 +93,52 @@ Copy-Item $SevenZipSource (Join-Path $package '7-zip') -Recurse
 Remove-Item (Join-Path $package '7-zip\Uninstall.exe') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $package '7-zip\descript.ion') -Force -ErrorAction SilentlyContinue
 
+# 部署目录里正在运行的 SmartZip/Contextmenu 会占用 exe，导致复制失败，先处理掉
+function Get-DeployProcesses([string]$dir) {
+    $prefix = [IO.Path]::GetFullPath($dir).TrimEnd('\') + '\'
+    $list = @()
+    foreach ($name in @('SmartZip', 'Contextmenu')) {
+        foreach ($p in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            $path = $null
+            try { $path = $p.Path } catch {}
+            if ($path -and ([IO.Path]::GetFullPath($path)).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+                $list += $p
+            }
+        }
+    }
+    return $list
+}
+
 if (-not $NoDeploy) {
     if (-not (Test-Path $DeployDir)) { throw "部署目录不存在: $DeployDir" }
+
+    $running = @(Get-DeployProcesses $DeployDir)
+    if ($running.Count) {
+        Write-Host '检测到部署目录里有程序在运行：'
+        foreach ($p in $running) {
+            Write-Host ("  {0} (PID {1}) {2}" -f $p.ProcessName, $p.Id, $p.MainWindowTitle)
+        }
+        if ($KillRunning) {
+            Write-Host '按 -KillRunning 结束这些进程…'
+            foreach ($p in $running) {
+                try { $p.Kill(); $p.WaitForExit(5000) | Out-Null } catch {}
+            }
+        } else {
+            Write-Host '尝试关闭窗口并等待 5 秒…'
+            foreach ($p in $running) { try { $p.CloseMainWindow() | Out-Null } catch {} }
+            $deadline = (Get-Date).AddSeconds(5)
+            while ((Get-Date) -lt $deadline) {
+                if (-not @(Get-DeployProcesses $DeployDir).Count) { break }
+                Start-Sleep -Milliseconds 200
+            }
+            $left = @(Get-DeployProcesses $DeployDir)
+            if ($left.Count) {
+                $ids = ($left | ForEach-Object { "$($_.ProcessName) PID $($_.Id)" }) -join '、'
+                throw ("部署目录里的程序还在运行，请先退出后再打包（或加 -KillRunning 强制结束）：" + $ids)
+            }
+        }
+        Write-Host '已没有占用，继续部署。'
+    }
     $backup = Join-Path $DeployDir ('backup_before_' + $mainVersion + '_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
     foreach ($f in @('SmartZip.exe', 'Contextmenu.exe', 'SmartZip.ini')) {
@@ -107,8 +152,12 @@ if (-not $NoDeploy) {
             ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
     } catch {}
 
-    Copy-Item $smartExe (Join-Path $DeployDir 'SmartZip.exe') -Force
-    Copy-Item $menuExe (Join-Path $DeployDir 'Contextmenu.exe') -Force
+    try {
+        Copy-Item $smartExe (Join-Path $DeployDir 'SmartZip.exe') -Force
+        Copy-Item $menuExe (Join-Path $DeployDir 'Contextmenu.exe') -Force
+    } catch {
+        throw ("复制到部署目录失败（文件可能仍被占用）：" + $_.Exception.Message + [Environment]::NewLine + '请关闭正在运行的 SmartZip/Contextmenu 后重试，或使用 -KillRunning。')
+    }
     Copy-Item (Join-Path $package 'ico.ico') $DeployDir -Force
     if (Test-Path (Join-Path $package '日文乱码处理软件.exe')) {
         Copy-Item (Join-Path $package '日文乱码处理软件.exe') $DeployDir -Force
