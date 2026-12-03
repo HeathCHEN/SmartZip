@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.8.0
+;@Ahk2Exe-SetProductVersion 4.9.1
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 17
-MainVersion := "4.8"
+buildVersion := 19
+MainVersion := "4.9.1"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 02:49:00"
+buileTime := "2026/12/03 22:48:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -144,6 +144,8 @@ class SmartZip
         this.copyTo := 0
         this.copyToDir := ""
         this.delAfterCopy := 0
+        this.copyCancelCleanup := 1
+        this.copyCleanupText := ""
         this.deletedAfterCopy := Map()
         this.resultNotify := 1
         this.mojibakeSkippedCopy := false
@@ -285,6 +287,7 @@ class SmartZip
         this.copyFailed := false
         this.copyWasCancelled := false
         this.copyWasSkipped := false
+        this.copyCleanupText := ""
         this.mojibakeSkippedCopy := false
         this.multiSpawned := false
         this.wasCancelled := false
@@ -295,6 +298,7 @@ class SmartZip
             this.copyTo := Integer(ini.copyTo || 0)
             this.copyToDir := RelativePath(ini.copyToDir || "")
             this.delAfterCopy := ini.delAfterCopy = "" ? 0 : Integer(ini.delAfterCopy)
+            this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
             this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
         }
 
@@ -920,6 +924,7 @@ class SmartZip
         this.copyTo := Integer(ini.copyTo || 0)
         this.copyToDir := RelativePath(ini.copyToDir || "")
         this.delAfterCopy := ini.delAfterCopy = "" ? 0 : Integer(ini.delAfterCopy)
+        this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
         this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
         this.winrarFallback := ini.winrarFallback = "" ? 1 : Integer(ini.winrarFallback)
         this.winrarDir := RelativePath(ini.winrarDir || "")
@@ -2258,6 +2263,8 @@ class SmartZip
             msg .= "`n最终产物：无（未解出文件或已被删除）`n"
 
         msg .= "`n成功 " success " 项 / 失败 " failed " 项 / 跳过 " skipped " 项`n"
+        if this.copyWasCancelled && this.copyCleanupText
+            msg .= this.copyCleanupText "`n"
         if this.copyWasSkipped && (this.copySucceeded || this.copyFailed || this.copyWasCancelled)
             msg .= "备注：部分结果因仍含压缩包未复制`n"
 
@@ -2466,6 +2473,7 @@ class SmartZip
             }
         }
 
+        destRootCreated := !DirExist(destRoot)
         if !DirExist(destRoot)
         {
             try
@@ -2508,8 +2516,10 @@ class SmartZip
         this.copyCancelled := false
         ui := this.CopyGuiShow(destRoot, totalFiles, totalBytes)
         startTick := A_TickCount
-        lastTick := 0, copiedFiles := 0, copiedBytes := 0, failCount := 0
+        stat := { files: 0, bytes: 0, lastTick: 0 }
+        failCount := 0
         cancelled := false
+        startedDests := Map()	;本次写入过的顶层目标，取消时整棵删除，避免目标端留下半套结果
 
         try
         {
@@ -2531,6 +2541,7 @@ class SmartZip
                     {
                         base := RTrim(src, "\")
                         DirCreate(dest)
+                        startedDests[dest] := true
                         loop files, base "\*.*", "RDF"
                         {
                             if this.copyCancelled
@@ -2545,53 +2556,29 @@ class SmartZip
                                 SplitPath(target, , &tDir)
                                 if !DirExist(tDir)
                                     DirCreate(tDir)
-                                FileCopy(from, target, 1)
-                                copiedFiles += 1
-                                copiedBytes += A_LoopFileSize
-                                if (A_TickCount - lastTick > 80)
+                                this.CopyOneFile(from, target, stat, ui, totalFiles, totalBytes, rel)
+                                if this.copyCancelled
+                                    break
+                                stat.files := stat.files + 1
+                                if (A_TickCount - stat.lastTick > 80)
                                 {
-                                    lastTick := A_TickCount
-                                    this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, rel)
+                                    stat.lastTick := A_TickCount
+                                    this.CopyGuiUpdate(ui, stat.files, totalFiles, stat.bytes, totalBytes, rel)
                                 }
                             }
                         }
                     }
                     else
                     {
-                        size := FileGetSize(src)
-                        if (size >= 33554432)
+                        SplitPath(dest, , &tDir)
+                        if !DirExist(tDir)
+                            DirCreate(tDir)
+                        startedDests[dest] := true
+                        this.CopyOneFile(src, dest, stat, ui, totalFiles, totalBytes, name)
+                        if !this.copyCancelled
                         {
-                            ; 大文件分块复制，让进度条持续走动
-                            inF := FileOpen(src, "r")
-                            outF := FileOpen(dest, "w")
-                            buf := Buffer(4194304)
-                            remain := size
-                            while (remain > 0 && !this.copyCancelled)
-                            {
-                                n := inF.RawRead(buf, Min(4194304, remain))
-                                if (n <= 0)
-                                    break
-                                outF.RawWrite(buf, n)
-                                remain -= n
-                                copiedBytes += n
-                                if (A_TickCount - lastTick > 80)
-                                {
-                                    lastTick := A_TickCount
-                                    this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, name)
-                                }
-                            }
-                            inF.Close()
-                            outF.Close()
-                            if (remain > 0 && !this.copyCancelled)
-                                throw Error("复制中断，剩余 " remain " 字节")
-                            copiedFiles += 1
-                        }
-                        else
-                        {
-                            FileCopy(src, dest, 1)
-                            copiedFiles += 1
-                            copiedBytes += size
-                            this.CopyGuiUpdate(ui, copiedFiles, totalFiles, copiedBytes, totalBytes, name)
+                            stat.files := stat.files + 1
+                            this.CopyGuiUpdate(ui, stat.files, totalFiles, stat.bytes, totalBytes, name)
                         }
                     }
                     if this.copyCancelled
@@ -2617,6 +2604,21 @@ class SmartZip
                     break
                 }
             }
+
+            ;取消时：先把本次已写到目标端的文件/文件夹清掉，再退出，避免目标端留下半套结果
+            if cancelled
+            {
+                this.copyWasCancelled := true
+                this.AddStep("复制已取消: 已复制 " stat.files " / " totalFiles " 个文件（" this.SizeText(stat.bytes) "）")
+                if this.copyCancelCleanup
+                {
+                    try
+                        ui.cur.Value := "正在清理已复制到目的地的文件…"
+                    try
+                        ui.bar.Value := 0
+                    this.CleanupCopiedDests(startedDests, destRootCreated ? destRoot : "", ui)
+                }
+            }
         }
         finally
         {
@@ -2626,18 +2628,17 @@ class SmartZip
         elapsed := Round((A_TickCount - startTick) / 1000, 1)
         if cancelled
         {
-            this.copyWasCancelled := true
-            this.AddStep("复制已取消: 已复制 " copiedFiles " / " totalFiles " 个文件（" this.SizeText(copiedBytes) "）")
+            ;取消的日志和目的地清理已在上面的 try 里完成
         }
         else if failCount
         {
             this.copyFailed := true
-            this.AddStep("复制结束: " copiedFiles " 个文件 / " this.SizeText(copiedBytes) "，失败 " failCount " 项，用时 " elapsed " 秒")
+            this.AddStep("复制结束: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，失败 " failCount " 项，用时 " elapsed " 秒")
         }
         else
         {
             this.copySucceeded := true
-            this.AddStep("复制完成: " copiedFiles " 个文件 / " this.SizeText(copiedBytes) "，用时 " elapsed " 秒")
+            this.AddStep("复制完成: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，用时 " elapsed " 秒")
         }
 
         ;复制成功后按设置删除解压产物；源压缩包不动
@@ -2655,6 +2656,105 @@ class SmartZip
                 else
                     this.deletedAfterCopy[src] := info
             }
+        }
+    }
+
+    ;复制单个文件；1MB 以上的文件自己分块复制，源和目标的句柄都允许共享删除，
+    ;这样复制期间用户仍然可以删除或改名源文件夹，取消时也能一块（4MB）之内停下来。
+    CopyOneFile(from, target, stat, ui, totalFiles, totalBytes, label)
+    {
+        size := FileGetSize(from)
+        if (size < 1048576)
+        {
+            FileCopy(from, target, 1)
+            stat.bytes := stat.bytes + size
+            return
+        }
+
+        hIn := DllCall("CreateFileW", "Str", from, "UInt", 0x80000000, "UInt", 7, "Ptr", 0, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+        if (hIn = -1 || hIn = 0)
+            throw Error("无法打开源文件")
+        hOut := 0
+        try
+        {
+            hOut := DllCall("CreateFileW", "Str", target, "UInt", 0x40000000, "UInt", 7, "Ptr", 0, "UInt", 2, "UInt", 0x80, "Ptr", 0, "Ptr")
+            if (hOut = -1 || hOut = 0)
+                throw Error("无法创建目标文件")
+            buf := Buffer(4194304)
+            copied := 0
+            while (copied < size)
+            {
+                if this.copyCancelled
+                    break
+                want := Min(4194304, size - copied)
+                read := 0
+                if !DllCall("ReadFile", "Ptr", hIn, "Ptr", buf, "UInt", want, "UIntP", &read, "Ptr", 0)
+                    throw Error("读取源文件失败")
+                if !read
+                    break
+                written := 0
+                if !DllCall("WriteFile", "Ptr", hOut, "Ptr", buf, "UInt", read, "UIntP", &written, "Ptr", 0)
+                    throw Error("写入目标文件失败")
+                copied += written
+                stat.bytes := stat.bytes + written
+                if (A_TickCount - stat.lastTick > 80)
+                {
+                    stat.lastTick := A_TickCount
+                    this.CopyGuiUpdate(ui, stat.files + 1, totalFiles, stat.bytes, totalBytes, label)
+                }
+            }
+            if !this.copyCancelled && copied < size
+                throw Error("复制中断，剩余 " (size - copied) " 字节")
+        }
+        finally
+        {
+            if (hOut > 0)
+                DllCall("CloseHandle", "Ptr", hOut)
+            if (hIn > 0)
+                DllCall("CloseHandle", "Ptr", hIn)
+        }
+    }
+
+    ;取消复制后回滚目标端：只删本次写入过的顶层目标；目标根目录若是本次新建且已空，也一并删除
+    CleanupCopiedDests(dests, destRoot, ui)
+    {
+        files := 0, bytes := 0, failed := 0
+        for dest in dests
+        {
+            try
+            {
+                if DirExist(dest)
+                {
+                    loop files, dest "\*.*", "RF"
+                        files += 1, bytes += A_LoopFileSize
+                    DirDelete(dest, 1)
+                }
+                else if FileExist(dest)
+                {
+                    files += 1
+                    bytes += FileGetSize(dest)
+                    FileDelete(dest)
+                }
+            }
+            catch
+                failed += 1
+        }
+        if destRoot && DirExist(destRoot)
+        {
+            try
+            {
+                if !DirExist(destRoot "\*")
+                    DirDelete(destRoot)
+            }
+        }
+        this.copyCleanupText := "已清理目的地：删除 " files " 个文件（" this.SizeText(bytes) "）"
+        if failed
+            this.copyCleanupText := this.copyCleanupText "，" failed " 项未能删除"
+        this.AddStep(this.copyCleanupText)
+        try
+        {
+            if IsObject(ui) && ui.HasProp("cur")
+                ui.cur.Value := this.copyCleanupText
         }
     }
 
@@ -4135,6 +4235,7 @@ Setting()
     lineGeneration("xs")
     GuiCheckBox("copyTo", ini.copyTo, "解压后复制到文件夹", "智能解压成功后，把解压得到的文件/文件夹复制到指定文件夹（源文件保留）", "xs")
     GuiCheckBox("delAfterCopy", ini.delAfterCopy, "复制完成后删除解压产物", "仅在复制成功后删除本次解压得到的文件/文件夹；源压缩包不受影响", "x350 yp")
+    GuiCheckBox("copyCancelCleanup", ini.copyCancelCleanup, "取消复制时清理目的地", "复制中途点取消时，把本次已经复制到目标文件夹的文件/文件夹删掉，不在目标端留下半套结果`n若覆盖过原有同名文件，原文件无法恢复", "xs")
     set.AddText("xs", "复制到")
     copyDirEdit := set.AddEdit("vcopyToDir yp x150 w300 -Multi", ini.copyToDir)
     copyDirEdit.ToolTip := "复制目标文件夹，不存在时会自动创建`n%SmartZipDir% 为 SmartZip 所在文件夹"
@@ -4698,6 +4799,7 @@ class ini
             copyTo: [0, "set"],
             copyToDir: ["", "set"],
             delAfterCopy: [0, "set"],
+            copyCancelCleanup: [1, "set"],
             winrarFallback: [1, "set"],
             winrarDir: ["", "set"],
             bsdtarFallback: [1, "set"],
@@ -5071,6 +5173,7 @@ IniCreate()
         ini.setWrite("copyTo", 0)
         ini.setWrite("copyToDir")
         ini.setWrite("delAfterCopy", 0)
+        ini.setWrite("copyCancelCleanup", 1)
         ini.setWrite("winrarFallback", 1)
         ini.setWrite("winrarDir")
         ini.setWrite("bsdtarFallback", 1)
@@ -5164,6 +5267,8 @@ IniCreate()
             ini.setWrite("copyToDir")
         if ini.Read("delAfterCopy", , "set") = ""
             ini.setWrite("delAfterCopy", 0)
+        if ini.Read("copyCancelCleanup", , "set") = ""
+            ini.setWrite("copyCancelCleanup", 1)
         if ini.Read("winrarFallback", , "set") = ""
             ini.setWrite("winrarFallback", 1)
         if ini.Read("winrarDir", , "set") = ""
