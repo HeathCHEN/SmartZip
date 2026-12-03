@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.9.2
+;@Ahk2Exe-SetProductVersion 4.9.3
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 20
-MainVersion := "4.9.2"
+buildVersion := 21
+MainVersion := "4.9.3"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 23:00:00"
+buileTime := "2026/12/03 23:20:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -2650,9 +2650,26 @@ class SmartZip
             this.AddStep("复制完成: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，用时 " elapsed " 秒")
         }
 
-        ;让资源管理器刷新复制目标，目标端新文件立刻可见（取消并清理后目录不存在，会自动跳过）
+        ;刷新复制目标文件夹（以及本次复制过去的顶层文件夹），目标端新内容立刻可见；
+        ;取消清理后目标目录可能已经被删掉，那就刷新它的上级
         if DirExist(destRoot)
+        {
             this.RefreshExplorer(destRoot)
+            n := 0
+            for src, dest in this.copiedTo
+            {
+                if (++n > 8)
+                    break
+                if DirExist(dest)
+                    this.RefreshExplorer(dest)
+            }
+        }
+        else
+        {
+            SplitPath(destRoot, , &destParent)
+            if destParent
+                this.RefreshExplorer(destParent)
+        }
 
         ;复制成功后按设置删除解压产物；源压缩包不动
         if this.delAfterCopy && !cancelled && !failCount && !this.copyWasSkipped
@@ -2744,7 +2761,9 @@ class SmartZip
         if parent
             try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x0005, "Str", parent, "Ptr", 0)
 
-        ;打开着这个文件夹的资源管理器窗口，直接让它刷新（进程权限不一致时可能拿不到窗口，忽略即可）
+        ;打开着这个文件夹（或它的上级/子级）的资源管理器窗口，直接让它刷新
+        ;进程权限不一致、或者配置里写的是 UNC 而窗口开在映射盘时都拿不到路径，忽略即可
+        leaf := RegExReplace(dir, ".*\\")
         try
         {
             for w in ComObject("Shell.Application").Windows
@@ -2752,7 +2771,9 @@ class SmartZip
                 try
                 {
                     p := w.Document.Folder.Self.Path
-                    if (p = dir || p = parent)
+                    if (p = dir || p = parent || InStr(p, dir "\") = 1 || InStr(dir, p "\") = 1)
+                        w.Refresh()
+                    else if (StrLen(leaf) > 2 && w.Document.Folder.Title = leaf)
                         w.Refresh()
                 }
             }
