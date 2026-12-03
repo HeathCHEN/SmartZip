@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.9.4
+;@Ahk2Exe-SetProductVersion 4.9.5
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 22
-MainVersion := "4.9.4"
+buildVersion := 23
+MainVersion := "4.9.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 23:40:00"
+buileTime := "2026/12/03 23:55:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -155,6 +155,9 @@ class SmartZip
         this.copyWasCancelled := false
         this.copyWasSkipped := false
         this.wasCancelled := false
+        this.cascadeTitle := ""
+        this.cascadeBefore := []
+        this.cascadeTries := 0
         this.winrarFallback := 1
         this.winrarDir := ""
         this.winrarExe := ""
@@ -2000,7 +2003,7 @@ class SmartZip
         if this.skips.Length
             msg .= "`n另有 " this.skips.Length " 项不是第一卷分卷，已跳过。`n"
 
-        MsgBox(msg, app " - 智能解压", "Icon!")
+        this.MsgBoxCascade(msg, app " - 智能解压", "Icon!")
     }
 
     ShowSkipsOnly()
@@ -2021,7 +2024,7 @@ class SmartZip
             msg .= n ". " s.file "`n"
         }
         msg .= "`n`n如果这不是你想要的，请同时选择第一卷（如 .zip/.z01/.part1.rar）。"
-        MsgBox(msg, app " - 智能解压", "Icon!")
+        this.MsgBoxCascade(msg, app " - 智能解压", "Icon!")
     }
 
     MarkStage(name)
@@ -2158,6 +2161,80 @@ class SmartZip
     }
 
     ;结果通知：用“经过哪些阶段、最后成功/失败”的自然语言概括
+    ;同时有多个进程弹同一种提示框时，把新弹出的按已有窗口数量错开位置，避免全部叠在一起
+    MsgBoxCascade(text, title, options := "")
+    {
+        this.cascadeTitle := title
+        this.cascadeBefore := WinGetList(title)
+        this.cascadeTries := 0
+        SetTimer(ObjBindMethod(this, "CascadeMove"), 100)
+        res := MsgBox(text, title, options)
+        SetTimer(ObjBindMethod(this, "CascadeMove"), 0)
+        return res
+    }
+
+    CascadeMove()
+    {
+        this.cascadeTries := this.cascadeTries + 1
+        if (this.cascadeTries > 30)
+        {
+            SetTimer(ObjBindMethod(this, "CascadeMove"), 0)
+            return
+        }
+
+        title := this.cascadeTitle
+        open := WinGetList(title)
+        if !open.Length
+            return
+
+        target := 0
+        for hwnd in open
+        {
+            seen := false
+            for old in this.cascadeBefore
+                if (old = hwnd)
+                {
+                    seen := true
+                    break
+                }
+            if !seen
+            {
+                target := hwnd
+                break
+            }
+        }
+        if !target
+            return
+
+        SetTimer(ObjBindMethod(this, "CascadeMove"), 0)
+
+        ;在窗口所在显示器的工作区里居中，再按已有窗口数量向右下错开；
+        ;全程用 Win32 的物理像素，避免高 DPI 下 AHK 坐标换算把偏移缩小
+        n := Mod(Max(0, open.Length - 1), 6)
+        try
+        {
+            hMon := DllCall("MonitorFromWindow", "Ptr", target, "UInt", 2, "Ptr")
+            mi := Buffer(40, 0)
+            NumPut("UInt", 40, mi, 0)
+            if !DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", mi)
+                return
+            wl := NumGet(mi, 20, "Int"), wt := NumGet(mi, 24, "Int")
+            wr := NumGet(mi, 28, "Int"), wb := NumGet(mi, 32, "Int")
+
+            rc := Buffer(16, 0)
+            if !DllCall("GetWindowRect", "Ptr", target, "Ptr", rc)
+                return
+            x := NumGet(rc, 0, "Int"), y := NumGet(rc, 4, "Int")
+            w := NumGet(rc, 8, "Int") - x, h := NumGet(rc, 12, "Int") - y
+
+            bx := wl + Round(((wr - wl) - w) / 2)
+            by := wt + Round(((wb - wt) - h) / 2)
+            nx := Max(wl + 8, Min(bx + n * 56, wr - w - 8))
+            ny := Max(wt + 8, Min(by + n * 64, wb - h - 8))
+            DllCall("SetWindowPos", "Ptr", target, "Ptr", 0, "Int", nx, "Int", ny, "Int", 0, "Int", 0, "UInt", 0x0001 | 0x0004 | 0x0010)
+        }
+    }
+
     ShowResultNotify()
     {
         success := this.successCount
@@ -2310,7 +2387,7 @@ class SmartZip
         }
 
         msg .= "`n详细步骤见“日志”页。"
-        MsgBox(msg, app " - 解压结果通知", failed || this.wasCancelled ? "Icon!" : "Iconi")
+        this.MsgBoxCascade(msg, app " - 解压结果通知", failed || this.wasCancelled ? "Icon!" : "Iconi")
     }
 
     ;找出仍然残留的压缩包结果（目录会递归检查），用于复制前确认
