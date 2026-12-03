@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.9.3
+;@Ahk2Exe-SetProductVersion 4.9.4
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 21
-MainVersion := "4.9.3"
+buildVersion := 22
+MainVersion := "4.9.4"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 23:20:00"
+buileTime := "2026/12/03 23:40:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4302,7 +4302,8 @@ Setting()
     GuiCheckBox("delAfterCopy", ini.delAfterCopy, "复制完成后删除解压产物", "仅在复制成功后删除本次解压得到的文件/文件夹；源压缩包不受影响", "x350 yp")
     GuiCheckBox("copyCancelCleanup", ini.copyCancelCleanup, "取消复制时清理目的地", "复制中途点取消时，把本次已经复制到目标文件夹的文件/文件夹删掉，不在目标端留下半套结果`n若覆盖过原有同名文件，原文件无法恢复", "xs")
     set.AddText("xs", "复制到")
-    copyDirEdit := set.AddEdit("vcopyToDir yp x150 w300 -Multi", ini.copyToDir)
+    copyDirEdit := set.AddEdit("vcopyToDir yp x150 w300 -Multi")
+    copyDirEdit.Value := ini.copyToDir
     copyDirEdit.ToolTip := "复制目标文件夹，不存在时会自动创建`n%SmartZipDir% 为 SmartZip 所在文件夹"
     set.AddButton("w50 yp", "选择").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? copyDirEdit.Value := p : ""))
     pwdList := GuiComboBox("密码列表", var.password)
@@ -4337,7 +4338,8 @@ Setting()
     lineGeneration("xs")
     GuiCheckBox("mojibakeFix", ini.mojibakeFix, "解压后检测乱码并调用日文乱码处理", "检测到解压结果文件名明显乱码时，自动打开日文乱码处理软件", "Section")
     set.AddText("xs", "乱码处理软件")
-    mojibakeEdit := set.AddEdit("vmojibakeExe yp x150 w220 -Multi", ini.mojibakeExe ? ini.mojibakeExe : "%SmartZipDir%\日文乱码处理软件.exe")
+    mojibakeEdit := set.AddEdit("vmojibakeExe yp x150 w220 -Multi")
+    mojibakeEdit.Value := ini.mojibakeExe ? ini.mojibakeExe : "%SmartZipDir%\日文乱码处理软件.exe"
     mojibakeEdit.ToolTip := "默认 %SmartZipDir%\日文乱码处理软件.exe；可填 exe 或文件夹"
     set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
     set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
@@ -4346,11 +4348,13 @@ Setting()
     GuiCheckBox("bsdtarFallback", ini.bsdtarFallback, "7-Zip 失败时尝试 bsdtar/libarchive", "使用 Windows 自带 tar.exe/libarchive 处理 7-Zip 打不开的 ZIP；支持密码列表", "Section")
     GuiCheckBox("winrarFallback", ini.winrarFallback, "7-Zip 失败时尝试 WinRAR", "7-Zip 和 bsdtar 都打不开时，按 renameExt 目标后缀并尝试 .zip/.rar 调用 WinRAR/UnRAR；需要已安装 WinRAR", "x450 yp")
     set.AddText("xs", "bsdtar路径")
-    bsdtarEdit := set.AddEdit("vbsdtarExe yp x150 w220 -Multi", ini.bsdtarExe)
+    bsdtarEdit := set.AddEdit("vbsdtarExe yp x150 w220 -Multi")
+    bsdtarEdit.Value := ini.bsdtarExe
     bsdtarEdit.ToolTip := "默认用随包自带的 tar.exe（%SmartZipDir%\tar.exe）；清空或文件缺失时先用随包的，再回退系统 System32\tar.exe"
     set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? bsdtarEdit.Value := p : ""))
     set.AddText("x450 yp", "WinRAR路径")
-    winrarEdit := set.AddEdit("vwinrarDir yp x550 w220 -Multi", ini.winrarDir)
+    winrarEdit := set.AddEdit("vwinrarDir yp x550 w220 -Multi")
+    winrarEdit.Value := ini.winrarDir
     winrarEdit.ToolTip := "可填 WinRAR 文件夹或 WinRAR.exe 完整路径`n留空自动检测注册表/Program Files；支持 %SmartZipDir% 相对路径"
     set.AddButton("w60 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "WinRAR.exe"), p ? winrarEdit.Value := p : ""))
     set.AddButton("w60 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? winrarEdit.Value := p : ""))
@@ -4619,7 +4623,8 @@ Setting()
     GuiEdit(var, title, text := "", tips := "", opt := "xs")
     {
         set.AddText(opt, title)
-        v := set.AddEdit("v" var " yp x150 w260", text)
+        v := set.AddEdit("v" var " yp x150 w260")
+        v.Value := text
         set.AddButton("w50 yp", "载入").OnEvent("Click", PathLoader)
         v.ToolTip := tips ? tips : title
         PathLoader(*)
@@ -4634,7 +4639,8 @@ Setting()
     GuiEdit2(var, title, text := "", tips := "", opt := "xs")
     {
         set.AddText(opt, title)
-        v := set.AddEdit("v" var " yp x150 w260", text)
+        v := set.AddEdit("v" var " yp x150 w260")
+        v.Value := text
         v.ToolTip := tips ? tips : title
     }
 
