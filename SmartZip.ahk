@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.9.1
+;@Ahk2Exe-SetProductVersion 4.9.2
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 19
-MainVersion := "4.9.1"
+buildVersion := 20
+MainVersion := "4.9.2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 22:48:00"
+buileTime := "2026/12/03 23:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -323,6 +323,15 @@ class SmartZip
             this.AddFailure("", "程序异常：" err.Message)
             if !this.worker
                 MsgBox("智能解压时发生异常：`n`n" err.Message, app " - 智能解压", "IconX")
+        }
+
+        ;结果已经写回磁盘，主动让资源管理器刷新目标文件夹，免得用户还要手动 F5
+        if !this.multiSpawned
+        {
+            if this.to = "a"
+                this.RefreshExplorer(A_WorkingDir)
+            else if this.defaultDir
+                this.RefreshExplorer(this.defaultDir)
         }
 
         ;解压结束后统一给一个结果通知，包含最终走到哪一步
@@ -2641,6 +2650,10 @@ class SmartZip
             this.AddStep("复制完成: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，用时 " elapsed " 秒")
         }
 
+        ;让资源管理器刷新复制目标，目标端新文件立刻可见（取消并清理后目录不存在，会自动跳过）
+        if DirExist(destRoot)
+            this.RefreshExplorer(destRoot)
+
         ;复制成功后按设置删除解压产物；源压缩包不动
         if this.delAfterCopy && !cancelled && !failCount && !this.copyWasSkipped
         {
@@ -2712,6 +2725,37 @@ class SmartZip
                 DllCall("CloseHandle", "Ptr", hOut)
             if (hIn > 0)
                 DllCall("CloseHandle", "Ptr", hIn)
+        }
+    }
+
+    ;通知资源管理器刷新指定文件夹（以及它的上级），避免解压/复制完成后窗口里还是旧内容
+    RefreshExplorer(dir)
+    {
+        if !dir
+            return
+        isRoot := RegExMatch(dir, "i)^[a-z]:\\$")
+        if !isRoot && SubStr(dir, -1) = "\"
+            dir := RTrim(dir, "\")
+        if !DirExist(dir)
+            return
+
+        try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x0005, "Str", dir, "Ptr", 0)	;SHCNE_UPDATEDIR + SHCNF_PATHW
+        SplitPath(dir, , &parent)
+        if parent
+            try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x0005, "Str", parent, "Ptr", 0)
+
+        ;打开着这个文件夹的资源管理器窗口，直接让它刷新（进程权限不一致时可能拿不到窗口，忽略即可）
+        try
+        {
+            for w in ComObject("Shell.Application").Windows
+            {
+                try
+                {
+                    p := w.Document.Folder.Self.Path
+                    if (p = dir || p = parent)
+                        w.Refresh()
+                }
+            }
         }
     }
 
