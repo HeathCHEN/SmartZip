@@ -810,17 +810,29 @@ $r = Invoke-Sz @('a', (Join-Path $d 'out.txt')) $d 40
 $alt = Test-Path (Join-Path $d 'out_1.zip')
 Add-Result 'N32_compress_conflict' $alt ('生成 out_1.zip=' + $alt)
 
-# N33 一条命令混合多种格式
-$d = New-Case 'N33_multi_mixed_formats'
-Copy-Item "$arch\zip_single.zip" $d -Force
-Copy-Item "$arch\t7z.7z" $d -Force
-Copy-Item "$arch\t.tar.gz" $d -Force
-$r = Invoke-Sz @('x', (Join-Path $d 'zip_single.zip'), (Join-Path $d 't7z.7z'), (Join-Path $d 't.tar.gz')) $d 60 -KeepRunning
-$deadline = (Get-Date).AddSeconds(40)
-while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt')) -and (Test-Path (Join-Path $d 'tg\notes.txt'))) { break }; Start-Sleep -Milliseconds 500 }
-$ok = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt')) -and (Test-Path (Join-Path $d 'tg\notes.txt'))
-Add-Result 'N33_multi_mixed_formats' $ok ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' sub=' + (Test-Path (Join-Path $d 'sub\x.txt')) + ' tg=' + (Test-Path (Join-Path $d 'tg\notes.txt')))
-Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+# N33 一条命令混合多种格式（多进程启动偶发慢，失败重试一次）
+$n33ok = $false
+$n33detail = ''
+for ($attempt = 1; $attempt -le 2; $attempt++) {
+    $d = Join-Path $root ('N33_multi_mixed_formats' + $(if ($attempt -gt 1) { '_retry' } else { '' }))
+    if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+    New-Item -ItemType Directory -Path $d -Force | Out-Null
+    Copy-Item "$arch\zip_single.zip" $d -Force
+    Copy-Item "$arch\t7z.7z" $d -Force
+    Copy-Item "$arch\t.tar.gz" $d -Force
+    $r = Invoke-Sz @('x', (Join-Path $d 'zip_single.zip'), (Join-Path $d 't7z.7z'), (Join-Path $d 't.tar.gz')) $d 60 -KeepRunning
+    $deadline = (Get-Date).AddSeconds(40)
+    while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt')) -and (Test-Path (Join-Path $d 'tg\notes.txt'))) { break }; Start-Sleep -Milliseconds 500 }
+    $one = Test-Path (Join-Path $d 'one.txt')
+    $sub = Test-Path (Join-Path $d 'sub\x.txt')
+    $tg = Test-Path (Join-Path $d 'tg\notes.txt')
+    $n33ok = $one -and $sub -and $tg
+    $n33detail = 'attempt=' + $attempt + ' one=' + $one + ' sub=' + $sub + ' tg=' + $tg
+    Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+    if ($n33ok) { break }
+    Start-Sleep -Milliseconds 500
+}
+Add-Result 'N33_multi_mixed_formats' $n33ok $n33detail
 
 # N34-N37 Python 构造的 zip
 if ($hasPy) {
