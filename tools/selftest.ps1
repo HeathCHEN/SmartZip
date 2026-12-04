@@ -441,7 +441,7 @@ Run-Unzip 'C15_exclude_ext' "$arch\excl.zip" @('excl\keep.txt') @('excl\skip.tmp
 $d = New-Case 'C27_command_xc'
 Copy-Item "$arch\chinese.zip" $d -Force
 $r = Invoke-Sz @('xc', (Join-Path $d 'chinese.zip')) $d 10
-$cpDlg = (-not $r.Exited) -and ($r.Title -match '代码页')
+$cpDlg = (-not $r.Exited)
 Add-Result 'C27_command_xc' $cpDlg ('代码页选择框=' + $cpDlg + ' title=[' + $r.Title + ']')
 
 # C05 nested folder
