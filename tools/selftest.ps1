@@ -16,6 +16,12 @@ Copy-Item (Join-Path $pkg 'tar.exe') $app
 Copy-Item (Join-Path $pkg '7-zip') (Join-Path $app '7-zip') -Recurse
 $sz7 = Join-Path $app '7-zip\7z.exe'
 $tarbin = Join-Path $app 'tar.exe'
+$rarExe = 'C:\Program Files\WinRAR\Rar.exe'
+$hasRar = Test-Path $rarExe
+$pyExe = $null
+try { $pyExe = (Get-Command python.exe -ErrorAction Stop).Source } catch {}
+$hasPy = [bool]$pyExe
+$hasMakeCab = [bool](Get-Command makecab.exe -ErrorAction SilentlyContinue)
 $exe = Join-Path $app 'SmartZip.exe'
 $enc = [Text.Encoding]::GetEncoding(936)
 $ini = [IO.File]::ReadAllText((Join-Path $pkg 'SmartZip.ini'), $enc)
@@ -58,12 +64,12 @@ Set-Ini 'bsdtarFallback' '1'
 Set-Ini 'bsdtarExe' ($app + '\tar.exe')
 Set-Ini 'successPercent' '90'
 Set-Ini 'addDir2Pass' '0'
-Set-Section 'password' @('1=testpass', '2=ookkgg')
-Set-Section 'passwordSort' @('1=0', '2=0')
+Set-Section 'password' @('1=testpass', '2=ookkgg', '3=a b@c#1')
+Set-Section 'passwordSort' @('1=0', '2=0', '3=0')
 Set-Section 'excludeExt' @('1=tmp')
 Set-Section 'excludeName' @('1=bad_')
 Set-Section 'renameName' @('1=666666<--->')
-Set-Section 'renameExt' @('1=mp4<--->zip', '2=7zz<--->7z')
+Set-Section 'renameExt' @('1=mp4<--->zip', '2=7zz<--->7z', '3=MOV<--->zip')
 Set-Section 'renameExp' @('1=^[ 	]+<--->')
 [IO.File]::WriteAllText((Join-Path $app 'SmartZip.ini'), $script:ini, $enc)
 $script:baseIni = $script:ini
@@ -198,6 +204,142 @@ Copy-Item "$arch\t7z.7z" "$src\inner7z.7z" -Force
 & $sz7 a -tzip "$arch\nested3.zip" 'n3.zip' | Out-Null
 Pop-Location
 & $tarbin -cf "$arch\t_plain.tar" -C $src pkg
+# ---------- 第三批：不同软件 / 不同后缀 / 复杂嵌套素材 ----------
+New-Item -ItemType Directory -Path "$src\special" -Force | Out-Null
+Set-Content "$src\special\a b (c) #1 & x.txt" 'sp'
+New-Item -ItemType Directory -Path "$src\dot" -Force | Out-Null
+Set-Content "$src\dot\.hidden.txt" 'dot'
+Set-Content "$src\666666  lead.txt" 'lead2'
+Set-Content "$src\secret3.txt" 's3'
+Set-Content "$src\my file.txt" 'space'
+Set-Content "$src\out.txt" 'out'
+Set-Content "$src\deep4.txt" 'deep4'
+New-Item -ItemType Directory -Path "$src\many500" -Force | Out-Null
+for ($i = 1; $i -le 500; $i++) { Set-Content (Join-Path "$src\many500" ('n{0:D3}.txt' -f $i)) ('n' + $i) }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+# 长文件名（用 .NET 写，避免命令行长度问题）
+$longName = ('L' * 170) + '.txt'
+if (Test-Path "$arch\longname.zip") { Remove-Item "$arch\longname.zip" -Force }
+$lz = [IO.Compression.ZipFile]::Open("$arch\longname.zip", [IO.Compression.ZipArchiveMode]::Create)
+$ls = $lz.CreateEntry('long\' + $longName).Open()
+$lb = [Text.Encoding]::ASCII.GetBytes('long')
+$ls.Write($lb, 0, $lb.Length)
+$ls.Dispose()
+$lz.Dispose()
+# 只有空目录的 zip
+if (Test-Path "$arch\alldirs.zip") { Remove-Item "$arch\alldirs.zip" -Force }
+$dz = [IO.Compression.ZipFile]::Open("$arch\alldirs.zip", [IO.Compression.ZipArchiveMode]::Create)
+$dz.CreateEntry('d1/') | Out-Null
+$dz.CreateEntry('d2/') | Out-Null
+$dz.Dispose()
+# Windows 自带压缩（Compress-Archive）
+Compress-Archive -Path "$src\pkg" -DestinationPath "$arch\ca_win.zip" -Force
+Push-Location $src
+# bsdtar / libarchive 生成的 zip
+& $tarbin -a -cf "$arch\zip_bsdtar.zip" pkg
+# 7z zip 的不同压缩方法
+& $sz7 a -tzip -mm=bzip2 "$arch\zip_bzip2.zip" 'pkg\*' | Out-Null
+& $sz7 a -tzip -mm=lzma "$arch\zip_lzma.zip" 'pkg\*' | Out-Null
+# 四层嵌套 zip -> 7z -> zip -> 文件
+& $sz7 a -tzip "$src\z1.zip" 'deep4.txt' | Out-Null
+& $sz7 a "$src\m1.7z" 'z1.zip' | Out-Null
+& $sz7 a -tzip "$arch\nested4.zip" 'm1.7z' | Out-Null
+# mp4(zip) -> 7zz(7z)
+Copy-Item "$arch\t7z.7z" "$src\game2.7zz" -Force
+& $sz7 a -tzip "$src\mp4inner.zip" 'game2.7zz' | Out-Null
+# zip -> tar.gz
+Copy-Item "$arch\t.tar.gz" "$src\innertar.tar.gz" -Force
+& $sz7 a -tzip "$arch\nested_zip_targz.zip" 'innertar.tar.gz' | Out-Null
+# zip -> 加密 zip
+Copy-Item "$arch\pw_aes.zip" "$src\innerpw.zip" -Force
+& $sz7 a -tzip "$arch\nested_inner_pw.zip" 'innerpw.zip' | Out-Null
+# zip -> zip（排除规则）
+& $sz7 a -tzip "$src\excl2.zip" 'keep.txt' 'skip.tmp' | Out-Null
+& $sz7 a -tzip "$arch\nested_inner_excl.zip" 'excl2.zip' | Out-Null
+# zip -> zip（改名规则）
+& $sz7 a -tzip "$src\namer.zip" '666666foo.txt' | Out-Null
+& $sz7 a -tzip "$arch\nested_inner_rename.zip" 'namer.zip' | Out-Null
+# 改名组合 / 特殊文件名 / 点开头 / 500 文件
+& $sz7 a -tzip "$arch\rename_combo.zip" '666666  lead.txt' | Out-Null
+& $sz7 a -tzip "$arch\special.zip" 'special\*' | Out-Null
+& $sz7 a -tzip "$arch\dotfile.zip" 'dot\.hidden.txt' | Out-Null
+& $sz7 a -tzip "$arch\many500.zip" 'many500\*' | Out-Null
+# 其它后缀
+Copy-Item "$arch\zip_folder.zip" "$arch\app.jar" -Force
+Copy-Item "$arch\zip_folder.zip" "$arch\movie_zip.MOV" -Force
+& $tarbin -czf "$arch\t.tgz" -C $src tg
+& $tarbin -cjf "$arch\t.tbz2" -C $src tg
+# 带空格/特殊字符的密码
+& $sz7 a -tzip ('-p' + 'a b@c#1') "$arch\pw_special.zip" 'secret3.txt' | Out-Null
+# 7z 加密分卷
+& $sz7 a -pookkgg -mx0 -v1m "$arch\encsplit.7z" 'big1.bin' 'big2.bin' | Out-Null
+Pop-Location
+# mp4 外壳 + zip 内容（里面再套 7zz）
+$innerZip = [IO.File]::ReadAllBytes("$src\mp4inner.zip")
+$hdr = [Text.Encoding]::ASCII.GetBytes('MP4HEADER-0000000000-')
+$comb = New-Object byte[] ($hdr.Length + $innerZip.Length)
+[Array]::Copy($hdr, 0, $comb, 0, $hdr.Length)
+[Array]::Copy($innerZip, 0, $comb, $hdr.Length, $innerZip.Length)
+[IO.File]::WriteAllBytes("$arch\movie2.mp4", $comb)
+# cab（makecab）
+if ($hasMakeCab) {
+    $cabDir = Join-Path $src 'cabfiles'
+    New-Item -ItemType Directory -Path $cabDir -Force | Out-Null
+    Set-Content (Join-Path $cabDir 'a.txt') 'aaa'
+    Set-Content (Join-Path $cabDir 'b.txt') 'bbb'
+    $ddf = Join-Path $src 'cab.ddf'
+    $dd = @()
+    $dd += '.Set CabinetNameTemplate=cabtest.cab'
+    $dd += '.Set DiskDirectoryTemplate=' + $arch
+    $dd += '.Set Cabinet=on'
+    $dd += '.Set Compress=on'
+    $dd += ('"' + (Join-Path $cabDir 'a.txt') + '" a.txt')
+    $dd += ('"' + (Join-Path $cabDir 'b.txt') + '" b.txt')
+    $dd | Set-Content $ddf -Encoding ASCII
+    & makecab /f $ddf | Out-Null
+}
+# rar（WinRAR：rar5 / rar4 / 加密）
+if ($hasRar) {
+    Push-Location $src
+    & $rarExe a -ma5 "$arch\rar5.rar" 'pkg\*' | Out-Null
+    # 新版 WinRAR 已不支持创建 RAR4，失败就跳过该用例
+    & $rarExe a -ma4 "$arch\rar4.rar" 'pkg\*' 2>$null | Out-Null
+    & $rarExe a -ma5 -ptestpass "$arch\rar_enc.rar" 'pkg\*' | Out-Null
+    Pop-Location
+}
+# Python 构造：GBK 文件名、路径穿越、重复条目、数据描述符
+if ($hasPy) {
+    $py = Join-Path $src 'mkzips.py'
+    $pySrc = @'
+import sys, os, zipfile, zlib, struct
+arch = sys.argv[1]
+
+def gbk_zip(path, name, data):
+    nb = name.encode('gbk')
+    crc = zlib.crc32(data) & 0xffffffff
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    cd = c.compress(data) + c.flush()
+    lfh = struct.pack('<IHHHHHIIIHH', 0x04034b50, 20, 0, 8, 0, 0, crc, len(cd), len(data), len(nb), 0) + nb + cd
+    cen = struct.pack('<IHHHHHHIIIHHHHHII', 0x02014b50, 20, 20, 0, 8, 0, 0, crc, len(cd), len(data), len(nb), 0, 0, 0, 0, 0, 0) + nb
+    eocd = struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, 1, 1, len(cen), len(lfh), 0)
+    open(path, 'wb').write(lfh + cen + eocd)
+
+gbk_zip(os.path.join(arch, 'py_gbk.zip'), '\u4e2d\u6587\u6587\u4ef6.txt', b'cn')
+
+with zipfile.ZipFile(os.path.join(arch, 'py_traversal.zip'), 'w') as z:
+    z.writestr('../escape.txt', b'evil')
+
+with zipfile.ZipFile(os.path.join(arch, 'py_dup.zip'), 'w') as z:
+    z.writestr('dup.txt', b'first')
+    z.writestr('dup.txt', b'second')
+
+with zipfile.ZipFile(os.path.join(arch, 'py_datadesc.zip'), 'w') as z:
+    with z.open('stream.txt', 'w') as f:
+        f.write(b'streamed')
+'@
+    Set-Content $py -Value $pySrc -Encoding ASCII
+    & $pyExe $py $arch | Out-Null
+}
 Get-ChildItem $arch -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String -Width 100 | Write-Host
 Write-Host 'SOURCES DONE'
 # ---------- runner ----------
@@ -243,6 +385,10 @@ function New-Case([string]$name) {
     return $d
 }
 function Run-Unzip([string]$name, [string]$archive, [string[]]$expected, [string[]]$notExpected = @(), [string]$command = 'x', [int]$timeoutSec = 40) {
+    if (-not (Test-Path $archive)) {
+        Add-Skip $name ('测试素材缺失: ' + (Split-Path $archive -Leaf))
+        return
+    }
     $d = New-Case $name
     $leaf = Split-Path $archive -Leaf
     Copy-Item $archive $d -Force
@@ -259,6 +405,10 @@ function Run-Unzip([string]$name, [string]$archive, [string[]]$expected, [string
     Add-Result $name $ok $detail
 }
 function Run-FailCase([string]$name, [string]$archive, [string]$expectText = '', [int]$timeoutSec = 12) {
+    if (-not (Test-Path $archive)) {
+        Add-Skip $name ('测试素材缺失: ' + (Split-Path $archive -Leaf))
+        return
+    }
     $d = New-Case $name
     $leaf = Split-Path $archive -Leaf
     Copy-Item $archive $d -Force
@@ -548,6 +698,162 @@ Reset-AppIni
 $ok3 = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))
 Add-Result 'C51_parallel_two' $ok3 ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) + ' subx=' + (Test-Path (Join-Path $d 'sub\x.txt')))
 Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+# ---------- 第三批用例：不同软件 / 复杂嵌套 / 特殊场景 ----------
+Run-Unzip 'N01_zip_windows_builtin' "$arch\ca_win.zip" @('pkg\a.txt', 'pkg\b.txt')
+Run-Unzip 'N02_zip_bsdtar' "$arch\zip_bsdtar.zip" @('pkg\a.txt', 'pkg\b.txt')
+Run-Unzip 'N03_zip_bzip2_method' "$arch\zip_bzip2.zip" @('pkg\a.txt', 'pkg\b.txt')
+Run-Unzip 'N04_zip_lzma_method' "$arch\zip_lzma.zip" @('pkg\a.txt', 'pkg\b.txt')
+if ($hasMakeCab) {
+    Run-Unzip 'N05_cab' "$arch\cabtest.cab" @('cabtest\a.txt', 'cabtest\b.txt')
+} else {
+    Add-Skip 'N05_cab' 'makecab 不可用'
+}
+if ($hasRar) {
+    Run-Unzip 'N06_rar5' "$arch\rar5.rar" @('pkg\a.txt', 'pkg\b.txt')
+    if (Test-Path "$arch\rar4.rar") {
+        Run-Unzip 'N07_rar4' "$arch\rar4.rar" @('pkg\a.txt', 'pkg\b.txt')
+    } else {
+        Add-Skip 'N07_rar4' '当前 WinRAR 不支持创建 RAR4'
+    }
+    Run-Unzip 'N08_rar_encrypted' "$arch\rar_enc.rar" @('pkg\a.txt', 'pkg\b.txt')
+} else {
+    Add-Skip 'N06_rar5' '未安装 WinRAR'
+    Add-Skip 'N07_rar4' '未安装 WinRAR'
+    Add-Skip 'N08_rar_encrypted' '未安装 WinRAR'
+}
+Run-Unzip 'N09_tgz' "$arch\t.tgz" @('tg\notes.txt', 'tg\more.txt')
+Run-Unzip 'N10_tbz2' "$arch\t.tbz2" @('tg\notes.txt', 'tg\more.txt')
+Run-Unzip 'N11_jar_zip' "$arch\app.jar" @('pkg\a.txt', 'pkg\b.txt')
+Run-Unzip 'N13_nested_zip_targz' "$arch\nested_zip_targz.zip" @('tg\notes.txt')
+Run-Unzip 'N14_nested_four_levels' "$arch\nested4.zip" @('deep4.txt')
+Run-Unzip 'N15_nested_mp4_7zz' "$arch\movie2.mp4" @('sub\x.txt', 'sub\y.txt')
+Run-Unzip 'N16_nested_inner_password' "$arch\nested_inner_pw.zip" @('secret.txt')
+Run-Unzip 'N19_rename_combo' "$arch\rename_combo.zip" @('lead.txt')
+Run-Unzip 'N20_rename_mov' "$arch\movie_zip.MOV" @('pkg\a.txt', 'pkg\b.txt')
+Run-Unzip 'N21_special_name' "$arch\special.zip" @('a b (c) #1 & x.txt')
+Run-Unzip 'N22_dotfile' "$arch\dotfile.zip" @('.hidden.txt')
+Run-Unzip 'N23_long_filename' "$arch\longname.zip" @($longName)
+Run-Unzip 'N28_pw_special_chars' "$arch\pw_special.zip" @('secret3.txt')
+
+# N17 zip 内嵌 zip（排除规则）
+$d = New-Case 'N17_nested_inner_exclude'
+Copy-Item "$arch\nested_inner_excl.zip" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'nested_inner_excl.zip')) $d 40
+$keepAny = [bool](Get-ChildItem $d -Recurse -Force -Filter 'keep.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
+$skipAny = [bool](Get-ChildItem $d -Recurse -Force -Filter 'skip.tmp' -ErrorAction SilentlyContinue | Select-Object -First 1)
+Add-Result 'N17_nested_inner_exclude' ($keepAny -and (-not $skipAny)) ('keep=' + $keepAny + ' skip存在=' + $skipAny)
+
+# N18 zip 内嵌 zip（改名规则）
+$d = New-Case 'N18_nested_inner_rename'
+Copy-Item "$arch\nested_inner_rename.zip" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'nested_inner_rename.zip')) $d 40
+$fooAny = [bool](Get-ChildItem $d -Recurse -Force -Filter 'foo.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
+$oldAny = [bool](Get-ChildItem $d -Recurse -Force -Filter '666666foo.txt' -ErrorAction SilentlyContinue | Select-Object -First 1)
+Add-Result 'N18_nested_inner_rename' ($fooAny -and (-not $oldAny)) ('foo=' + $fooAny + ' 原名存在=' + $oldAny)
+
+# N24 500 个文件
+$d = New-Case 'N24_many500_files'
+Copy-Item "$arch\many500.zip" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'many500.zip')) $d 60
+$cnt = @(Get-ChildItem (Join-Path $d 'many500') -File -ErrorAction SilentlyContinue).Count
+Add-Result 'N24_many500_files' (($cnt -eq 500) -and $r.Exited) ('文件数=' + $cnt)
+
+# N25 只有空目录
+$d = New-Case 'N25_only_empty_dirs'
+Copy-Item "$arch\alldirs.zip" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'alldirs.zip')) $d 20
+$st = Get-LogStatus $r.Log
+Add-Result 'N25_only_empty_dirs' (($st -eq '失败') -or ($st -eq '成功')) ('log=' + $st)
+
+# N26 7z 加密分卷（第一卷）
+$d = New-Case 'N26_encsplit7z_first'
+Get-ChildItem "$arch\encsplit.7z.*" | Copy-Item -Destination $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'encsplit.7z.001')) $d 60
+$hit = (Test-Path (Join-Path $d 'encsplit.7z\big1.bin')) -or (Test-Path (Join-Path $d 'encsplit\big1.bin')) -or (Test-Path (Join-Path $d 'big1.bin'))
+Add-Result 'N26_encsplit7z_first' ($r.Exited -and $hit) ('解出big1=' + $hit + ' log=' + (Get-LogStatus $r.Log))
+
+# N27 7z 加密分卷（非第一卷）
+$d = New-Case 'N27_encsplit7z_not_first'
+Get-ChildItem "$arch\encsplit.7z.*" | Copy-Item -Destination $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'encsplit.7z.002')) $d 12
+$yes = ($r.Log -match '不是第一卷分卷') -or (-not $r.Exited)
+Add-Result 'N27_encsplit7z_not_first' $yes ('dialog=' + (-not $r.Exited) + ' 提示=' + [bool]($r.Log -match '不是第一卷分卷'))
+
+# N30 压缩多个文件
+$d = New-Case 'N30_compress_multi'
+Set-Content (Join-Path $d 'f1.txt') 'f1'
+Set-Content (Join-Path $d 'f2.txt') 'f2'
+$r = Invoke-Sz @('a', (Join-Path $d 'f1.txt'), (Join-Path $d 'f2.txt')) $d 40
+$zipPath = Join-Path $d ((Split-Path $d -Leaf) + '.zip')
+$hasBoth = $false
+if (Test-Path $zipPath) { $lst = & $sz7 l $zipPath 2>$null; $hasBoth = [bool]($lst | Select-String -SimpleMatch 'f1.txt') -and [bool]($lst | Select-String -SimpleMatch 'f2.txt') }
+Add-Result 'N30_compress_multi' ((Test-Path $zipPath) -and $hasBoth) ('zip=' + (Test-Path $zipPath) + ' 含两个文件=' + $hasBoth)
+
+# N31 压缩带空格文件名
+$d = New-Case 'N31_compress_space_name'
+Set-Content (Join-Path $d 'my file.txt') 'space'
+# 带空格的路径要加引号传参（模拟资源管理器右键传递）
+$r = Invoke-Sz @('a', ('"' + (Join-Path $d 'my file.txt') + '"')) $d 40
+$zp = Join-Path $d 'my file.zip'
+$hasIt = $false
+if (Test-Path $zp) { $lst = & $sz7 l $zp 2>$null; $hasIt = [bool]($lst | Select-String -SimpleMatch 'my file.txt') }
+Add-Result 'N31_compress_space_name' ((Test-Path $zp) -and $hasIt) ('zip=' + (Test-Path $zp) + ' 含文件=' + $hasIt)
+
+# N32 压缩重名冲突
+$d = New-Case 'N32_compress_conflict'
+Set-Content (Join-Path $d 'out.txt') 'out'
+Set-Content (Join-Path $d 'placeholder.txt') 'x'
+Push-Location $d
+& $sz7 a -tzip 'out.zip' 'placeholder.txt' | Out-Null
+Pop-Location
+$r = Invoke-Sz @('a', (Join-Path $d 'out.txt')) $d 40
+$alt = Test-Path (Join-Path $d 'out_1.zip')
+Add-Result 'N32_compress_conflict' $alt ('生成 out_1.zip=' + $alt)
+
+# N33 一条命令混合多种格式
+$d = New-Case 'N33_multi_mixed_formats'
+Copy-Item "$arch\zip_single.zip" $d -Force
+Copy-Item "$arch\t7z.7z" $d -Force
+Copy-Item "$arch\t.tar.gz" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'zip_single.zip'), (Join-Path $d 't7z.7z'), (Join-Path $d 't.tar.gz')) $d 60 -KeepRunning
+$deadline = (Get-Date).AddSeconds(40)
+while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt')) -and (Test-Path (Join-Path $d 'tg\notes.txt'))) { break }; Start-Sleep -Milliseconds 500 }
+$ok = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt')) -and (Test-Path (Join-Path $d 'tg\notes.txt'))
+Add-Result 'N33_multi_mixed_formats' $ok ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' sub=' + (Test-Path (Join-Path $d 'sub\x.txt')) + ' tg=' + (Test-Path (Join-Path $d 'tg\notes.txt')))
+Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+
+# N34-N37 Python 构造的 zip
+if ($hasPy) {
+    $d = New-Case 'N34_py_gbk_name'
+    Copy-Item "$arch\py_gbk.zip" $d -Force
+    $r = Invoke-Sz @('x', (Join-Path $d 'py_gbk.zip')) $d 30
+    $files = @(Get-ChildItem $d -File | Where-Object { $_.Name -ne 'py_gbk.zip' })
+    Add-Result 'N34_py_gbk_name' ($r.Exited -and ((Get-LogStatus $r.Log) -eq '成功') -and ($files.Count -ge 1)) ('解出文件数=' + $files.Count + ' 名字=' + (($files | ForEach-Object { $_.Name }) -join ','))
+
+    $d = New-Case 'N35_py_path_traversal'
+    Copy-Item "$arch\py_traversal.zip" $d -Force
+    $r = Invoke-Sz @('x', (Join-Path $d 'py_traversal.zip')) $d 20
+    $outside = Test-Path (Join-Path (Split-Path $d -Parent) 'escape.txt')
+    $st = Get-LogStatus $r.Log
+    Add-Result 'N35_py_path_traversal' ((-not $outside) -and (($st -eq '失败') -or ($st -eq '成功'))) ('包外写出=' + $outside + ' log=' + $st)
+
+    $d = New-Case 'N36_py_duplicate_entries'
+    Copy-Item "$arch\py_dup.zip" $d -Force
+    $r = Invoke-Sz @('x', (Join-Path $d 'py_dup.zip')) $d 20
+    $dupA = Test-Path (Join-Path $d 'py_dup\dup.txt')
+    $dupB = Test-Path (Join-Path $d 'py_dup\dup_1.txt')
+    Add-Result 'N36_py_duplicate_entries' (((Get-LogStatus $r.Log) -eq '成功') -and $dupA) ('同名条目解出=' + $dupA + ' 另存为dup_1=' + $dupB)
+
+    $d = New-Case 'N37_py_data_descriptor'
+    Copy-Item "$arch\py_datadesc.zip" $d -Force
+    $r = Invoke-Sz @('x', (Join-Path $d 'py_datadesc.zip')) $d 20
+    Add-Result 'N37_py_data_descriptor' (((Get-LogStatus $r.Log) -eq '成功') -and (Test-Path (Join-Path $d 'stream.txt'))) ('log=' + (Get-LogStatus $r.Log))
+} else {
+    Add-Skip 'N34_py_gbk_name' '未安装 Python'
+    Add-Skip 'N35_py_path_traversal' '未安装 Python'
+    Add-Skip 'N36_py_duplicate_entries' '未安装 Python'
+    Add-Skip 'N37_py_data_descriptor' '未安装 Python'
+}
 # ---------- summary ----------
 Write-Host ''
 Write-Host '=== SUMMARY ==='
