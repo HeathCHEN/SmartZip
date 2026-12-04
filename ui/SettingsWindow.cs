@@ -22,6 +22,7 @@ namespace SmartZip.Settings
 {
     internal sealed partial class SettingsWindow : Window
     {
+        private const string TaskPageTitle = "任务列表";
         private static readonly FontFamily PageTitleFont = new FontFamily("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
         private readonly Action<string[]> send;
         private readonly BitmapDecoder brandIcon;
@@ -304,7 +305,7 @@ namespace SmartZip.Settings
                     Check("test", "试用实验功能",
                         "这是为实验功能预留的开关。当前版本开启后不会改变任务处理方式。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
-            pages.Add(new SettingsPage("任务", "运行与日志", "\uE9D5", Page("任务", BuildTasks())));
+            pages.Add(new SettingsPage(TaskPageTitle, "运行与日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
 
             BuildCommandPage();
 

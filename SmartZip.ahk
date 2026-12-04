@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.9.0
-;@Ahk2Exe-SetProductVersion 4.10.9
+;@Ahk2Exe-SetFileVersion 4.10.10.0
+;@Ahk2Exe-SetProductVersion 4.10.10
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 29
-MainVersion := "4.10.9"
+MainVersion := "4.10.10"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/05 01:55:00"
 app := "SmartZip"
@@ -2726,7 +2726,7 @@ class SmartZip
                 n++
                 if n > 10
                 {
-                    msg .= "……另有 " (outputs.Length - 10) " 项，见任务页`n"
+                    msg .= "……另有 " (outputs.Length - 10) " 项，可在任务列表中查看`n"
                     break
                 }
                 msg .= "  " out
