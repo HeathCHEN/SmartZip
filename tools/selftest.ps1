@@ -51,6 +51,7 @@ Set-Ini 'delSource' '0'
 Set-Ini 'delWhenHasPass' '0'
 Set-Ini 'delAfterCopy' '0'
 Set-Ini 'resultNotify' '0'
+Set-Ini 'openFolderAfter' '0'
 Set-Ini 'parallel' '0'
 Set-Ini 'winrarFallback' '0'
 Set-Ini 'winrarDir' ''
@@ -866,6 +867,18 @@ if ($hasPy) {
     Add-Skip 'N36_py_duplicate_entries' '未安装 Python'
     Add-Skip 'N37_py_data_descriptor' '未安装 Python'
 }
+# 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
+try {
+    $shClean = New-Object -ComObject Shell.Application
+    foreach ($w in @($shClean.Windows)) {
+        try {
+            $p = $w.Document.Folder.Self.Path
+            if ($p -and ($p -match '\\Temp\\szst_')) { $w.Quit() }
+        } catch {}
+    }
+} catch {}
+Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+
 # ---------- summary ----------
 Write-Host ''
 Write-Host '=== SUMMARY ==='

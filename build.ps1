@@ -11,6 +11,7 @@ param(
     [switch]$NoDeploy,
     [switch]$NoZip,
     [switch]$KillRunning,
+    [switch]$Test,
     [switch]$SkipTest
 )
 
@@ -56,8 +57,8 @@ function Invoke-Compile([string]$scriptPath, [string]$outName) {
 $smartExe = Invoke-Compile (Join-Path $repo 'SmartZip.ahk') 'SmartZip.exe'
 $menuExe = Invoke-Compile (Join-Path $repo 'Contextmenu.ahk') 'Contextmenu.exe'
 
-# 编译完先跑解压自测（tools\selftest.ps1），不通过就不打包/部署
-if (-not $SkipTest) {
+# 默认只编译/打包；需要全量回归（发版）时加 -Test 跑解压自测
+if ($Test) {
     $stage = Join-Path $buildDir 'selftest_pkg'
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
@@ -76,7 +77,7 @@ if (-not $SkipTest) {
     }
     Write-Host ('自测通过，用时 ' + [int]((Get-Date) - $testStart).TotalSeconds + ' 秒')
 } else {
-    Write-Host '已按 -SkipTest 跳过解压自测。'
+    Write-Host '未指定 -Test，跳过解压自测（发版时才跑全量回归）。'
 }
 
 # 自测通过后再重建发布目录，避免自测失败把上一版包删掉

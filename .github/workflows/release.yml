@@ -64,7 +64,7 @@ jobs:
           zipDir=%SmartZipDir%\7-zip
           icon=
           "@ | Set-Content ci.ini -Encoding UTF8
-          .\build.ps1 -NoDeploy -IniSource .\ci.ini
+          .\build.ps1 -NoDeploy -IniSource .\ci.ini -Test
           $src = "Releases/SmartZip_$env:MAIN.zip"
           if (!(Test-Path $src)) { throw "Missing $src" }
           "ASSET=$src" >> $env:GITHUB_ENV

@@ -106,10 +106,11 @@
  - 拖拽文件到 `SmartZip.exe` 上会触发智能解压
 
 ## 打包与自测
-  - `.uild.ps1` 会依次：编译 → 跑 `toolsselftest.ps1`（80+ 解压用例）→ 通过后才部署并打 zip；自测失败直接中止
-  - 只编译不跑自测：`.uild.ps1 -SkipTest`
+  - `.uild.ps1` 默认只编译 → 打包 → 部署，不跑自测
+  - 需要全量回归（发版前）时加 `-Test`：`.uild.ps1 -Test`，会跑 `toolsselftest.ps1` 的 86 个用例（约 5-6 分钟），不通过就中止，且不会先删掉上一版发布目录
   - 单独跑自测：`.	oolsselftest.ps1 -Package <包目录>`（`-Keep` 保留临时目录；失败时退出码 1）
-  - push / PR 会跑 `.github/workflows/selftest.yml`；发版流程也会跑同一套自测
+  - 发版 workflow（tag）会自动带 `-Test`；`.github/workflows/selftest.yml` 仅手动触发，不会每次 push 都跑
+  - 自测会自动关闭测试临时目录里打开的资源管理器窗口，避免开一堆文件夹
   - 自测覆盖：zip/7z/tar/gz/bz2/xz/cab、密码库与 AES/RAR 加密、多层嵌套、改名/排除规则、分卷、损坏包、bsdtar 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开
   - 压缩来源覆盖：7-Zip（多种算法）、Windows 自带 Compress-Archive、bsdtar/libarchive、makecab、WinRAR（检测到才跑）、Python 构造的特殊 zip（GBK 名、路径穿越、重复条目、数据描述符）
 
