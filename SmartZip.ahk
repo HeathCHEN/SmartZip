@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.10.3
+;@Ahk2Exe-SetProductVersion 4.10.4
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 28
-MainVersion := "4.10.3"
+buildVersion := 29
+MainVersion := "4.10.4"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/04 19:45:00"
+buileTime := "2026/12/04 20:10:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4402,7 +4402,7 @@ Setting()
     GuiCheckBox("resultNotify", ini.resultNotify, "解压结果通知", "解压结束或失败后弹框显示最终结果和处理过程`n失败详情会合并到这个弹框里", "x+190 yp")
     GuiCheckBox("dynamicPassSort", ini.dynamicPassSort, "密码动态排序", "把使用次数最多的排在前面")
     GuiCheckBox("openFolderAfter", ini.openFolderAfter, "解压完打开所在文件夹", "整次解压成功后，用资源管理器打开产物所在的文件夹：`n启用了「复制到文件夹」且复制成功时，打开复制到的位置（单个结果打开该文件夹，多个结果打开复制根目录）；否则打开压缩包所在文件夹（勾选「解压路径」时打开那个路径）", "x+190 yp")
-    GuiUpDownEdit("autoRemovePass", "删除非常用密码", ini.autoRemovePass, , "为0时禁用`n密码总数超过值的部分会被删除`n需要启用上面两项任意一项")
+    GuiUpDownEdit("autoRemovePass", "删除非常用密码", ini.autoRemovePass, , "为0时禁用`n密码总数超过值的部分会被删除`n需要启用上面两项任意一项", "xs", 150)
     pwdImportBtn := set.AddButton("xs", "从文本文件中导入密码")
     pwdImportBtn.OnEvent("Click", pwdImport)
     pwdImportBtn.ToolTip := "也可导入旧版本ini密码"
@@ -4735,10 +4735,10 @@ Setting()
         return v
     }
 
-    GuiUpDownEdit(var, title, choose, rangeMax := 3600, tips := "", opt := "")
+    GuiUpDownEdit(var, title, choose, rangeMax := 3600, tips := "", opt := "", editX := 250)
     {
-        set.AddText(opt, title)
-        v := set.AddEdit("v" var " Number yp w80 x250")
+        set.AddText(opt ? opt : "xs", title)
+        v := set.AddEdit("v" var " Number yp w80 x" editX)
         set.AddUpDown("+0x80 Range0-" rangeMax, choose)
         v.ToolTip := tips ? tips : title
         return v
