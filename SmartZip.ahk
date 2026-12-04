@@ -14,6 +14,7 @@ buileTime := "2026/12/04 20:10:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
+#Include ui\SettingsPanel.ahk
 
 ini.Init(A_ScriptDir "\" app ".ini")
 IniCreate
@@ -45,6 +46,7 @@ class SmartZip
         this.now := A_TickCount
         this.exitCode := -1
         this.setShow := false
+        this.settingsPanel := ""
 
         sevenZipDir := sevenZipDir ~= "i)^[a-z]:\\$" ? sevenZipDir : RTrim(sevenZipDir, "\")
 
@@ -119,14 +121,6 @@ class SmartZip
         this.logs := []
         this.logMax := 100
         this.currentLog := ""
-        this.logList := ""
-        this.logDetail := ""
-        this.logDetailGroup := ""
-        this.logDetailShown := false
-        this.logSearch := ""
-        this.logView := []
-        this.logSel := ""
-        this.logFile := A_ScriptDir "\SmartZip.log"
         this.LoadLog()
         this.exitCode := -1
 
@@ -2066,62 +2060,39 @@ class SmartZip
         this.stageList.Push(name)
     }
 
-    CheckForUpdates(manual := false)
+    CheckForUpdates()
     {
-        if !A_IsCompiled
-        {
-            if manual
-                MsgBox("自动更新只对编译版 SmartZip.exe 有效。", app " - 检查更新", "Iconi")
-            return
-        }
         scriptPath := A_ScriptDir "\Update.ps1"
         if !FileExist(scriptPath)
-        {
-            if manual
-                MsgBox("未找到 Update.ps1，无法检查更新。", app " - 检查更新", "Icon!")
-            return
-        }
+            throw Error("未找到 Update.ps1。")
         if UpdateLockActive()
-        {
-            if manual
-                MsgBox("SmartZip 正在更新，请稍候。", app " - 正在更新", "Iconi")
-            return
-        }
+            throw Error("SmartZip 正在更新，请稍候。")
 
         ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
         if !FileExist(ps)
             ps := "powershell.exe"
-        current := MainVersion
         resultFile := A_Temp "\SmartZip_update_" DllCall("GetCurrentProcessId") ".txt"
         try FileDelete(resultFile)
 
-        cmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Check -Repo "HeathCHEN/SmartZip" -CurrentVersion "' current '" -ResultFile "' resultFile '"'
+        cmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Check -Repo "HeathCHEN/SmartZip" -CurrentVersion "' MainVersion '" -ResultFile "' resultFile '"'
         pid := 0
-        try Run(cmd, A_ScriptDir, "Hide", &pid)
-        catch as err
+        try
         {
-            if manual
-                MsgBox("检查更新失败：`n`n" err.Message, app " - 检查更新", "IconX")
-            return
-        }
-        if pid
-        {
-            try ProcessWaitClose(pid, 25)
+            Run(cmd, A_ScriptDir, "Hide", &pid)
+            ProcessWaitClose(pid, 45)
             if ProcessExist(pid)
+            {
                 try ProcessClose(pid)
+                throw Error("检查更新超时。")
+            }
+            if !FileExist(resultFile)
+                throw Error("未收到版本检查结果。")
+            text := FileRead(resultFile, "UTF-8")
         }
-        if !FileExist(resultFile)
-        {
-            if manual
-                MsgBox("检查更新失败：没有获取到结果文件。", app " - 检查更新", "IconX")
-            return
-        }
+        finally
+            try FileDelete(resultFile)
 
-        status := "", latest := "", url := "", assetName := "", message := ""
-        try text := FileRead(resultFile, "UTF-8")
-        catch
-            text := ""
-        try FileDelete(resultFile)
+        status := "", latest := "", url := "", message := ""
         for line in StrSplit(text, "`n", "`r")
         {
             p := InStr(line, "=")
@@ -2134,59 +2105,47 @@ class SmartZip
                 latest := value
             else if key = "URL"
                 url := value
-            else if key = "NAME"
-                assetName := value
             else if key = "MESSAGE"
                 message := value
         }
 
-        if status = "latest"
-        {
-            if manual
-                MsgBox("当前已是最新版本：" current, app " - 检查更新", "Iconi")
-            return
-        }
+        if status = "latest" && latest
+            return {version: latest, url: ""}
         if status != "update"
-        {
-            if manual
-                MsgBox("检查更新失败：" (message ? message : "未知错误"), app " - 检查更新", "Icon!")
-            return
-        }
+            throw Error(message ? message : "未收到有效的版本检查结果。")
+        if !latest
+            throw Error("发布页缺少版本号。")
         if !url
-        {
-            if manual
-                MsgBox("发现新版本 " latest "，但发布页没有可下载的 zip。", app " - 检查更新", "Icon!")
-            return
-        }
+            throw Error("版本 " latest " 缺少可下载的更新包。")
+        return {version: latest, url: url}
+    }
 
-        if !manual && FileExist(UpdateFailedPath())
-        {
-            failedVer := ""
-            try failedVer := Trim(FileRead(UpdateFailedPath(), "UTF-8"))
-            if failedVer = latest
-                return
-        }
-
-        if MsgBox("发现新版本：" latest "`n当前版本：" current "`n`n是否下载并自动安装？`n`n安装完成后会自动重启 SmartZip。", app " - 自动更新", "Icon! YN") = "No"
-            return
-
-        upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' url '" -Version "' latest '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
+    InstallUpdate(release)
+    {
+        if UpdateLockActive()
+            throw Error("SmartZip 正在更新，请稍候。")
+        scriptPath := A_ScriptDir "\Update.ps1"
+        if !FileExist(scriptPath)
+            throw Error("未找到 Update.ps1。")
+        ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+        if !FileExist(ps)
+            ps := "powershell.exe"
+        upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' release.url '" -Version "' release.version '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
         lockFile := UpdateLockPath()
         try FileDelete(UpdateFailedPath())
         try FileDelete(lockFile)
-        try FileAppend("pid=0`nversion=" latest "`n", lockFile, "UTF-8")
+        try FileAppend("pid=0`nversion=" release.version "`n", lockFile, "UTF-8")
         pid := 0
         try Run(upCmd, A_ScriptDir, "", &pid)
-        catch as err
+        catch
         {
             try FileDelete(lockFile)
-            MsgBox("启动自动更新失败：`n`n" err.Message, app " - 自动更新", "IconX")
-            return
+            throw
         }
         if pid
         {
             try FileDelete(lockFile)
-            try FileAppend("pid=" pid "`nversion=" latest "`n", lockFile, "UTF-8")
+            try FileAppend("pid=" pid "`nversion=" release.version "`n", lockFile, "UTF-8")
         }
         ExitApp(0)
     }
@@ -3873,20 +3832,6 @@ class SmartZip
             this.logMax := 100
         if !this.HasOwnProp("currentLog")
             this.currentLog := ""
-        if !this.HasOwnProp("logList")
-            this.logList := ""
-        if !this.HasOwnProp("logDetail")
-            this.logDetail := ""
-        if !this.HasOwnProp("logDetailGroup")
-            this.logDetailGroup := ""
-        if !this.HasOwnProp("logDetailShown")
-            this.logDetailShown := false
-        if !this.HasOwnProp("logSearch")
-            this.logSearch := ""
-        if !this.HasOwnProp("logView")
-            this.logView := []
-        if !this.HasOwnProp("logSel")
-            this.logSel := ""
         if !this.HasOwnProp("logStamp")
             this.logStamp := ""
         if !this.HasOwnProp("liveStamp")
@@ -3936,7 +3881,7 @@ class SmartZip
     RefreshLog()
     {
         this.EnsureLogState()
-        if !this.logList
+        if !this.settingsPanel
             return
         if (this.GetLogFileStamp() != this.logStamp)
         {
@@ -4050,105 +3995,12 @@ class SmartZip
 
     RenderLog()
     {
-        this.EnsureLogState()
-        if !this.logList
-            return
-
-        ; 搜索：空格分隔的多个关键词需全部命中（不区分大小写）
-        terms := []
-        for term in StrSplit(this.logSearch ? Trim(StrReplace(this.logSearch.Value, "　", " ")) : "", " ")
-            if term
-                terms.Push(term)
-
-        this.logView := []
-        rowOf := Map()
-        for entry in this.ReadLiveLogs()
-        {
-            if !this.LogMatch(entry, terms)
-                continue
-            this.logView.Push(entry)
-            rowOf[this.LogKey(entry)] := this.logView.Length
-        }
-        loop this.logs.Length
-        {
-            entry := this.logs[this.logs.Length - A_Index + 1]
-            if !this.LogMatch(entry, terms)
-                continue
-            this.logView.Push(entry)
-            rowOf[this.LogKey(entry)] := this.logView.Length
-        }
-
-        this.logList.Opt("-Redraw")
-        this.logList.Delete()
-        for entry in this.logView
-            this.logList.Add("", entry.time, entry.file, entry.result ? entry.result : "成功")
-        this.logList.ModifyCol(1, 150)
-        this.logList.ModifyCol(2, 750)
-        this.logList.ModifyCol(3, 70)
-        this.logList.Opt("+Redraw")
-
-        row := this.logSel && rowOf.Has(this.logSel) ? rowOf[this.logSel] : 0
-        if row
-        {
-            this.logList.Modify(row, "Select Vis")
-            this.ShowLogDetail(this.logView[row])
-        }
-        else
-        {
-            this.logSel := ""
-            this.ShowLogDetail("")
-        }
+        if this.settingsPanel
+            this.settingsPanel.RenderLog()
     }
 
-    LogKey(entry)
+    FormatLogDetail(entry)
     {
-        return entry.time "|" entry.file
-    }
-
-    LogMatch(entry, terms)
-    {
-        if !terms.Length
-            return true
-        hay := entry.time " " entry.file
-        for term in terms
-            if !InStr(hay, term)
-                return false
-        return true
-    }
-
-    ShowLogSelection()
-    {
-        this.EnsureLogState()
-        row := this.logList ? this.logList.GetNext(0) : 0
-        if (row < 1 || row > this.logView.Length)
-        {
-            this.logSel := ""
-            this.ShowLogDetail("")
-            return
-        }
-        this.logSel := this.LogKey(this.logView[row])
-        this.ShowLogDetail(this.logView[row])
-    }
-
-    ; 未选中时列表占满；选中后收起列表、展开下方明细
-    ToggleLogDetail(show)
-    {
-        this.EnsureLogState()
-        if !this.logList || !this.logDetailGroup || show = this.logDetailShown
-            return
-        this.logDetailShown := show
-        this.logDetailGroup.Visible := show
-        this.logDetail.Visible := show
-        this.logList.Move(, , , show ? 220 : 548)
-    }
-
-    ShowLogDetail(entry)
-    {
-        if !this.logDetail
-            return
-        this.ToggleLogDetail(entry ? true : false)
-        if !entry
-            return
         s := "时间: " entry.time "`n文件: " entry.file "`n结果: " (entry.result ? entry.result : "成功")
         if entry.files
             s .= "`n输出: " entry.files " 个文件 / " this.FormatSize(entry.size) "（" entry.size " 字节）"
@@ -4163,7 +4015,7 @@ class SmartZip
                 s .= "`n" i ". " StrReplace(text, "`n", "`n    ")
             }
         }
-        this.logDetail.Value := s
+        return s
     }
 
     FormatSize(n)
@@ -4294,7 +4146,6 @@ class SmartZip
     {
         this.EnsureLogState()
         this.logs := []
-        this.logSel := ""
         this.RenderLog()
         this.SaveLog()
     }
@@ -4321,585 +4172,6 @@ class SmartZip
     }
 }
 
-Setting()
-{
-    static hwnd := ""
-
-    keyPathForAll := "HKCU\SOFTWARE\Classes\AllFilesystemObjects\shell"
-    keyPathForFile := "HKCU\SOFTWARE\Classes\*\shell"
-    sendToDir := A_StartMenu "/../SendTo/"
-    openZipLnk := sendToDir ini.openZipName ".lnk"
-    unZipNameLnk := sendToDir ini.unZipName ".lnk"
-    addZipNameLnk := sendToDir ini.addZipName ".lnk"
-    unZipCPNameLnk := sendToDir ini.unZipCPName ".lnk"
-    panelNameLnk := sendToDir ini.panelName ".lnk"
-
-    if zip.setShow
-        return WinActivate(app " ahk_class AutoHotkeyGUI")
-
-    if WinExist(app " ahk_class AutoHotkeyGUI")
-        WinActivate(), ExitApp(0)
-
-    if WinExist(hwnd)
-        return WinActivate()
-
-    zip.setShow := true
-    set := Gui(, app)
-    set.isChange := false
-    set.SetFont("s11", "Segoe UI")
-
-    var := { password: [],
-        ext: [],
-        extExp: [],
-        extForOpen: [],
-        renameExt: [],
-        renameName: [],
-        renameExp: [],
-        excludeExt: [],
-        excludeName: [],
-        deleteExp: [] }
-    pinfo := ReadPasswordSection(ini.path)
-    for i, p in pinfo.values
-        var.password.Push(p)
-    passwordMap := Map()
-    for i, p in var.password
-        passwordMap[p] := pinfo.counts.Has(i) ? pinfo.counts[i] : 0
-    ini.ReadLoop("ext", var.ext)
-    ini.ReadLoop("extExp", var.extExp)
-    ini.ReadLoop("extForOpen", var.extForOpen)
-    ini.ReadLoop("renameExt", var.renameExt)
-    ini.ReadLoop("renameName", var.renameName)
-    ini.ReadLoop("renameExp", var.renameExp)
-    ini.ReadLoop("excludeExt", var.excludeExt)
-    ini.ReadLoop("excludeName", var.excludeName)
-    ini.ReadLoop("deleteExp", var.deleteExp)
-
-    Tab := set.AddTab3(, ["主要", "处理", "其他", "自定义", "关联", "日志", "关于"])
-    Tab.OnEvent("Change", TabChange)
-
-    lineGeneration
-    GuiEdit("zipDir", "7-zip路径", ini.zipDir, "%SmartZipDir% 为相对路径`n其代表 SmartZip 所在文件夹,不包括最后的 \", "Section")
-    GuiEdit("targetDir", "解压路径", ini.targetDir, "为空时默认为当前文件夹")
-    lineGeneration("xs")
-    GuiCheckBox("copyTo", ini.copyTo, "解压后复制到文件夹", "智能解压成功后，把解压得到的文件/文件夹复制到指定文件夹（源文件保留）", "xs")
-    GuiCheckBox("delAfterCopy", ini.delAfterCopy, "复制完成后删除解压产物", "仅在复制成功后删除本次解压得到的文件/文件夹；源压缩包不受影响", "x350 yp")
-    GuiCheckBox("copyCancelCleanup", ini.copyCancelCleanup, "取消复制时清理目的地", "复制中途点取消时，把本次已经复制到目标文件夹的文件/文件夹删掉，不在目标端留下半套结果`n若覆盖过原有同名文件，原文件无法恢复", "xs")
-    set.AddText("xs", "复制到")
-    copyDirEdit := set.AddEdit("vcopyToDir yp x150 w300 -Multi")
-    copyDirEdit.Value := ini.copyToDir
-    copyDirEdit.ToolTip := "复制目标文件夹，不存在时会自动创建`n%SmartZipDir% 为 SmartZip 所在文件夹"
-    set.AddButton("w50 yp", "选择").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? copyDirEdit.Value := p : ""))
-    pwdList := GuiComboBox("密码列表", var.password)
-    pwdList.OnEvent("Change",(ctrl,info)=> ctrl.ToolTip := passwordMap.Has(ctrl.Text) ? "当前密码使用次数 : " passwordMap[ctrl.Text] : "密码列表")
-
-    lineGeneration("xs")
-    GuiCheckBox("nesting", ini.nesting, "解压嵌套压缩包", "解压成功删除源文件,只针对单文件")
-    GuiCheckBox("nestingMuilt", ini.nestingMuilt, "解压嵌套文件夹", "只检查第一层文件夹,解压成功删除源文件", "x+170 yp")
-    GuiCheckBox("delSource", ini.delSource, "解压后删除源文件", "仅在整个处理流程没有失败、跳过、取消或复制问题时删除")
-    GuiCheckBox("delWhenHasPass", ini.delWhenHasPass, "仅删除包含密码的源文件", "不需要选中 解压后删除源文件；有错误、跳过或复制问题时保留源文件", "yp x+90")
-
-    GuiCheckBox("autoAddPass", ini.autoAddPass, "自动添加密码", "在7-Zip输入密码框选中显示密码保存")
-    GuiCheckBox("resultNotify", ini.resultNotify, "解压结果通知", "解压结束或失败后弹框显示最终结果和处理过程`n失败详情会合并到这个弹框里", "x+190 yp")
-    GuiCheckBox("dynamicPassSort", ini.dynamicPassSort, "密码动态排序", "把使用次数最多的排在前面")
-    GuiCheckBox("openFolderAfter", ini.openFolderAfter, "解压完打开所在文件夹", "整次解压成功后，用资源管理器打开产物所在的文件夹：`n启用了「复制到文件夹」且复制成功时，打开复制到的位置（单个结果打开该文件夹，多个结果打开复制根目录）；否则打开压缩包所在文件夹（勾选「解压路径」时打开那个路径）", "x+190 yp")
-    GuiUpDownEdit("autoRemovePass", "删除非常用密码", ini.autoRemovePass, , "为0时禁用`n密码总数超过值的部分会被删除`n需要启用上面两项任意一项", "xs", 150)
-    pwdImportBtn := set.AddButton("xs", "从文本文件中导入密码")
-    pwdImportBtn.OnEvent("Click", pwdImport)
-    pwdImportBtn.ToolTip := "也可导入旧版本ini密码"
-
-    Tab.UseTab(2)
-    lineGeneration("Section")
-    GuiComboBox("排除后缀名", var.excludeExt, "不解压后缀名为此的文件")
-    GuiComboBox("排除文件名", var.excludeName, "不解压文件名包含此的文件")
-    GuiComboBox("删除正则", var.deleteExp, "在解压后删除符合的文件")
-    lineGeneration("xs")
-    GuiComboBox("改名后缀名", var.renameExt, "示例:mp+3<--->mp3,将后缀名为mp+3的替换为mp3")
-    GuiComboBox("改名文件名", var.renameName, "示例6666<--->将文件名6666的部分替换为空")
-    GuiComboBox("改名正则", var.renameExp, "示例:^[ 	]+<--->,将文件名前面的空格替换为空")
-    set.AddText()
-    set.AddText("xs", "改名部分必需包含 <---> `n符号前面是搜索词,后面是替换词")
-
-    lineGeneration("xs")
-    GuiCheckBox("mojibakeFix", ini.mojibakeFix, "解压后检测乱码并调用日文乱码处理", "检测到解压结果文件名明显乱码时，自动打开日文乱码处理软件", "Section")
-    set.AddText("xs", "乱码处理软件")
-    mojibakeEdit := set.AddEdit("vmojibakeExe yp x150 w220 -Multi")
-    mojibakeEdit.Value := ini.mojibakeExe ? ini.mojibakeExe : "%SmartZipDir%\日文乱码处理软件.exe"
-    mojibakeEdit.ToolTip := "默认 %SmartZipDir%\日文乱码处理软件.exe；可填 exe 或文件夹"
-    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
-    set.AddButton("w50 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? mojibakeEdit.Value := ToSmartZipPath(p) : ""))
-
-    lineGeneration("xs")
-    GuiCheckBox("bsdtarFallback", ini.bsdtarFallback, "7-Zip 失败时尝试 bsdtar/libarchive", "使用 Windows 自带 tar.exe/libarchive 处理 7-Zip 打不开的 ZIP；支持密码列表", "Section")
-    GuiCheckBox("winrarFallback", ini.winrarFallback, "7-Zip 失败时尝试 WinRAR", "7-Zip 和 bsdtar 都打不开时，按 renameExt 目标后缀并尝试 .zip/.rar 调用 WinRAR/UnRAR；需要已安装 WinRAR", "x450 yp")
-    set.AddText("xs", "bsdtar路径")
-    bsdtarEdit := set.AddEdit("vbsdtarExe yp x150 w220 -Multi")
-    bsdtarEdit.Value := ini.bsdtarExe
-    bsdtarEdit.ToolTip := "默认用随包自带的 tar.exe（%SmartZipDir%\tar.exe）；清空或文件缺失时先用随包的，再回退系统 System32\tar.exe"
-    set.AddButton("w50 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "*.exe"), p ? bsdtarEdit.Value := p : ""))
-    set.AddText("x450 yp", "WinRAR路径")
-    winrarEdit := set.AddEdit("vwinrarDir yp x550 w220 -Multi")
-    winrarEdit.Value := ini.winrarDir
-    winrarEdit.ToolTip := "可填 WinRAR 文件夹或 WinRAR.exe 完整路径`n留空自动检测注册表/Program Files；支持 %SmartZipDir% 相对路径"
-    set.AddButton("w60 yp", "选exe").OnEvent("Click", (*) => (p := FileSelect("1", , app, "WinRAR.exe"), p ? winrarEdit.Value := p : ""))
-    set.AddButton("w60 yp", "选目录").OnEvent("Click", (*) => (p := FileSelect("D1", , app), p ? winrarEdit.Value := p : ""))
-
-    Tab.UseTab(3)
-    lineGeneration()
-    GuiCheckBox("partSkip", ini.partSkip, "跳过分卷压缩包", "第一卷会被解压,其他的跳过`n分卷不会自动删除", "Section")
-    lineGeneration("xs")
-    GuiUpDownEdit("successPercent", "判断解压成功百分比", ini.successPercent, 100, "部分文件可能解压后大小会小于源文件`n只要解压到一定百分比就判断解压成功", "xs")
-    set.AddText("xs")
-    lineGeneration("xs")
-    set.AddButton("yp x400", "更多设置").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.ini"))
-
-    lineGeneration("xs")
-    set.Add("GroupBox", "x20 y360 w1000 h190", "调试与运行")
-    GuiCheckBox("cmdLog", ini.cmdLog, "启用调试日志（命令行）", "写入 log.txt 的命令行明细；与上方用户日志独立", "x40 y390")
-    set.AddText("x520 y392", "调试等级")
-    logLevelEdit := set.AddEdit("vlogLevel Number x660 y388 w60 h23", ini.logLevel)
-    set.AddUpDown("+0x80 Range0-5 h20", ini.logLevel)
-    logLevelEdit.ToolTip := "关闭0/删除1/重命名2/命令行错误3/命令行正确4/其他5"
-
-    set.AddText("x40 y437", "隐藏运行MB")
-    hideRunSizeEdit := set.AddEdit("vhideRunSize Number x180 y433 w60 h23", ini.hideRunSize)
-    set.AddUpDown("+0x80 Range0-3600 h20", ini.hideRunSize)
-    hideRunSizeEdit.ToolTip := "源文件大小小于此值的隐藏运行"
-
-    set.AddText("x520 y437", "同时解压数")
-    parallelEdit := set.AddEdit("vparallel Number x660 y433 w60 h23", ini.parallel)
-    set.AddUpDown("+0x80 Range0-64 h20", ini.parallel)
-    parallelEdit.ToolTip := "0=全部同时（不排队）`n大于0时限制同时启动的独立进程数；建议 2-4"
-
-    GuiCheckBox("test", ini.test, "启用测试中的功能", "当前没有测试中功能", "x40 y482")
-    if FileExist(A_ScriptDir "\log.txt")
-        set.AddButton("x40 y515", "查看调试日志").OnEvent("Click", (*) => Run(A_ScriptDir "\log.txt"))
-    if FileExist(A_ScriptDir "\cmdLog.txt")
-        set.AddButton("yp x+10", "查看命令行日志").OnEvent("Click", (*) => Run(A_ScriptDir "\cmdLog.txt"))
-
-    Tab.UseTab(4)
-    lineGeneration
-    GuiEdit("icon", "图标路径", ini.icon, "为空则无图标, %SmartZipDir% 为相对路径", "Section")
-    GuiEdit2("openAdd", "openZip参数", ini.openAdd, "当打开非压缩包会弹出新建压缩包的窗口,此为其参数")
-    GuiEdit2("add", "addZip参数", ini.add, "压缩时的默认参数,两项都不能修改文件名`nzip为其后缀名可修改,不要移除引号")
-    GuiEdit2("openZipName", "openZip名称", ini.openZipName)
-    GuiEdit2("unZipName", "unZip名称", ini.unZipName)
-    GuiEdit2("addZipName", "addZip名称", ini.addZipName)
-    GuiEdit2("unZipCPName", "unZipCP名称", ini.unZipCPName)
-    GuiEdit2("panelName", "控制面板名称", ini.panelName)
-
-    Tab.UseTab(5)
-    lineGeneration
-    GuiComboBox("格式", var.ext, "此格式会被当作压缩包打开或解压", "Section")
-    GuiComboBox("格式正则", var.extExp, "此格式会尝试解压,`n举例: ^\d+$  代表后缀名由纯数字组成")
-    GuiComboBox("打开格式", var.extForOpen, "此格式会当作压缩包打开")
-    lineGeneration("xs")
-    set.Add("GroupBox", "Section  w200 h260", "右键菜单").GetPos(&x, &y, &w, &h)
-    x1 := set.AddCheckbox("xs+10 ys+20 r1.5 Checked" IsContextMenuVisible("openZip"), ini.openZipName)
-    o1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("unZip"), ini.unZipName)
-    a1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("addZip"), ini.addZipName)
-    xc1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("unZipCP"), ini.unZipCPName)
-    p1 := set.AddCheckbox("r1.5 Checked" IsContextMenuVisible("SmartZipPanel"), ini.panelName)
-    set.AddButton(" y+10", "注册").OnEvent("Click", (*) => ContextMenu(x1.Value, o1.Value, a1.Value, xc1.Value, p1.Value))
-    set.Add("GroupBox", " Section  w200 h260 x" x + w + 30 ' y' y, "发送到菜单")
-    x2 := set.AddCheckbox("xs+10 ys+20 r1.5 Checked" IsSendToVisible(openZipLnk, "o"), ini.openZipName)
-    o2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(unZipNameLnk, "x"), ini.unZipName)
-    a2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(addZipNameLnk, "a"), ini.addZipName)
-    xc2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(unZipCPNameLnk, "xc"), ini.unZipCPName)
-    p2 := set.AddCheckbox("r1.5 Checked" IsSendToVisible(panelNameLnk, ""), ini.panelName)
-    sendToBtn := set.AddButton(" y+10", "注册")
-    sendToBtn.OnEvent("Click", (*) => SendTo(x2.Value, o2.Value, a2.Value, xc2.Value, p2.Value))
-    sendToBtn.ToolTip := "如要修改菜单名称请在修改前先卸载(取消所有选中注册)`n否则可能出现多个菜单"
-
-    Tab.UseTab(7)
-    set.AddText()
-    set.AddText("", app " " MainVersion)
-    lineGeneration
-    set.AddText("", "修改时间 " buileTime)
-    lineGeneration
-    GuiCheckBox("autoUpdate", ini.autoUpdate, "启动时自动检查更新", "从 GitHub Releases 检查新版本；下载后自动安装并重启", "Section")
-    set.AddButton("xs y+10", "检查更新").OnEvent("Click", (*) => zip.CheckForUpdates(true))
-    set.AddButton("yp x+80", "打开更新说明").OnEvent("Click", (*) => (f := A_ScriptDir "\更新说明.txt", FileExist(f) ? Run(f) : MsgBox("未找到更新说明文件：`n`n" f, app " - 更新说明", "Icon!")))
-    set.AddText("x28 y+30", "相关链接")
-    set.AddLink("x28 y+8", '<a id="GitHub" href="https://github.com/HeathCHEN/SmartZip">GitHub</a>')
-
-    Tab.UseTab(6)
-    logMaxEdit := GuiNum("logMax", "保留条数", ini.logMax, 9999, "超过条数时删除最旧记录；默认 100", 20, 72)
-    set.AddText("x390 y72", "搜索")
-    zip.logSearch := set.AddEdit("vlogSearch x440 y68 w270", "")
-    zip.logSearch.ToolTip := "按路径或文件名筛选，不区分大小写`n多个关键词用空格分隔，需全部命中"
-    zip.logSearch.OnEvent("Change", (*) => zip.RenderLog())
-    set.AddButton("x724 y68 w80", "清除筛选").OnEvent("Click", (*) => (zip.logSearch.Value := "", zip.RenderLog()))
-    set.AddButton("x812 y68 w90", "清空日志").OnEvent("Click", (*) => zip.ClearLog())
-    set.AddButton("x910 y68 w110", "打开日志文件").OnEvent("Click", (*) => Run(A_ScriptDir "\SmartZip.log"))
-    zip.logList := set.AddListView("x20 y108 w1000 h548 -Multi Grid", ["时间", "文件", "结果"])
-    zip.logList.ToolTip := "点击一行展开明细；可用上方搜索框按路径/文件名筛选"
-    zip.logList.OnEvent("ItemSelect", (*) => zip.ShowLogSelection())
-    zip.logDetailGroup := set.Add("GroupBox", "x20 y344 w1000 h300", "明细")
-    zip.logDetail := set.AddEdit("x32 y370 w976 h264 ReadOnly +VScroll", "")
-    zip.logDetailGroup.Visible := false
-    zip.logDetail.Visible := false
-
-    zip.LoadLog()
-    zip.RenderLog()
-    SetTimer(() => zip.RefreshLog(), 1000)
-
-    Tab.UseTab()
-    ; 底部按钮统一右对齐
-    set.AddButton("x756 w60", "取消").OnEvent("Click", Close)
-    reloadBtn := set.AddButton("yp x+8 w60", "重载")
-    reloadBtn.OnEvent("Click", (*) => Reload())
-    reloadBtn.ToolTip := "重载应用以查看修改,`n导入密码需新增一个密码或重载才能在列表中显示(不影响保存)`n修改菜单名称需要重载才能在关联时修改"
-    set.AddButton("yp x+8 w60", "应用").OnEvent("Click", Apply)
-    set.AddButton("yp x+8 w60 default", "确定").OnEvent("Click", Apply)
-    SB := set.AddStatusBar("", "拖入文件触发智能解压")
-    set.Show()
-    if ini.autoUpdate
-        SetTimer(() => zip.CheckForUpdates(false), -2000)
-    hwnd := set.Hwnd
-    set.OnEvent("Close", Close)
-    set.OnEvent("Escape", Close)
-    set.OnEvent("DropFiles", CallX)
-    OnMessage(0x200, WM_MOUSEMOVE)
-
-    Close(*)
-    {
-        if zip.HasOwnProp("temp")
-            zip.RecycleItem(zip.temp, A_LineNumber, true)
-        ExitApp(0)
-    }
-
-    CallX(GuiObj, GuiCtrlObj, FileArray, X, Y)
-    {
-        set.Opt("+OwnDialogs")
-        if !zip.HasProp("7z")
-            return SB.Text := "设置未完成,请设置完成后重启应用再尝试"
-
-        if zip.HasProp("isRunning") && zip.isRunning
-            return SB.Text := "正在处理中,请等待结束后再拖入"
-        SB.Text := "处理中..."
-        zip.Init(FileArray).Exec()
-        SB.Text := "处理完成"
-    }
-
-    Apply(GuiCtrlObj, Info)
-    {
-        zip.logMax := Max(1, Integer(logMaxEdit.Value))
-        v := set.Submit(false)
-        for i, n in v.OwnProps()
-            if ini.%i% != n
-                ini.setWrite(i, n)
-
-        for section in var.OwnProps()
-        {
-            loop
-            {
-                if !ini.Read(A_Index, , section)
-                    break
-                if A_Index > var.%section%.Length
-                    ini.Delete(section, A_Index)
-            }
-            for n in var.%section%
-                if ini.Read(A_Index, "", section) != n
-                    ini.Write(n, A_Index, section)
-        }
-
-        for i in var.password
-        {
-            if passwordMap.Has(i)
-            {
-                if passwordMap[i] != ini.Read(A_Index, , "passwordSort")
-                    ini.Write(passwordMap[i], A_Index, "passwordSort")
-            } else
-                ini.Write(0, A_Index, "passwordSort")
-        }
-
-        loop
-        {
-            if IsNumber(ini.Read(var.password.Length + A_Index, , "passwordSort"))
-                ini.Delete("passwordSort", var.password.Length + A_Index)
-            else
-                break
-        }
-
-        set.isChange := true
-        if GuiCtrlObj.Text = "确定"
-            ExitApp
-    }
-
-    pwdImport(*)
-    {
-        set.Opt("+OwnDialogs")
-        MsgBox("每行一个密码,自动识别 UTF-8/ANSI/UTF-16`n`n为防止编码错误,第一行不导入`n`n请在第一行写入中文测试文字,`n`n接下来请选择保存密码的文件或旧版本ini")
-        path := FileSelect("1", , app, "*.txt;*.ini")
-
-        if path
-        {
-            SplitPath(path, , , &ext)
-            text := ReadTextFileAuto(path)
-            if ext = "ini"
-                arr := ParseIniPasswordValues(text)
-            else
-            {
-                arr := StrSplit(text, ["`n", "`r`n"])
-                if !arr.Length
-                    return
-                if MsgBox("文件第一行的内容为此吗?`n`n" arr[1] "`n`n乱码点否退出导入,确定点是继续导入", app, "YN") = "No"
-                    return
-                arr.RemoveAt(1)
-            }
-
-            ;导入时也修复乱码/去重/丢弃明显损坏的条目
-            clean := []
-            seenImport := Map()
-            for i in arr
-            {
-                p := RepairMojibakeText(Trim(i, "`r`n"))
-                if PasswordIsSane(p) && !seenImport.Has(p)
-                {
-                    seenImport[p] := true
-                    clean.Push(p)
-                }
-            }
-            arr := clean
-
-            lengthSave := var.password.Length
-            for i in arr
-            {
-                if !i
-                    continue
-                if var.password.Length >= 2000
-                    break
-                isdp := false
-                for n in var.password
-                {
-                    if i = n
-                    {
-                        isdp := true
-                        break
-                    }
-                }
-                if !isdp
-                    var.password.Push(i)
-            }
-
-            pwdList.Delete(), pwdList.Add(var.password)
-            MsgBox("共导入" var.password.Length - lengthSave " 项,点击应用或确定以保存密码")
-        }
-
-    }
-
-    TabChange(Ctrl, Info)
-    {
-        if set.isChange && Ctrl.Value = 5
-        {
-            if x1.Text != ini.openZipName
-                x1.Text := x2.Text := ini.openZipName
-            if o1.Text != ini.unZipName
-                o1.Text := o2.Text := ini.unZipName
-            if a1.Text != ini.addZipName
-                a1.Text := a2.Text := ini.addZipName
-            if xc1.Text != ini.unZipCPName
-                xc1.Text := xc2.Text := ini.unZipCPName
-            set.isChange := false
-        }
-    }
-
-    GuiEdit(var, title, text := "", tips := "", opt := "xs")
-    {
-        set.AddText(opt, title)
-        v := set.AddEdit("v" var " yp x150 w260")
-        v.Value := text
-        set.AddButton("w50 yp", "载入").OnEvent("Click", PathLoader)
-        v.ToolTip := tips ? tips : title
-        PathLoader(*)
-        {
-            isIcon := title = "图标路径"
-            path := FileSelect(isIcon ? 1 : "D1", , app, isIcon ? "*.ico;*.exe" : "")
-            if path
-                v.Value := path
-        }
-    }
-
-    GuiEdit2(var, title, text := "", tips := "", opt := "xs")
-    {
-        set.AddText(opt, title)
-        v := set.AddEdit("v" var " yp x150 w260")
-        v.Value := text
-        v.ToolTip := tips ? tips : title
-    }
-
-    GuiCheckBox(var, checkeditem, title, tips := "", opt := "xs")
-    {
-        v := set.AddCheckbox(opt " r1.5 Checked" checkeditem " v" var, title)
-        v.ToolTip := tips ? tips : title
-        return v
-    }
-
-    GuiUpDownEdit(var, title, choose, rangeMax := 3600, tips := "", opt := "", editX := 250)
-    {
-        set.AddText(opt ? opt : "xs", title)
-        v := set.AddEdit("v" var " Number yp w80 x" editX)
-        set.AddUpDown("+0x80 Range0-" rangeMax, choose)
-        v.ToolTip := tips ? tips : title
-        return v
-    }
-
-    GuiNum(var, title, choose, rangeMax, tips, x, y := 0)
-    {
-        set.AddText("x" x (y ? " y" y : " yp"), title)
-        v := set.AddEdit("v" var " Number x" (x + 140) (y ? " y" (y - 4) : " yp") " w60", choose)
-        set.AddUpDown("+0x80 Range0-" rangeMax, choose)
-        v.ToolTip := tips
-        return v
-    }
-
-    GuiComboBox(title, arr, tips := "", opt := "xs")
-    {
-        set.AddText(opt, title)
-        v := set.AddComboBox("AltSubmit yp x150  w220", arr)
-        set.AddButton("w40 yp", "增加").OnEvent("Click", ArrAdd)
-        set.AddButton("w40 yp", "删除").OnEvent("Click", (*) => v.Text ? (arr.RemoveAt(v.Value), v.Delete(v.Value), v.Text := "") : "")
-        v.ToolTip := tips ? tips : title
-        return v
-
-        ArrAdd(*)
-        {
-            If !v.Text
-                return
-            for i in arr
-                if i = v.Text
-                    return
-            arr.push(v.Text), v.Delete(), v.Add(arr)
-        }
-    }
-
-    IsSendToVisible(lnk, to)
-    {
-        if !FileExist(lnk)
-            return false
-        try
-            FileGetShortcut(lnk, &target, , &args)
-        catch
-            return false
-        return target = A_ScriptFullPath && args = to
-    }
-    ;参数顺序与界面一致：openZip=用7-Zip打开, unZip=智能解压, addZip=压缩, unZipCP=手动指定代码页解压, panel=控制面板
-    SendTo(openZip, unZip, addZip, unZipCP, panel)
-    {
-        set.Opt("+OwnDialogs")
-
-        if openZip
-            CreateLnk(openZipLnk, "o")
-        else
-            try FileDelete(openZipLnk)
-        if unZip
-            CreateLnk(unZipNameLnk, "x")
-        else
-            try FileDelete(unZipNameLnk)
-        if addZip
-            CreateLnk(addZipNameLnk, "a")
-        else
-            try FileDelete(addZipNameLnk)
-
-        if unZipCP
-            CreateLnk(unZipCPNameLnk, "xc")
-        else
-            try FileDelete(unZipCPNameLnk)
-
-        if panel
-            CreateLnk(panelNameLnk, "")
-        else
-            try FileDelete(panelNameLnk)
-
-        if openZip || unZip || addZip || unZipCP || panel
-            MsgBox("已注册发送到菜单")
-        else
-            MsgBox("已删除发送到菜单")
-
-        CreateLnk(lnk, to)
-        {
-            if !IsSendToVisible(lnk, to)
-            {
-                try
-                    FileDelete(lnk)
-                FileCreateShortcut(A_ScriptFullPath, lnk, , to)
-            }
-        }
-    }
-
-    IsContextMenuVisible(what)
-    {
-        if what = "UnZip" || what = "unZipCP"
-            return InStr(RegRead(keyPathForFile "\" what "\command", , ""), A_ScriptDir "\Contextmenu") ? true : false
-        else if what = "SmartZipPanel"
-            return InStr(RegRead(keyPathForAll "\" what "\command", , ""), A_ScriptFullPath) ? true : false
-        else
-            return InStr(RegRead(keyPathForAll "\" what "\command", , ""), A_ScriptDir "\Contextmenu") ? true : false
-    }
-    ContextMenu(openZip, unZip, addZip, unZipCP, panel)
-    {
-        set.Opt("+OwnDialogs")
-
-        if openZip || unZip || addZip || unZipCP || panel
-        {
-            menuPath := A_ScriptDir "\Contextmenu"
-            if FileExist(menuPath ".ahk")
-                menuPath := '"' A_AhkPath '" "' menuPath '.ahk" '
-            else if FileExist(menuPath ".exe")
-                menuPath := '"' menuPath '.exe" '
-            else
-                MsgBox("右键菜单所需要文件不存在"), ExitApp(1)
-            icon := FileExist(icon := RelativePath(ini.icon)) ? icon : ""
-        }
-
-        if unZip
-        {
-            RegWrite(icon, "REG_SZ", keyPathForFile "\UnZip", "Icon")
-            RegWrite(ini.unZipName, "REG_SZ", keyPathForFile "\UnZip")
-            RegWrite(menuPath "x", "REG_SZ", keyPathForFile "\UnZip\command")
-        } else
-            try RegDeleteKey(keyPathForFile "\UnZip")
-
-        if openZip
-        {
-            RegWrite(icon, "REG_SZ", keyPathForAll "\OpenZip", "Icon")
-            RegWrite(ini.openZipName, "REG_SZ", keyPathForAll "\OpenZip")
-            RegWrite(menuPath "o", "REG_SZ", keyPathForAll "\OpenZip\command")
-        } else
-            try RegDeleteKey(keyPathForAll "\OpenZip")
-
-        if addZip
-        {
-            RegWrite(icon, "REG_SZ", keyPathForAll "\AddZip", "Icon")
-            RegWrite(ini.addZipName, "REG_SZ", keyPathForAll "\AddZip")
-            RegWrite(menuPath "a", "REG_SZ", keyPathForAll "\AddZip\command")
-        } else
-            try RegDeleteKey(keyPathForAll "\AddZip")
-
-        if unZipCP
-        {
-            RegWrite(icon, "REG_SZ", keyPathForFile "\unZipCP", "Icon")
-            RegWrite(ini.unZipCPName, "REG_SZ", "HKCU\SOFTWARE\Classes\*\shell\unZipCP")
-            RegWrite(menuPath "xc", "REG_SZ", "HKCU\SOFTWARE\Classes\*\shell\unZipCP\command")
-        } else
-            try RegDeleteKey("HKCU\SOFTWARE\Classes\*\shell\unZipCP")
-
-        if panel
-        {
-            RegWrite(icon, "REG_SZ", keyPathForAll "\SmartZipPanel", "Icon")
-            RegWrite(ini.panelName, "REG_SZ", keyPathForAll "\SmartZipPanel")
-            RegWrite('"' A_ScriptFullPath '"', "REG_SZ", keyPathForAll "\SmartZipPanel\command")
-        } else
-            try RegDeleteKey(keyPathForAll "\SmartZipPanel")
-
-        if openZip || unZip || addZip || unZipCP || panel
-            MsgBox("已注册右键")
-        else
-            MsgBox("已删除右键")
-    }
-
-    lineGeneration(opt := "") => set.AddText(opt " h1 BackgroundD8D8D8 w400")
-}
 
 WM_MOUSEMOVE(wParam, lParam, msg, Hwnd)
 {
@@ -5042,6 +4314,7 @@ class ini
 
 RelativePath(str) => StrReplace(str, "%SmartZipDir%", A_ScriptDir)
 
+
 ToSmartZipPath(str)
 {
     if str && InStr(str, A_ScriptDir) = 1
@@ -5084,7 +4357,7 @@ UpdateLockActive()
     text := ""
     try text := FileRead(path, "UTF-8")
     pid := 0
-    if RegExMatch(text, "pid=(\\d+)", &m)
+    if RegExMatch(text, "pid=(\d+)", &m)
         pid := Integer(m[1])
     if pid {
         if ProcessExist(pid)
@@ -5470,21 +4743,16 @@ IniCreate()
 EnsureIniCoreDefaults()
 {
     ;旧版/下载版 ini 可能只有 [set]，缺少扩展名和命令行判断规则，补齐但不覆盖已有配置
-    if ini.Read(1, , "ext") = ""
+    for section, defaults in Map("ext", ["zip", "rar", "7z", "001", "cab", "bz2", "gz", "gzip", "tar"],
+        "extExp", ["^\d+$", "zi", "7", "z"], "extForOpen", ["iso", "apk", "wim", "exe"])
     {
-        exts := ["zip", "rar", "7z", "001", "cab", "bz2", "gz", "gzip", "tar"]
-        for i, e in exts
-            ini.Write(e, i, "ext")
-    }
-    if ini.Read(1, , "extExp") = ""
-    {
-        for i, e in ["^\d+$", "zi", "7", "z"]
-            ini.Write(e, i, "extExp")
-    }
-    if ini.Read(1, , "extForOpen") = ""
-    {
-        for i, e in ["iso", "apk", "wim", "exe"]
-            ini.Write(e, i, "extForOpen")
+        ; A blank first entry is kept when a user explicitly clears the list.
+        try IniRead(ini.path, section, 1)
+        catch
+        {
+            for i, value in defaults
+                ini.Write(value, i, section)
+        }
     }
     if ini.Read(1, , "unZipCheckError") = ""
     {

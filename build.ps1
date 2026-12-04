@@ -38,6 +38,25 @@ foreach ($p in @($IniSource, $SevenZipSource, $Ahk2Exe, $BaseExe, (Join-Path $re
 New-Item -ItemType Directory -Path $releases -Force | Out-Null
 New-Item -ItemType Directory -Path $buildDir -Force | Out-Null
 
+$framework = Join-Path ([Environment]::GetFolderPath('Windows')) 'Microsoft.NET\Framework\v4.0.30319'
+$settingsExe = Join-Path $buildDir 'SmartZip.Settings.exe'
+$settingsArgs = @(
+    '/nologo', '/target:winexe', '/optimize+', '/codepage:65001', "/out:$settingsExe",
+    "/win32icon:$(Join-Path $repo 'ico.ico')",
+    "/resource:$(Join-Path $repo 'ui\SettingsStyles.xaml'),SettingsStyles.xaml",
+    "/resource:$(Join-Path $repo 'ui\SettingsControls.xaml'),SettingsControls.xaml",
+    "/r:$(Join-Path $framework 'WPF\WindowsBase.dll')",
+    "/r:$(Join-Path $framework 'WPF\PresentationCore.dll')",
+    "/r:$(Join-Path $framework 'WPF\PresentationFramework.dll')",
+    "/r:$(Join-Path $framework 'System.Xaml.dll')", '/r:System.Windows.Forms.dll',
+    (Join-Path $repo 'ui\Program.cs'), (Join-Path $repo 'ui\SettingsWindow.cs'), (Join-Path $repo 'ui\SettingsNavigation.cs'),
+    (Join-Path $repo 'ui\SettingsPersistence.cs'), (Join-Path $repo 'ui\SettingsReleaseNotes.cs'),
+    (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
+    (Join-Path $repo 'ui\SettingsEntryEditor.cs')
+)
+& (Join-Path $framework 'csc.exe') @settingsArgs
+if ($LASTEXITCODE -ne 0) { throw '编译 WPF 设置窗口失败' }
+
 function Invoke-Compile([string]$scriptPath, [string]$outName) {
     $out = Join-Path $buildDir $outName
     if (Test-Path $out) { Remove-Item $out -Force }
@@ -86,6 +105,7 @@ New-Item -ItemType Directory -Path $package -Force | Out-Null
 
 Copy-Item $smartExe $package
 Copy-Item $menuExe $package
+Copy-Item $settingsExe $package
 Copy-Item (Join-Path $repo 'ico.ico') $package
 Copy-Item (Join-Path $repo 'LICENSE') $package
 Copy-Item (Join-Path $repo 'README.md') $package
@@ -123,7 +143,7 @@ Remove-Item (Join-Path $package '7-zip\descript.ion') -Force -ErrorAction Silent
 function Get-DeployProcesses([string]$dir) {
     $prefix = [IO.Path]::GetFullPath($dir).TrimEnd('\') + '\'
     $list = @()
-    foreach ($name in @('SmartZip', 'Contextmenu')) {
+    foreach ($name in @('SmartZip', 'SmartZip.Settings', 'Contextmenu')) {
         foreach ($p in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
             $path = $null
             try { $path = $p.Path } catch {}
@@ -167,7 +187,7 @@ if (-not $NoDeploy) {
     }
     $backup = Join-Path $DeployDir ('backup_before_' + $mainVersion + '_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
-    foreach ($f in @('SmartZip.exe', 'Contextmenu.exe', 'SmartZip.ini')) {
+    foreach ($f in @('SmartZip.exe', 'SmartZip.Settings.exe', 'Contextmenu.exe', 'SmartZip.ini')) {
         $srcFile = Join-Path $DeployDir $f
         if (Test-Path $srcFile) { Copy-Item $srcFile $backup }
     }
@@ -179,6 +199,7 @@ if (-not $NoDeploy) {
     } catch {}
 
     try {
+        Copy-Item $settingsExe (Join-Path $DeployDir 'SmartZip.Settings.exe') -Force
         Copy-Item $smartExe (Join-Path $DeployDir 'SmartZip.exe') -Force
         Copy-Item $menuExe (Join-Path $DeployDir 'Contextmenu.exe') -Force
     } catch {

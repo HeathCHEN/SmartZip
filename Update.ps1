@@ -207,6 +207,7 @@ try {
         throw "安装目录不存在: $InstallDir"
     }
     $exePath = Join-Path $InstallDir 'SmartZip.exe'
+    $settingsExePath = Join-Path $InstallDir 'SmartZip.Settings.exe'
     $lockFile = Join-Path $InstallDir '.smartzip_updating'
     $failedFile = Join-Path $InstallDir '.smartzip_update_failed'
     try { Set-Content -LiteralPath $lockFile -Value ("pid=$PID" + [Environment]::NewLine + "version=$Version") -Encoding UTF8 } catch {}
@@ -223,8 +224,8 @@ try {
     Set-UpdateUi $ui '正在等待其他 SmartZip 实例退出...' 'Marquee'
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
-        $running = @(Get-Process -Name 'SmartZip' -ErrorAction SilentlyContinue | Where-Object {
-            try { $_.Path -and ($_.Path -ieq $exePath) } catch { $false }
+        $running = @(Get-Process -Name 'SmartZip', 'SmartZip.Settings' -ErrorAction SilentlyContinue | Where-Object {
+            try { $_.Path -and ($_.Path -ieq $exePath -or $_.Path -ieq $settingsExePath) } catch { $false }
         })
         if ($running.Count -eq 0) { break }
         Start-Sleep -Milliseconds 500
@@ -295,7 +296,7 @@ try {
 
     $backup = Join-Path $InstallDir ('backup_update_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
-    foreach ($n in @('SmartZip.exe', 'Contextmenu.exe', 'Update.ps1')) {
+    foreach ($n in @('SmartZip.exe', 'SmartZip.Settings.exe', 'Contextmenu.exe', 'Update.ps1')) {
         $p = Join-Path $InstallDir $n
         if (Test-Path -LiteralPath $p) {
             Copy-Item -LiteralPath $p -Destination $backup -Force
