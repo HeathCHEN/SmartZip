@@ -15,69 +15,64 @@ class ArchivePreview
 
     Show()
     {
-        g := this.gui := Gui("+Resize +MinSize590x465", "SmartZip - 解压前预览")
-        g.BackColor := "F5F7FA"
-        g.SetFont("s17 w600 c202938", "Microsoft YaHei UI")
-        g.AddText("x20 y16 w400 h30", "解压前预览")
-        g.SetFont("s10 norm c202938", "Microsoft YaHei UI")
-        choices := []
-        for path in this.zip.arr
+        this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview")
+        try
         {
-            SplitPath(path, &name, &parent)
-            choices.Push(name "    ·    " parent)
+            choices := []
+            for path in this.zip.arr
+            {
+                SplitPath(path, &name, &parent)
+                choices.Push(name "    ·    " parent)
+            }
+            this.connection.Send("archives", choices*)
+            this.selected := this.viewMode := 1
+            this.nodeSerial := 0
+            this.Load()
+            loop
+            {
+                state := this.connection.Receive(&args)
+                if state = -1
+                    return
+                if state = 0
+                {
+                    Sleep(25)
+                    continue
+                }
+                switch args[1]
+                {
+                    case "select":
+                        this.selected := Integer(args[2])
+                        this.Load()
+                    case "view":
+                        this.viewMode := Integer(args[2])
+                        this.ShowTree()
+                    case "unlock": this.Load(args[2])
+                    case "expand":
+                        if this.pending.Has(args[2])
+                            this.RenderPage(this.pending.Delete(args[2]), args[2], 1)
+                    case "more":
+                        if this.more.Has(args[2])
+                        {
+                            data := this.more.Delete(args[2])
+                            this.RenderPage(data[1], data[2], data[3], args[2])
+                        }
+                    case "extract":
+                        if this.Extract()
+                            return
+                }
+            }
         }
-        this.archive := g.AddDropDownList("x20 y57 w640 Choose1", choices)
-        this.summary := g.AddText("x20 y96 w640 h24")
-        g.SetFont("s9 c4A5668", "Microsoft YaHei UI")
-        this.topLevel := g.AddText("x20 y124 w640 h22")
-        g.SetFont("s10 c202938", "Microsoft YaHei UI")
-        this.view := g.AddDropDownList("x20 y156 w162 Choose1", ["预计解压结构", "包内目录"])
-        this.destination := g.AddEdit("x194 y156 w466 h26 ReadOnly -Tabstop -E0x200 BackgroundF5F7FA")
-        this.tree := g.AddTreeView("x20 y192 w640 h275 +Lines +Buttons +Border")
-        g.SetFont("s9 c4A5668", "Microsoft YaHei UI")
-        this.hint := g.AddText("x20 y477 w640 h40")
-        g.SetFont("s10 c202938", "Microsoft YaHei UI")
-        this.unlock := g.AddButton("x20 y526 w120 h32", "输入密码预览")
-        this.extractButton := g.AddButton("x452 y526 w100 h32", "智能解压")
-        this.closeButton := g.AddButton("x560 y526 w100 h32", "关闭")
-
-        this.archive.OnEvent("Change", (*) => this.Load())
-        this.view.OnEvent("Change", (*) => this.ShowTree())
-        this.tree.OnEvent("ItemExpand", ObjBindMethod(this, "ExpandFolder"))
-        this.tree.OnEvent("DoubleClick", ObjBindMethod(this, "ShowMore"))
-        this.unlock.OnEvent("Click", (*) => this.AskPassword())
-        this.extractButton.OnEvent("Click", (*) => this.Extract())
-        this.closeButton.OnEvent("Click", (*) => this.Close())
-        g.OnEvent("Close", (*) => this.Close())
-        g.OnEvent("Escape", (*) => this.Close())
-        g.OnEvent("Size", ObjBindMethod(this, "Resize"))
-        g.Show("w680 h578")
-        SetTimer(() => this.Load(), -1)
-    }
-
-    Resize(gui, state, width, height)
-    {
-        if state = -1
-            return
-        for control in [this.archive, this.summary, this.topLevel, this.hint]
-            control.Move(, , width - 40)
-        this.destination.Move(, , width - 214)
-        this.tree.Move(, , width - 40, height - 303)
-        this.hint.Move(, height - 101)
-        this.unlock.Move(, height - 52)
-        this.extractButton.Move(width - 228, height - 52)
-        this.closeButton.Move(width - 120, height - 52)
+        finally
+            this.connection.Stop()
     }
 
     Load(password := "")
     {
-        this.path := this.zip.arr[this.archive.Value]
-        this.archive.Enabled := this.view.Enabled := this.extractButton.Enabled := false
-        this.unlock.Visible := false
-        this.summary.Text := "正在读取压缩包目录…"
-        this.topLevel.Text := this.hint.Text := this.destination.Value := ""
+        this.path := this.zip.arr[this.selected]
+        this.canView := this.canUnlock := this.canExtract := false
+        this.summary := this.detail := this.hint := ""
         this.source := this.output := ""
-        this.tree.Delete()
+        this.pending := Map(), this.more := Map()
         try
         {
             if DirExist(this.path)
@@ -88,10 +83,10 @@ class ArchivePreview
             listing := this.ReadListing(this.path, password)
             if listing.locked
             {
-                this.summary.Text := "已加密 · 目录需要密码"
-                this.topLevel.Text := password != "" ? "密码未能打开目录，请检查密码后重试。" : "输入密码后可查看文件数、大小和结构。"
-                this.hint.Text := "此处输入的密码仅用于预览。"
-                this.unlock.Visible := this.extractButton.Enabled := true
+                this.summary := "已加密 · 目录需要密码"
+                this.detail := password != "" ? "密码未能打开目录，请检查密码后重试。" : "输入密码后可查看文件数、大小和结构。"
+                this.hint := "此处输入的密码仅用于预览。"
+                this.canUnlock := this.canExtract := true
                 return
             }
             if !listing.readable
@@ -101,52 +96,45 @@ class ArchivePreview
             this.source := listing.root
             size := listing.root.unknown && !listing.root.bytes ? "未知"
                 : (listing.root.unknown ? "至少 " : "") this.zip.SizeText(listing.root.bytes)
-            this.summary.Text := listing.root.files " 个文件    ·    解压后 " size
+            this.summary := listing.root.files " 个文件    ·    解压后 " size
                 . "    ·    " (listing.encrypted || password != "" ? "已加密" : listing.incomplete ? "加密状态未知" : "未加密")
             top := listing.root.items.Length
-            this.topLevel.Text := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
-            this.extractButton.Enabled := true
-            this.hint.Text := "预计结构按当前解压设置计算。嵌套包的内部目录需在实际解压时读取。"
+            this.detail := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
+            this.canExtract := true
+            this.hint := "预计结构按当前解压设置计算。嵌套包的内部目录需在实际解压时读取。"
             if listing.incomplete
-                this.hint.Text := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
+                this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
             else
             {
                 filtered := this.excludeArgs ? this.ReadListing(this.path, password, this.excludeArgs) : listing
                 if filtered.readable && !filtered.incomplete
                     this.PlanOutput(filtered.root)
                 else
-                    this.hint.Text := "无法预览应用排除规则后的目录。可切换到「包内目录」。"
+                    this.hint := "无法预览应用排除规则后的目录。可切换到「包内目录」。"
             }
             if !this.output
-                this.view.Choose(2)
+                this.viewMode := 2
             this.ShowTree()
-            this.view.Enabled := true
+            this.canView := true
         }
         catch as err
         {
             if this.source
             {
-                this.hint.Text := "无法计算预计解压结构。可查看已读取的包内目录。"
-                this.view.Choose(2)
-                this.view.Enabled := true
+                this.hint := "无法计算预计解压结构。可查看已读取的包内目录。"
+                this.viewMode := 2
+                this.canView := true
                 this.ShowTree()
             }
             else
             {
-                this.summary.Text := "无法预览"
-                this.hint.Text := err.Message
+                this.summary := "无法预览"
+                this.hint := err.Message
             }
         }
         finally
-            this.archive.Enabled := true
-    }
-
-    AskPassword()
-    {
-        this.gui.Opt("+OwnDialogs")
-        answer := InputBox("请输入压缩包密码以查看目录。", "SmartZip - 输入密码", "Password w395 h135")
-        if answer.Result = "OK" && answer.Value != ""
-            this.Load(answer.Value)
+            this.connection.Send("state", this.summary, this.detail, this.hint,
+                this.viewMode, this.canView, this.canUnlock, this.canExtract)
     }
 
     Extract()
@@ -154,17 +142,11 @@ class ArchivePreview
         try this.zip.StartTask({ action: "x", options: [], sources: [this.path], codePage: this.zip.commandOptions.values.Get("code-page", "") })
         catch as err
         {
-            MsgBox("无法启动智能解压。`n" err.Message, "SmartZip", "IconX")
-            return
+            this.connection.Send("error", "无法启动智能解压。`n" err.Message)
+            return false
         }
-        this.Close()
-    }
-
-    Close()
-    {
-        if this.process
-            DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
-        ExitApp()
+        this.connection.Send("close")
+        return true
     }
 
     PlanOutput(root)
@@ -205,7 +187,7 @@ class ArchivePreview
         }
         this.output := { items: items }
         if this.planConditional
-            this.hint.Text := "目录为预计结果。需读取文件内容的改名、嵌套解压及同名冲突以实际结果为准。"
+            this.hint := "目录为预计结果。需读取文件内容的改名、嵌套解压及同名冲突以实际结果为准。"
     }
 
     OutputFolder(path, items)
@@ -260,73 +242,37 @@ class ArchivePreview
 
     ShowTree()
     {
-        this.tree.Delete()
-        this.pending := Map()
-        this.more := Map()
-        archiveView := this.view.Value = 2
+        this.pending := Map(), this.more := Map()
+        archiveView := this.viewMode = 2
         model := archiveView ? this.source : this.output
-        this.destination.Value := archiveView ? this.path : model ? this.target : ""
-        if !model || !model.items.Length
-        {
-            this.tree.Add(!model ? "无法预览此结构" : archiveView ? "压缩包中没有条目" : "按当前设置预计没有解压产物")
-            return
-        }
-        this.RenderPage(model.items, 0, 1)
-        if model.items.Length = 1
-        {
-            item := this.tree.GetNext()
-            if this.pending.Has(item)
-            {
-                this.ExpandFolder(this.tree, item, true)
-                this.tree.Modify(item, "Expand")
-            }
-        }
+        destination := archiveView ? this.path : model ? this.target : ""
+        placeholder := !model ? "无法预览此结构" : model.items.Length ? "" : archiveView ?
+            "压缩包中没有条目" : "按当前设置预计没有解压产物"
+        this.connection.Send("tree", destination, placeholder)
+        if model && model.items.Length
+            this.RenderPage(model.items, "0", 1)
     }
 
-    RenderPage(items, parent, start)
+    RenderPage(items, parent, start, replacing := "")
     {
         count := Min(this.pageSize, items.Length - start + 1)
-        this.tree.Opt("-Redraw")
-        try
+        fields := ["items", parent, replacing]
+        loop count
         {
-            loop count
-            {
-                node := items[start + A_Index - 1]
-                id := this.tree.Add(node.folder ? node.name "\" : node.name, parent)
-                if node.folder && node.items.Length
-                    this.pending[id] := [node.items, this.tree.Add("", id)]
-            }
-            if start + count <= items.Length
-            {
-                more := this.tree.Add("双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", parent)
-                this.more[more] := [items, parent, start + count]
-            }
+            node := items[start + A_Index - 1]
+            id := String(++this.nodeSerial)
+            expandable := node.folder && node.items.Length
+            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name)
+            if expandable
+                this.pending[id] := node.items
         }
-        finally
-            this.tree.Opt("+Redraw")
-    }
-
-    ExpandFolder(tree, item, expanded)
-    {
-        if expanded && this.pending.Has(item)
+        if start + count <= items.Length
         {
-            data := this.pending.Delete(item)
-            this.RenderPage(data[1], item, 1)
-            tree.Delete(data[2])
+            id := String(++this.nodeSerial)
+            this.more[id] := [items, parent, start + count]
+            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）")
         }
-    }
-
-    ShowMore(tree, item)
-    {
-        if this.more.Has(item)
-        {
-            data := this.more.Delete(item)
-            this.RenderPage(data*)
-            next := tree.GetNext(item)
-            tree.Delete(item)
-            if next
-                tree.Modify(next, "Select Vis")
-        }
+        this.connection.Send(fields*)
     }
 
     ReadListing(path, password, excludes := "")
@@ -366,7 +312,14 @@ class ArchivePreview
             this.process := NumGet(info, 0, "Ptr")
             DllCall("CloseHandle", "Ptr", NumGet(info, A_PtrSize, "Ptr"))
             while (wait := DllCall("WaitForSingleObject", "Ptr", this.process, "UInt", 0, "UInt")) = 258
+            {
+                if !ProcessExist(this.connection.pid)
+                {
+                    DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
+                    throw Error("预览已关闭。")
+                }
                 Sleep(35)
+            }
             if wait || !DllCall("GetExitCodeProcess", "Ptr", this.process, "UInt*", &code := 0)
                 throw OSError()
             report := FileOpen(output, "h", "UTF-8-RAW")
@@ -424,7 +377,11 @@ class ArchivePreview
             if code && (line ~= "i)Unexpected end|Missing volume")
                 listing.incomplete := true
             if Mod(A_Index, 2000) = 0
+            {
+                if !ProcessExist(this.connection.pid)
+                    throw Error("预览已关闭。")
                 Sleep(-1)
+            }
         }
         if entry
             this.AddEntry(listing, entry)

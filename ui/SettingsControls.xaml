@@ -31,12 +31,12 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style TargetType="TextBox" BasedOn="{StaticResource FramedControl}">
+    <Style x:Key="SettingsTextInput" TargetType="Control" BasedOn="{StaticResource FramedControl}">
         <Setter Property="Padding" Value="11,4"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
+                <ControlTemplate TargetType="Control">
                     <Grid Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -85,6 +85,8 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style TargetType="TextBox" BasedOn="{StaticResource SettingsTextInput}"/>
+    <Style TargetType="PasswordBox" BasedOn="{StaticResource SettingsTextInput}"/>
 
     <!-- Non-editable ComboBox template adapted from Microsoft WPF Fluent (MIT):
          https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/Styles/ComboBox.xaml -->
@@ -117,7 +119,7 @@
         </Setter>
     </Style>
 
-    <Style x:Key="SettingsComboBox" TargetType="ComboBox" BasedOn="{StaticResource FramedControl}">
+    <Style TargetType="ComboBox" BasedOn="{StaticResource FramedControl}">
         <Setter Property="FocusVisualStyle" Value="{StaticResource ActionButtonFocusVisual}"/>
         <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsComboBoxItem}"/>
         <Setter Property="MaxDropDownHeight" Value="264"/>

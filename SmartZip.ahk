@@ -239,79 +239,23 @@ class SmartZip
 
         SetCodePage()
         {
-            ini.ReadLoop("codepage", cpCustomArr := [])
-            arr := ["简体中文（GBK）", "繁体中文（大五码）", "日文（Shift_JIS）", "韩文（EUC-KR）", "UTF-8 Unicode"]
-            for i in cpCustomArr
-                arr.Push(i)
-            cpArr2 := [936, 950, 932, 949, 65001]
-
-            cpG := gui("+AlwaysOnTop +ToolWindow", "请选择或输入你需要的代码页")
-            cpG.AddText()
-            cpG.SetFont(, "Segoe UI")
-            cpG.AddLink("", '<a href="https://docs.microsoft.com/zh-cn/windows/win32/intl/code-page-identifiers">其他代码页</a>')
-            v := cpG.AddComboBox("", arr)
-            v.ToolTip := "如需添加其他常用代码页,请参考上方链接`n输入 数字(标识符) 点击右边的 添加`n删除只能移除添加的项目"
-            cpG.AddButton("yp", "添加").OnEvent("Click", Add)
-            cpG.AddButton("yp", "删除").OnEvent("Click", Delete)
-            cpG.AddText()
-            cpG.AddButton("", "确定").OnEvent("Click", DetectCp)
-            cpG.OnEvent("Escape", Close)
-            cpG.OnEvent("Close", Close)
-            cpG.Show()
-            OnMessage(0x200, WM_MOUSEMOVE)
-            WinWaitClose(cpg.Hwnd)
-
-            Close(*) => (OnMessage(0x200, WM_MOUSEMOVE, 0), cpg.Destroy())
-
-            Add(*)
+            ini.ReadLoop("codepage", customPages := [])
+            result := SmartZipWindowConnection.Prompt("codepage", "options", customPages*)
+            if !result.Has(2) || result[1] != "ok"
+                return
+            if result[2] != ""
+                this.codePage := " -mcp=" result[2]
+            result.RemoveAt(1, 2)
+            for i, value in result
+                if ini.Read(i, "", "codepage") != value
+                    ini.Write(value, i, "codepage")
+            loop
             {
-                if !(text := v.Text) || !IsNumber(text)
-                    return
-                for i in arr
-                    if i = text
-                        return
-                cpCustomArr.Push(text), arr.push(Text), v.Delete(), v.Add(arr)
+                index := result.Length + A_Index
+                if !ini.Read(index, "", "codepage")
+                    break
+                ini.Delete("codepage", index)
             }
-
-            Delete(*)
-            {
-                if v.Value < 6 || !(text := v.Text) || !IsNumber(text)
-                    return
-                cpCustomArr.RemoveAt(v.Value - 5), arr.RemoveAt(v.Value), arr.Text := "", v.Delete(), v.Add(arr)
-
-            }
-
-            DetectCp(*)
-            {
-                if IsNumber(text := v.Text)
-                    this.codePage := " -mcp=" text
-                else
-                {
-                    for i in arr
-                    {
-                        if text = i
-                        {
-                            this.codePage := " -mcp=" cpArr2[A_Index]
-                            break
-                        }
-                    }
-                }
-
-                for i in cpCustomArr
-                {
-                    if ini.Read(A_Index, , "codepage") != i
-                        ini.Write(i, A_Index, "codepage")
-                }
-                loop
-                {
-                    if !(vaf := ini.Read(cpCustomArr.Length + A_Index, , "codepage"))
-                        break
-                    ini.Delete("codepage", cpCustomArr.Length + A_Index)
-                }
-
-                Close
-            }
-
         }
     }
 
@@ -1297,7 +1241,12 @@ class SmartZip
         if !vault
             return
 
-        info := PasswordVault.WithSessionUnlock(vault, () => this.UnlockTaskPasswordLibrary(vault))
+        try info := PasswordVault.WithSessionUnlock(vault, () => this.UnlockTaskPasswordLibrary(vault))
+        catch as err
+        {
+            MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
+            return
+        }
         if !info
             return
         if this.addDir2Pass
@@ -1313,15 +1262,17 @@ class SmartZip
         prompt := "解锁后，SmartZip 会尝试密码库中的记录。取消可跳过密码库。"
         loop
         {
+            if !credential
+            {
+                input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 解锁密码库", prompt)
+                if !input.Has(2) || input[1] != "ok"
+                    return 0
+            }
             try
             {
                 if !credential
                 {
-                    input := InputBox(prompt, "SmartZip - 解锁密码库", "Password w415")
-                    if input.Result != "OK"
-                        return 0
-                    credential := PasswordVault.Derive(input.Value, vault.salt)
-                    input := ""
+                    credential := PasswordVault.Derive(input[2], vault.salt)
                 }
                 info := ParsePasswordLibrary(PasswordVault.Open(vault, credential))
                 break
@@ -1331,6 +1282,8 @@ class SmartZip
                 credential := 0
                 prompt := err.Message "`n请重试，或取消以跳过密码库。"
             }
+            finally
+                input := ""
         }
         this.vaultCredential := credential
         if vault.mode = "restart"
@@ -5061,34 +5014,6 @@ class SmartZip
     }
 }
 
-
-WM_MOUSEMOVE(wParam, lParam, msg, Hwnd)
-{
-    ListLines(0)
-    static PrevHwnd := 0
-    if (Hwnd != PrevHwnd)
-    {
-        static PrevHwnd := 0
-        static HoverControl := 0
-        currControl := GuiCtrlFromHwnd(Hwnd)
-        if (Hwnd != PrevHwnd)
-        {
-            Text := "", ToolTip()
-            if CurrControl
-            {
-                if !CurrControl.HasProp("ToolTip")
-                    return
-                SetTimer(CheckHoverControl, 50)
-                SetTimer(DisplayToolTip, -700)
-            }
-            PrevHwnd := Hwnd
-        }
-        return
-        CheckHoverControl() => hwnd != prevHwnd ? (SetTimer(DisplayToolTip, 0), SetTimer(CheckHoverControl, 0)) : ""
-        DisplayToolTip() => (ToolTip(CurrControl.ToolTip), SetTimer(CheckHoverControl, 0))
-    }
-    ListLines(1)
-}
 
 class ini
 {

@@ -1,0 +1,438 @@
+﻿[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Package,
+    [Parameter(Mandatory)][string]$Workspace,
+    [string]$ScreenshotDir
+)
+
+$ErrorActionPreference = 'Stop'
+$packagePath = (Resolve-Path -LiteralPath $Package).Path
+$workspacePath = (New-Item -ItemType Directory -Path $Workspace).FullName
+$exe = Join-Path $workspacePath 'SmartZip.UiTest.exe'
+$settingsExe = Join-Path $workspacePath 'SmartZip.Settings.exe'
+$iniPath = Join-Path $workspacePath 'SmartZip.ini'
+$lines = [Environment]::NewLine
+$archivePassword = 'DemoArchive630'
+$vaultPassword = 'VaultTest321'
+Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.exe') -Destination $exe
+Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.Settings.exe') -Destination $settingsExe
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing, System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SmartZipUiTest {
+    public delegate bool ChildCallback(IntPtr child, IntPtr context);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, string value);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr window, ChildCallback callback, IntPtr context);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    public static IntPtr FileNameInput(IntPtr window) {
+        IntPtr edit = IntPtr.Zero;
+        EnumChildWindows(window, (child, context) => {
+            var name = new StringBuilder(32);
+            GetClassName(child, name, name.Capacity);
+            if (name.ToString() != "Edit") return true;
+            edit = child;
+            return false;
+        }, IntPtr.Zero);
+        return edit;
+    }
+}
+'@
+
+$sevenZip = Join-Path $packagePath '7-zip/7z.exe'
+$baseline = @(
+    '[set]', ('zipDir=' + (Split-Path -Parent $sevenZip)), 'autoUpdate=0', 'resultNotify=0',
+    'openFolderAfter=0', 'cmdLog=1', 'logLevel=5', '[password]', "1=$archivePassword", '2=第二条样例',
+    '[passwordSort]', '1=5', '2=2', '[passwordCategories]', 'lastId=1', '1=示例分类', '[passwordCategory]', '1=1'
+) -join $lines
+[IO.File]::WriteAllText($iniPath, $baseline + $lines, [Text.Encoding]::Unicode)
+$demo = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '示例资料')).FullName
+$docs = (New-Item -ItemType Directory -Path (Join-Path $demo '文档')).FullName
+[IO.File]::WriteAllText((Join-Path $demo '说明.txt'), 'SmartZip example')
+[IO.File]::WriteAllText((Join-Path $docs '安装指南.txt'), 'Install example')
+$publicZip = Join-Path $workspacePath '示例资料.zip'
+$secretZip = Join-Path $workspacePath '加密示例.7z'
+& $sevenZip a -tzip $publicZip (Join-Path $demo '*') | Out-Null
+if ($LASTEXITCODE -ne 0) { throw '无法创建预览用 ZIP' }
+& $sevenZip a -t7z -mhe=on "-p$archivePassword" $secretZip (Join-Path $demo '*') | Out-Null
+if ($LASTEXITCODE -ne 0) { throw '无法创建加密测试压缩包' }
+
+$types = [Windows.Automation.TreeScope]
+$uia = [Windows.Automation.AutomationElement]
+$invoke = [Windows.Automation.InvokePattern]::Pattern
+$expand = [Windows.Automation.ExpandCollapsePattern]::Pattern
+$toggle = [Windows.Automation.TogglePattern]::Pattern
+$valuePattern = [Windows.Automation.ValuePattern]::Pattern
+$failed = 0
+
+function Find-Element($parent, [string]$name, [string]$class = '') {
+    if (!$parent) { return }
+    $match = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+    if ($class) {
+        $type = [Windows.Automation.PropertyCondition]::new($uia::ClassNameProperty, $class)
+        $match = [Windows.Automation.AndCondition]::new($match, $type)
+    }
+    try { $parent.FindFirst($types::Descendants, $match) } catch [Windows.Automation.ElementNotAvailableException] { }
+}
+
+function Wait-Ui([scriptblock]$probe, [string]$message) {
+    $until = (Get-Date).AddSeconds(12)
+    do {
+        try {
+            $result = & $probe
+            if ($result) { return $result }
+        } catch [Windows.Automation.ElementNotAvailableException] { }
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $until)
+    throw $message
+}
+
+function Read-Window([string]$name, [int]$exceptPid = 0) {
+    foreach ($process in @(Get-Process SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $exceptPid -and $_.Path -eq $settingsExe })) {
+        $nameMatch = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+        $processMatch = [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $process.Id)
+        $windowMatch = [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Window)
+        $match = [Windows.Automation.AndCondition]::new($nameMatch, $processMatch, $windowMatch)
+        $window = $uia::RootElement.FindFirst($types::Children, $match)
+        if ($window) { return $window }
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+            $main = $uia::FromHandle($process.MainWindowHandle)
+            $window = $main.FindFirst($types::Descendants, $match)
+            if ($window) { return $window }
+        }
+    }
+}
+
+function Wait-Window([string]$name, [int]$exceptPid = 0) {
+    Wait-Ui { Read-Window $name $exceptPid } "找不到窗口 $name"
+}
+
+function Wait-Settings([int]$exceptPid = 0) {
+    Wait-Ui {
+        $candidate = Read-Window 'SmartZip 设置' $exceptPid
+        $button = Find-Element $candidate '导出配置' 'Button'
+        if ($button -and $button.Current.IsEnabled) { $candidate }
+    } '设置窗口未加载'
+}
+
+function Use-Button($parent, [string]$name) {
+    $button = Wait-Ui { $element = Find-Element $parent $name 'Button'; if ($element -and $element.Current.IsEnabled) { $element } } "按钮不可用 $name"
+    $button.GetCurrentPattern($invoke).Invoke()
+}
+
+function Select-Page($window, [string]$page, [string]$group = '') {
+    if ($group) { (Find-Element $window $group 'Expander').GetCurrentPattern($expand).Expand() }
+    Use-Button $window $page
+}
+
+function Select-SecondChoice($window, $combo) {
+    $handle = [IntPtr]$window.Current.NativeWindowHandle
+    [void][SmartZipUiTest]::SetForegroundWindow($handle)
+    $combo.SetFocus()
+    if ([SmartZipUiTest]::GetForegroundWindow() -ne $handle) { throw '无法激活测试下拉框窗口' }
+    $combo.GetCurrentPattern($expand).Expand()
+    [Windows.Forms.SendKeys]::SendWait('{HOME}{DOWN}{ENTER}')
+}
+
+function Enter-Password($window, [string]$label, [string]$text) {
+    $field = Wait-Ui { Find-Element $window $label 'PasswordBox' } "找不到密码框 $label"
+    if (!$field.Current.IsPassword) { throw '密码框没有遮盖内容' }
+    $handle = [IntPtr]$window.Current.NativeWindowHandle
+    [void][SmartZipUiTest]::SetForegroundWindow($handle)
+    $field.SetFocus()
+    if ([SmartZipUiTest]::GetForegroundWindow() -ne $handle) { throw '无法将焦点设到测试密码窗口' }
+    [Windows.Forms.SendKeys]::SendWait($text)
+}
+
+function Submit-File([string]$title, [string]$file) {
+    $window = Wait-Window $title
+    $handle = [IntPtr]$window.Current.NativeWindowHandle
+    $input = [SmartZipUiTest]::FileNameInput($handle)
+    if ($input -eq [IntPtr]::Zero) { throw '找不到文件名输入框' }
+    [void][SmartZipUiTest]::SendMessage($input, 0xC, [IntPtr]::Zero, $file)
+    [void][SmartZipUiTest]::PostMessage($handle, 0x111, [IntPtr]1, [IntPtr]::Zero)
+}
+
+function Close-NativeDialog($window, [int]$command = 0) {
+    if ($command -eq 0) {
+        [void][SmartZipUiTest]::PostMessage([IntPtr]$window.Current.NativeWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    } else {
+        [void][SmartZipUiTest]::PostMessage([IntPtr]$window.Current.NativeWindowHandle, 0x111, [IntPtr]$command, [IntPtr]::Zero)
+    }
+}
+
+function Start-SmartZip([string[]]$arguments = @()) {
+    $start = @{ FilePath = $exe; WorkingDirectory = $workspacePath; PassThru = $true; WindowStyle = 'Hidden' }
+    if ($arguments.Count) { $start.ArgumentList = @($arguments | ForEach-Object { '"' + $_ + '"' }) }
+    Start-Process @start
+}
+
+function Wait-SmartZip($process) {
+    if (!$process.WaitForExit(12000) -or $process.ExitCode -ne 0) { throw 'SmartZip 未正常结束任务' }
+}
+
+function Save-Window($window, [string]$name) {
+    if (!$ScreenshotDir) { return }
+    [void](New-Item -ItemType Directory -Path $ScreenshotDir -Force)
+    $rect = $window.Current.BoundingRectangle
+    $bitmap = [Drawing.Bitmap]::new([int]$rect.Width, [int]$rect.Height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $context = $graphics.GetHdc()
+        try {
+            if (![SmartZipUiTest]::PrintWindow([IntPtr]$window.Current.NativeWindowHandle, $context, 2)) { throw "截图失败 $name" }
+        } finally { $graphics.ReleaseHdc($context) }
+        $bitmap.Save((Join-Path $ScreenshotDir $name), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+
+function Test-Case([string]$name, [scriptblock]$test) {
+    try {
+        & $test
+        Write-Output "CASE|$name|PASS|"
+    } catch {
+        $script:failed++
+        $detail = ($_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber) -replace '[\r\n|]+', ' '
+        Write-Output "CASE|$name|FAIL|$detail"
+    }
+}
+
+try {
+    $null = Start-SmartZip
+    $settings = Wait-Settings
+    Test-Case 'U01_settings_controls_and_password_export' {
+        Save-Window $settings 'smartzip-home.png'
+        Select-Page $settings '密码库' '解压设置'
+        $null = Wait-Ui { Find-Element $settings '2 条密码' } '密码库未加载'
+        $filter = Find-Element $settings '密码分类筛选' 'ComboBox'
+        Select-SecondChoice $settings $filter
+        $null = Wait-Ui { Find-Element $settings '1 条密码' } '密码分类下拉筛选未生效'
+        $export = Join-Path $workspacePath '密码列表.txt'
+        Use-Button $settings '导出密码'
+        Submit-File '导出明文密码' $export
+        $null = Wait-Ui { Test-Path -LiteralPath $export } '没有导出密码文本'
+        $values = [IO.File]::ReadAllLines($export)
+        if ($values.Count -ne 3 -or $values[1] -ne $archivePassword -or $values[2] -ne '第二条样例') { throw '应导出完整密码库和 Unicode 文本' }
+    }
+
+    Test-Case 'U02_password_protection_and_relock' {
+        (Find-Element $settings '密码库保护' 'CheckBox').GetCurrentPattern($toggle).Toggle()
+        $dialog = Wait-Window '开启密码库保护'
+        Save-Window $dialog 'smartzip-password-protection.png'
+        Enter-Password $dialog '解锁密码' $vaultPassword
+        Enter-Password $dialog '确认解锁密码' $vaultPassword
+        Use-Button $dialog '开启保护'
+        $null = Wait-Ui {
+            $mode = Find-Element $settings '解锁方式' 'ComboBox'
+            $mode -and $mode.Current.IsEnabled -and ([IO.File]::ReadAllText($iniPath) -match '(?m)^\[passwordVault\]')
+        } '密码库保护未开启'
+        $content = [IO.File]::ReadAllText($iniPath)
+        if ($content -notmatch '(?m)^\[passwordVault\]' -or $content.Contains($archivePassword)) { throw '磁盘密码库未加密' }
+        Select-Page $settings '主页'
+        Select-Page $settings '密码库'
+        $null = Wait-Ui { Find-Element $settings '解锁密码库' 'Button' } '离开密码库后没有重新锁定'
+        Use-Button $settings '解锁密码库'
+        $dialog = Wait-Window '解锁密码库'
+        Enter-Password $dialog '解锁密码' 'WrongPwd123'
+        Use-Button $dialog '解锁'
+        Close-NativeDialog (Wait-Window '密码库')
+        $null = Wait-Ui { $element = Find-Element $settings '解锁密码库' 'Button'; $element -and $element.Current.IsEnabled } '错误密码未保持锁定'
+        Use-Button $settings '解锁密码库'
+        $dialog = Wait-Window '解锁密码库'
+        Enter-Password $dialog '解锁密码' $vaultPassword
+        Use-Button $dialog '解锁'
+        $null = Wait-Ui { Find-Element $settings '导出密码' 'Button' } '正确密码未解锁'
+    }
+
+    Test-Case 'U03_configuration_restores_encrypted_vault' {
+        Select-Page $settings '主页'
+        $export = Join-Path $workspacePath '配置备份.ini'
+        Use-Button $settings '导出配置'
+        Submit-File '导出 SmartZip 配置' $export
+        $null = Wait-Ui { Test-Path -LiteralPath $export } '配置文件未导出'
+        if ((Get-FileHash -LiteralPath $iniPath).Hash -ne (Get-FileHash -LiteralPath $export).Hash) { throw '导出的配置未保留密文' }
+        $openFolder = Find-Element $settings '解压成功后打开结果文件夹' 'CheckBox'
+        $openFolder.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^openFolderAfter=1\s*$' } '测试设置未保存'
+        $beforeImport = (Get-FileHash -LiteralPath $iniPath).Hash
+        Use-Button $settings '导入配置'
+        Submit-File '导入 SmartZip 配置' $export
+        $confirm = Wait-Window '导入配置'
+        $previousHandle = $confirm.Current.NativeWindowHandle
+        Close-NativeDialog $confirm 6
+        $notice = Wait-Ui { $dialog = Read-Window '导入配置'; if ($dialog -and $dialog.Current.NativeWindowHandle -ne $previousHandle) { $dialog } } '导入配置未完成'
+        $oldPid = $settings.Current.ProcessId
+        $ack = Find-Element $notice '确定' 'Button'
+        $ackAction = $null
+        if ($ack -and $ack.TryGetCurrentPattern($invoke, [ref]$ackAction)) {
+            $ackAction.Invoke()
+        } else {
+            Close-NativeDialog $notice
+        }
+        $script:settings = Wait-Settings $oldPid
+        $backup = Get-ChildItem -LiteralPath $workspacePath -Filter 'SmartZip-导入前-*.ini' | Select-Object -First 1
+        if (!$backup -or (Get-FileHash -LiteralPath $backup.FullName).Hash -ne $beforeImport) { throw '导入前未备份原配置' }
+        if ([IO.File]::ReadAllText($iniPath) -notmatch '(?m)^openFolderAfter=0\s*$') { throw '旧设置未恢复' }
+        Select-Page $settings '密码库' '解压设置'
+        $null = Wait-Ui { Find-Element $settings '解锁密码库' 'Button' } '恢复后密码库没有保持锁定'
+    }
+
+    Test-Case 'U04_task_password_prompt_and_result' {
+        $report = Join-Path $workspacePath 'unlock-result.json'
+        $output = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '解压结果')).FullName
+        $task = Start-SmartZip @('x', '--notify=off', '--fallback=none', '--layout=direct', "--output=$output", "--result=$report", $secretZip)
+        $dialog = Wait-Window 'SmartZip - 解锁密码库'
+        Enter-Password $dialog '密码' $vaultPassword
+        Use-Button $dialog '确定'
+        Wait-SmartZip $task
+        $result = Get-Content -LiteralPath $report -Encoding UTF8 -Raw | ConvertFrom-Json
+        if ($result.status -ne 'ok' -or !(Test-Path -LiteralPath (Join-Path $output '文档/安装指南.txt'))) { throw '独立解锁窗口没有完成实际解压' }
+        $log = [IO.File]::ReadAllText((Join-Path $workspacePath 'SmartZip.log'))
+        if ($log.Contains($archivePassword)) { throw '任务日志记录了受保护的密码' }
+        Select-Page $settings '任务列表' '运行与日志'
+        $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+        $null = Wait-Ui {
+            $row = Find-Element $settings $secretZip 'TextBlock'
+            while ($row -and $row.Current.ClassName -ne 'DataGridRow') { $row = $walker.GetParent($row) }
+            if ($row) {
+                $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                $true
+            }
+        } '任务列表未显示刚完成的解压'
+        $null = Wait-Ui {
+            $open = Find-Element $settings '打开产物' 'Button'
+            $open -and $open.Current.IsEnabled
+        } '任务明细未加载解压产物'
+        Save-Window $settings 'smartzip-tasks.png'
+    }
+
+    Test-Case 'U05_remembered_unlock_across_processes' {
+        Select-Page $settings '密码库' '解压设置'
+        Use-Button $settings '解锁密码库'
+        $dialog = Wait-Window '解锁密码库'
+        Enter-Password $dialog '解锁密码' $vaultPassword
+        Use-Button $dialog '解锁'
+        $picker = Wait-Ui { $element = Find-Element $settings '解锁方式' 'ComboBox'; if ($element -and $element.Current.IsEnabled) { $element } } '解锁方式不可用'
+        Select-SecondChoice $settings $picker
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^mode=restart\s*$' } '未应用保持解锁'
+        $report = Join-Path $workspacePath 'remember-result.json'
+        $output = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '保持解锁')).FullName
+        Wait-SmartZip (Start-SmartZip @('x','--notify=off','--layout=direct',"--output=$output","--result=$report",$secretZip))
+        if ((Get-Content -LiteralPath $report -Encoding UTF8 -Raw | ConvertFrom-Json).status -ne 'ok') { throw '其他 SmartZip 进程没有共享解锁' }
+    }
+
+    Test-Case 'U06_archive_preview_switch_expand_and_unlock' {
+        $previewProcess = Start-SmartZip @('preview', $publicZip, $secretZip)
+        $window = Wait-Ui {
+            $candidate = Read-Window 'SmartZip - 解压前预览'
+            if (Find-Element $candidate '文档\' 'TreeViewItem') { $candidate }
+        } '预览未显示目录'
+        $folder = Find-Element $window '文档\' 'TreeViewItem'
+        $folder.GetCurrentPattern($expand).Expand()
+        $null = Wait-Ui { Find-Element $window '安装指南.txt' 'TreeViewItem' } '展开目录后未显示文件'
+        Save-Window $window 'smartzip-preview.png'
+        Select-SecondChoice $window (Find-Element $window '目录视图' 'ComboBox')
+        $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $publicZip } '未切到包内目录'
+        Select-SecondChoice $window (Find-Element $window '压缩包' 'ComboBox')
+        Use-Button $window '输入密码预览'
+        $dialog = Wait-Window 'SmartZip - 输入密码'
+        Enter-Password $dialog '密码' $archivePassword
+        Use-Button $dialog '确定'
+        try {
+            $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '输入压缩包密码后未显示目录'
+        } catch {
+            $seen = @($window.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                Where-Object { $_.Current.ClassName -in @('TextBlock','TreeViewItem') } |
+                ForEach-Object { $_.Current.Name } | Select-Object -First 12)
+            throw ('输入压缩包密码后未显示目录：' + ($seen -join ' / '))
+        }
+        Use-Button $window '关闭'
+        Wait-SmartZip $previewProcess
+    }
+
+    Test-Case 'U07_interactive_codepage' {
+        $report = Join-Path $workspacePath 'codepage-result.json'
+        $output = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '编码设置')).FullName
+        $task = Start-SmartZip @('xc', '--notify=off', '--layout=direct', "--output=$output", "--result=$report", $publicZip)
+        $window = Wait-Window '请选择或输入你需要的代码页'
+        $number = Find-Element $window '代码页编号' 'TextBox'
+        Select-SecondChoice $window (Find-Element $window '常用代码页' 'ComboBox')
+        if ($number.GetCurrentPattern($valuePattern).Current.Value -ne '950') { throw '选中的代码页没有填入输入框' }
+        Save-Window $window 'smartzip-codepage.png'
+        $number.GetCurrentPattern($valuePattern).SetValue('437')
+        Use-Button $window '添加'
+        Use-Button $window '确定'
+        Wait-SmartZip $task
+        if ([IO.File]::ReadAllText($iniPath) -notmatch '(?m)^1=437\s*$' -or !(Test-Path -LiteralPath $report)) { throw '没有保存自定义代码页或生成解压结果' }
+    }
+
+    Test-Case 'U08_cli_copy_compress_and_report' {
+        $copies = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '复制结果')).FullName
+        $source = Join-Path $docs '安装指南.txt'
+        $copyReport = Join-Path $workspacePath 'copy.json'
+        Wait-SmartZip (Start-SmartZip @('copy', "--to=$copies", "--result=$copyReport", $source))
+        $copy = Get-Content -LiteralPath $copyReport -Encoding UTF8 -Raw | ConvertFrom-Json
+        $copied = Join-Path $copies '安装指南.txt'
+        if ($copy.status -ne 'ok' -or !(Test-Path -LiteralPath $source) -or !(Test-Path -LiteralPath $copied)) { throw '复制命令或 JSON 结果失败' }
+        $archiveReport = Join-Path $workspacePath 'archive.json'
+        Wait-SmartZip (Start-SmartZip @('a','--format=zip','--name=重新打包',"--output=$copies","--result=$archiveReport",$copied))
+        if (!(Test-Path -LiteralPath (Join-Path $copies '重新打包.zip')) -or (Get-Content -LiteralPath $archiveReport -Encoding UTF8 -Raw | ConvertFrom-Json).status -ne 'ok') {
+            throw '压缩命令或 JSON 结果失败'
+        }
+    }
+
+    Test-Case 'U09_turn_off_password_protection' {
+        Select-Page $settings '密码库' '解压设置'
+        $switch = Wait-Ui {
+            $control = Find-Element $settings '密码库保护' 'CheckBox'
+            if ($control -and $control.Current.IsEnabled) { $control }
+        } '密码库保护开关不可用'
+        $switch.GetCurrentPattern($toggle).Toggle()
+        $dialog = Wait-Window '关闭密码库保护'
+        Enter-Password $dialog '解锁密码' $vaultPassword
+        Use-Button $dialog '关闭保护'
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath).Contains($archivePassword) } '关闭保护后未恢复已保存的密码'
+        if ([IO.File]::ReadAllText($iniPath).Contains('[passwordVault]')) { throw '关闭保护后仍保留加密密码库' }
+    }
+
+    Test-Case 'U10_archive_preview_paging' {
+        $batch = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '分页资料')).FullName
+        for ($i = 1; $i -le 251; $i++) {
+            [IO.File]::WriteAllText((Join-Path $batch ('file-{0:000}.txt' -f $i)), 'Example')
+        }
+        $pagedZip = Join-Path $workspacePath '分页示例.zip'
+        & $sevenZip a -tzip $pagedZip (Join-Path $batch '*') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw '无法创建分页测试 ZIP' }
+        $process = Start-SmartZip @('preview', $pagedZip)
+        $window = Wait-Ui {
+            $candidate = Read-Window 'SmartZip - 解压前预览'
+            if (Find-Element $candidate '双击显示更多（剩余 1 项）' 'TreeViewItem') { $candidate }
+        } '预览未显示分页入口'
+        $more = Find-Element $window '双击显示更多（剩余 1 项）' 'TreeViewItem'
+        [void][SmartZipUiTest]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
+        $more.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $more.SetFocus()
+        if ([SmartZipUiTest]::GetForegroundWindow() -ne [IntPtr]$window.Current.NativeWindowHandle) { throw '测试窗口无法取得焦点' }
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        $null = Wait-Ui { Find-Element $window 'file-251.txt' 'TreeViewItem' } '未加载下一页条目'
+        Use-Button $window '关闭'
+        Wait-SmartZip $process
+    }
+
+    Test-Case 'U11_embedded_release_notes' {
+        Select-Page $settings '新增内容'
+        $null = Wait-Ui { Find-Element $settings '版本历史' } '未从程序资源加载版本历史'
+    }
+} finally {
+    $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
+    foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }
+    foreach ($process in $processes) { if (!$process.WaitForExit(1500)) { $process.Kill() } }
+}
+
+if ($failed) { exit 1 }

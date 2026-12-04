@@ -46,6 +46,7 @@ $settingsArgs = @(
     "/resource:$(Join-Path $repo 'ico.ico'),SmartZip.ico",
     "/resource:$(Join-Path $repo 'ui\SettingsStyles.xaml'),SettingsStyles.xaml",
     "/resource:$(Join-Path $repo 'ui\SettingsControls.xaml'),SettingsControls.xaml",
+    "/resource:$(Join-Path $repo 'packaging\更新说明.txt'),ReleaseNotes.txt",
     "/r:$(Join-Path $framework 'WPF\WindowsBase.dll')",
     "/r:$(Join-Path $framework 'WPF\PresentationCore.dll')",
     "/r:$(Join-Path $framework 'WPF\PresentationFramework.dll')",
@@ -53,7 +54,7 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\Program.cs'), (Join-Path $repo 'ui\SettingsWindow.cs'), (Join-Path $repo 'ui\SettingsNavigation.cs'),
     (Join-Path $repo 'ui\SettingsPersistence.cs'), (Join-Path $repo 'ui\SettingsReleaseNotes.cs'),
     (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
-    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs')
+    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\ToolWindows.cs')
 )
 & (Join-Path $framework 'csc.exe') @settingsArgs
 if ($LASTEXITCODE -ne 0) { throw '编译 WPF 设置窗口失败' }
@@ -84,6 +85,7 @@ if ($Test) {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
     Copy-Item $smartExe (Join-Path $stage 'SmartZip.exe')
     Copy-Item $menuExe (Join-Path $stage 'Contextmenu.exe')
+    Copy-Item $settingsExe (Join-Path $stage 'SmartZip.Settings.exe')
     Copy-Item $SevenZipSource (Join-Path $stage '7-zip') -Recurse
     Remove-Item (Join-Path $stage '7-zip\Uninstall.exe') -Force -ErrorAction SilentlyContinue
     $tarSource = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\tar.exe'
@@ -110,9 +112,12 @@ Copy-Item $settingsExe $package
 Copy-Item (Join-Path $repo 'ico.ico') $package
 Copy-Item (Join-Path $repo 'LICENSE') $package
 Copy-Item (Join-Path $repo 'README.md') $package
+$screenshots = @(Get-ChildItem -LiteralPath (Join-Path $repo 'pic') -Filter 'smartzip-*.png' -File -ErrorAction SilentlyContinue)
+if ($screenshots.Count) {
+    $packagePictures = New-Item -ItemType Directory -Path (Join-Path $package 'pic')
+    Copy-Item -LiteralPath $screenshots.FullName -Destination $packagePictures.FullName
+}
 Copy-Item (Join-Path $repo 'ini.md') $package
-Copy-Item (Join-Path $repo 'packaging\使用说明.txt') $package
-Copy-Item (Join-Path $repo 'packaging\更新说明.txt') $package
 Copy-Item (Join-Path $repo 'packaging\SmartZip-Agent.md') $package
 Copy-Item (Join-Path $repo 'Update.ps1') $package
 $featureDoc = Get-Content (Join-Path $repo 'packaging\功能说明.md') -Raw
@@ -215,8 +220,12 @@ if (-not $NoDeploy) {
     if (Test-Path (Join-Path $package 'tar.exe')) {
         Copy-Item (Join-Path $package 'tar.exe') $DeployDir -Force
     }
-    foreach ($doc in @('使用说明.txt', '更新说明.txt', 'README.md', 'ini.md', 'Update.ps1', '功能说明.md', 'SmartZip-Agent.md')) {
+    foreach ($doc in @('README.md', 'ini.md', 'Update.ps1', '功能说明.md', 'SmartZip-Agent.md')) {
         Copy-Item (Join-Path $package $doc) $DeployDir -Force
+    }
+    if ($screenshots.Count) {
+        $deployedPictures = New-Item -ItemType Directory -Path (Join-Path $DeployDir 'pic') -Force
+        Copy-Item -LiteralPath $screenshots.FullName -Destination $deployedPictures.FullName -Force
     }
     # 目标目录没有 7-zip 时才复制包内的；已有 7-Zip 不覆盖（可能比包内新）
     if (-not (Test-Path (Join-Path $DeployDir '7-zip'))) {

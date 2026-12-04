@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
@@ -17,27 +16,16 @@ namespace SmartZip.Settings
         private void PopulateReleaseNotes(string installedVersion)
         {
             releaseNotes.Children.Clear();
-            string path = Path.Combine(parentFolder, "更新说明.txt");
-            if (!File.Exists(path))
-                path = Path.Combine(parentFolder, "packaging", "更新说明.txt");
-            if (!File.Exists(path))
-            {
-                releaseNotes.Children.Add(Hint("当前安装目录缺少更新说明文件。"));
-                return;
-            }
-
             string source;
-            try
+            using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("ReleaseNotes.txt"))
             {
-                try { source = File.ReadAllText(path, new UTF8Encoding(false, true)); }
-                catch (DecoderFallbackException) { source = File.ReadAllText(path, Encoding.Default); }
-            }
-            catch (Exception error)
-            {
-                if (!(error is IOException) && !(error is UnauthorizedAccessException))
-                    throw;
-                releaseNotes.Children.Add(Hint("暂时无法读取更新说明。"));
-                return;
+                if (stream == null)
+                {
+                    releaseNotes.Children.Add(Hint("暂时无法读取更新说明。"));
+                    return;
+                }
+                using (var reader = new StreamReader(stream))
+                    source = reader.ReadToEnd();
             }
 
             source = source.Replace("\r\n", "\n").Replace('\r', '\n');

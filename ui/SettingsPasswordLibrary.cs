@@ -287,7 +287,7 @@ namespace SmartZip.Settings
             var caption = Text(label);
             caption.Margin = new Thickness(0, content.Children.Count == 0 ? 0 : 10, 0, 0);
             content.Children.Add(caption);
-            var input = new PasswordBox { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(8, 4, 8, 4), MinHeight = 32, MaxLength = 256 };
+            var input = new PasswordBox { Margin = new Thickness(0, 6, 0, 0), MaxLength = 256 };
             AutomationProperties.SetName(input, label);
             content.Children.Add(input);
             return input;
@@ -361,7 +361,6 @@ namespace SmartZip.Settings
         private static ComboBox PasswordCategorySelector(string automationName)
         {
             var selector = new ComboBox {
-                Style = (Style)Application.Current.FindResource("SettingsComboBox"),
                 ItemTemplate = (DataTemplate)Application.Current.FindResource("PasswordCategoryLabel")
             };
             TextSearch.SetTextPath(selector, "Name");

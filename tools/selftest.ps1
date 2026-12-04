@@ -12,6 +12,8 @@ $src = Join-Path $root '_src'
 $pkg = $Package
 New-Item -ItemType Directory -Path $app, $arch, $src -Force | Out-Null
 Copy-Item (Join-Path $pkg 'SmartZip.exe') $app
+$settingsExe = Join-Path $pkg 'SmartZip.Settings.exe'
+if (Test-Path -LiteralPath $settingsExe) { Copy-Item -LiteralPath $settingsExe -Destination $app }
 Copy-Item (Join-Path $pkg 'tar.exe') $app
 Copy-Item (Join-Path $pkg '7-zip') (Join-Path $app '7-zip') -Recurse
 $sz7 = Join-Path $app '7-zip\7z.exe'
@@ -361,6 +363,23 @@ function Get-LogStatus($log) {
     if ($log -match '结果: 跳过') { return '跳过' }
     return '无'
 }
+function Get-TestProcess([string[]]$names = @('SmartZip', 'SmartZip.Settings', '7zG', '7zFM')) {
+    $applicationPrefix = [IO.Path]::GetFullPath($app).TrimEnd('\') + '\'
+    Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($applicationPrefix, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    }
+}
+function Stop-TestProcess([string[]]$names = @('SmartZip', 'SmartZip.Settings', '7zG', '7zFM')) {
+    Get-TestProcess $names | ForEach-Object { try { $_.Kill() } catch {} }
+}
+function Remove-TestFolder([string]$path) {
+    $fullPath = [IO.Path]::GetFullPath($path)
+    $testRoot = [IO.Path]::GetFullPath($root).TrimEnd('\')
+    if ($fullPath -ne $testRoot -and !$fullPath.StartsWith($testRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw "临时目录超出测试范围 $fullPath"
+    }
+    if (Test-Path -LiteralPath $fullPath) { Remove-Item -LiteralPath $fullPath -Recurse -Force -ErrorAction SilentlyContinue }
+}
 function Invoke-Sz([string[]]$szArgs, [string]$wd, [int]$timeoutSec = 40, [switch]$KeepRunning) {
     $lp = Join-Path $app 'SmartZip.log'
     if (Test-Path $lp) { Remove-Item $lp -Force -ErrorAction SilentlyContinue }
@@ -375,7 +394,7 @@ function Invoke-Sz([string[]]$szArgs, [string]$wd, [int]$timeoutSec = 40, [switc
     $log = ''
     if (Test-Path $lp) { $log = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($lp)) }
     if (-not $KeepRunning) {
-        Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+        Stop-TestProcess
     }
     $code = $null
     try { $code = $p.ExitCode } catch {}
@@ -469,11 +488,13 @@ $kept = (Get-Content -LiteralPath "$target\sample\keep.txt") -eq 'existing'
 Add-Result 'F06_same_name_parallel' ($r.Exited -and $placed -and $one -and $inner -and $kept) ('distinct folders=' + $placed + ' existing preserved=' + $kept)
 Reset-AppIni
 # C27 xc：手动指定代码页，按设计会先弹代码页选择框
-$d = New-Case 'C27_command_xc'
-Copy-Item "$arch\chinese.zip" $d -Force
-$r = Invoke-Sz @('xc', (Join-Path $d 'chinese.zip')) $d 10
-$cpDlg = (-not $r.Exited)
-Add-Result 'C27_command_xc' $cpDlg ('代码页选择框=' + $cpDlg + ' title=[' + $r.Title + ']')
+if (!(Test-Path -LiteralPath $settingsExe)) {
+    $d = New-Case 'C27_command_xc'
+    Copy-Item "$arch\chinese.zip" $d -Force
+    $r = Invoke-Sz @('xc', (Join-Path $d 'chinese.zip')) $d 10
+    $cpDlg = (-not $r.Exited)
+    Add-Result 'C27_command_xc' $cpDlg ('代码页选择框=' + $cpDlg + ' title=[' + $r.Title + ']')
+}
 
 # C05 nested folder
 $d = New-Case 'C05_nested_folder_zip'
@@ -570,7 +591,7 @@ $deadline = (Get-Date).AddSeconds(40)
 while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt'))) { break }; Start-Sleep -Milliseconds 500 }
 $ok = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f2.txt'))
 Add-Result 'C26_multi_two_archives' $ok ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) + ' f2=' + (Test-Path (Join-Path $d 'zip_multiroot\f2.txt')))
-Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+Stop-TestProcess
 
 # C28 unknown password
 Run-FailCase 'C28_pw_unknown' "$arch\pw_unknown.zip"
@@ -580,8 +601,8 @@ $d = New-Case 'C29_open_7zip'
 Copy-Item "$arch\zip_folder.zip" $d -Force
 $r = Invoke-Sz @('o', (Join-Path $d 'zip_folder.zip')) $d 30 -KeepRunning
 Start-Sleep -Seconds 2
-$fm = @(Get-Process -Name 7zFM -ErrorAction SilentlyContinue).Count
-Get-Process -Name 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+$fm = @(Get-TestProcess '7zFM').Count
+Stop-TestProcess '7zFM'
 Add-Result 'C29_open_7zip' ($fm -gt 0) ('7zFM进程数=' + $fm)
 
 # C30 bsdtar fallback (EOCD 签名被破坏，7-Zip 打不开)
@@ -706,7 +727,7 @@ for ($attempt = 1; $attempt -le 2; $attempt++) {
         if ($p.MainWindowTitle -like '*解压结果通知*') { $seenNotify = $true; break }
     }
     if (-not $p.HasExited) { try { $p.Kill() } catch {} }
-    Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+    Stop-TestProcess
     if ($seenNotify) { break }
 }
 Reset-AppIni
@@ -728,7 +749,7 @@ while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and
 Reset-AppIni
 $ok3 = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))
 Add-Result 'C51_parallel_two' $ok3 ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) + ' subx=' + (Test-Path (Join-Path $d 'sub\x.txt')))
-Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+Stop-TestProcess
 # ---------- 第三批用例：不同软件 / 复杂嵌套 / 特殊场景 ----------
 Run-Unzip 'N01_zip_windows_builtin' "$arch\ca_win.zip" @('pkg\a.txt', 'pkg\b.txt')
 Run-Unzip 'N02_zip_bsdtar' "$arch\zip_bsdtar.zip" @('pkg\a.txt', 'pkg\b.txt')
@@ -846,7 +867,7 @@ $n33ok = $false
 $n33detail = ''
 for ($attempt = 1; $attempt -le 2; $attempt++) {
     $d = Join-Path $root ('N33_multi_mixed_formats' + $(if ($attempt -gt 1) { '_retry' } else { '' }))
-    if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+    Remove-TestFolder $d
     New-Item -ItemType Directory -Path $d -Force | Out-Null
     Copy-Item "$arch\zip_single.zip" $d -Force
     Copy-Item "$arch\t7z.7z" $d -Force
@@ -859,7 +880,7 @@ for ($attempt = 1; $attempt -le 2; $attempt++) {
     $tg = Test-Path (Join-Path $d 'tg\notes.txt')
     $n33ok = $one -and $sub -and $tg
     $n33detail = 'attempt=' + $attempt + ' one=' + $one + ' sub=' + $sub + ' tg=' + $tg
-    Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+    Stop-TestProcess
     if ($n33ok) { break }
     Start-Sleep -Milliseconds 500
 }
@@ -897,17 +918,38 @@ if ($hasPy) {
     Add-Skip 'N36_py_duplicate_entries' '未安装 Python'
     Add-Skip 'N37_py_data_descriptor' '未安装 Python'
 }
+# 设置和独立窗口使用系统 WPF，使用 Windows PowerShell 启动 UI 自测。
+if (Test-Path -LiteralPath $settingsExe) {
+    $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'
+    $uiOutput = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $uiSuite -Package $app -Workspace (Join-Path $root 'UI')
+    $uiExit = $LASTEXITCODE
+    $uiCount = 0
+    foreach ($line in $uiOutput) {
+        if ($line -match '^CASE\|([^|]+)\|(PASS|FAIL)\|(.*)$') {
+            Add-Result $Matches[1] ($Matches[2] -eq 'PASS') $Matches[3]
+            $uiCount++
+        } else {
+            Write-Host $line
+        }
+    }
+    if (!$uiCount -or ($uiExit -ne 0 -and !($uiOutput -match '^CASE\|[^|]+\|FAIL\|'))) {
+        Add-Result 'UI_suite' $false "界面自测未正常完成，退出码 $uiExit"
+    }
+} else {
+    Add-Skip 'UI_suite' '安装包未包含 SmartZip.Settings.exe'
+}
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application
     foreach ($w in @($shClean.Windows)) {
         try {
             $p = $w.Document.Folder.Self.Path
-            if ($p -and ($p -match '\\Temp\\szst_')) { $w.Quit() }
+            if ($p -and ($p -eq $root -or $p.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase))) { $w.Quit() }
         } catch {}
     }
 } catch {}
-Get-Process -Name SmartZip, 7zG, 7zFM -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+Stop-TestProcess
 
 # ---------- summary ----------
 Write-Host ''
@@ -921,9 +963,9 @@ Write-Host ('ROOT=' + $root)
 
 if ($fail -gt 0) {
     Write-Host ('SELFTEST FAILED: ' + $fail + ' 个用例未通过')
-    if (-not $Keep) { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $Keep) { Remove-TestFolder $root }
     exit 1
 }
-if (-not $Keep) { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue; Write-Host '(临时测试目录已清理)' }
+if (-not $Keep) { Remove-TestFolder $root; Write-Host '(临时测试目录已清理)' }
 exit 0
 

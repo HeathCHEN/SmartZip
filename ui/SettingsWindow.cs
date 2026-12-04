@@ -940,6 +940,9 @@ namespace SmartZip.Settings
                 case "config-imported":
                     ConfigurationImported(data[1]);
                     break;
+                case "restart-close":
+                    CloseForConfigurationRestart();
+                    break;
                 case "config-import-error":
                     RestoreAfterConfigurationImport();
                     MessageBox.Show(this, data[1], "导入配置失败", MessageBoxButton.OK, MessageBoxImage.Warning);

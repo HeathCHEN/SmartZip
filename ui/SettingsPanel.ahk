@@ -6,7 +6,12 @@ Setting()
         for hwnd in WinGetList("SmartZip ahk_exe SmartZip.Settings.exe")
         {
             window := "ahk_id " hwnd
-            try runningExe := WinGetProcessPath(window)
+            try
+            {
+                if WinGetTitle(window) != "SmartZip 设置"
+                    continue
+                runningExe := WinGetProcessPath(window)
+            }
             catch
                 continue
             if runningExe = exe
@@ -24,23 +29,11 @@ Setting()
     }
 }
 
-class SettingsPanel
+class SmartZipWindowConnection
 {
     handle := 0
     pid := 0
     incoming := ""
-    generation := 0
-    logRows := Map()
-    importRows := []
-    passwordGrant := 0
-    ready := false
-    updateState := "idle"
-    updateRelease := ""
-    sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
-        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
-    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName"]
-    menuCommands := ["o", "x", "a", "xc", "", "preview"]
-    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview"]
 
     static ExecutablePath()
     {
@@ -52,10 +45,8 @@ class SettingsPanel
         return exe
     }
 
-    __New(zip, exe)
+    __New(exe, windowType := "settings")
     {
-        this.zip := zip
-
         hostPid := DllCall("GetCurrentProcessId", "UInt")
         name := "SmartZip.Settings." hostPid "." Random(1, 0x7FFFFFFF)
         ; PIPE_ACCESS_DUPLEX, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_NOWAIT.
@@ -66,7 +57,8 @@ class SettingsPanel
         this.handle := pipe
         try
         {
-            Run('"' exe '" ' name ' ' hostPid, A_ScriptDir, , &pid)
+            args := windowType = "settings" ? "" : " " windowType
+            Run('"' exe '" ' name ' ' hostPid args, A_ScriptDir, , &pid)
             this.pid := pid
             deadline := A_TickCount + 5000
             loop
@@ -88,14 +80,6 @@ class SettingsPanel
             this.Stop()
             throw
         }
-
-        zip.setShow := true
-        this.pollTimer := ObjBindMethod(this, "Poll")
-        this.refreshTimer := ObjBindMethod(zip, "RefreshLog")
-        this.checkUpdateTimer := ObjBindMethod(this, "CheckForUpdates")
-        OnExit((*) => (this.Stop(), 0))
-        SetTimer(this.pollTimer, 50)
-        SetTimer(this.refreshTimer, 1000)
     }
 
     Stop()
@@ -103,7 +87,11 @@ class SettingsPanel
         if this.handle
             DllCall("CloseHandle", "Ptr", this.handle), this.handle := 0
         if this.pid
-            ProcessWaitClose(this.pid, 2)
+        {
+            pid := this.pid
+            this.pid := 0
+            ProcessWaitClose(pid, 2)
+        }
     }
 
     ; One UTF-16 line per message. Escape separators and preserve arbitrary paths and rules.
@@ -123,38 +111,89 @@ class SettingsPanel
             throw OSError()
     }
 
-    Poll()
+    Receive(&args)
     {
         if !this.handle
-            return
-        while DllCall("PeekNamedPipe", "Ptr", this.handle, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt*", &available := 0, "Ptr", 0)
+            return -1
+        while !(end := InStr(this.incoming, "`n"))
         {
+            if !DllCall("PeekNamedPipe", "Ptr", this.handle, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt*", &available := 0, "Ptr", 0)
+                return -1
             if available < 2
-                return
+                return 0
             chunk := Buffer(Min(available & ~1, 65536))
             if !DllCall("ReadFile", "Ptr", this.handle, "Ptr", chunk, "UInt", chunk.Size, "UInt*", &read := 0, "Ptr", 0)
-                break
+                return -1
             this.incoming .= StrGet(chunk, read // 2, "UTF-16")
-            while end := InStr(this.incoming, "`n")
+        }
+        args := StrSplit(SubStr(this.incoming, 1, end - 1), "`t")
+        this.incoming := SubStr(this.incoming, end + 1)
+        for i, value in args
+            args[i] := StrReplace(StrReplace(StrReplace(StrReplace(value, "%0A", "`n"), "%0D", "`r"), "%09", "`t"), "%25", "%")
+        return 1
+    }
+
+    static Prompt(windowType, values*)
+    {
+        channel := this(this.ExecutablePath(), windowType)
+        try
+        {
+            channel.Send(values*)
+            while (state := channel.Receive(&response)) = 0
+                Sleep(25)
+            return state = 1 ? response : []
+        }
+        finally
+            channel.Stop()
+    }
+}
+
+class SettingsPanel extends SmartZipWindowConnection
+{
+    generation := 0
+    logRows := Map()
+    importRows := []
+    passwordGrant := 0
+    ready := false
+    restartAfterClose := false
+    updateState := "idle"
+    updateRelease := ""
+    sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
+        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
+    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName"]
+    menuCommands := ["o", "x", "a", "xc", "", "preview"]
+    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview"]
+
+    __New(zip, exe)
+    {
+        this.zip := zip
+        super.__New(exe)
+        zip.setShow := true
+        this.pollTimer := ObjBindMethod(this, "Poll")
+        this.refreshTimer := ObjBindMethod(zip, "RefreshLog")
+        this.checkUpdateTimer := ObjBindMethod(this, "CheckForUpdates")
+        OnExit((*) => (this.Stop(), 0))
+        SetTimer(this.pollTimer, 50)
+        SetTimer(this.refreshTimer, 1000)
+    }
+
+    Poll()
+    {
+        while (state := this.Receive(&args)) = 1
+        {
+            try this.Dispatch(args)
+            catch as err
             {
-                line := SubStr(this.incoming, 1, end - 1)
-                this.incoming := SubStr(this.incoming, end + 1)
-                args := StrSplit(line, "`t")
-                for i, value in args
-                    args[i] := StrReplace(StrReplace(StrReplace(StrReplace(value, "%0A", "`n"), "%0D", "`r"), "%09", "`t"), "%25", "%")
-                try this.Dispatch(args)
-                catch as err
-                {
-                    if args[1] ~= "^(password-(?:list|change|category-change|unlock|protection)|export-passwords|import|confirm-import)$"
-                        this.Send("password-error", err.Message)
-                    else if args[1] = "import-config"
-                        this.Send("config-import-error", err.Message)
-                    else
-                        this.Send(args[1] = "save" ? "save-error" : "error", err.Message)
-                }
+                if args[1] ~= "^(password-(?:list|change|category-change|unlock|protection)|export-passwords|import|confirm-import)$"
+                    this.Send("password-error", err.Message)
+                else if args[1] = "import-config"
+                    this.Send("config-import-error", err.Message)
+                else
+                    this.Send(args[1] = "save" ? "save-error" : "error", err.Message)
             }
         }
-        this.Close()
+        if state = -1
+            this.Close()
     }
 
     Dispatch(args)
@@ -165,7 +204,9 @@ class SettingsPanel
         {
             case "ready": this.Load()
             case "close": this.Close()
-            case "restart-settings": Reload()
+            case "restart-settings":
+                if this.restartAfterClose
+                    this.Send("restart-close")
             case "save": this.Save(args)
             case "import-config", "export-config": ini.WithWriteLock(() => this.TransferConfiguration(args[2], args[1] = "import-config"))
             case "password-list": this.SendPasswordList()
@@ -382,7 +423,10 @@ class SettingsPanel
                 try FileDelete(staged)
 
         if importing
+        {
+            this.restartAfterClose := true
             this.Send("config-imported", backupName)
+        }
         else
             this.Send("status", "配置已导出")
     }
@@ -833,6 +877,12 @@ class SettingsPanel
     {
         if this.zip.HasOwnProp("temp")
             this.zip.RecycleItem(this.zip.temp, A_LineNumber, true)
+        if this.restartAfterClose
+        {
+            this.Stop()
+            command := (A_IsCompiled ? "" : '"' A_AhkPath '" ') '"' A_ScriptFullPath '"'
+            Run(command, A_ScriptDir)
+        }
         ExitApp(0)
     }
 }

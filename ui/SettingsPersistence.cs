@@ -52,7 +52,12 @@ namespace SmartZip.Settings
         {
             MessageBox.Show(this, "配置已导入。原配置已备份到程序目录中的「" + backupName + "」。",
                 "导入配置", MessageBoxButton.OK, MessageBoxImage.Information);
-            ExitCommand = "restart-settings";
+            Send("restart-settings");
+        }
+
+        private void CloseForConfigurationRestart()
+        {
+            ExitCommand = null;
             allowClose = true;
             Close();
         }

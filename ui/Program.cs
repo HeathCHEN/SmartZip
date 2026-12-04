@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace SmartZip.Settings
 {
-    internal static class Program
+    internal static partial class Program
     {
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
@@ -21,7 +21,7 @@ namespace SmartZip.Settings
         private static void Main(string[] args)
         {
             uint hostId;
-            if (args.Length != 2 || !uint.TryParse(args[1], out hostId))
+            if ((args.Length != 2 && args.Length != 3) || !uint.TryParse(args[1], out hostId))
             {
                 MessageBox.Show("请运行 SmartZip.exe 打开设置。", "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -36,7 +36,11 @@ namespace SmartZip.Settings
                     if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out serverId) || serverId != hostId)
                         throw new IOException("设置连接的进程不匹配。");
 
-                    RunWindow(pipe);
+                    var app = LoadApplication();
+                    if (args.Length == 2)
+                        RunWindow(app, pipe);
+                    else
+                        RunToolWindow(app, pipe, args[2]);
                 }
             }
             catch (Exception error)
@@ -45,14 +49,18 @@ namespace SmartZip.Settings
             }
         }
 
-        private static void RunWindow(NamedPipeClientStream pipe)
+        private static Application LoadApplication()
         {
             var app = new Application();
             using (var resources = typeof(Program).Assembly.GetManifestResourceStream("SettingsStyles.xaml"))
                 app.Resources = (ResourceDictionary)XamlReader.Load(resources);
             using (var controls = typeof(Program).Assembly.GetManifestResourceStream("SettingsControls.xaml"))
                 app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(controls));
+            return app;
+        }
 
+        private static void RunWindow(Application app, NamedPipeClientStream pipe)
+        {
             using (var outgoing = new BlockingCollection<string>())
             {
                 var window = new SettingsWindow(values => outgoing.Add(Encode(values)));
