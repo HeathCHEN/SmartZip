@@ -278,13 +278,20 @@ class SettingsPanel extends SmartZipWindowConnection
         this.SendMenuLabels()
         contexts := ["menu", "context"]
         shortcuts := ["menu", "sendto"]
+        useContextDefaults := !ini.Read("contextMenuApplied", 0, "menu")
         for i, key in this.menuKeys
         {
             registry := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i] "\command"
             target := this.menuCommands[i] = "" ? A_ScriptFullPath : A_ScriptDir "\Contextmenu"
-            contexts.Push(!!InStr(RegRead(registry, , ""), target))
+            registered := !!InStr(RegRead(registry, , ""), target)
+            contexts.Push(registered)
+            if registered
+                useContextDefaults := false
             shortcuts.Push(this.IsShortcutRegistered(this.ShortcutPath(ini.%key%), this.menuCommands[i]))
         }
+        if useContextDefaults
+            for i, key in this.menuKeys
+                contexts[i + 2] := key = "unZipName" || key = "panelName" || key = "previewName"
         this.Send(contexts*)
         this.Send(shortcuts*)
 
@@ -771,6 +778,8 @@ class SettingsPanel extends SmartZipWindowConnection
                     try RegDeleteKey(path)
             }
         }
+        if !sendTo
+            ini.Write(1, "contextMenuApplied", "menu")
         this.Send("notice", (any ? "已注册" : "已删除") (sendTo ? "发送到菜单" : "右键菜单"))
     }
 

@@ -429,6 +429,38 @@ try {
         Select-Page $settings '新增内容'
         $null = Wait-Ui { Find-Element $settings '版本历史' } '未从程序资源加载版本历史'
     }
+
+    Test-Case 'U12_default_context_menu_choices' {
+        $checkBoxMatch = [Windows.Automation.PropertyCondition]::new(
+            $uia::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)
+        $assertChoices = {
+            param($window, [string[]]$selected)
+            foreach ($label in @('用 7-Zip 打开', '智能解压', '创建压缩包', '指定文件名编码解压', '打开 SmartZip 设置', '解压前预览')) {
+                $nameMatch = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $label)
+                $match = [Windows.Automation.AndCondition]::new($nameMatch, $checkBoxMatch)
+                $choices = $window.FindAll($types::Descendants, $match)
+                if ($choices.Count -ne 2) { throw "找不到两组菜单的「$label」开关" }
+                $contextOn = $choices[0].GetCurrentPattern($toggle).Current.ToggleState -eq 'On'
+                $sendToOn = $choices[1].GetCurrentPattern($toggle).Current.ToggleState -eq 'On'
+                if ($contextOn -ne ($label -in $selected) -or $sendToOn) { throw "「$label」的菜单开关状态不正确" }
+            }
+        }
+
+        Select-Page $settings '关联' '资源管理器'
+        & $assertChoices $settings @('智能解压', '打开 SmartZip 设置', '解压前预览')
+        Close-NativeDialog $settings
+        $null = Wait-Ui { !(Read-Window 'SmartZip 设置') } '设置窗口未关闭'
+        $content = [IO.File]::ReadAllText($iniPath)
+        if ($content -match '(?m)^contextMenuApplied=') { throw '预选菜单不应记为已应用' }
+
+        # 模拟已经应用过的空菜单，避免更改测试账户的资源管理器设置。
+        $content = [regex]::Replace($content, '(?m)^(\[menu\]\r?\n)', '${1}contextMenuApplied=1' + $lines)
+        [IO.File]::WriteAllText($iniPath, $content, [Text.Encoding]::Unicode)
+        $null = Start-SmartZip
+        $script:settings = Wait-Settings
+        Select-Page $settings '关联' '资源管理器'
+        & $assertChoices $settings @()
+    }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }
