@@ -692,11 +692,19 @@ namespace SmartZip.Settings
 
         private FrameworkElement Row(string label, string description, FrameworkElement input, params Button[] tools)
         {
-            var layout = new StackPanel();
-            layout.Children.Add(SettingLabel(label, description));
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star), MaxWidth = 264 });
+            layout.ColumnDefinitions.Add(new ColumnDefinition());
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var title = SettingTitle(label, description);
+            title.Margin = new Thickness(0, 0, 13, 0);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            layout.Children.Add(title);
+
             AutomationProperties.SetName(input, label);
             AutomationProperties.SetHelpText(input, description);
-            var controls = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var controls = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
             foreach (Button tool in tools.Reverse())
             {
                 DockPanel.SetDock(tool, Dock.Right);
@@ -705,7 +713,14 @@ namespace SmartZip.Settings
                 controls.Children.Add(tool);
             }
             controls.Children.Add(input);
+            Grid.SetColumn(controls, 1);
             layout.Children.Add(controls);
+
+            var hint = SettingDescription(description);
+            hint.Margin = new Thickness(0, 2, 0, 0);
+            Grid.SetRow(hint, 1);
+            Grid.SetColumnSpan(hint, 2);
+            layout.Children.Add(hint);
             return layout;
         }
 
