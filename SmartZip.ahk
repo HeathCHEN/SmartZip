@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.9.5
+;@Ahk2Exe-SetProductVersion 4.9.6
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 23
-MainVersion := "4.9.5"
+buildVersion := 24
+MainVersion := "4.9.6"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/03 23:55:00"
+buileTime := "2026/12/04 16:40:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -169,9 +169,12 @@ class SmartZip
 
         this.ext := Map()
         this.extExp := []
+        ;renameExt 在“用 7-Zip 打开”(o) 里也会用到，这里先读，避免没走解压流程时取不到
+        this.renameExtMap := Map()
 
         ini.ReadLoop("ext", this.ext, true)
         ini.ReadLoop("extExp", this.extExp)
+        ini.ReadLoop("renameExt", this.renameExtMap, , true)
 
         this.logLevel := ini.logLevel
 
