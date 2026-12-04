@@ -10,7 +10,8 @@ param(
     [switch]$Deploy,
     [switch]$NoDeploy,
     [switch]$NoZip,
-    [switch]$KillRunning
+    [switch]$KillRunning,
+    [switch]$SkipTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,11 +53,35 @@ function Invoke-Compile([string]$scriptPath, [string]$outName) {
     return $out
 }
 
-if (Test-Path $package) { Remove-Item $package -Recurse -Force }
-New-Item -ItemType Directory -Path $package -Force | Out-Null
-
 $smartExe = Invoke-Compile (Join-Path $repo 'SmartZip.ahk') 'SmartZip.exe'
 $menuExe = Invoke-Compile (Join-Path $repo 'Contextmenu.ahk') 'Contextmenu.exe'
+
+# 编译完先跑解压自测（tools\selftest.ps1），不通过就不打包/部署
+if (-not $SkipTest) {
+    $stage = Join-Path $buildDir 'selftest_pkg'
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    New-Item -ItemType Directory -Path $stage -Force | Out-Null
+    Copy-Item $smartExe (Join-Path $stage 'SmartZip.exe')
+    Copy-Item $menuExe (Join-Path $stage 'Contextmenu.exe')
+    Copy-Item $SevenZipSource (Join-Path $stage '7-zip') -Recurse
+    Remove-Item (Join-Path $stage '7-zip\Uninstall.exe') -Force -ErrorAction SilentlyContinue
+    $tarSource = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\tar.exe'
+    if (Test-Path $tarSource) { Copy-Item $tarSource (Join-Path $stage 'tar.exe') -Force }
+    Copy-Item $IniSource (Join-Path $stage 'SmartZip.ini') -Force
+    Write-Host '运行解压自测（tools\selftest.ps1）…'
+    $testStart = Get-Date
+    & (Join-Path $repo 'tools\selftest.ps1') -Package $stage
+    if ($LASTEXITCODE -ne 0) {
+        throw '解压自测未通过，已中止打包/部署。确实要跳过请加 -SkipTest。'
+    }
+    Write-Host ('自测通过，用时 ' + [int]((Get-Date) - $testStart).TotalSeconds + ' 秒')
+} else {
+    Write-Host '已按 -SkipTest 跳过解压自测。'
+}
+
+# 自测通过后再重建发布目录，避免自测失败把上一版包删掉
+if (Test-Path $package) { Remove-Item $package -Recurse -Force }
+New-Item -ItemType Directory -Path $package -Force | Out-Null
 
 Copy-Item $smartExe $package
 Copy-Item $menuExe $package

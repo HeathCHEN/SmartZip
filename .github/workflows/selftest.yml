@@ -1,0 +1,33 @@
+name: Selftest
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install 7-Zip
+        shell: pwsh
+        run: |
+          choco install 7zip -y --no-progress
+          if (!(Test-Path 'C:\Program Files\7-Zip')) { throw '7-Zip install failed' }
+
+      - name: Compile and run extraction selftest
+        shell: pwsh
+        run: |
+          @"
+          [set]
+          zipDir=%SmartZipDir%\7-zip
+          icon=
+          "@ | Set-Content ci.ini -Encoding UTF8
+          .\build.ps1 -NoDeploy -NoZip -IniSource .\ci.ini

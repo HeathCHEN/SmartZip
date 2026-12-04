@@ -105,13 +105,17 @@
  - 直接运行 `SmartZip.exe` 然后拖拽文件到界面上会触发智能解压 **3.0+**
  - 拖拽文件到 `SmartZip.exe` 上会触发智能解压
 
+## 打包与自测
+  - `.uild.ps1` 会依次：编译 → 跑 `toolsselftest.ps1`（50+ 解压用例）→ 通过后才部署并打 zip；自测失败直接中止
+  - 只编译不跑自测：`.uild.ps1 -SkipTest`
+  - 单独跑自测：`.	oolsselftest.ps1 -Package <包目录>`（`-Keep` 保留临时目录；失败时退出码 1）
+  - push / PR 会跑 `.github/workflows/selftest.yml`；发版流程也会跑同一套自测
+  - 自测覆盖：zip/7z/tar/gz/bz2/xz、密码库与 AES、嵌套、改名/排除规则、分卷、损坏包、bsdtar 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开等
+
 ## 发布与更新
-  - 小改动只提交 main，不修改 `MainVersion`、不打 tag，也不发 Release，避免更新过于频繁
-  - 攒够一批改动后再发版：
-    1. 修改 `SmartZip.ahk` 里的 `MainVersion`（例如 4.7）
-    2. 提交并推送 main
-    3. 打 tag（如 `v4.8`）并推送 tag
-    4. GitHub Actions 自动在 Windows runner 上编译、打包并创建 Release
+  - 小改动：只把 `MainVersion` 末位 +1（4.9.1、4.9.2…），提交 main，不打 tag、不发 Release
+  - 发版：把 `MainVersion` 升到新的大版本（如 4.10.0），提交并打同名 tag（`v4.10.0`）推送
+  - GitHub Actions 自动在 Windows runner 上编译、跑自测、打包并创建 Release
   - 每次 Release 都必须有 tag，tag 必须与 `MainVersion` 一致
   - Release 资产名形如 `SmartZip_4.8.zip`；Release 已存在则跳过，不会重复发版
   - 应用启动时默认检查 GitHub Releases（关于页可关闭或手动检查）
