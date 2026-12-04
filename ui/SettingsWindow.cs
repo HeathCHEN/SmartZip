@@ -374,7 +374,7 @@ namespace SmartZip.Settings
         {
             var copy = Button("复制调用指南", CopyAgentCommands);
             copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            AddPage("命令说明", "运行与日志", "\uE756",
+            AddPage("命令行参考", "运行与日志", "\uE756",
                 Section("AI Agent 集成",
                     Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数和工作流示例。"),
                     ButtonRow(copy)),
@@ -427,7 +427,7 @@ namespace SmartZip.Settings
             }
             catch (System.IO.IOException)
             {
-                SetStatus("读取 SmartZip 命令说明失败。");
+                SetStatus("读取 SmartZip 调用指南失败。");
             }
         }
 
