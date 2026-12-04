@@ -372,11 +372,11 @@ namespace SmartZip.Settings
 
         private void BuildCommandPage()
         {
-            var copy = Button("复制给 AI 的指令", CopyAgentCommands);
+            var copy = Button("复制调用指南", CopyAgentCommands);
             copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
             AddPage("命令说明", "运行与日志", "\uE756",
-                Section("发送给 AI Agent",
-                    Hint("把指令发给能在本机运行 PowerShell 的 Agent。完整指令包含参数表和多步骤示例。"),
+                Section("AI Agent 集成",
+                    Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数和工作流示例。"),
                     ButtonRow(copy)),
                 Section("输出位置与命名", DestinationCommands.Select(CommandExample).ToArray()),
                 Section("解压", ExtractionCommands.Select(CommandExample).ToArray()),
@@ -419,7 +419,7 @@ namespace SmartZip.Settings
                 if (System.IO.File.Exists(doc))
                     lines.Add(System.IO.File.ReadAllText(doc));
                 Clipboard.SetText(string.Join(Environment.NewLine, lines));
-                SetStatus("已复制 SmartZip 指令，可以粘贴给 AI Agent。");
+                SetStatus("已复制 SmartZip 调用指南。");
             }
             catch (ExternalException)
             {
