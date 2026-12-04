@@ -1,4 +1,6 @@
 *log.txt
+/SmartZip.log
+/SmartZip.task.*
 *.ini
 Releases
 7-zip

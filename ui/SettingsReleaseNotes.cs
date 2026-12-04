@@ -92,7 +92,7 @@ namespace SmartZip.Settings
 
                 if (i == 1)
                 {
-                    var history = Text("版本历史", 16, FontWeights.SemiBold);
+                    var history = Text("版本历史", 16, FontWeights.Medium);
                     history.Margin = new Thickness(0, 0, 0, 7);
                     releaseNotes.Children.Add(history);
                 }

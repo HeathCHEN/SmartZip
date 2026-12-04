@@ -23,13 +23,13 @@ namespace SmartZip.Settings
             AutomationProperties.SetName(add, "新增" + title);
             DockPanel.SetDock(add, Dock.Right);
 
-            var label = Text(title, 14, FontWeights.SemiBold);
+            var label = SettingTitle(title, description);
             label.Tag = "section";
-            label.ToolTip = description;
+            AutomationProperties.SetHelpText(label, description);
             AutomationProperties.SetName(label, title);
             var heading = new StackPanel();
             heading.Children.Add(label);
-            heading.Children.Add(Hint(description));
+            heading.Children.Add(SettingDescription(description));
 
             var toolbar = new DockPanel { Margin = new Thickness(13, 9, 13, 9) };
             toolbar.Children.Add(add);
@@ -95,7 +95,7 @@ namespace SmartZip.Settings
         private static FrameworkElement RuleSection(string title, params FrameworkElement[] cards)
         {
             var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var heading = Text(title, 16, FontWeights.SemiBold);
+            var heading = Text(title, 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);
             stack.Children.Add(heading);
             foreach (var card in cards)

@@ -16,52 +16,82 @@
     <SolidColorBrush x:Key="ControlFillPressed" Color="#35F5F5F5"/>
     <SolidColorBrush x:Key="ControlFillDisabled" Color="#4DFFFFFF"/>
     <SolidColorBrush x:Key="ControlStroke" Color="#18000000"/>
+    <SolidColorBrush x:Key="ControlBottomStroke" Color="#66000000"/>
     <SolidColorBrush x:Key="TextDisabled" Color="#5C000000"/>
     <SolidColorBrush x:Key="SubtleHover" Color="#0F000000"/>
     <SolidColorBrush x:Key="SubtlePressed" Color="#17000000"/>
-    <LinearGradientBrush x:Key="ControlElevation" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#13000000" Offset="0"/>
-        <GradientStop Color="#13000000" Offset="0.88"/>
-        <GradientStop Color="#3F000000" Offset="1"/>
-    </LinearGradientBrush>
+    <Style x:Key="FramedControl" TargetType="Control">
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="Background" Value="{StaticResource ControlFill}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlStroke}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+    </Style>
+    <Style x:Key="ControlBottomEdge" TargetType="Border">
+        <Setter Property="CornerRadius" Value="0,0,4,4"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBottomStroke}"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <ControlTemplate x:Key="ControlFrame" TargetType="Control">
+        <Grid IsHitTestVisible="False" SnapsToDevicePixels="True" UseLayoutRounding="True">
+            <Border CornerRadius="4" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+            <Border x:Name="BottomEdge" Style="{StaticResource ControlBottomEdge}" Visibility="Collapsed"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="BorderBrush" Value="{StaticResource ControlStroke}"/>
+                    <Condition Property="IsEnabled" Value="True"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="BottomEdge" Property="Visibility" Value="Visible"/>
+            </MultiTrigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="MinHeight" Value="30"/>
     </Style>
-    <Style x:Key="ActionButton" TargetType="ButtonBase">
+    <Style x:Key="ActionButtonFocusVisual" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Border CornerRadius="3" Margin="2" BorderThickness="1" SnapsToDevicePixels="True"
+                            BorderBrush="{Binding AdornedElement.Foreground, RelativeSource={RelativeSource AncestorType=Adorner}, FallbackValue={StaticResource Ink}}"
+                            IsHitTestVisible="False"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="ActionButton" TargetType="ButtonBase" BasedOn="{StaticResource FramedControl}">
         <Setter Property="Padding" Value="12,4"/>
-        <Setter Property="MinHeight" Value="32"/>
-        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-        <Setter Property="Background" Value="{StaticResource ControlFill}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ControlElevation}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionButtonFocusVisual}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Grid>
-                        <Border x:Name="Frame" CornerRadius="4" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    <Grid x:Name="Layout" Background="Transparent">
+                        <Control Template="{StaticResource ControlFrame}" Focusable="False"
+                                 Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                 BorderThickness="{TemplateBinding BorderThickness}"/>
+                        <Border x:Name="ButtonFace" CornerRadius="4" BorderThickness="{TemplateBinding BorderThickness}"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
-                        <Border x:Name="FocusRing" CornerRadius="4" BorderBrush="{StaticResource IconAccent}" BorderThickness="2"
-                                IsHitTestVisible="False" Visibility="Collapsed"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="Opacity" Value="0.83"/>
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{StaticResource SubtleHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Frame" Property="Opacity" Value="0.65"/>
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{StaticResource SubtlePressed}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Frame" Property="Opacity" Value="0.45"/>
+                            <Setter TargetName="Layout" Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -84,6 +114,7 @@
         <Setter Property="BorderBrush" Value="{StaticResource WindowFrame}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="IsHitTestVisible" Value="False"/>
         <Style.Triggers>
             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
@@ -369,6 +400,9 @@
                 <DataTemplate>
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CategoryName}" Foreground="{StaticResource Muted}" FontSize="13"
+                                       MaxWidth="105" TextTrimming="CharacterEllipsis" ToolTip="{Binding CategoryName}"
+                                       VerticalAlignment="Center" Margin="10,0,6,0"/>
                             <TextBlock Text="{Binding Uses}" Foreground="{StaticResource Muted}" FontSize="13"
                                        VerticalAlignment="Center" Margin="10,0,6,0"/>
                             <Button Content="修改" Tag="edit" Margin="6,0,0,0" AutomationProperties.Name="修改密码"/>

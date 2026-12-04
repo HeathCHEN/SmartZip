@@ -1,0 +1,225 @@
+class PasswordVault
+{
+    static cachePath := "Software\SmartZip\PasswordVaultSession-v1"
+
+    static HasSection(text) => RegExMatch(text, "im)^[ \t]*\[passwordVault\][ \t]*\r?$") != 0
+
+    static Parse(text)
+    {
+        if !RegExMatch(text, "ims)^[ \t]*\[passwordVault\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)", &section)
+            return 0
+        if !RegExMatch(section[1], "m)^version=1\r?$") || !RegExMatch(section[1], "m)^mode=(ask|restart)\r?$", &mode)
+            throw Error("密码库加密格式无法读取。")
+        encoded := ""
+        for line in StrSplit(section[1], "`n", "`r")
+            if RegExMatch(line, "^data\d+=([A-Za-z0-9+/=]+)$", &part)
+                encoded .= part[1]
+        if !encoded || StrLen(encoded) > 4000000
+            throw Error("加密的密码库数据不完整。")
+        if !DllCall("crypt32\CryptStringToBinaryW", "Str", encoded, "UInt", 0, "UInt", 1,
+            "Ptr", 0, "UInt*", &size := 0, "Ptr", 0, "Ptr", 0) || size <= 44
+            throw Error("加密的密码库数据不完整。")
+        data := Buffer(size)
+        if !DllCall("crypt32\CryptStringToBinaryW", "Str", encoded, "UInt", 0, "UInt", 1,
+            "Ptr", data, "UInt*", &size, "Ptr", 0, "Ptr", 0)
+            throw Error("加密的密码库数据无法读取。")
+        salt := Buffer(16)
+        DllCall("ntdll\RtlMoveMemory", "Ptr", salt, "Ptr", data, "UPtr", salt.Size)
+        return { mode: mode[1], data: data, salt: salt, id: this.Id(salt) }
+    }
+
+    static Id(salt)
+    {
+        id := ""
+        loop salt.Size
+            id .= Format("{:02X}", NumGet(salt, A_Index - 1, "UChar"))
+        return id
+    }
+
+    static Read() => this.Parse(ReadTextFileAuto(ini.path))
+
+    static Derive(password, salt := 0)
+    {
+        if !(StrLen(password) >= 1 && StrLen(password) <= 256)
+            throw Error("请输入 1 到 256 个字符的解锁密码。")
+        if !salt
+        {
+            salt := Buffer(16)
+            this.RandomBytes(salt, salt.Size)
+        }
+        pass := Buffer(StrPut(password, "UTF-8"))
+        StrPut(password, pass, "UTF-8")
+        key := Buffer(32)
+        provider := 0
+        try
+        {
+            this.Check(DllCall("bcrypt\BCryptOpenAlgorithmProvider", "Ptr*", &provider, "WStr", "SHA256", "Ptr", 0, "UInt", 8, "Int"))
+            this.Check(DllCall("bcrypt\BCryptDeriveKeyPBKDF2", "Ptr", provider, "Ptr", pass, "UInt", pass.Size - 1,
+                "Ptr", salt, "UInt", salt.Size, "UInt64", 600000, "Ptr", key, "UInt", key.Size, "UInt", 0, "Int"))
+        }
+        finally
+        {
+            DllCall("ntdll\RtlZeroMemory", "Ptr", pass, "UPtr", pass.Size)
+            if provider
+                DllCall("bcrypt\BCryptCloseAlgorithmProvider", "Ptr", provider, "UInt", 0)
+        }
+        return { id: this.Id(salt), salt: salt, key: key }
+    }
+
+    static RandomBytes(target, size)
+    {
+        this.Check(DllCall("bcrypt\BCryptGenRandom", "Ptr", 0, "Ptr", target, "UInt", size, "UInt", 2, "Int"))
+    }
+
+    static Check(status)
+    {
+        if status != 0
+            throw Error("Windows 无法完成密码库的加密操作。")
+    }
+
+    static Matches(vault, credential) => credential && credential.id = vault.id
+
+    static Unlock(vault, password)
+    {
+        credential := this.Derive(password, vault.salt)
+        this.Open(vault, credential)
+        return credential
+    }
+
+    static Open(vault, credential)
+    {
+        if !this.Matches(vault, credential)
+            throw Error("请先解锁密码库。")
+        data := vault.data
+        size := data.Size - 44
+        plain := Buffer(size + 1, 0)
+        try
+        {
+            this.Crypt(false, credential.key, data.Ptr + 44, plain, size, data.Ptr + 16, data.Ptr + 28, vault.mode)
+            return StrGet(plain, "UTF-8")
+        }
+        finally
+            DllCall("ntdll\RtlZeroMemory", "Ptr", plain, "UPtr", plain.Size)
+    }
+
+    static WithSessionUnlock(vault, action)
+    {
+        if vault.mode != "restart"
+            return action.Call()
+        mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "WStr", "Local\SmartZip.VaultUnlock." vault.id, "Ptr")
+        if !mutex
+            throw OSError()
+        acquired := false
+        try
+        {
+            while (state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 80, "UInt")) = 0x102
+                Sleep(20)
+            acquired := state = 0 || state = 0x80
+            if !acquired
+                throw Error("密码库暂时无法解锁，请稍后重试。")
+            return action.Call()
+        }
+        finally
+        {
+            if acquired
+                DllCall("ReleaseMutex", "Ptr", mutex)
+            DllCall("CloseHandle", "Ptr", mutex)
+        }
+    }
+
+    static Seal(text, credential, mode)
+    {
+        plain := Buffer(StrPut(text, "UTF-8"))
+        StrPut(text, plain, "UTF-8")
+        data := Buffer(44 + plain.Size - 1)
+        DllCall("ntdll\RtlMoveMemory", "Ptr", data, "Ptr", credential.salt, "UPtr", 16)
+        this.RandomBytes(data.Ptr + 16, 12)
+        try this.Crypt(true, credential.key, plain, data.Ptr + 44, plain.Size - 1, data.Ptr + 16, data.Ptr + 28, mode)
+        finally DllCall("ntdll\RtlZeroMemory", "Ptr", plain, "UPtr", plain.Size)
+
+        if !DllCall("crypt32\CryptBinaryToStringW", "Ptr", data, "UInt", data.Size, "UInt", 0x40000001,
+            "Ptr", 0, "UInt*", &size := 0)
+            throw Error("无法编码加密的密码库。")
+        encoded := Buffer(size * 2)
+        if !DllCall("crypt32\CryptBinaryToStringW", "Ptr", data, "UInt", data.Size, "UInt", 0x40000001,
+            "Ptr", encoded, "UInt*", &size)
+            throw Error("无法编码加密的密码库。")
+        base64 := StrGet(encoded, "UTF-16")
+        block := "[passwordVault]`r`nversion=1`r`nmode=" mode "`r`n"
+        loop Ceil(StrLen(base64) / 1000)
+            block .= "data" A_Index "=" SubStr(base64, (A_Index - 1) * 1000 + 1, 1000) "`r`n"
+        return block
+    }
+
+    static Crypt(encrypt, secret, source, target, size, nonce, tag, mode)
+    {
+        provider := 0, key := 0
+        try
+        {
+            this.Check(DllCall("bcrypt\BCryptOpenAlgorithmProvider", "Ptr*", &provider, "WStr", "AES", "Ptr", 0, "UInt", 0, "Int"))
+            this.Check(DllCall("bcrypt\BCryptSetProperty", "Ptr", provider, "WStr", "ChainingMode", "WStr", "ChainingModeGCM",
+                "UInt", 32, "UInt", 0, "Int"))
+            this.Check(DllCall("bcrypt\BCryptGenerateSymmetricKey", "Ptr", provider, "Ptr*", &key,
+                "Ptr", 0, "UInt", 0, "Ptr", secret, "UInt", secret.Size, "UInt", 0, "Int"))
+
+            ; BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO, including native pointer padding.
+            info := Buffer(A_PtrSize = 8 ? 88 : 64, 0)
+            aad := Buffer(StrPut(mode, "UTF-8"))
+            StrPut(mode, aad, "UTF-8")
+            NumPut("UInt", info.Size, "UInt", 1, "Ptr", nonce, "UInt", 12, info)
+            NumPut("Ptr", aad.Ptr, "UInt", aad.Size - 1, info, A_PtrSize = 8 ? 24 : 16)
+            NumPut("Ptr", tag, "UInt", 16, info, A_PtrSize = 8 ? 40 : 24)
+            status := DllCall(encrypt ? "bcrypt\BCryptEncrypt" : "bcrypt\BCryptDecrypt", "Ptr", key, "Ptr", source, "UInt", size,
+                "Ptr", info, "Ptr", 0, "UInt", 0, "Ptr", target, "UInt", size, "UInt*", &written := 0, "UInt", 0, "Int")
+            if !encrypt && status = -1073700862 ; STATUS_AUTH_TAG_MISMATCH (0xC000A002)
+                throw Error("解锁密码不正确，或加密文件已损坏。")
+            this.Check(status)
+            if written != size
+                throw Error("密码库加密数据不完整。")
+        }
+        finally
+        {
+            if key
+                DllCall("bcrypt\BCryptDestroyKey", "Ptr", key)
+            if provider
+                DllCall("bcrypt\BCryptCloseAlgorithmProvider", "Ptr", provider, "UInt", 0)
+        }
+    }
+
+    static Remembered(vault)
+    {
+        if vault.mode != "restart"
+            return 0
+        key := Buffer(32), size := key.Size
+        status := DllCall("advapi32\RegGetValueW", "Ptr", -2147483647, "WStr", this.cachePath, "WStr", vault.id,
+            "UInt", 8, "Ptr", 0, "Ptr", key, "UInt*", &size)
+        if status || size != key.Size || !DllCall("crypt32\CryptUnprotectMemory", "Ptr", key, "UInt", key.Size, "UInt", 2)
+            return 0
+        return { id: vault.id, salt: vault.salt, key: key }
+    }
+
+    static Cache(credential, remember)
+    {
+        ; Volatile HKCU storage and CRYPTPROTECTMEMORY_SAME_LOGON share an unlock only within this Windows sign-in.
+        status := DllCall("advapi32\RegCreateKeyExW", "Ptr", -2147483647, "WStr", this.cachePath, "UInt", 0, "Ptr", 0,
+            "UInt", 1, "UInt", 2, "Ptr", 0, "Ptr*", &handle := 0, "Ptr", 0)
+        if status
+            return false
+        try
+        {
+            if !remember
+                return DllCall("advapi32\RegDeleteValueW", "Ptr", handle, "WStr", credential.id) <= 2
+            wrapped := Buffer(credential.key.Size)
+            DllCall("ntdll\RtlMoveMemory", "Ptr", wrapped, "Ptr", credential.key, "UPtr", wrapped.Size)
+            if !DllCall("crypt32\CryptProtectMemory", "Ptr", wrapped, "UInt", wrapped.Size, "UInt", 2)
+            {
+                DllCall("ntdll\RtlZeroMemory", "Ptr", wrapped, "UPtr", wrapped.Size)
+                return false
+            }
+            return !DllCall("advapi32\RegSetValueExW", "Ptr", handle, "WStr", credential.id, "UInt", 0,
+                "UInt", 3, "Ptr", wrapped, "UInt", wrapped.Size)
+        }
+        finally
+            DllCall("advapi32\RegCloseKey", "Ptr", handle)
+    }
+}

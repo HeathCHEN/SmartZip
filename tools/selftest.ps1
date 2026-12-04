@@ -46,6 +46,7 @@ function Set-Section([string]$name, [string[]]$items) {
 }
 Set-Ini 'zipDir' ($app + '\7-zip')
 Set-Ini 'copyTo' '0'
+Set-Ini 'extractToSameNameFolder' '0'
 Set-Ini 'copyToDir' ''
 Set-Ini 'delSource' '0'
 Set-Ini 'delWhenHasPass' '0'
@@ -438,6 +439,35 @@ Run-Unzip 'C12_chinese_names' "$arch\chinese.zip" @('中文目录\中文文件.t
 Run-Unzip 'C13_rename_ext_7zz' "$arch\game.7zz" @('sub\x.txt')
 Run-Unzip 'C14_mp4_zip_compound' "$arch\movie.mp4" @('movie.txt')
 Run-Unzip 'C15_exclude_ext' "$arch\excl.zip" @('excl\keep.txt') @('excl\skip.tmp')
+
+Set-AppIni 'extractToSameNameFolder' '1'
+Run-Unzip 'F01_same_name_single' "$arch\zip_single.zip" @('zip_single\one.txt') @('one.txt')
+Run-Unzip 'F02_same_name_nested' "$arch\nested_single.zip" @('nested_single\inner.txt') @('inner.txt', 'nested_single\inner.zip')
+Run-Unzip 'F03_same_name_multi_root' "$arch\zip_multiroot.zip" @('zip_multiroot\f1.txt', 'zip_multiroot\f2.txt')
+Run-Unzip 'F04_same_name_tar_gz' "$arch\t.tar.gz" @('t\tg\notes.txt') @('t.tar')
+$d = New-Case 'F05_same_name_split_zip'
+Get-ChildItem "$arch\split.zip.*" | Copy-Item -Destination $d
+$r = Invoke-Sz @('x', (Join-Path $d 'split.zip.001')) $d
+$splitPlaced = (Test-Path "$d\split\big1.bin") -and (Test-Path "$d\split\big2.bin")
+Add-Result 'F05_same_name_split_zip' ($r.Exited -and $splitPlaced) ('split folder=' + $splitPlaced)
+
+$d = New-Case 'F06_same_name_parallel'
+$left = Join-Path $d 'left'
+$right = Join-Path $d 'right'
+$target = Join-Path $d 'target'
+New-Item -ItemType Directory -Path $left, $right, "$target\sample" -Force | Out-Null
+Set-Content -LiteralPath "$target\sample\keep.txt" -Value 'existing'
+Copy-Item "$arch\zip_single.zip" "$left\sample.zip"
+Copy-Item "$arch\nested_single.zip" "$right\sample.zip"
+Set-AppIni 'targetDir' $target
+$r = Invoke-Sz @('x', "$left\sample.zip", "$right\sample.zip") $d
+$paths = @(Get-ChildItem -LiteralPath $target -Directory -Filter 'sample_*' | Sort-Object Name)
+$placed = ($paths.Name -join ',') -eq 'sample_1,sample_2'
+$one = @(Get-ChildItem -Path "$target\sample_*\one.txt").Count -eq 1
+$inner = @(Get-ChildItem -Path "$target\sample_*\inner.txt").Count -eq 1
+$kept = (Get-Content -LiteralPath "$target\sample\keep.txt") -eq 'existing'
+Add-Result 'F06_same_name_parallel' ($r.Exited -and $placed -and $one -and $inner -and $kept) ('distinct folders=' + $placed + ' existing preserved=' + $kept)
+Reset-AppIni
 # C27 xc：手动指定代码页，按设计会先弹代码页选择框
 $d = New-Case 'C27_command_xc'
 Copy-Item "$arch\chinese.zip" $d -Force

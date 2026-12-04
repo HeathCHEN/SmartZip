@@ -13,6 +13,12 @@ SetWorkingDir(A_ScriptDir)
 
 action := A_Args.Length ? A_Args[1] : "x"
 temp := GetSelectedPaths()
+if action = "preview" && A_Args.Has(2) && FileExist(A_Args[2])
+{
+    clicked := A_Args[2]
+    if !InStr("`n" temp "`n", "`n" clicked "`n")
+        temp := clicked
+}
 if !temp
 {
     ClipSaved := ClipboardAll()
@@ -61,9 +67,11 @@ GetSelectedPaths()
     return ""
 }
 
-if FileExist("SmartZip.ahk")
-    RunWait("SmartZip.ahk " args)
+if !A_IsCompiled && FileExist("SmartZip.ahk")
+    Run('"' A_AhkPath '" "' A_ScriptDir '\SmartZip.ahk" ' args)
 else if FileExist("SmartZip.exe")
-    RunWait("SmartZip.exe " args)
+    Run("SmartZip.exe " args)
+else if FileExist("SmartZip.ahk")
+    Run("SmartZip.ahk " args)
 else
     MsgBox("主脚本不存在")

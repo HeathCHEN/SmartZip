@@ -10,7 +10,7 @@ namespace SmartZip.Settings
     {
         private static TextBox EntryField(Panel content, string label, string value)
         {
-            var title = Text(label, 14, FontWeights.SemiBold);
+            var title = Text(label);
             title.Margin = new Thickness(0, content.Children.Count == 0 ? 0 : 10, 0, 0);
             content.Children.Add(title);
             var input = new TextBox { Text = value, Margin = new Thickness(0, 6, 0, 0) };
@@ -19,7 +19,7 @@ namespace SmartZip.Settings
             return input;
         }
 
-        private bool ShowEntryEditor(string title, StackPanel content, TextBox first, Func<string> validate)
+        private bool ShowEntryEditor(string title, StackPanel content, Control first, Func<string> validate, string confirmLabel = "保存")
         {
             var dialog = new Window {
                 Owner = this, Title = title,
@@ -33,7 +33,7 @@ namespace SmartZip.Settings
             error.Visibility = Visibility.Collapsed;
             content.Children.Add(error);
 
-            var save = Button("保存", () =>
+            var save = Button(confirmLabel, () =>
             {
                 string problem = validate();
                 if (problem != null)
@@ -55,7 +55,13 @@ namespace SmartZip.Settings
             content.Children.Add(actions);
             content.Margin = new Thickness(18);
             dialog.Content = content;
-            dialog.Loaded += (sender, args) => { Keyboard.Focus(first); first.SelectAll(); };
+            dialog.Loaded += (sender, args) =>
+            {
+                Keyboard.Focus(first);
+                var textBox = first as TextBox;
+                if (textBox != null)
+                    textBox.SelectAll();
+            };
             return dialog.ShowDialog() == true;
         }
     }

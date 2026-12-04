@@ -6,11 +6,13 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace SmartZip.Settings
 {
     internal sealed partial class SettingsWindow
     {
+        private const string ConfigurationFileFilter = "SmartZip 配置文件|*.ini";
         private readonly Dictionary<string, string> savedFields = new Dictionary<string, string>();
         private readonly Dictionary<string, string[]> savedRules = new Dictionary<string, string[]>();
         private readonly Queue<string[]> actionsAfterSave = new Queue<string[]>();
@@ -19,6 +21,47 @@ namespace SmartZip.Settings
         private bool settingsReady;
         private bool closeAfterSave;
         private bool allowClose;
+        private bool configurationImportPending;
+
+        private void ImportConfiguration()
+        {
+            var file = new OpenFileDialog {
+                Title = "导入 SmartZip 配置", Filter = ConfigurationFileFilter, DefaultExt = ".ini"
+            };
+            if (file.ShowDialog(this) != true || MessageBox.Show(this,
+                "导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。",
+                "导入配置", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+
+            configurationImportPending = true;
+            body.IsEnabled = false;
+            SendAfterSaving("import-config", file.FileName);
+        }
+
+        private void ExportConfiguration()
+        {
+            var file = new SaveFileDialog {
+                Title = "导出 SmartZip 配置", Filter = ConfigurationFileFilter,
+                FileName = "SmartZip-配置备份.ini", DefaultExt = ".ini", AddExtension = true, CheckPathExists = true
+            };
+            if (file.ShowDialog(this) == true)
+                SendAfterSaving("export-config", file.FileName);
+        }
+
+        private void ConfigurationImported(string backupName)
+        {
+            MessageBox.Show(this, "配置已导入。原配置已备份到程序目录中的「" + backupName + "」。",
+                "导入配置", MessageBoxButton.OK, MessageBoxImage.Information);
+            ExitCommand = "restart-settings";
+            allowClose = true;
+            Close();
+        }
+
+        private void RestoreAfterConfigurationImport()
+        {
+            configurationImportPending = false;
+            body.IsEnabled = true;
+        }
 
         private void ConfigureAutoSave()
         {
@@ -35,8 +78,9 @@ namespace SmartZip.Settings
                 var input = (TextBox)pair.Value;
                 string key = pair.Key;
                 input.TextChanged += (sender, args) => ScheduleSave();
-                if (input.Tag is int)
-                    input.LostKeyboardFocus += (sender, args) => ValidateNumber(key, input);
+                var number = input as SettingsNumberBox;
+                if (number != null)
+                    number.LostKeyboardFocus += (sender, args) => ValidateNumber(key, number);
             }
             foreach (var rule in rules.Values)
                 rule.Items.CollectionChanged += (sender, args) => ScheduleSave();
@@ -59,22 +103,16 @@ namespace SmartZip.Settings
             saveTimer.Start();
         }
 
-        private static bool IsValidNumber(string key, TextBox input)
+        private void ValidateNumber(string key, SettingsNumberBox input)
         {
-            int number;
-            return int.TryParse(input.Text, out number) && number >= (key == "logMax" ? 1 : 0) && number <= (int)input.Tag;
-        }
-
-        private void ValidateNumber(string key, TextBox input)
-        {
-            if (!settingsReady || input.Text == savedFields[key] || IsValidNumber(key, input))
+            if (!settingsReady || input.Text == savedFields[key] || input.HasValidValue)
                 return;
             string value;
             if (pendingSave == null || !pendingSave.Fields.TryGetValue(key, out value))
                 value = savedFields[key];
             input.Text = value;
             SetStatus(string.Format("「{0}」请输入 {1} 到 {2} 之间的整数，已恢复有效值。",
-                AutomationProperties.GetName(input), key == "logMax" ? 1 : 0, input.Tag));
+                AutomationProperties.GetName(input), input.Minimum, input.Maximum));
         }
 
         private void SendAfterSaving(params string[] values)
@@ -95,9 +133,11 @@ namespace SmartZip.Settings
             foreach (var pair in fields)
             {
                 var check = pair.Value as CheckBox;
-                var input = pair.Value as TextBox;
-                string value = check != null ? (check.IsChecked == true ? "1" : "0") : input.Text;
-                if (value != savedFields[pair.Key] && (input == null || !(input.Tag is int) || IsValidNumber(pair.Key, input)))
+                var number = pair.Value as SettingsNumberBox;
+                if (number != null && !number.HasValidValue)
+                    continue;
+                string value = check != null ? (check.IsChecked == true ? "1" : "0") : ((TextBox)pair.Value).Text;
+                if (value != savedFields[pair.Key])
                     changes.Fields.Add(pair.Key, value);
             }
             foreach (var pair in rules)
@@ -111,7 +151,7 @@ namespace SmartZip.Settings
             {
                 while (actionsAfterSave.Count > 0)
                     Send(actionsAfterSave.Dequeue());
-                if (closeAfterSave && !passwordWritePending)
+                if (closeAfterSave && !passwordWritePending && !configurationImportPending)
                 {
                     allowClose = true;
                     Close();
@@ -151,6 +191,8 @@ namespace SmartZip.Settings
         {
             pendingSave = null;
             actionsAfterSave.Clear();
+            if (configurationImportPending)
+                RestoreAfterConfigurationImport();
             SetStatus("保存设置失败。 " + error);
             if (!closeAfterSave)
                 return;

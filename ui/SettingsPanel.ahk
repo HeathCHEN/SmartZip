@@ -30,16 +30,17 @@ class SettingsPanel
     pid := 0
     incoming := ""
     generation := 0
-    logRows := []
+    logRows := Map()
     importRows := []
+    passwordGrant := 0
     ready := false
     updateState := "idle"
     updateRelease := ""
     sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
         "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
-    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName"]
-    menuCommands := ["o", "x", "a", "xc", ""]
-    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel"]
+    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName"]
+    menuCommands := ["o", "x", "a", "xc", "", "preview"]
+    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview"]
 
     static ExecutablePath()
     {
@@ -144,8 +145,10 @@ class SettingsPanel
                 try this.Dispatch(args)
                 catch as err
                 {
-                    if args[1] = "password-change" || args[1] = "import" || args[1] = "confirm-import"
+                    if args[1] ~= "^(password-(?:list|change|category-change|unlock|protection)|export-passwords|import|confirm-import)$"
                         this.Send("password-error", err.Message)
+                    else if args[1] = "import-config"
+                        this.Send("config-import-error", err.Message)
                     else
                         this.Send(args[1] = "save" ? "save-error" : "error", err.Message)
                 }
@@ -162,25 +165,39 @@ class SettingsPanel
         {
             case "ready": this.Load()
             case "close": this.Close()
-            case "reload": Reload()
+            case "restart-settings": Reload()
             case "save": this.Save(args)
+            case "import-config", "export-config": ini.WithWriteLock(() => this.TransferConfiguration(args[2], args[1] = "import-config"))
             case "password-list": this.SendPasswordList()
-            case "password-change": this.ChangePassword(args)
+            case "password-leave": this.passwordGrant := 0
+            case "password-unlock": this.UnlockPasswordLibrary(args[2])
+            case "password-protection": this.ChangePasswordProtection(args[2], args.Has(3) ? args[3] : "")
+            case "export-passwords": this.ExportPasswords(args[2])
+            case "password-change", "password-category-change": this.ChangePasswordLibrary(args)
             case "import": this.ImportPasswords(args[2])
             case "confirm-import": this.FinishImport()
             case "register": this.RegisterMenu(args)
             case "clear-log": this.zip.ClearLog()
             case "detail":
-                index := Integer(args[3])
-                if args[2] = this.generation && this.logRows.Has(index)
-                    this.Send("detail", args[2], args[3], this.zip.FormatLogDetail(this.logRows[index]))
+                if args[2] = this.generation && this.logRows.Has(args[3])
+                {
+                    entry := this.logRows[args[3]]
+                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry)]
+                    message.Push(entry.outputs*)
+                    this.Send(message*)
+                }
+            case "retry-task", "open-output", "copy-task-path":
+                if this.logRows.Has(args[2])
+                    this.HandleTaskAction(args[1], this.logRows[args[2]], args.Has(3) ? args[3] : "")
+                else
+                    this.Send("status", "这条任务记录已移出列表")
             case "check-update": SetTimer(this.checkUpdateTimer, -1)
             case "install-update": this.InstallUpdate()
             case "open": this.Open(args[2])
             case "drop":
                 args.RemoveAt(1)
                 if !this.zip.HasProp("7z")
-                    this.Send("status", "请设置 7-Zip 路径，再到左下角的「关于」选择「重新读取配置」。")
+                    this.Send("status", "请在「解压设置」中填写 7-Zip 安装文件夹，关闭设置窗口后重新打开 SmartZip。")
                 else if this.HasOwnProp("dropPending") || (this.zip.HasProp("isRunning") && this.zip.isRunning)
                     this.Send("status", "正在处理，请在任务结束后再拖入文件")
                 else
@@ -201,10 +218,8 @@ class SettingsPanel
             if key = "lastPass" || key = "version"
                 continue
             this.fields[key] := true
-            value := ini.%key%
-            this.Send("setting", key, (key = "mojibakeExe" && !value) ? "%SmartZipDir%\日文乱码处理软件.exe" : value)
+            this.Send("setting", key, ini.%key%)
         }
-        this.SendPasswordList()
         for section in this.sections
         {
             message := ["rules", section]
@@ -217,14 +232,15 @@ class SettingsPanel
             }
             this.Send(message*)
         }
-        this.Send("meta", MainVersion, buileTime, A_ScriptDir, !!FileExist(A_ScriptDir "\log.txt"), !!FileExist(A_ScriptDir "\cmdLog.txt"))
+        this.Send("meta", MainVersion, buileTime, A_ScriptDir, !!FileExist(A_ScriptDir "\log.txt"), !!FileExist(A_ScriptDir "\cmdLog.txt"),
+            A_IsCompiled ? A_ScriptFullPath : A_AhkPath, A_IsCompiled ? "" : A_ScriptFullPath)
         this.SendMenuLabels()
         contexts := ["menu", "context"]
         shortcuts := ["menu", "sendto"]
         for i, key in this.menuKeys
         {
             registry := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i] "\command"
-            target := i = 5 ? A_ScriptFullPath : A_ScriptDir "\Contextmenu"
+            target := this.menuCommands[i] = "" ? A_ScriptFullPath : A_ScriptDir "\Contextmenu"
             contexts.Push(!!InStr(RegRead(registry, , ""), target))
             shortcuts.Push(this.IsShortcutRegistered(this.ShortcutPath(ini.%key%), this.menuCommands[i]))
         }
@@ -232,9 +248,10 @@ class SettingsPanel
         this.Send(shortcuts*)
 
         this.zip.logMax := this.ReadLogLimit()
-        this.zip.LoadLog()
         this.ready := true
-        this.RenderLog()
+        try this.RenderLog()
+        catch as err
+            this.Send("status", err.Message)
         this.Send("ready")
         if !A_IsCompiled
             this.SetUpdateStatus("unavailable", , "源码运行模式，自动更新仅适用于编译版。")
@@ -318,7 +335,6 @@ class SettingsPanel
         if changes.Has("logMax")
         {
             this.zip.logMax := this.ReadLogLimit()
-            this.zip.LoadLog()
             this.RenderLog()
         }
         for key in this.menuKeys
@@ -332,16 +348,47 @@ class SettingsPanel
         this.Send("saved", args[2])
     }
 
+    TransferConfiguration(path, importing)
+    {
+        SplitPath(path, , , &ext)
+        if ext != "ini"
+            throw Error("请选择 .ini 配置文件。")
+        if path = ini.path
+            throw Error("请选择程序当前使用的 SmartZip.ini 以外的文件。")
+        if importing && (this.HasOwnProp("dropPending") || (this.zip.HasProp("isRunning") && this.zip.isRunning))
+            throw Error("请等当前任务结束后再导入配置。")
+
+        source := importing ? path : ini.path
+        destination := importing ? ini.path : path
+        pid := DllCall("GetCurrentProcessId", "UInt")
+        staged := destination ".tmp." pid
+        try
+        {
+            FileCopy(source, staged, 1)
+            if importing
+            {
+                try IniRead(staged, "set", "zipDir")
+                catch
+                    throw Error("这个文件缺少 SmartZip 的配置项。请选择 SmartZip.ini 或导出的配置备份。")
+                PasswordVault.Parse(ReadTextFileAuto(staged))
+
+                backupName := "SmartZip-导入前-" FormatTime(, "yyyyMMdd-HHmmss") "-" pid ".ini"
+                FileCopy(ini.path, A_ScriptDir "\" backupName)
+            }
+            FileMove(staged, destination, 1)
+        }
+        finally
+            if FileExist(staged)
+                try FileDelete(staged)
+
+        if importing
+            this.Send("config-imported", backupName)
+        else
+            this.Send("status", "配置已导出")
+    }
+
     SaveRuleSection(section, values)
     {
-        counts := Map()
-        if section = "password"
-        {
-            pinfo := ReadPasswordSection(ini.path)
-            for i, value in pinfo.values
-                counts[value] := pinfo.counts.Has(i) ? pinfo.counts[i] : 0
-        }
-
         loop
         {
             index := values.Length + A_Index
@@ -352,27 +399,9 @@ class SettingsPanel
         for index, value in values
             if !(ini.Read(index, "", section) == value)
                 ini.Write(value, index, section)
-        if section != "password"
-        {
-            ; An explicitly cleared list is different from a missing section in an older INI.
-            if !values.Length
-                ini.Write("", 1, section)
-            return
-        }
-
-        for i, password in values
-        {
-            count := counts.Has(password) ? counts[password] : 0
-            if ini.Read(i, "", "passwordSort") != count
-                ini.Write(count, i, "passwordSort")
-        }
-        loop
-        {
-            index := values.Length + A_Index
-            if !IsNumber(ini.Read(index, , "passwordSort"))
-                break
-            ini.Delete("passwordSort", index)
-        }
+        ; An explicitly cleared list is different from a missing section in an older INI.
+        if !values.Length
+            ini.Write("", 1, section)
     }
 
     ReadLogLimit()
@@ -383,23 +412,120 @@ class SettingsPanel
 
     SendPasswordList(changed := false)
     {
-        pinfo := ReadPasswordSection(ini.path)
-        message := [changed ? "passwords-changed" : "rules", "password"]
-        for i, value in pinfo.values
-            message.Push(value, pinfo.counts[i])
+        text := ReadTextFileAuto(ini.path)
+        vault := PasswordVault.Parse(text)
+        if vault && !PasswordVault.Matches(vault, this.passwordGrant)
+            this.passwordGrant := PasswordVault.Remembered(vault)
+        if vault && !this.passwordGrant
+        {
+            this.Send("password-protection-state", vault.mode, "0")
+            if changed
+                this.Send("password-operation-complete")
+            return
+        }
+        try info := ParsePasswordLibrary(text, this.passwordGrant)
+        catch
+        {
+            if vault
+            {
+                this.passwordGrant := 0
+                this.Send("password-protection-state", vault.mode, "0")
+            }
+            throw
+        }
+        this.Send("password-protection-state", vault ? vault.mode : "", "1")
+        message := [changed ? "passwords-changed" : "passwords", info.categories.Count]
+        for id, name in info.categories
+            message.Push(id, name)
+        for i, value in info.values
+            message.Push(value, info.counts[i], info.memberships.Get(value, ""))
         this.Send(message*)
     }
 
-    ChangePassword(args)
+    UnlockPasswordLibrary(password)
+    {
+        vault := PasswordVault.Read()
+        if !vault
+        {
+            this.SendPasswordList(true)
+            return
+        }
+        this.passwordGrant := PasswordVault.Unlock(vault, password)
+        this.SendPasswordList(true)
+        if vault.mode = "restart" && !PasswordVault.Cache(this.passwordGrant, true)
+            this.Send("status", "已解锁，Windows 未能保留本次解锁。")
+    }
+
+    ChangePasswordProtection(mode, password)
+    {
+        if mode != "ask" && mode != "restart" && mode != ""
+            throw Error("请选择有效的解锁方式。")
+        if this.HasOwnProp("dropPending") || (this.zip.HasProp("isRunning") && this.zip.isRunning)
+            throw Error("请等当前任务结束后再更改密码库保护。")
+
+        this.passwordGrant := ini.WithWriteLock(() => this.SavePasswordProtection(mode, password))
+        this.SendPasswordList(true)
+        if mode = "restart" && !PasswordVault.Cache(this.passwordGrant, true)
+            this.Send("status", "解锁方式已保存，Windows 未能保留本次解锁。")
+    }
+
+    SavePasswordProtection(mode, password)
+    {
+        current := PasswordVault.Read()
+        if current
+        {
+            ; Turning encryption off always requires the vault password.
+            credential := mode = "" ? PasswordVault.Unlock(current, password) : this.passwordGrant
+            if !PasswordVault.Matches(current, credential)
+                throw Error("请先解锁密码库。")
+        }
+        else
+        {
+            if !mode
+                return 0
+            if StrLen(password) < 8 || Trim(password) = ""
+                throw Error("请设置至少 8 个字符的解锁密码。")
+            credential := PasswordVault.Derive(password)
+        }
+        info := ReadPasswordSection(ini.path, credential)
+        WritePasswordLibrary(ini.path, info, credential, mode)
+        if current && mode != "restart"
+            PasswordVault.Cache(credential, false)
+        return mode ? credential : 0
+    }
+
+    ChangePasswordLibrary(args)
+    {
+        try ini.WithWriteLock(() => this.SavePasswordLibraryChange(args))
+        catch
+        {
+            try this.SendPasswordList()
+            throw
+        }
+        this.SendPasswordList(true)
+    }
+
+    SavePasswordLibraryChange(args)
+    {
+        info := ReadPasswordSection(ini.path, this.passwordGrant)
+        if args[1] = "password-category-change"
+            this.ChangePasswordCategory(info, args)
+        else
+            this.ChangePassword(info, args)
+        WritePasswordLibrary(ini.path, info, this.passwordGrant)
+    }
+
+    ChangePassword(info, args)
     {
         operation := args[2]
-        values := ReadPasswordSection(ini.path).values
+        values := info.values
         if operation = "add"
         {
             if values.Length >= 2000
                 throw Error("密码库已达到 2000 条。请先删除一条再新增。")
             position := values.Length + 1
             replacement := args[3]
+            category := args[4]
         }
         else
         {
@@ -413,34 +539,95 @@ class SettingsPanel
                 }
             }
             if !position
-            {
-                this.SendPasswordList()
                 throw Error("这条密码已从密码库移除，列表已刷新。")
-            }
             if operation = "delete"
             {
                 values.RemoveAt(position)
-                this.SaveRuleSection("password", values)
-                this.SendPasswordList(true)
+                info.counts.RemoveAt(position)
                 return
             }
             if operation != "replace"
                 throw Error("未知密码操作。")
             replacement := args[4]
+            category := args[5]
         }
 
-        if !PasswordIsSane(replacement) || InStr(replacement, "`r") || InStr(replacement, "`n")
+        if !PasswordIsSane(replacement)
             throw Error("请输入 1 到 256 个有效字符的密码。")
         for i, value in values
             if i != position && value == replacement
                 throw Error("密码库里已经有这条密码。")
 
+        if category != "" && (!IsInteger(category) || !info.categories.Has(Integer(category)))
+            throw Error("这个分类已被移除，请重新选择。")
+
         if operation = "add"
+        {
             values.Push(replacement)
+            info.counts.Push(0)
+        }
         else
             values[position] := replacement
-        this.SaveRuleSection("password", values)
-        this.SendPasswordList(true)
+        if category != ""
+            info.memberships[replacement] := Integer(category)
+        else if info.memberships.Has(replacement)
+            info.memberships.Delete(replacement)
+    }
+
+    ChangePasswordCategory(info, args)
+    {
+        operation := args[2]
+        categories := info.categories
+        if operation = "add"
+        {
+            id := ++info.lastCategoryId
+            name := Trim(args[3])
+        }
+        else
+        {
+            id := Integer(args[3])
+            if !categories.Has(id)
+                throw Error("这个分类已被移除，列表已刷新。")
+            if operation = "delete"
+            {
+                for password, category in info.memberships
+                    if category = id
+                        throw Error("这个分类还有密码。请先移走或删除其中的密码。")
+                categories.Delete(id)
+                return
+            }
+            if operation != "rename"
+                throw Error("未知分类操作。")
+            name := Trim(args[4])
+        }
+        if name = "" || StrLen(name) > 40 || RegExMatch(name, "[\x00-\x1F\x7F-\x9F]")
+            throw Error("请输入 1 到 40 个字符的分类名称。")
+        if name = "全部" || name = "未分类"
+            throw Error("这个分类名称已被使用。")
+        for otherId, otherName in categories
+            if otherId != id && otherName = name
+                throw Error("这个分类名称已被使用。")
+        categories[id] := name
+    }
+
+    ExportPasswords(path)
+    {
+        SplitPath(path, , , &ext)
+        if ext != "txt"
+            throw Error("请选择 .txt 文本文件保存密码。")
+
+        values := ReadPasswordSection(ini.path, this.passwordGrant).values
+        if !values.Length
+        {
+            this.Send("status", "密码库为空，没有可导出的密码。")
+            return
+        }
+
+        text := "SmartZip 密码列表`r`n"
+        for password in values
+            text .= password "`r`n"
+        ReplaceTextFile(path, text)
+        this.Send("status", "已导出 " values.Length " 条密码")
     }
 
     ImportPasswords(path)
@@ -449,6 +636,8 @@ class SettingsPanel
         text := ReadTextFileAuto(path)
         if ext = "ini"
         {
+            if PasswordVault.HasSection(text)
+                throw Error("请通过主页的「导入配置」恢复加密的密码库。")
             this.importRows := ParseIniPasswordValues(text)
             this.FinishImport()
             return
@@ -459,7 +648,16 @@ class SettingsPanel
 
     FinishImport()
     {
-        values := ReadPasswordSection(ini.path).values
+        added := ini.WithWriteLock(ObjBindMethod(this, "SaveImportedPasswords"))
+        this.importRows := []
+        this.SendPasswordList(true)
+        this.Send("status", "已导入 " added " 条密码")
+    }
+
+    SaveImportedPasswords()
+    {
+        info := ReadPasswordSection(ini.path, this.passwordGrant)
+        values := info.values
         added := 0
         seen := Map()
         for password in values
@@ -472,15 +670,14 @@ class SettingsPanel
             if PasswordIsSane(password) && !seen.Has(password)
             {
                 values.Push(password)
+                info.counts.Push(0)
                 seen[password] := true
                 added++
             }
         }
-        this.importRows := []
         if added
-            this.SaveRuleSection("password", values)
-        this.SendPasswordList(true)
-        this.Send("status", "已导入 " added " 条密码")
+            WritePasswordLibrary(ini.path, info, this.passwordGrant)
+        return added
     }
 
     RegisterMenu(args)
@@ -497,6 +694,8 @@ class SettingsPanel
         any := false
         for i, key in this.menuKeys
         {
+            if !args.Has(i + 2)
+                break
             label := ini.%key%
             command := this.menuCommands[i]
             selected := args[i + 2] = "1"
@@ -514,12 +713,15 @@ class SettingsPanel
                 path := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i]
                 if selected
                 {
-                    if i != 5 && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
+                    if command && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
                         throw Error("找不到右键菜单程序。")
                     icon := FileExist(candidate := RelativePath(ini.icon)) ? candidate : ""
                     RegWrite(icon, "REG_SZ", path, "Icon")
                     RegWrite(label, "REG_SZ", path)
-                    RegWrite(i = 5 ? '"' A_ScriptFullPath '"' : menuPath command, "REG_SZ", path "\command")
+                    invoke := command ? menuPath command : '"' A_ScriptFullPath '"'
+                    if command = "preview"
+                        invoke .= ' "%1"'
+                    RegWrite(invoke, "REG_SZ", path "\command")
                 }
                 else
                     try RegDeleteKey(path)
@@ -579,14 +781,52 @@ class SettingsPanel
     {
         if !this.ready
             return
-        rows := this.zip.ReadLiveLogs()
-        loop this.zip.logs.Length
-            rows.Push(this.zip.logs[this.zip.logs.Length - A_Index + 1])
-        this.logRows := rows
-        message := ["logs", ++this.generation]
+        rows := this.zip.ReadTaskRows()
+        this.logRows := Map()
+        message := ["tasks", ++this.generation]
         for entry in rows
-            message.Push(entry.time, entry.file, entry.result ? entry.result : "成功")
+        {
+            this.logRows[entry.key] := entry
+            message.Push(entry.key, entry.time, entry.file, this.zip.TaskAction(entry), entry.result ? entry.result : "成功",
+                entry.sources.Length, this.zip.CanRetryTask(entry))
+        }
         this.Send(message*)
+    }
+
+    HandleTaskAction(action, entry, value)
+    {
+        switch action
+        {
+            case "retry-task":
+                if !this.zip.CanRetryTask(entry)
+                    return
+                for path in entry.sources
+                    if !FileExist(path)
+                    {
+                        this.Send("status", "源文件或文件夹已不存在：" path)
+                        return
+                    }
+                this.zip.StartTask(entry)
+                this.Send("status", "已重新启动任务")
+            case "open-output":
+                index := Integer(value)
+                if !entry.outputs.Has(index)
+                    return
+                path := entry.outputs[index]
+                if FileExist(path)
+                    Run(LTrim(this.zip.TaskPaths([path])))
+                else
+                    this.Send("status", "产物已移动或删除：" path)
+            case "copy-task-path":
+                paths := entry.outputs.Length ? entry.outputs : entry.sources
+                if !paths.Length
+                    return
+                value := ""
+                for path in paths
+                    value .= (A_Index = 1 ? "" : "`r`n") path
+                A_Clipboard := value
+                this.Send("status", entry.outputs.Length ? "已复制产物路径" : "已复制源路径")
+        }
     }
 
     Close()

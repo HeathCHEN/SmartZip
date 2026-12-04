@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -12,6 +13,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
@@ -20,12 +22,24 @@ namespace SmartZip.Settings
 {
     internal sealed partial class SettingsWindow : Window
     {
+        private static readonly FontFamily PageTitleFont = new FontFamily("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
         private readonly Action<string[]> send;
+        private readonly BitmapDecoder brandIcon;
         private readonly Dictionary<string, Control> fields = new Dictionary<string, Control>();
         private readonly Dictionary<string, RuleField> rules = new Dictionary<string, RuleField>();
         private readonly Dictionary<string, CheckBox[]> menus = new Dictionary<string, CheckBox[]>();
+        private static readonly Tuple<string, string>[] MenuActions = {
+            Tuple.Create("用 7-Zip 打开", "在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
+            Tuple.Create("智能解压", "按 SmartZip 当前设置解压选中的压缩包。"),
+            Tuple.Create("创建压缩包", "把选中的文件或文件夹打包成压缩包。"),
+            Tuple.Create("指定文件名编码解压", "先选择文件名编码再解压，适合解压后文件名出现乱码的压缩包。"),
+            Tuple.Create("打开 SmartZip 设置", "打开此窗口，查看或修改 SmartZip 的设置。"),
+            Tuple.Create("解压前预览", "查看文件数、解压后大小、加密状态和目录结构。")
+        };
         private readonly Dictionary<string, Button> optionalButtons = new Dictionary<string, Button>();
         private readonly List<SettingsPage> pages = new List<SettingsPage>();
+        private readonly CheckBox compactMode;
+        private readonly Style settingDescriptionStyle = new Style(typeof(TextBlock));
         private readonly Grid body = new Grid();
         private readonly Grid pageHost = new Grid();
         private readonly Border windowOutline = new Border();
@@ -34,17 +48,27 @@ namespace SmartZip.Settings
         private Border statusCard;
         private readonly TextBlock version = Text("");
         private readonly TextBlock buildTime = Text("");
+        private string commandExecutable;
+        private string commandScript;
         private TextBlock homeUpdateStatus;
         private TextBlock aboutUpdateStatus;
         private Button homeUpdateButton;
         private Button aboutCheckUpdateButton;
         private bool updateAvailable;
         private readonly DataGrid logTable = new DataGrid();
-        private readonly TextBox logDetail = new TextBox();
+        private readonly RichTextBox logDetail = new RichTextBox();
+        private readonly Run taskDetailText = new Run();
         private readonly Grid logPane = new Grid();
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
+        private TextBlock taskEmpty;
+        private Button retryTask;
+        private Button openOutput;
+        private Button copyTaskPath;
+        private string detailKey;
+        private string[] taskOutputs = new string[0];
         private string logGeneration = "";
+        private string[] taskSnapshot = new string[0];
         private bool updatingLogs;
         private string[] searchTerms = new string[0];
         private string parentFolder = "";
@@ -54,6 +78,8 @@ namespace SmartZip.Settings
         internal SettingsWindow(Action<string[]> send)
         {
             this.send = send;
+            using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("SmartZip.ico"))
+                brandIcon = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             Title = "SmartZip 设置";
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
             FontSize = 14;
@@ -103,13 +129,20 @@ namespace SmartZip.Settings
             rightPane.Children.Add(body);
 
             var pin = new ToggleButton {
-                Content = "置顶", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 21, 12),
+                Content = "窗口置顶", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 21, 12),
                 Style = (Style)Application.Current.FindResource("PinButton")
             };
             pin.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
             Grid.SetRow(pin, 1);
             rightPane.Children.Add(pin);
             shell.Children.Add(rightPane);
+
+            compactMode = new CheckBox { Style = (Style)Application.Current.FindResource("ToggleSwitch") };
+            var hideDescriptions = new DataTrigger { Binding = new Binding("IsChecked") { Source = compactMode }, Value = true };
+            hideDescriptions.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+            settingDescriptionStyle.Triggers.Add(hideDescriptions);
+            SetToggleLabel(compactMode, "简洁模式", "收起设置项下方的说明。把鼠标停在名称上可查看说明。");
+            fields.Add("compactSettings", compactMode);
 
             BuildPages();
             pages.Insert(0, new SettingsPage("主页", "", "\uE80F", BuildHome()));
@@ -186,47 +219,67 @@ namespace SmartZip.Settings
         private void BuildPages()
         {
             AddPage("常规", "解压设置", "\uE713",
-                Section("路径",
-                    PathField("zipDir", "7-Zip 路径", "%SmartZipDir% 表示 SmartZip 所在文件夹。", Folder),
-                    PathField("targetDir", "解压路径", "留空时解压到当前文件夹。", Folder)),
                 Section("解压行为",
-                    Check("nesting", "解压嵌套压缩包", "只针对单文件，解压成功后删除嵌套压缩包。"),
-                    Check("nestingMuilt", "解压嵌套文件夹", "只检查第一层文件夹。"),
-                    Check("delSource", "解压后删除源文件", "整个处理流程成功后才删除。"),
-                    Check("delWhenHasPass", "仅删除包含密码的源文件", "可单独启用。发生错误、跳过或复制问题时保留源文件。"),
-                    Check("resultNotify", "显示解压结果通知"),
-                    Check("openFolderAfter", "解压完成后打开所在文件夹", "启用复制且成功时，打开复制去向。")));
+                    Check("extractToSameNameFolder", "为每个压缩包创建同名文件夹",
+                        "例如，将「资料.zip」的所有解压结果放进新建的「资料」文件夹，包括继续解压内层压缩包得到的文件。已存在同名文件夹时，使用「资料_1」这样的新名称。"),
+                    Check("nesting", "继续解压单个内层压缩包",
+                        "当解压结果是单个文件，且该文件是压缩包时，继续解压它。例如「外层.zip」里只有「内层.7z」。成功后会把已解开的内层单卷压缩包移入回收站。"),
+                    Check("nestingMuilt", "继续解压结果文件夹顶层的压缩包",
+                        "当解压结果是文件夹时，只检查该文件夹顶层的压缩包，子文件夹里的压缩包会保留。成功后会把已解开的内层单卷压缩包移入回收站。"),
+                    Check("delSource", "全部成功后删除原始压缩包",
+                        "整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。"),
+                    Check("delWhenHasPass", "成功后删除用过密码的原始压缩包",
+                        "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
+                    Check("resultNotify", "任务结束后显示解压摘要",
+                        "任务结束时显示解压状态、生成的文件、复制位置和失败原因。关闭后仍会提示失败，全部跳过时也会提示。"),
+                    Check("openFolderAfter", "解压成功后打开结果文件夹",
+                        "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
+                Section("保存位置与解压工具",
+                    PathField("targetDir", "解压结果保存位置",
+                        "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
+                    PathField("zipDir", "7-Zip 安装文件夹",
+                        "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)));
             AddPage("复制结果", "解压设置", "\uE8C8",
                 Section("复制解压结果",
-                    Check("copyTo", "解压后复制到文件夹"),
-                    PathField("copyToDir", "复制到", "文件夹不存在时会自动创建。支持 %SmartZipDir%。", Folder),
-                    Check("delAfterCopy", "复制成功后删除解压产物", "仅删除本次产物，保留源压缩包。"),
-                    Check("copyCancelCleanup", "取消复制时清理目的地", "清理本次已复制的文件。被覆盖的原有文件无法恢复。")));
+                    Check("copyTo", "自动复制解压结果",
+                        "将解压得到的文件和文件夹再复制一份到指定位置。请在「复制结果」页填写目标文件夹。"),
+                    PathField("copyToDir", "复制目标文件夹",
+                        "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder),
+                    Check("delAfterCopy", "复制成功后仅保留目标副本",
+                        "复制完成后，删除原解压位置中本次生成的文件和文件夹。原始压缩包由「常规」页的删除选项决定。复制失败、取消或跳过时会保留解压结果。"),
+                    Check("copyCancelCleanup", "取消时删除本次已复制的文件",
+                        "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。")));
             passwordPage = Page("密码库", BuildPasswordLibrary());
             pages.Add(new SettingsPage("密码库", "解压设置", "\uE72E", passwordPage));
 
             AddPage("排除与重命名", "文件处理", "\uE8B7",
                 RuleSection("排除与删除",
-                    RuleList("excludeExt", "排除后缀名", "跳过此后缀的文件。"),
-                    RuleList("excludeName", "排除文件名", "跳过名称包含此文字的文件。"),
-                    RuleList("deleteExp", "删除正则", "解压后删除匹配的文件。")),
+                    RuleList("excludeExt", "按扩展名跳过解压", "让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。"),
+                    RuleList("excludeName", "按名称关键词跳过解压", "让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。"),
+                    RuleList("deleteExp", "按名称规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。")),
                 RuleSection("重命名",
-                    RuleList("renameExt", "改名后缀名", "替换文件后缀。", true),
-                    RuleList("renameName", "改名文件名", "替换文件名中的匹配文字。", true),
-                    RuleList("renameExp", "改名正则", "用正则表达式查找并替换文件名。", true)));
+                    RuleList("renameExt", "替换文件扩展名", "按原扩展名替换文件名的结尾。例如将「mp+3」替换为「mp3」，填写时省略开头的点。改成压缩格式时会先检查文件内容。", true),
+                    RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true),
+                    RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true)));
             AddPage("备用工具", "文件处理", "\uE90F",
                 Section("备用解压工具",
-                    Check("bsdtarFallback", "7-Zip 失败时尝试 bsdtar / libarchive"),
-                    PathField("bsdtarExe", "bsdtar 路径", "留空时优先使用随包附带的 tar.exe，再尝试系统 tar.exe。", Executable),
-                    Check("winrarFallback", "7-Zip 和 bsdtar 失败时尝试 WinRAR"),
-                    PathField("winrarDir", "WinRAR 路径", "留空时自动查找。支持 %SmartZipDir%。", Executable, Folder)),
+                    Check("bsdtarFallback", "用 bsdtar 重试解压",
+                        "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。"),
+                    PathField("bsdtarExe", "bsdtar 程序位置",
+                        "可填写 tar.exe 的完整路径或它所在的文件夹。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable),
+                    Check("winrarFallback", "用 WinRAR 或 UnRAR 重试解压",
+                        "7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。"),
+                    PathField("winrarDir", "WinRAR 安装位置",
+                        "可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。", Executable, Folder)),
                 Section("乱码处理",
-                    Check("mojibakeFix", "检测到乱码时打开日文乱码处理软件"),
-                    PathField("mojibakeExe", "乱码处理软件", "支持填写程序或文件夹。", Executable, Folder)));
+                    Check("mojibakeFix", "文件名疑似乱码时打开修复工具",
+                        "解压后发现文件名疑似乱码，会打开日文乱码处理软件供你修复。触发时会跳过本次自动复制。"),
+                    PathField("mojibakeExe", "文件名乱码修复工具位置",
+                        "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
             AddPage("压缩格式", "文件处理", "\uE7B8",
-                RuleList("ext", "格式", "这些后缀可打开或解压。", collapseLongList: true),
-                RuleList("extExp", "格式正则", "识别符合正则表达式的后缀。", collapseLongList: true),
-                RuleList("extForOpen", "打开格式", "这些后缀可作为压缩包打开。", collapseLongList: true));
+                RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
+                RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
+                RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true));
 
             var debugLog = Button("查看调试日志", () => Send("open", "debug"));
             var commandLog = Button("查看命令行日志", () => Send("open", "command"));
@@ -235,32 +288,45 @@ namespace SmartZip.Settings
             debugLog.Visibility = commandLog.Visibility = Visibility.Collapsed;
             AddPage("任务与调试", "运行与日志", "\uE756",
                 Section("任务运行",
-                    Check("partSkip", "跳过非首卷分卷压缩包"),
-                    Number("successPercent", "判定成功百分比", 100, "解压大小达到该比例时视为成功。"),
-                    Number("hideRunSize", "隐藏运行阈值（MB）", 3600, "源文件小于该值时隐藏运行。"),
-                    Number("parallel", "同时解压数", 64, "0 表示全部同时启动。")),
+                    Check("partSkip", "分卷压缩包只从第一卷解压",
+                        "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
+                    Number("successPercent", "7-Zip 报错时接受结果的大小比例（%）", 100,
+                        "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
+                    Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
+                        "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
+                    Number("parallel", "同时解压的压缩包数量", 64,
+                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
                 Section("调试",
-                    Check("cmdLog", "记录命令行调试日志"),
-                    Number("logLevel", "调试等级", 5, "0 关闭，1 删除，2 重命名，3 命令行错误，4 命令行正确，5 其他。"),
-                    Check("test", "启用测试中的功能"),
+                    Check("cmdLog", "记录解压工具的命令和输出",
+                        "将工具命令及其输出写入 SmartZip 文件夹中的 cmdLog.txt。记录可能包含文件路径和解压密码。"),
+                    Number("logLevel", "调试日志详细程度", 5,
+                        "填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。"),
+                    Check("test", "试用实验功能",
+                        "这是为实验功能预留的开关。当前版本开启后不会改变任务处理方式。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
-            pages.Add(new SettingsPage("日志", "运行与日志", "\uE9D5", Page("日志", BuildLog())));
+            pages.Add(new SettingsPage("任务", "运行与日志", "\uE9D5", Page("任务", BuildTasks())));
+
+            BuildCommandPage();
 
             AddPage("关联", "资源管理器", "\uE71B",
-                MenuSection("context", "右键菜单"),
-                MenuSection("sendto", "发送到菜单"));
+                MenuSection("context", "右键菜单", "选择要显示在资源管理器右键菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应命令。"),
+                MenuSection("sendto", "发送到菜单", "选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。"));
             AddPage("自定义", "资源管理器", "\uE70F",
                 Section("图标和参数",
-                    PathField("icon", "图标路径", "留空时使用默认图标。支持 %SmartZipDir%。", IconFile),
-                    TextField("openAdd", "打开时的压缩参数", "打开非压缩包时传给 7-Zip 的参数。请保留文件名和引号。"),
-                    TextField("add", "压缩参数", "可以修改扩展名。请保留文件名和引号。")),
+                    PathField("icon", "右键菜单图标",
+                        "选择 .ico 文件或带图标的程序，应用右键菜单设置后生效。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", IconFile),
+                    TextField("openAdd", "用 7-Zip 打开普通文件时的打包参数",
+                        "使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。"),
+                    TextField("add", "创建压缩包时的 7-Zip 参数",
+                        "使用「创建压缩包」命令时应用这组参数，可设置格式和压缩级别。开头是新压缩包的扩展名，请保留紧随其后的双引号。")),
                 Section("菜单名称",
-                    Hint("修改名称前，先在「关联」页关闭旧菜单项的开关并重新注册。"),
-                    TextField("openZipName", "打开压缩包"),
-                    TextField("unZipName", "智能解压"),
-                    TextField("addZipName", "压缩"),
-                    TextField("unZipCPName", "指定编码解压"),
-                    TextField("panelName", "控制面板")));
+                    SettingDescription("已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。"),
+                    TextField("openZipName", "「用 7-Zip 打开」的菜单名称", "用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
+                    TextField("unZipName", "「智能解压」的菜单名称", "用于按 SmartZip 当前设置解压选中的压缩包。"),
+                    TextField("addZipName", "「创建压缩包」的菜单名称", "用于把选中的文件或文件夹打包。"),
+                    TextField("unZipCPName", "「指定文件名编码解压」的菜单名称", "用于先选择文件名编码再解压。"),
+                    TextField("panelName", "「打开 SmartZip 设置」的菜单名称", "用于打开此设置窗口。"),
+                    TextField("previewName", "「解压前预览」的菜单名称", "用于查看包内目录和预计解压结构。")));
 
             var link = new Hyperlink(new Run("GitHub 项目")) {
                 NavigateUri = new Uri("https://github.com/HeathCHEN/SmartZip")
@@ -274,34 +340,125 @@ namespace SmartZip.Settings
             pages.Add(new SettingsPage("关于", "", "\uE946", ScrollablePage("关于",
                 Section("版本", version, buildTime, linkText),
                 Section("更新",
-                    Check("autoUpdate", "启动时自动检查更新"),
-                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton)),
-                Section("配置",
-                    ButtonRow(Button("重新读取配置", () => { ExitCommand = "reload"; Close(); }, "保存当前设置并重新启动 SmartZip")))), true));
+                    Check("autoUpdate", "打开设置时自动检查更新",
+                        "打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。"),
+                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton))), true));
         }
 
-        private FrameworkElement BuildLog()
+        private static readonly Tuple<string, string>[] ExtractionCommands = {
+            Tuple.Create("沿用当前设置解压", @"x ""C:\docs\sample.zip"""),
+            Tuple.Create("继续解压内层压缩包", @"x --nested=all --folder=on ""C:\docs\outer.zip"""),
+            Tuple.Create("临时按 ZIP 后缀解压", @"x --as-ext=zip --source=keep ""C:\docs\download.mp4"""),
+            Tuple.Create("恢复内层压缩包后缀并继续解压", @"x --rename-ext=mp+3:zip --nested=all ""C:\docs\outer.zip"""),
+            Tuple.Create("指定目标目录和文件名编码", @"x ""--output=C:\Output Files"" --code-page=932 ""C:\docs\sample.zip"""),
+            Tuple.Create("只采用本次排除规则", @"x --rules=off --exclude-ext=tmp --exclude-name=广告 ""C:\docs\sample.zip"""),
+        };
+
+        private static readonly Tuple<string, string>[] DestinationCommands = {
+            Tuple.Create("在原包旁边解压到同名文件夹", @"x --output=source --layout=archive-name ""C:\docs\sample.zip"""),
+            Tuple.Create("用原文件全名（含后缀）建文件夹", @"x --layout=archive-file-name ""--output=D:\Output"" ""C:\docs\sample.zip"""),
+            Tuple.Create("指定结果文件夹名称", @"x ""--folder-name=整理结果"" ""--output=D:\Output"" ""C:\docs\sample.zip"""),
+            Tuple.Create("直接放进目标目录", @"x --layout=direct ""--output=D:\Output"" ""C:\docs\sample.zip"""),
+            Tuple.Create("指定复制去向并保留解压结果", @"x ""--copy-to=D:\Backup"" --copy-source=keep ""C:\docs\sample.zip""")
+        };
+
+        private static readonly Tuple<string, string>[] ArchiveCommands = {
+            Tuple.Create("独立复制文件或文件夹", @"copy ""--to=D:\Backup"" ""C:\docs\sample"""),
+            Tuple.Create("指定压缩包名称和保存目录", @"a --format=zip --name=delivery ""--output=D:\Archive"" ""C:\docs\sample"""),
+            Tuple.Create("选择压缩格式和等级", @"a --format=7z --level=7 ""C:\docs\report.txt"" ""C:\docs\images"""),
+            Tuple.Create("用 7-Zip 打开（桌面交互）", @"o ""C:\资料\待解压.zip"""),
+            Tuple.Create("指定文件名编码解压（桌面交互）", @"xc ""C:\资料\待解压.zip""")
+        };
+
+        private void BuildCommandPage()
+        {
+            var copy = Button("复制给 AI 的指令", CopyAgentCommands);
+            copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            AddPage("命令说明", "运行与日志", "\uE756",
+                Section("发送给 AI Agent",
+                    Hint("把指令发给能在本机运行 PowerShell 的 Agent。完整指令包含参数表和多步骤示例。"),
+                    ButtonRow(copy)),
+                Section("输出位置与命名", DestinationCommands.Select(CommandExample).ToArray()),
+                Section("解压", ExtractionCommands.Select(CommandExample).ToArray()),
+                Section("复制、压缩与打开", ArchiveCommands.Select(CommandExample).ToArray()),
+                Section("串联命令", Hint("给解压、复制或压缩加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径。")));
+        }
+
+        private static FrameworkElement CommandExample(Tuple<string, string> command)
+        {
+            var row = new StackPanel();
+            row.Children.Add(Text(command.Item1));
+            var example = Hint("SmartZip.exe " + command.Item2);
+            example.FontFamily = new FontFamily("Consolas");
+            row.Children.Add(example);
+            return row;
+        }
+
+        private void CopyAgentCommands()
+        {
+            var lines = new List<string> {
+                "在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。",
+                "命令参数只用于本次任务，省略的选项沿用当前设置。遇到密码或提示窗口时可能需要在桌面继续。",
+                ""
+            };
+            foreach (var command in DestinationCommands.Concat(ExtractionCommands).Concat(ArchiveCommands))
+            {
+                bool wait = command.Item2.StartsWith("x ", StringComparison.Ordinal) || command.Item2.StartsWith("a ", StringComparison.Ordinal)
+                    || command.Item2.StartsWith("copy ", StringComparison.Ordinal);
+                string arguments = string.IsNullOrEmpty(commandScript) ? command.Item2 : "\"" + commandScript + "\" " + command.Item2;
+                lines.Add(command.Item1);
+                lines.Add("Start-Process -FilePath " + PowerShellLiteral(commandExecutable) +
+                    " -ArgumentList " + PowerShellLiteral(arguments) + (wait ? " -Wait" : ""));
+                lines.Add("");
+            }
+            try
+            {
+                string doc = parentFolder + "\\SmartZip-Agent.md";
+                if (!System.IO.File.Exists(doc))
+                    doc = parentFolder + "\\packaging\\SmartZip-Agent.md";
+                if (System.IO.File.Exists(doc))
+                    lines.Add(System.IO.File.ReadAllText(doc));
+                Clipboard.SetText(string.Join(Environment.NewLine, lines));
+                SetStatus("已复制 SmartZip 指令，可以粘贴给 AI Agent。");
+            }
+            catch (ExternalException)
+            {
+                SetStatus("剪贴板暂时被占用，请重试。");
+            }
+            catch (System.IO.IOException)
+            {
+                SetStatus("读取 SmartZip 命令说明失败。");
+            }
+        }
+
+        private static string PowerShellLiteral(string value) { return "'" + value.Replace("'", "''") + "'"; }
+
+        private FrameworkElement BuildTasks()
         {
             logPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             logPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             logPane.RowDefinitions.Add(detailRow);
 
             var search = new TextBox { MinWidth = 142 };
-            AutomationProperties.SetName(search, "搜索日志");
-            search.ToolTip = "按路径、文件名或时间搜索。多个关键词以空格分隔。";
+            AutomationProperties.SetName(search, "搜索任务");
+            search.ToolTip = "按路径、操作、状态或时间搜索。多个关键词以空格分隔。";
             search.TextChanged += (sender, args) =>
             {
                 searchTerms = search.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
                 if (logTable.ItemsSource != null)
                     CollectionViewSource.GetDefaultView(logTable.ItemsSource).Refresh();
+                UpdateTaskEmpty();
             };
-            var limit = CreateNumber("logMax", 9999, "保留最近的日志条数。");
-            limit.Width = 104;
-            AutomationProperties.SetName(limit, "保留条数");
+            const string limitLabel = "任务历史保留条数";
+            const string limitDescription = "最多保留多少条已结束任务。超过上限时移除最早的记录。";
+            var limit = CreateNumber("logMax", 9999, minimum: 1);
+            limit.Width = 120;
+            AutomationProperties.SetName(limit, limitLabel);
+            AutomationProperties.SetHelpText(limit, limitDescription);
             var toolbar = ButtonRow(Button("清除筛选", () => search.Clear()),
-                Button("清空日志", () => Send("clear-log")),
+                Button("清空历史", () => Send("clear-log")),
                 Button("打开日志文件", () => Send("open", "log")));
-            toolbar.Children.Insert(0, LabeledTool("保留条数", limit));
+            toolbar.Children.Insert(0, LabeledTool(limitLabel, limit, limitDescription));
             toolbar.Children.Insert(1, LabeledTool("搜索", search));
             logPane.Children.Add(toolbar);
 
@@ -318,34 +475,72 @@ namespace SmartZip.Settings
                 ElementStyle = (Style)Application.Current.FindResource("LogTimeText")
             });
             logTable.Columns.Add(new DataGridTextColumn {
-                Header = "文件", Binding = new Binding("File"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 90,
+                Header = "输入", Binding = new Binding("File"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 90,
                 ElementStyle = (Style)Application.Current.FindResource("LogFileText")
             });
             logTable.Columns.Add(new DataGridTextColumn {
-                Header = "结果", Binding = new Binding("Result"), Width = DataGridLength.Auto,
+                Header = "操作", Binding = new Binding("Action"), Width = DataGridLength.Auto
+            });
+            logTable.Columns.Add(new DataGridTextColumn {
+                Header = "状态", Binding = new Binding("Result"), Width = DataGridLength.Auto,
                 ElementStyle = (Style)Application.Current.FindResource("LogResultText")
             });
-            AutomationProperties.SetName(logTable, "解压日志");
+            AutomationProperties.SetName(logTable, "最近任务");
             logTable.SelectionChanged += (sender, args) => SelectLog();
-            var tableCard = Card(logTable, "Surface");
+            taskEmpty = Hint("暂无任务");
+            taskEmpty.HorizontalAlignment = HorizontalAlignment.Center;
+            taskEmpty.VerticalAlignment = VerticalAlignment.Center;
+            taskEmpty.IsHitTestVisible = false;
+            var tableContent = new Grid();
+            tableContent.Children.Add(logTable);
+            tableContent.Children.Add(taskEmpty);
+            var tableCard = Card(tableContent, "Surface");
             tableCard.Padding = new Thickness(7);
             Grid.SetRow(tableCard, 1);
             logPane.Children.Add(tableCard);
 
             logDetail.IsReadOnly = true;
-            logDetail.Style = (Style)Application.Current.FindResource("BareTextBox");
-            logDetail.TextWrapping = TextWrapping.Wrap;
-            logDetail.VerticalContentAlignment = VerticalAlignment.Stretch;
+            logDetail.Background = Brushes.Transparent;
+            logDetail.Foreground = Brush("Ink");
+            logDetail.Padding = new Thickness(0);
             logDetail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             logDetail.BorderThickness = new Thickness(0);
-            AutomationProperties.SetName(logDetail, "日志明细");
-            var detailContent = new DockPanel();
-            var detailHeading = Text("明细", 15, FontWeights.SemiBold);
-            detailHeading.Margin = new Thickness(12, 8, 0, 2);
-            DockPanel.SetDock(detailHeading, Dock.Top);
-            detailContent.Children.Add(detailHeading);
+            AutomationProperties.SetName(logDetail, "任务明细");
+            retryTask = Button("重试", () =>
+            {
+                var row = logTable.SelectedItem as LogRow;
+                if (row != null)
+                    SendAfterSaving("retry-task", row.Key);
+            }, "使用当前设置重新运行此任务");
+            openOutput = Button("打开产物", OpenTaskOutput, "打开文件夹，或用默认应用打开文件");
+            copyTaskPath = Button("复制路径", () =>
+            {
+                var row = logTable.SelectedItem as LogRow;
+                if (row != null)
+                    Send("copy-task-path", row.Key);
+            }, "有产物时复制产物路径，否则复制源路径");
+            var actions = new StackPanel {
+                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 0, SystemParameters.VerticalScrollBarWidth, 0)
+            };
+            foreach (var button in new[] { retryTask, openOutput, copyTaskPath })
+            {
+                button.MinHeight = 28;
+                button.FontSize = 13;
+                button.Padding = new Thickness(9, 3, 9, 3);
+                actions.Children.Add(button);
+            }
+            var details = new Paragraph(taskDetailText);
+            // Reserve room beside the scrollable text so it cannot pass under the fixed buttons.
+            actions.SizeChanged += (sender, args) =>
+                details.Margin = new Thickness(0, 0, args.NewSize.Width + actions.Margin.Right + 4, 0);
+            logDetail.Document = new FlowDocument(details);
+            var detailContent = new Grid();
             detailContent.Children.Add(logDetail);
+            detailContent.Children.Add(actions);
             detailCard = Card(detailContent, "Surface");
+            detailCard.Padding = new Thickness(5, 4, 5, 2);
             detailCard.Margin = new Thickness(0, 10, 0, 0);
             Grid.SetRow(detailCard, 2);
             logPane.Children.Add(detailCard);
@@ -375,6 +570,7 @@ namespace SmartZip.Settings
         {
             var page = new DockPanel { Margin = new Thickness(20, 3, 21, 12), MaxWidth = 1040 };
             var header = Text(title, 28);
+            header.FontFamily = PageTitleFont;
             header.Margin = new Thickness(0, 0, 0, 13);
             DockPanel.SetDock(header, Dock.Top);
             page.Children.Add(header);
@@ -385,7 +581,7 @@ namespace SmartZip.Settings
         private static FrameworkElement Section(string title, params FrameworkElement[] content)
         {
             var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
-            var heading = Text(title, 16, FontWeights.SemiBold);
+            var heading = Text(title, 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);
             heading.Tag = "section";
             AutomationProperties.SetName(heading, title);
@@ -397,77 +593,110 @@ namespace SmartZip.Settings
         private static FrameworkElement SettingRows(params FrameworkElement[] content)
         {
             var rows = new StackPanel();
-            for (int i = 0; i < content.Length; i++)
+            DependencyPropertyChangedEventHandler updateDividers = (sender, args) => UpdateRowDividers(rows);
+            foreach (var element in content)
             {
-                rows.Children.Add(new Border {
+                var row = new Border {
                     Padding = new Thickness(13, 6, 13, 6),
-                    BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0),
-                    Child = content[i]
-                });
+                    BorderBrush = Brush("Line"), Child = element
+                };
+                row.SetBinding(VisibilityProperty, new Binding("Visibility") { Source = element });
+                row.IsVisibleChanged += updateDividers;
+                rows.Children.Add(row);
             }
+            UpdateRowDividers(rows);
             return rows;
         }
 
-        private FrameworkElement MenuSection(string key, string heading)
+        private static void UpdateRowDividers(StackPanel rows)
         {
-            var switchStyle = (Style)Application.Current.FindResource("ToggleSwitch");
-            var choices = Enumerable.Range(0, 5).Select(i => new CheckBox { Style = switchStyle }).ToArray();
-            menus.Add(key, choices);
-            var register = Button("注册" + heading, () => SendAfterSaving(new[] { "register", key }
-                .Concat(choices.Select(choice => choice.IsChecked == true ? "1" : "0")).ToArray()));
-            return Section(heading, choices.Cast<FrameworkElement>().Concat(new[] { ButtonRow(register) }).ToArray());
+            var divider = new Thickness(0);
+            foreach (Border row in rows.Children)
+            {
+                if (row.Visibility != Visibility.Visible)
+                    continue;
+                row.BorderThickness = divider;
+                divider = new Thickness(0, 1, 0, 0);
+            }
         }
 
-        private FrameworkElement Check(string key, string label, string tip = null)
+        private FrameworkElement MenuSection(string key, string heading, string description)
         {
-            var check = new CheckBox { Content = Text(label), ToolTip = tip };
-            check.Style = (Style)Application.Current.FindResource("ToggleSwitch");
-            AutomationProperties.SetName(check, label);
+            var choices = MenuActions.Select(action => CreateToggle(action.Item1, action.Item2)).ToArray();
+            menus.Add(key, choices);
+            var register = Button("应用" + heading + "设置", () => SendAfterSaving(new[] { "register", key }
+                .Concat(choices.Select(choice => choice.IsChecked == true ? "1" : "0")).ToArray()));
+            return Section(heading, new FrameworkElement[] { SettingDescription(description) }.Concat(choices)
+                .Concat(new[] { ButtonRow(register) }).ToArray());
+        }
+
+        private FrameworkElement Check(string key, string label, string description)
+        {
+            var check = CreateToggle(label, description);
             fields.Add(key, check);
             return check;
         }
 
-        private FrameworkElement TextField(string key, string label, string tip = null)
+        private CheckBox CreateToggle(string label, string description)
         {
-            var input = new TextBox { ToolTip = tip };
-            fields.Add(key, input);
-            return Row(label, input);
+            var check = new CheckBox { Style = (Style)Application.Current.FindResource("ToggleSwitch") };
+            SetToggleLabel(check, label, description);
+            return check;
         }
 
-        private FrameworkElement PathField(string key, string label, string tip, params string[] pickers)
+        private void SetToggleLabel(CheckBox check, string label, string description)
         {
-            var input = new TextBox { ToolTip = tip };
-            fields.Add(key, input);
-            return Row(label, input, pickers.Select(picker => Button(picker, () => BrowsePath(key, input, picker))).ToArray());
+            check.Content = SettingLabel(label, description);
+            AutomationProperties.SetName(check, label);
+            AutomationProperties.SetHelpText(check, description);
         }
 
-        private FrameworkElement Number(string key, string label, int max, string tip)
+        private FrameworkElement TextField(string key, string label, string description)
         {
-            var input = CreateNumber(key, max, tip);
-            input.Width = 104;
-            input.HorizontalAlignment = HorizontalAlignment.Left;
-            return Row(label, input);
+            var input = new TextBox();
+            fields.Add(key, input);
+            return Row(label, description, input);
         }
 
-        private TextBox CreateNumber(string key, int max, string tip)
+        private FrameworkElement PathField(string key, string label, string description, params string[] pickers)
         {
-            var input = new TextBox { ToolTip = tip, Tag = max };
+            var input = new TextBox();
             fields.Add(key, input);
-            input.PreviewTextInput += (sender, args) => args.Handled = args.Text.Any(c => c < '0' || c > '9');
+            return Row(label, description, input,
+                pickers.Select(picker => Button(picker, () => BrowsePath(key, input, picker))).ToArray());
+        }
+
+        private FrameworkElement Number(string key, string label, int max, string description)
+        {
+            var input = CreateNumber(key, max);
+            input.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(input, label);
+            AutomationProperties.SetHelpText(input, description);
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition());
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.82, GridUnitType.Star), MaxWidth = 240 });
+            var caption = SettingLabel(label, description);
+            caption.Margin = new Thickness(0, 0, 13, 0);
+            layout.Children.Add(caption);
+            Grid.SetColumn(input, 1);
+            layout.Children.Add(input);
+            return layout;
+        }
+
+        private SettingsNumberBox CreateNumber(string key, int maximum, int minimum = 0)
+        {
+            var input = new SettingsNumberBox(minimum, maximum);
+            fields.Add(key, input);
             return input;
         }
 
-        private static FrameworkElement Row(string label, FrameworkElement input, params Button[] tools)
+        private FrameworkElement Row(string label, string description, FrameworkElement input, params Button[] tools)
         {
-            var layout = new Grid();
-            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(144) });
-            layout.ColumnDefinitions.Add(new ColumnDefinition());
-            var title = Text(label);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(0, 0, 10, 0);
-            layout.Children.Add(title);
+            var layout = new StackPanel();
+            layout.Children.Add(SettingLabel(label, description));
             AutomationProperties.SetName(input, label);
-            var controls = new DockPanel();
+            AutomationProperties.SetHelpText(input, description);
+            var controls = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             foreach (Button tool in tools.Reverse())
             {
                 DockPanel.SetDock(tool, Dock.Right);
@@ -476,9 +705,29 @@ namespace SmartZip.Settings
                 controls.Children.Add(tool);
             }
             controls.Children.Add(input);
-            Grid.SetColumn(controls, 1);
             layout.Children.Add(controls);
             return layout;
+        }
+
+        private StackPanel SettingLabel(string label, string description)
+        {
+            var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            caption.Children.Add(SettingTitle(label, description));
+            var hint = SettingDescription(description);
+            hint.Margin = new Thickness(0, 2, 0, 0);
+            caption.Children.Add(hint);
+            return caption;
+        }
+
+        private TextBlock SettingTitle(string label, string description)
+        {
+            var title = Text(label);
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+            title.Background = Brushes.Transparent;
+            title.ToolTip = new ToolTip { Content = Text(description, 13), MaxWidth = 360 };
+            title.SetBinding(ToolTipService.IsEnabledProperty, new Binding("IsChecked") { Source = compactMode });
+            ToolTipService.SetShowsToolTipOnKeyboardFocus(title, false);
+            return title;
         }
 
         private static WrapPanel ButtonRow(params Button[] buttons)
@@ -492,15 +741,19 @@ namespace SmartZip.Settings
             return row;
         }
 
-        private static FrameworkElement LabeledTool(string label, Control field)
+        private FrameworkElement LabeledTool(string label, Control field, string description = null)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 6) };
-            var text = Text(label);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var text = description == null ? Text(label) : SettingTitle(label, description);
             text.Margin = new Thickness(0, 0, 6, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(text);
             row.Children.Add(field);
-            return row;
+            var tool = new StackPanel { Margin = new Thickness(0, 0, 8, 6) };
+            tool.Children.Add(row);
+            if (description != null)
+                tool.Children.Add(SettingDescription(description));
+            return tool;
         }
 
         private static Button Button(string label, Action click, string tip = null)
@@ -521,6 +774,13 @@ namespace SmartZip.Settings
         {
             var hint = Text(text, 13);
             hint.Foreground = Brush("Muted");
+            return hint;
+        }
+
+        private TextBlock SettingDescription(string text)
+        {
+            var hint = Hint(text);
+            hint.Style = settingDescriptionStyle;
             return hint;
         }
 
@@ -579,25 +839,25 @@ namespace SmartZip.Settings
                     }
                     break;
                 case "rules":
-                    if (data[1] == "password")
-                    {
-                        LoadPasswordList(data);
-                        break;
-                    }
                     var field = rules[data[1]];
                     for (int i = 2; i < data.Length; i += 2)
                         field.Append(data[i]);
                     break;
                 case "menu":
-                    for (int i = 0; i < 5; i++)
-                        menus[data[1]][i].IsChecked = data[i + 2] == "1";
+                    var menu = menus[data[1]];
+                    for (int i = 0; i < menu.Length && i + 2 < data.Length; i++)
+                        menu[i].IsChecked = data[i + 2] == "1";
                     break;
                 case "menu-labels":
                     foreach (var group in menus.Values)
-                        for (int i = 0; i < group.Length; i++)
+                        for (int i = 0; i < group.Length && i + 1 < data.Length; i++)
                         {
-                            group[i].Content = Text(data[i + 1]);
-                            AutomationProperties.SetName(group[i], data[i + 1]);
+                            var action = MenuActions[i];
+                            string menuName = data[i + 1];
+                            string description = action.Item2;
+                            if (!string.IsNullOrWhiteSpace(menuName) && menuName != action.Item1)
+                                description += " 菜单名称设为「" + menuName + "」。";
+                            SetToggleLabel(group[i], action.Item1, description);
                         }
                     break;
                 case "meta":
@@ -605,6 +865,8 @@ namespace SmartZip.Settings
                     homeVersion.Text = "当前版本 " + data[1];
                     buildTime.Text = "修改时间 " + data[2];
                     parentFolder = data[3].TrimEnd('\\');
+                    commandExecutable = data.Length > 6 ? data[6] : parentFolder + "\\SmartZip.exe";
+                    commandScript = data.Length > 7 ? data[7] : "";
                     optionalButtons["debug"].Visibility = data[4] == "1" ? Visibility.Visible : Visibility.Collapsed;
                     optionalButtons["command"].Visibility = data[5] == "1" ? Visibility.Visible : Visibility.Collapsed;
                     PopulateReleaseNotes(data[1]);
@@ -616,14 +878,21 @@ namespace SmartZip.Settings
                     foreach (var rule in rules)
                         savedRules.Add(rule.Key, rule.Value.Items.Select(entry => entry.Value).ToArray());
                     settingsReady = body.IsEnabled = true;
+                    if (IsPasswordLibraryOpen)
+                        EnterPasswordLibrary();
                     break;
-                case "logs":
-                    LoadLogs(data);
+                case "tasks":
+                    LoadTasks(data);
                     break;
                 case "detail":
                     var row = logTable.SelectedItem as LogRow;
-                    if (row != null && data[1] == logGeneration && data[2] == row.Index)
-                        logDetail.Text = data[3];
+                    if (row != null && data[1] == logGeneration && data[2] == row.Key)
+                    {
+                        if (taskDetailText.Text != data[3])
+                            taskDetailText.Text = data[3];
+                        taskOutputs = data.Skip(4).ToArray();
+                        openOutput.IsEnabled = taskOutputs.Length > 0;
+                    }
                     break;
                 case "import-preview":
                     if (MessageBox.Show(this, "请确认首行文字显示正常。首行用于校验编码，导入会从第二行开始。\n\n" + data[1],
@@ -632,13 +901,33 @@ namespace SmartZip.Settings
                     else
                         CompletePasswordWrite();
                     break;
+                case "passwords":
+                    if (IsPasswordLibraryOpen && !passwordReloadAfterWrite)
+                        LoadPasswordList(data);
+                    break;
                 case "passwords-changed":
-                    LoadPasswordList(data);
+                    if (IsPasswordLibraryOpen && !passwordReloadAfterWrite)
+                        LoadPasswordList(data);
+                    CompletePasswordWrite();
+                    break;
+                case "password-protection-state":
+                    if (IsPasswordLibraryOpen && !passwordReloadAfterWrite)
+                        SetPasswordProtection(data[1], data[2] == "1");
+                    break;
+                case "password-operation-complete":
                     CompletePasswordWrite();
                     break;
                 case "password-error":
                     MessageBox.Show(this, data[1], "密码库", MessageBoxButton.OK, MessageBoxImage.Warning);
                     CompletePasswordWrite();
+                    break;
+                case "config-imported":
+                    ConfigurationImported(data[1]);
+                    break;
+                case "config-import-error":
+                    RestoreAfterConfigurationImport();
+                    MessageBox.Show(this, data[1], "导入配置失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SaveChanges();
                     break;
                 case "saved":
                     CompleteSave();
@@ -687,27 +976,53 @@ namespace SmartZip.Settings
             aboutCheckUpdateButton.IsEnabled = state != "checking" && state != "installing" && state != "unavailable";
         }
 
-        private void LoadLogs(string[] data)
+        private void LoadTasks(string[] data)
         {
             logGeneration = data[1];
+            // Step updates only need fresh details for the selected task.
+            if (logTable.ItemsSource != null && taskSnapshot.SequenceEqual(data.Skip(2)))
+            {
+                SelectLog();
+                return;
+            }
+            taskSnapshot = data.Skip(2).ToArray();
             var selected = logTable.SelectedItem as LogRow;
             var rows = new List<LogRow>();
-            for (int i = 2; i < data.Length; i += 3)
-                rows.Add(new LogRow { Index = (rows.Count + 1).ToString(CultureInfo.InvariantCulture),
-                    Time = data[i], File = data[i + 1], Result = data[i + 2] });
+            for (int i = 2; i + 6 < data.Length; i += 7)
+            {
+                int sourceCount = int.Parse(data[i + 5], CultureInfo.InvariantCulture);
+                rows.Add(new LogRow { Key = data[i], Time = data[i + 1], Source = data[i + 2],
+                    File = sourceCount > 1 ? data[i + 2] + " 等 " + sourceCount + " 项" : data[i + 2],
+                    Action = data[i + 3], Result = data[i + 4], CanCopy = sourceCount > 0, CanRetry = data[i + 6] == "1" });
+            }
             var view = CollectionViewSource.GetDefaultView(rows);
+            var oldView = logTable.ItemsSource as ICollectionView;
+            if (oldView != null)
+                foreach (var sort in oldView.SortDescriptions)
+                    view.SortDescriptions.Add(sort);
             view.Filter = value =>
             {
                 var row = (LogRow)value;
-                string text = row.Time + " " + row.File;
+                string text = row.Time + " " + row.Source + " " + row.Action + " " + row.Result;
                 return searchTerms.All(term => text.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0);
             };
             updatingLogs = true;
             logTable.ItemsSource = view;
             if (selected != null)
-                logTable.SelectedItem = view.Cast<LogRow>().FirstOrDefault(row => row.Time == selected.Time && row.File == selected.File);
+            {
+                logTable.SelectedItem = view.Cast<LogRow>().FirstOrDefault(row => row.Key == selected.Key);
+                if (logTable.SelectedItem != null)
+                    logTable.ScrollIntoView(logTable.SelectedItem);
+            }
             updatingLogs = false;
+            UpdateTaskEmpty();
             SelectLog();
+        }
+
+        private void UpdateTaskEmpty()
+        {
+            taskEmpty.Text = searchTerms.Length > 0 ? "没有匹配的任务" : "暂无任务";
+            taskEmpty.Visibility = logTable.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SelectLog()
@@ -717,9 +1032,41 @@ namespace SmartZip.Settings
             var row = logTable.SelectedItem as LogRow;
             detailRow.Height = row == null ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             detailCard.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
-            logDetail.Clear();
+            retryTask.IsEnabled = row != null && row.CanRetry;
+            copyTaskPath.IsEnabled = row != null && row.CanCopy;
+            string key = row == null ? null : row.Key;
+            if (detailKey != key)
+            {
+                detailKey = key;
+                taskDetailText.Text = "";
+                logDetail.ScrollToHome();
+                taskOutputs = new string[0];
+                openOutput.IsEnabled = false;
+            }
             if (row != null)
-                Send("detail", logGeneration, row.Index);
+                Send("detail", logGeneration, row.Key);
+        }
+
+        private void OpenTaskOutput()
+        {
+            var row = logTable.SelectedItem as LogRow;
+            if (row == null || taskOutputs.Length == 0)
+                return;
+            if (taskOutputs.Length == 1)
+            {
+                Send("open-output", row.Key, "1");
+                return;
+            }
+
+            var menu = new ContextMenu { PlacementTarget = openOutput, Placement = PlacementMode.Bottom };
+            for (int i = 0; i < taskOutputs.Length; i++)
+            {
+                string index = (i + 1).ToString(CultureInfo.InvariantCulture);
+                var item = new MenuItem { Header = Text(taskOutputs[i]) };
+                item.Click += (sender, args) => Send("open-output", row.Key, index);
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
         }
 
         private void SetStatus(string text)
@@ -746,9 +1093,13 @@ namespace SmartZip.Settings
 
         private sealed class LogRow
         {
-            internal string Index;
+            internal string Key;
+            internal string Source;
+            internal bool CanRetry;
+            internal bool CanCopy;
             public string Time { get; set; }
             public string File { get; set; }
+            public string Action { get; set; }
             public string Result { get; set; }
         }
 

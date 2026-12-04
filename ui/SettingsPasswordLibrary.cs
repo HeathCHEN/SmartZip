@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -14,17 +13,40 @@ namespace SmartZip.Settings
 {
     internal sealed partial class SettingsWindow
     {
-        private const int PasswordPreviewCount = 3;
-        private const double PasswordPageMinimumContentHeight = 450;
+        private const double PasswordPageMinimumContentHeight = 570;
+        private static readonly PasswordCategory AllPasswordCategories = new PasswordCategory("*", "全部");
+        private static readonly PasswordCategory UncategorizedPasswords = new PasswordCategory("", "未分类");
         private List<PasswordEntry> passwordEntries = new List<PasswordEntry>();
+        private List<PasswordCategory> passwordCategories = new List<PasswordCategory>();
         private readonly ListBox passwordList = new ListBox();
+        private readonly ComboBox passwordCategoryFilter = PasswordCategorySelector("密码分类筛选");
         private readonly TextBlock passwordCount = Hint("");
         private readonly TextBlock emptyPasswordList = Hint("还没有保存的密码");
-        private Button passwordListToggle;
+        private Button passwordExportButton;
+        private Button renamePasswordCategory;
+        private Button deletePasswordCategory;
         private FrameworkElement passwordPage;
         private Border passwordListCard;
-        private bool passwordListExpanded;
+        private Border passwordLockedCard;
+        private CheckBox passwordProtectionToggle;
+        private ComboBox passwordUnlockMode;
+        private FrameworkElement passwordUnlockModeRow;
+        private Button unlockPasswordLibrary;
+        private string passwordProtectionMode = "";
+        private bool passwordViewReady;
+        private bool passwordViewUnlocked;
         private bool passwordWritePending;
+        private bool passwordReloadAfterWrite;
+
+        private bool IsPasswordLibraryOpen
+        {
+            get { return activePage != null && ReferenceEquals(activePage.Content, passwordPage); }
+        }
+
+        private PasswordCategory SelectedPasswordCategory
+        {
+            get { return passwordCategoryFilter.SelectedItem as PasswordCategory ?? AllPasswordCategories; }
+        }
 
         private ScrollViewer PasswordScroll
         {
@@ -35,12 +57,15 @@ namespace SmartZip.Settings
         {
             var add = Button("新增密码", () => EditPassword(null));
             add.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            var import = Button("导入密码", ImportPasswords, "支持文本文件和旧版 SmartZip.ini。");
+            var import = Button("导入密码", ImportPasswords, "支持文本文件和旧版 SmartZip.ini。导入的密码归到「未分类」。");
+            passwordExportButton = Button("导出密码", ExportPasswords, "将全部密码保存为明文文本。分类可随完整配置导出。");
+            passwordExportButton.IsEnabled = false;
             var commands = new StackPanel { Orientation = Orientation.Horizontal };
             commands.Children.Add(add);
             commands.Children.Add(import);
+            commands.Children.Add(passwordExportButton);
 
-            var title = Text("密码列表", 16, FontWeights.SemiBold);
+            var title = Text("密码列表", 16, FontWeights.Medium);
             title.Tag = "section";
             AutomationProperties.SetName(title, title.Text);
             var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -52,6 +77,24 @@ namespace SmartZip.Settings
             toolbar.Children.Add(commands);
             toolbar.Children.Add(heading);
 
+            var categoryLabel = Text("分类");
+            categoryLabel.VerticalAlignment = VerticalAlignment.Center;
+            categoryLabel.Margin = new Thickness(0, 0, 8, 0);
+            passwordCategoryFilter.MinWidth = 112;
+            passwordCategoryFilter.MaxWidth = 168;
+            passwordCategoryFilter.ItemsSource = new[] { AllPasswordCategories, UncategorizedPasswords };
+            passwordCategoryFilter.SelectedIndex = 0;
+            var addCategory = Button("新增分类", () => EditPasswordCategory(null));
+            renamePasswordCategory = Button("重命名", () => EditPasswordCategory(SelectedPasswordCategory));
+            deletePasswordCategory = Button("删除分类", DeletePasswordCategory);
+            ToolTipService.SetShowOnDisabled(deletePasswordCategory, true);
+            var categoryBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(13, 0, 13, 9) };
+            categoryBar.Children.Add(categoryLabel);
+            categoryBar.Children.Add(passwordCategoryFilter);
+            categoryBar.Children.Add(addCategory);
+            categoryBar.Children.Add(renamePasswordCategory);
+            categoryBar.Children.Add(deletePasswordCategory);
+
             passwordList.Style = (Style)Application.Current.FindResource("PasswordList");
             AutomationProperties.SetName(passwordList, "已保存的密码");
             passwordList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(PasswordRowAction));
@@ -60,52 +103,55 @@ namespace SmartZip.Settings
             listBody.Children.Add(passwordList);
             listBody.Children.Add(emptyPasswordList);
 
-            passwordListToggle = Button("展开全部", () =>
-            {
-                passwordListExpanded = !passwordListExpanded;
-                UpdatePasswordPreview();
-                var scroll = PasswordScroll;
-                if (scroll != null)
-                    scroll.ScrollToTop();
-            });
-            passwordListToggle.Margin = new Thickness(0);
-            passwordListToggle.HorizontalAlignment = HorizontalAlignment.Center;
-            var footer = new Border {
-                BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(13, 5, 13, 5), Child = passwordListToggle
-            };
-            footer.SetBinding(VisibilityProperty, new Binding("Visibility") { Source = passwordListToggle });
-
             var listPanel = new DockPanel();
             DockPanel.SetDock(toolbar, Dock.Top);
             listPanel.Children.Add(toolbar);
-            DockPanel.SetDock(footer, Dock.Bottom);
-            listPanel.Children.Add(footer);
+            DockPanel.SetDock(categoryBar, Dock.Top);
+            listPanel.Children.Add(categoryBar);
             listPanel.Children.Add(new Border {
                 BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Child = listBody
             });
             passwordListCard = Card(listPanel);
-            passwordListCard.VerticalAlignment = VerticalAlignment.Top;
+            passwordCategoryFilter.SelectionChanged += (sender, args) => RefreshPasswordFilter();
+            RefreshPasswordFilter();
 
+            var protection = BuildPasswordProtection();
             var options = Section("密码管理设置",
-                Check("autoAddPass", "自动添加已用密码"),
-                Check("dynamicPassSort", "按使用次数排序"),
-                Number("autoRemovePass", "保留常用密码数", 3600, "0 表示关闭。需要开启自动添加或动态排序。"));
+                protection,
+                passwordUnlockModeRow,
+                Check("autoAddPass", "自动保存解压成功的密码",
+                    "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。"),
+                Check("dynamicPassSort", "优先尝试常用密码",
+                    "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。"),
+                Number("autoRemovePass", "密码库自动保留条数", 3600,
+                    "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。"));
 
-            var page = new DockPanel { MaxHeight = PasswordPageMinimumContentHeight };
+            var page = new DockPanel { Height = PasswordPageMinimumContentHeight };
             DockPanel.SetDock(options, Dock.Top);
             page.Children.Add(options);
-            page.Children.Add(passwordListCard);
+            unlockPasswordLibrary = Button("解锁密码库", UnlockPasswordLibrary);
+            unlockPasswordLibrary.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            var locked = new DockPanel { Margin = new Thickness(13) };
+            DockPanel.SetDock(unlockPasswordLibrary, Dock.Right);
+            locked.Children.Add(unlockPasswordLibrary);
+            locked.Children.Add(SettingLabel("密码库已锁定", "解锁后即可查看和管理已保存的密码。"));
+            passwordLockedCard = Card(locked);
+            passwordLockedCard.VerticalAlignment = VerticalAlignment.Top;
+            var listArea = new Grid();
+            listArea.Children.Add(passwordListCard);
+            listArea.Children.Add(passwordLockedCard);
+            page.Children.Add(listArea);
+            UpdatePasswordProtectionControls();
 
             var pageScroll = new ScrollViewer {
                 Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
-            // Keep the list virtualized while leaving room for the preview in short windows.
+            // Give the list a bounded viewport and keep it reachable in short windows.
             pageScroll.ScrollChanged += (sender, args) =>
             {
                 if (args.OriginalSource == pageScroll && args.ViewportHeightChange != 0)
-                    page.MaxHeight = Math.Max(args.ViewportHeight, PasswordPageMinimumContentHeight);
+                    page.Height = Math.Max(args.ViewportHeight, PasswordPageMinimumContentHeight);
             };
             passwordList.PreviewMouseWheel += (sender, args) =>
             {
@@ -119,35 +165,184 @@ namespace SmartZip.Settings
                     RoutedEvent = Mouse.MouseWheelEvent
                 });
             };
-            UpdatePasswordPreview();
             return pageScroll;
+        }
+
+        private FrameworkElement BuildPasswordProtection()
+        {
+            passwordProtectionToggle = CreateToggle("密码库保护", "开启后，加密保存密码库。使用时需要输入解锁密码。");
+            passwordProtectionToggle.Checked += ChangePasswordProtection;
+            passwordProtectionToggle.Unchecked += ChangePasswordProtection;
+
+            passwordUnlockMode = new ComboBox { MinWidth = 142, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            passwordUnlockMode.Items.Add("每次使用时解锁");
+            passwordUnlockMode.Items.Add("重启前保持解锁");
+            AutomationProperties.SetName(passwordUnlockMode, "解锁方式");
+            passwordUnlockMode.SelectionChanged += (sender, args) =>
+            {
+                if (!passwordViewUnlocked || passwordProtectionMode.Length == 0 || passwordUnlockMode.SelectedIndex < 0)
+                    return;
+                string mode = passwordUnlockMode.SelectedIndex == 1 ? "restart" : "ask";
+                if (mode != passwordProtectionMode)
+                    StartPasswordWrite("password-protection", mode);
+            };
+            var modeRow = new DockPanel();
+            DockPanel.SetDock(passwordUnlockMode, Dock.Right);
+            modeRow.Children.Add(passwordUnlockMode);
+            modeRow.Children.Add(SettingLabel("解锁方式", "可以每次使用时解锁，也可以保持解锁至 Windows 重启或注销。"));
+            passwordUnlockModeRow = modeRow;
+            return passwordProtectionToggle;
+        }
+
+        private void UpdatePasswordProtectionControls()
+        {
+            bool protectedLibrary = passwordProtectionMode.Length != 0;
+            bool available = passwordViewReady && !passwordWritePending;
+            passwordProtectionToggle.IsChecked = protectedLibrary;
+            passwordProtectionToggle.IsEnabled = available;
+            passwordUnlockModeRow.Visibility = protectedLibrary ? Visibility.Visible : Visibility.Collapsed;
+            passwordUnlockMode.SelectedIndex = passwordProtectionMode == "restart" ? 1 : 0;
+            passwordUnlockMode.IsEnabled = available && passwordViewUnlocked;
+            passwordListCard.Visibility = passwordViewReady && passwordViewUnlocked ? Visibility.Visible : Visibility.Collapsed;
+            passwordListCard.IsEnabled = available;
+            passwordLockedCard.Visibility = passwordViewReady && !passwordViewUnlocked ? Visibility.Visible : Visibility.Collapsed;
+            unlockPasswordLibrary.IsEnabled = available;
+        }
+
+        private void SetPasswordProtection(string mode, bool unlocked)
+        {
+            passwordProtectionMode = mode;
+            passwordViewReady = true;
+            passwordViewUnlocked = unlocked;
+            if (!unlocked)
+                LoadPasswordList(new[] { "passwords", "0" });
+            UpdatePasswordProtectionControls();
+        }
+
+        private void LeavePasswordLibrary()
+        {
+            Send("password-leave");
+            passwordReloadAfterWrite = passwordWritePending;
+            if (passwordProtectionMode.Length == 0 && !passwordWritePending)
+                return;
+            SetPasswordProtection(passwordProtectionMode, false);
+        }
+
+        private void EnterPasswordLibrary()
+        {
+            passwordViewReady = false;
+            UpdatePasswordProtectionControls();
+            if (!passwordWritePending)
+                Send("password-list");
+        }
+
+        private void ChangePasswordProtection(object sender, RoutedEventArgs args)
+        {
+            bool enabling = passwordProtectionMode.Length == 0;
+            if (!passwordViewReady || passwordWritePending || (passwordProtectionToggle.IsChecked == true) != enabling)
+                return;
+            passwordProtectionToggle.IsChecked = !enabling;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!IsPasswordLibraryOpen || passwordWritePending)
+                    return;
+                string password = PromptForVaultPassword(enabling ? "开启密码库保护" : "关闭密码库保护",
+                    enabling ? "请牢记解锁密码。忘记后，已加密的密码库无法恢复。" : "关闭后，密码库将以明文保存。请输入解锁密码确认。",
+                    enabling ? "开启保护" : "关闭保护", enabling);
+                if (password != null)
+                    StartPasswordWrite("password-protection", enabling ? "ask" : "", password);
+            }));
+        }
+
+        private void UnlockPasswordLibrary()
+        {
+            string password = PromptForVaultPassword("解锁密码库", "", "解锁", false);
+            if (password != null)
+                StartPasswordWrite("password-unlock", password);
+        }
+
+        private string PromptForVaultPassword(string title, string description, string confirm, bool settingPassword)
+        {
+            var content = new StackPanel();
+            if (description.Length != 0)
+                content.Children.Add(Hint(description));
+            var first = VaultPasswordField(content, "解锁密码");
+            var repeated = settingPassword ? VaultPasswordField(content, "确认解锁密码") : null;
+            if (!ShowEntryEditor(title, content, first, () =>
+            {
+                if (string.IsNullOrWhiteSpace(first.Password))
+                    return "请输入解锁密码。";
+                if (settingPassword && first.Password.Length < 8)
+                    return "请设置至少 8 个字符的解锁密码。";
+                if (repeated != null && repeated.Password != first.Password)
+                    return "两次输入的密码不一致。";
+                return null;
+            }, confirm))
+                return null;
+            return first.Password;
+        }
+
+        private static PasswordBox VaultPasswordField(Panel content, string label)
+        {
+            var caption = Text(label);
+            caption.Margin = new Thickness(0, content.Children.Count == 0 ? 0 : 10, 0, 0);
+            content.Children.Add(caption);
+            var input = new PasswordBox { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(8, 4, 8, 4), MinHeight = 32, MaxLength = 256 };
+            AutomationProperties.SetName(input, label);
+            content.Children.Add(input);
+            return input;
         }
 
         private void LoadPasswordList(string[] data)
         {
-            var entries = new List<PasswordEntry>();
-            for (int i = 2; i < data.Length; i += 2)
-                entries.Add(new PasswordEntry(data[i], data[i + 1]));
-
+            var selected = SelectedPasswordCategory;
             var scroll = passwordList.IsLoaded ? PasswordScroll : null;
             double offset = scroll == null ? 0 : scroll.VerticalOffset;
+            int categoryCount = int.Parse(data[1], System.Globalization.CultureInfo.InvariantCulture);
+            var categories = new List<PasswordCategory>(categoryCount);
+            var byId = new Dictionary<string, PasswordCategory> { { "", UncategorizedPasswords } };
+            int i = 2;
+            for (; i < 2 + categoryCount * 2; i += 2)
+            {
+                var category = new PasswordCategory(data[i], data[i + 1]);
+                categories.Add(category);
+                byId.Add(category.Id, category);
+            }
+
+            var entries = new List<PasswordEntry>();
+            for (; i < data.Length; i += 3)
+                entries.Add(new PasswordEntry(data[i], data[i + 1], byId[data[i + 2]]));
+
             passwordEntries = entries;
-            passwordCount.Text = string.Format("{0} 条密码", entries.Count);
-            emptyPasswordList.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            UpdatePasswordPreview();
-            if (passwordListExpanded && scroll != null && offset > 0)
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => scroll.ScrollToVerticalOffset(offset)));
+            passwordCategories = categories;
+            passwordExportButton.IsEnabled = entries.Count != 0;
+            passwordCategoryFilter.ItemsSource = new[] { AllPasswordCategories, UncategorizedPasswords }.Concat(categories).ToArray();
+            PasswordCategory restored;
+            passwordCategoryFilter.SelectedItem = byId.TryGetValue(selected.Id, out restored) ? restored : AllPasswordCategories;
+            RefreshPasswordFilter();
+            if (scroll != null && offset > 0 && SelectedPasswordCategory.Id == selected.Id)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    if (SelectedPasswordCategory.Id == selected.Id)
+                        scroll.ScrollToVerticalOffset(offset);
+                }));
         }
 
-        private void UpdatePasswordPreview()
+        private void RefreshPasswordFilter()
         {
-            bool hasMore = passwordEntries.Count > PasswordPreviewCount;
-            if (!hasMore)
-                passwordListExpanded = false;
-            passwordList.ItemsSource = !hasMore || passwordListExpanded
-                ? passwordEntries : passwordEntries.Take(PasswordPreviewCount).ToList();
-            passwordListToggle.Visibility = hasMore ? Visibility.Visible : Visibility.Collapsed;
-            passwordListToggle.Content = passwordListExpanded ? "收起" : "展开全部";
+            var category = SelectedPasswordCategory;
+            var visible = category == AllPasswordCategories ? passwordEntries : passwordEntries.Where(row => row.Category == category).ToList();
+            passwordList.ItemsSource = visible;
+            passwordCount.Text = string.Format("{0} 条密码", visible.Count);
+            emptyPasswordList.Text = category == AllPasswordCategories ? "还没有保存的密码" : "此分类没有密码";
+            emptyPasswordList.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool custom = category != AllPasswordCategories && category != UncategorizedPasswords;
+            renamePasswordCategory.IsEnabled = custom;
+            deletePasswordCategory.IsEnabled = custom && visible.Count == 0;
+            deletePasswordCategory.ToolTip = custom ? "只有空分类可以删除。" : "请选择自行创建的分类。";
+            var scroll = PasswordScroll;
+            if (scroll != null)
+                scroll.ScrollToTop();
         }
 
         private void PasswordRowAction(object sender, RoutedEventArgs args)
@@ -163,6 +358,17 @@ namespace SmartZip.Settings
             args.Handled = true;
         }
 
+        private static ComboBox PasswordCategorySelector(string automationName)
+        {
+            var selector = new ComboBox {
+                Style = (Style)Application.Current.FindResource("SettingsComboBox"),
+                ItemTemplate = (DataTemplate)Application.Current.FindResource("PasswordCategoryLabel")
+            };
+            TextSearch.SetTextPath(selector, "Name");
+            AutomationProperties.SetName(selector, automationName);
+            return selector;
+        }
+
         private void EditPassword(PasswordEntry entry)
         {
             bool adding = entry == null;
@@ -175,6 +381,15 @@ namespace SmartZip.Settings
 
             var content = new StackPanel();
             var input = EntryField(content, "密码", adding ? "" : entry.Value);
+            var initialCategory = adding ? SelectedPasswordCategory : entry.Category;
+            var categoryLabel = Text("分类");
+            categoryLabel.Margin = new Thickness(0, 10, 0, 0);
+            content.Children.Add(categoryLabel);
+            var category = PasswordCategorySelector("密码所属分类");
+            category.Margin = new Thickness(0, 6, 0, 0);
+            category.ItemsSource = new[] { UncategorizedPasswords }.Concat(passwordCategories).ToArray();
+            category.SelectedItem = initialCategory == AllPasswordCategories ? UncategorizedPasswords : initialCategory;
+            content.Children.Add(category);
             if (!ShowEntryEditor(adding ? "新增密码" : "修改密码", content, input, () =>
             {
                 string value = input.Text;
@@ -186,10 +401,45 @@ namespace SmartZip.Settings
                 return null;
             }))
                 return;
+            var selected = (PasswordCategory)category.SelectedItem;
             if (adding)
-                StartPasswordWrite("password-change", "add", input.Text);
-            else if (input.Text != entry.Value)
-                StartPasswordWrite("password-change", "replace", entry.Value, input.Text);
+                StartPasswordWrite("password-change", "add", input.Text, selected.Id);
+            else if (input.Text != entry.Value || selected.Id != entry.Category.Id)
+                StartPasswordWrite("password-change", "replace", entry.Value, input.Text, selected.Id);
+        }
+
+        private void EditPasswordCategory(PasswordCategory category)
+        {
+            var content = new StackPanel();
+            var input = EntryField(content, "分类名称", category == null ? "" : category.Name);
+            if (!ShowEntryEditor(category == null ? "新增分类" : "重命名分类", content, input, () =>
+            {
+                string name = input.Text.Trim();
+                if (name.Length == 0 || name.Length > 40 || name.Any(char.IsControl))
+                    return "请输入 1 到 40 个字符的分类名称。";
+                if (string.Equals(name, AllPasswordCategories.Name) || string.Equals(name, UncategorizedPasswords.Name) ||
+                    passwordCategories.Any(item => (category == null || item.Id != category.Id) &&
+                        string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
+                    return "这个分类名称已被使用。";
+                return null;
+            }))
+                return;
+
+            string value = input.Text.Trim();
+            if (category == null)
+                StartPasswordWrite("password-category-change", "add", value);
+            else if (value != category.Name)
+                StartPasswordWrite("password-category-change", "rename", category.Id, value);
+        }
+
+        private void DeletePasswordCategory()
+        {
+            var category = SelectedPasswordCategory;
+            if (!deletePasswordCategory.IsEnabled)
+                return;
+            if (MessageBox.Show(this, "删除空分类「" + category.Name + "」？", "删除分类", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                StartPasswordWrite("password-category-change", "delete", category.Id);
         }
 
         private void ImportPasswords()
@@ -199,17 +449,30 @@ namespace SmartZip.Settings
                 StartPasswordWrite("import", file.FileName);
         }
 
+        private void ExportPasswords()
+        {
+            var file = new SaveFileDialog {
+                Title = "导出明文密码", Filter = "密码列表文本|*.txt", FileName = "SmartZip-密码库.txt",
+                DefaultExt = ".txt", AddExtension = true, CheckPathExists = true
+            };
+            if (file.ShowDialog(this) == true)
+                Send("export-passwords", file.FileName);
+        }
+
         private void StartPasswordWrite(params string[] values)
         {
             passwordWritePending = true;
-            passwordListCard.IsEnabled = false;
+            UpdatePasswordProtectionControls();
             Send(values);
         }
 
         private void CompletePasswordWrite()
         {
             passwordWritePending = false;
-            passwordListCard.IsEnabled = true;
+            UpdatePasswordProtectionControls();
+            if (passwordReloadAfterWrite && IsPasswordLibraryOpen)
+                Send("password-list");
+            passwordReloadAfterWrite = false;
             SaveChanges();
         }
 
@@ -217,11 +480,26 @@ namespace SmartZip.Settings
         {
             public string Value { get; private set; }
             public string Uses { get; private set; }
+            public string CategoryName { get { return Category.Name; } }
+            internal PasswordCategory Category { get; private set; }
 
-            internal PasswordEntry(string value, string uses)
+            internal PasswordEntry(string value, string uses, PasswordCategory category)
             {
                 Value = value;
                 Uses = "使用 " + uses + " 次";
+                Category = category;
+            }
+        }
+
+        private sealed class PasswordCategory
+        {
+            public string Id { get; private set; }
+            public string Name { get; private set; }
+
+            internal PasswordCategory(string id, string name)
+            {
+                Id = id;
+                Name = name;
             }
         }
     }

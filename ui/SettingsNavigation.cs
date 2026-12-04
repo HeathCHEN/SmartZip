@@ -19,7 +19,7 @@ namespace SmartZip.Settings
         private readonly Dictionary<SettingsPage, Button> navigationItems = new Dictionary<SettingsPage, Button>();
         private readonly Dictionary<string, Expander> navigationGroups = new Dictionary<string, Expander>();
         private SettingsPage activePage;
-        private readonly TextBlock homeVersion = Text("当前版本", 16, FontWeights.SemiBold);
+        private readonly TextBlock homeVersion = Text("当前版本", 16, FontWeights.Medium);
         private readonly TextBox settingsSearch = new TextBox();
         private readonly ListBox searchResults = new ListBox();
         private readonly Popup searchPopup = new Popup();
@@ -92,20 +92,33 @@ namespace SmartZip.Settings
             return row;
         }
 
+        private Image CreateBrandIcon(double size)
+        {
+            var image = new Image {
+                Width = size, Height = size, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Source = brandIcon.Frames.OrderBy(frame => Math.Abs(frame.PixelWidth - size * 2)).First()
+            };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            return image;
+        }
+
         private void SelectPage(SettingsPage page)
         {
             if (page.Group.Length > 0)
                 navigationGroups[page.Group].IsExpanded = true;
             if (activePage == page)
                 return;
+            if (settingsReady && IsPasswordLibraryOpen)
+                LeavePasswordLibrary();
             if (activePage != null)
                 navigationItems[activePage].Tag = false;
             activePage = page;
             navigationItems[page].Tag = true;
             pageHost.Children.Clear();
             pageHost.Children.Add(page.Content);
-            if (ReferenceEquals(page.Content, passwordPage) && settingsReady && !passwordWritePending)
-                Send("password-list");
+            if (settingsReady && IsPasswordLibraryOpen)
+                EnterPasswordLibrary();
         }
 
         private void AddTitleBar(Grid shell)
@@ -114,9 +127,15 @@ namespace SmartZip.Settings
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(166) });
             title.ColumnDefinitions.Add(new ColumnDefinition());
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var brand = NavigationLabel(Title, "\uE7B8");
-            brand.Margin = new Thickness(15, 0, 0, 0);
-            brand.VerticalAlignment = VerticalAlignment.Center;
+            var brand = new StackPanel {
+                Orientation = Orientation.Horizontal, Margin = new Thickness(15, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            brand.Children.Add(CreateBrandIcon(20));
+            var brandTitle = Text(Title);
+            brandTitle.Margin = new Thickness(8, 0, 0, 0);
+            brandTitle.VerticalAlignment = VerticalAlignment.Center;
+            brand.Children.Add(brandTitle);
             title.Children.Add(brand);
 
             // var search = BuildSettingsSearch();
@@ -176,21 +195,24 @@ namespace SmartZip.Settings
             intro.Children.Add(chooser);
             var badge = new Border {
                 Width = 54, Height = 54, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromRgb(218, 234, 241)),
-                Margin = new Thickness(0, 0, 14, 0), Child = Glyph("\uE7B8", 27, "IconAccent")
+                Margin = new Thickness(0, 0, 14, 0), Child = CreateBrandIcon(36)
             };
             DockPanel.SetDock(badge, Dock.Left);
             intro.Children.Add(badge);
             var introText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            introText.Children.Add(Text("智能解压", 19, FontWeights.SemiBold));
+            introText.Children.Add(Text("智能解压", 19, FontWeights.Medium));
             introText.Children.Add(Hint("拖入压缩包，或选择文件开始解压。"));
             intro.Children.Add(introText);
             var hero = Card(intro);
             hero.Padding = new Thickness(15);
             hero.Margin = new Thickness(0, 0, 0, 13);
 
+            var display = Card(SettingRows(fields["compactSettings"]));
+            display.Margin = new Thickness(0, 0, 0, 13);
+
             var quickLinks = new UniformGrid { Columns = 3, Margin = new Thickness(6, 2, 6, 8) };
             var shortcuts = pages.Where(page => !page.IsSidebarFooter).GroupBy(page => page.Group)
-                .Select(group => group.First()).Concat(pages.Where(page => page.Title == "密码库" || page.Title == "日志"));
+                .Select(group => group.First()).Concat(pages.Where(page => page.Title == "密码库" || page.Title == "任务"));
             foreach (var page in shortcuts)
             {
                 var tile = new StackPanel();
@@ -208,10 +230,10 @@ namespace SmartZip.Settings
             }
             var quick = Section("快速访问", quickLinks);
             var toggles = Section("常用设置",
-                LinkedToggle("resultNotify", "解压结果通知"),
-                LinkedToggle("openFolderAfter", "解压后打开文件夹"),
-                LinkedToggle("copyTo", "复制解压结果"),
-                LinkedToggle("nesting", "解压嵌套压缩包"));
+                LinkedToggle("resultNotify", "显示处理结果和失败原因。"),
+                LinkedToggle("openFolderAfter", "打开解压或复制后的文件夹。"),
+                LinkedToggle("copyTo", "把解压结果另存一份。"),
+                LinkedToggle("nesting", "结果只有一个压缩包时继续解压。"));
 
             var cards = new Grid();
             cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -235,7 +257,7 @@ namespace SmartZip.Settings
                 if ((args.PreviousSize.Width >= 625) != (args.NewSize.Width >= 625))
                     arrange(args.NewSize.Width >= 625);
             };
-            return ScrollablePage("主页", BuildHomeVersion(), hero, cards);
+            return ScrollablePage("主页", BuildHomeVersion(), hero, display, cards);
         }
 
         private FrameworkElement BuildHomeVersion()
@@ -249,14 +271,18 @@ namespace SmartZip.Settings
                     Send("check-update");
             });
             homeUpdateButton.VerticalAlignment = VerticalAlignment.Center;
-            homeUpdateButton.Margin = new Thickness(12, 0, 0, 0);
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(homeUpdateButton);
+            actions.Children.Add(Button("导入配置", ImportConfiguration));
+            actions.Children.Add(Button("导出配置", ExportConfiguration, "备份设置、规则和密码库。未启用保护的密码库以明文备份。"));
 
             var versionInfo = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             versionInfo.Children.Add(homeVersion);
             versionInfo.Children.Add(homeUpdateStatus);
             var row = new DockPanel();
-            DockPanel.SetDock(homeUpdateButton, Dock.Right);
-            row.Children.Add(homeUpdateButton);
+            DockPanel.SetDock(actions, Dock.Right);
+            row.Children.Add(actions);
             row.Children.Add(versionInfo);
             var card = Card(row);
             card.Padding = new Thickness(15, 10, 15, 10);
@@ -264,14 +290,13 @@ namespace SmartZip.Settings
             return card;
         }
 
-        private FrameworkElement LinkedToggle(string key, string label)
+        private FrameworkElement LinkedToggle(string key, string description)
         {
-            var check = new CheckBox { Content = Text(label) };
-            check.Style = (Style)Application.Current.FindResource("ToggleSwitch");
+            var source = fields[key];
+            var check = CreateToggle(AutomationProperties.GetName(source), description);
             check.SetBinding(ToggleButton.IsCheckedProperty, new Binding("IsChecked") {
-                Source = fields[key], Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
             });
-            AutomationProperties.SetName(check, label);
             return check;
         }
 
@@ -287,13 +312,12 @@ namespace SmartZip.Settings
 
             var searchFrame = new Grid { MaxWidth = 475, Margin = new Thickness(8, 0, 15, 0), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(settingsSearch, "搜索设置");
-            settingsSearch.Padding = new Thickness(10, 4, 32, 4);
-            settingsSearch.Background = Brush("Surface");
+            settingsSearch.Padding = new Thickness(11, 4, 32, 4);
             searchFrame.Children.Add(settingsSearch);
             var placeholder = Hint("搜索设置");
             placeholder.IsHitTestVisible = false;
             placeholder.VerticalAlignment = VerticalAlignment.Center;
-            placeholder.Margin = new Thickness(11, 0, 0, 0);
+            placeholder.Margin = new Thickness(12, 0, 0, 0);
             searchFrame.Children.Add(placeholder);
             var icon = Glyph("\uE721", 14, "Muted");
             icon.IsHitTestVisible = false;
@@ -348,7 +372,8 @@ namespace SmartZip.Settings
         {
             string label = AutomationProperties.GetName(element);
             if (!string.IsNullOrEmpty(label) && (targets.Contains(element) || Equals(element.Tag, "section")))
-                searchIndex.Add(new SearchEntry(label, page, element, element.ToolTip as string ?? ""));
+                searchIndex.Add(new SearchEntry(label, page, element,
+                    AutomationProperties.GetHelpText(element) + " " + (element.ToolTip as string ?? "")));
             foreach (var child in LogicalTreeHelper.GetChildren(element).OfType<FrameworkElement>())
                 IndexSettings(child, page, targets);
         }

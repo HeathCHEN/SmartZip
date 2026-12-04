@@ -1,61 +1,172 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Keep the standard WPF text host so caret, selection, IME and automation share one template. -->
-    <Style TargetType="TextBox">
-        <Setter Property="MinHeight" Value="32"/>
-        <Setter Property="Padding" Value="10,4"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:SmartZip.Settings;assembly=SmartZip.Settings">
+    <!-- Input frame and compact spinner adapted from Microsoft WinUI (MIT). -->
+    <Style x:Key="NumberSpinButton" TargetType="RepeatButton">
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="12"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-        <Setter Property="Background" Value="{DynamicResource ControlFill}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlElevation}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
-                    <Grid>
-                        <Border x:Name="Face" CornerRadius="4" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        </Border>
-                        <Border x:Name="FocusLine" Height="2" Margin="2,0" CornerRadius="1"
-                                VerticalAlignment="Bottom" Background="{DynamicResource Accent}"
-                                Visibility="Collapsed" IsHitTestVisible="False"/>
-                    </Grid>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="ButtonFace" Background="Transparent" CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource ControlFillHover}"/>
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource SubtleHover}"/>
                         </Trigger>
-                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Face" Property="Background" Value="White"/>
-                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource ControlStroke}"/>
-                            <Setter TargetName="FocusLine" Property="Visibility" Value="Visible"/>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource SubtlePressed}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource TextDisabled}"/>
-                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource ControlFillDisabled}"/>
-                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource ControlStroke}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="BareTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-        <Setter Property="Background" Value="Transparent"/>
+    <Style TargetType="TextBox" BasedOn="{StaticResource FramedControl}">
+        <Setter Property="Padding" Value="11,4"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border Background="{TemplateBinding Background}">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                    <Grid Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Control x:Name="Frame" Grid.ColumnSpan="2" Template="{StaticResource ControlFrame}" Focusable="False"
+                                 Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                 BorderThickness="{TemplateBinding BorderThickness}"/>
+                        <Border x:Name="FocusEdge" Grid.ColumnSpan="2" Style="{StaticResource ControlBottomEdge}"
+                                BorderBrush="{DynamicResource Accent}" BorderThickness="0,0,0,2" Visibility="Collapsed"/>
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding BorderThickness}" Focusable="False"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                    </Border>
+                        <TextBlock x:Name="SpinIndicator" Grid.Column="1" Margin="0,0,8,0" Visibility="Collapsed"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
+                        <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
+                            <Border Background="#FCFCFC" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                    CornerRadius="8" Padding="4" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                                <StackPanel>
+                                    <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}"
+                                                  Content="&#xE70E;" AutomationProperties.Name="增加"/>
+                                    <RepeatButton x:Name="SpinDown" Style="{StaticResource NumberSpinButton}"
+                                                  Content="&#xE70D;" AutomationProperties.Name="减少"/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="local:SettingsNumberBox.HasSpinButtons" Value="True">
+                            <Setter TargetName="SpinIndicator" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ControlFillHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="White"/>
+                            <Setter TargetName="FocusEdge" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextDisabled}"/>
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ControlFillDisabled}"/>
+                            <Setter TargetName="SpinIndicator" Property="Foreground" Value="{DynamicResource TextDisabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Non-editable ComboBox template adapted from Microsoft WPF Fluent (MIT):
+         https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/Styles/ComboBox.xaml -->
+    <Style x:Key="SettingsComboBoxItem" TargetType="ComboBoxItem">
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Padding" Value="10,4"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Grid>
+                        <Border x:Name="ItemFace" Background="Transparent" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <Border x:Name="SelectedMark" Width="3" Height="16" HorizontalAlignment="Left"
+                                CornerRadius="2" Background="{DynamicResource Accent}" Visibility="Collapsed"
+                                IsHitTestVisible="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="ItemFace" Property="Background" Value="{DynamicResource SubtleHover}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SettingsComboBox" TargetType="ComboBox" BasedOn="{StaticResource FramedControl}">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionButtonFocusVisual}"/>
+        <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsComboBoxItem}"/>
+        <Setter Property="MaxDropDownHeight" Value="264"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton Style="{StaticResource ActionButton}" Padding="0" Focusable="False" IsTabStop="False"
+                                      Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+                        <Grid Margin="12,0,10,0" IsHitTestVisible="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Margin="0,0,8,0" VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="10"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE70D;"/>
+                        </Grid>
+                        <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" Placement="Bottom"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                               IsOpen="{TemplateBinding IsDropDownOpen}" VerticalOffset="4">
+                            <Border MinWidth="{TemplateBinding ActualWidth}" Padding="4" CornerRadius="8"
+                                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                                <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextDisabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="PasswordCategoryLabel">
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+    </DataTemplate>
 
     <!-- The rail keeps a stable hit area. Only the painted thumb and buttons expand. -->
     <Style TargetType="ScrollViewer">
