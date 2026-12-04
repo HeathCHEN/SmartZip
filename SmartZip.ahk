@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.6.0
-;@Ahk2Exe-SetProductVersion 4.10.6
+;@Ahk2Exe-SetFileVersion 4.10.7.0
+;@Ahk2Exe-SetProductVersion 4.10.7
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 29
-MainVersion := "4.10.6"
+MainVersion := "4.10.7"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/05 01:55:00"
 app := "SmartZip"
@@ -5103,7 +5103,7 @@ class ini
             logLevel: [0, "set"],
             nesting: [0, "set"],
             nestingMuilt: [0, "set"],
-            hideRunSize: [0x7FFFFFFFFFFFFFFF, "set"],
+            hideRunSize: [10, "set"],
             cmdLog: [0, "set"],
             dynamicPassSort: [1, "set"],
             test: [0, "set"],
@@ -5637,7 +5637,7 @@ IniCreate()
         ini.setWrite("successPercent", 90)
         ini.setWrite("logLevel", 0)
         ini.setWrite("cmdLog", 0)
-        ini.setWrite("hideRunSize", 10)
+        ini.setWrite("hideRunSize", ini.map.hideRunSize[1])
         ini.setWrite("parallel", 0)
         ini.setWrite("copyTo", 0)
         ini.setWrite("copyToDir")
