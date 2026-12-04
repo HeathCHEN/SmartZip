@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.10.0
-;@Ahk2Exe-SetProductVersion 4.10.10
+;@Ahk2Exe-SetFileVersion 4.10.11.0
+;@Ahk2Exe-SetProductVersion 4.10.11
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 29
-MainVersion := "4.10.10"
+buildVersion := 30
+MainVersion := "4.10.11"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/05 01:55:00"
 app := "SmartZip"
@@ -1902,13 +1902,10 @@ class SmartZip
 
         SplitPath(path, &name, &dir, &ext, &nameNoExt)
         targetExt := ""
-        for k, v in this.renameExtMap
+        if rule := this.FindExtensionRename(name, this.renameExtMap)
         {
-            if (k = ext)
-            {
-                targetExt := StrLower(v)
-                break
-            }
+            targetExt := StrLower(rule.target)
+            nameNoExt := SubStr(name, 1, -rule.length)
         }
         if !targetExt
         {
@@ -4227,19 +4224,24 @@ class SmartZip
         return args ? args " -r" : ""
     }
 
+    FindExtensionRename(name, extensions)
+    {
+        match := 0
+        for from, target in extensions
+        {
+            suffix := "." from
+            length := StrLen(suffix)
+            if (!match || length > match.length) && SubStr(name, -length) = suffix
+                match := { length: length, target: target }
+        }
+        return match
+    }
+
     RenameOutputName(name, isDir, extensions, rules, isArchive)
     {
-        SplitPath(name, , , &ext, &nameNoExt)
-        for ori, out in extensions
-        {
-            if !isDir && ext = ori
-            {
-                if this.IsArchiveExt(out) && !isArchive.Call()
-                    continue
-                name := nameNoExt "." out
-                break
-            }
-        }
+        if !isDir && (rule := this.FindExtensionRename(name, extensions))
+            && (!this.IsArchiveExt(rule.target) || isArchive.Call())
+            name := SubStr(name, 1, -rule.length) "." rule.target
         for needle, replaceText in rules.renameName
             if InStr(name, needle)
                 name := StrReplace(name, needle, replaceText)
@@ -5605,16 +5607,12 @@ IniCreate()
         ini.Write("wim", 3)
         ini.Write("exe", 4)
 
-        ini.Write("mp+3<--->mp3", 1, "renameExt")
-
         ini.Write("666666<--->", 1, "renameName")
 
         ini.Write("^[ 	]+<--->", 1, "renameExp")
         ini.Write("[ 	]+$<--->", 2)
 
         ini.Write(, 1, "excludeExt")
-
-        ini.Write(, 1, "excludeName")
 
         ini.Write(, 1, "deleteExp")
 
@@ -5704,9 +5702,12 @@ IniCreate()
 
 EnsureIniCoreDefaults()
 {
-    ;旧版/下载版 ini 可能只有 [set]，缺少扩展名和命令行判断规则，补齐但不覆盖已有配置
+    ; 旧版或下载版 ini 可能只有 [set]，为缺失的列表填入默认规则。
     for section, defaults in Map("ext", ["zip", "rar", "7z", "001", "cab", "bz2", "gz", "gzip", "tar"],
-        "extExp", ["^\d+$", "zi", "7", "z"], "extForOpen", ["iso", "apk", "wim", "exe"])
+        "extExp", ["^\d+$", "zi", "7", "z"], "extForOpen", ["iso", "apk", "wim", "exe"],
+        "excludeName", [".DS_Store", "__MACOSX", "Thumbs.db"],
+        "renameExt", ["mp+3<--->mp3", "MOV.bz2<--->zip", "MOV<--->zip", "pdf<--->rar", "7zz<--->7z",
+            "jpg<--->rar", "png<--->rar", "r32<--->rar", "txt<--->rar", "gif<--->rar", "mp4<--->zip"])
     {
         ; A blank first entry is kept when a user explicitly clears the list.
         try IniRead(ini.path, section, 1)

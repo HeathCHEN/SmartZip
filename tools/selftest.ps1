@@ -530,6 +530,41 @@ $oldGone = -not (Test-Path (Join-Path $d 'excl\666666foo.txt'))
 $ok = $r.Exited -and $renamed -and $oldGone
 Add-Result 'C17_rename_name' $ok ('foo.txt=' + $renamed + ' 原名不存在=' + $oldGone)
 
+$defaultFiles = New-Item -ItemType Directory -Path "$src\default_rules"
+$defaultMetadata = New-Item -ItemType Directory -Path "$defaultFiles\__MACOSX"
+Copy-Item "$arch\zip_folder.zip" "$defaultFiles\wrapped.mOv.BZ2"
+Set-Content "$defaultFiles\track.mp+3" 'audio'
+Set-Content "$defaultFiles\plain.pdf" 'document'
+Set-Content "$defaultFiles\.DS_Store" 'metadata'
+Set-Content "$defaultFiles\Thumbs.db" 'metadata'
+Set-Content "$defaultMetadata\resource.txt" 'metadata'
+$defaultArchive = "$arch\default_rules.zip"
+& $sz7 a -tzip $defaultArchive "$defaultFiles\*" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw '无法创建默认规则测试压缩包' }
+
+$appIni = Join-Path $app 'SmartZip.ini'
+$withoutRuleSections = [regex]::Replace($script:baseIni, '(?ms)^\[(?:excludeName|renameExt)\]\r?\n.*?(?=^\[|\z)', '')
+try {
+    foreach ($case in @('C52_default_rules', 'C53_cleared_rules')) {
+        $applyDefaults = $case -eq 'C52_default_rules'
+        $config = $withoutRuleSections
+        if (!$applyDefaults) {
+            $config = $config.TrimEnd() + $nl + (@('[excludeName]', '1=', '[renameExt]', '1=', '') -join $nl)
+        }
+        [IO.File]::WriteAllText($appIni, $config, $enc)
+        $d = New-Case $case
+        $r = Invoke-Sz @('x', '--layout=direct', '--nested=off', ('--output="' + $d + '"'), $defaultArchive) $d
+        $expected = if ($applyDefaults) { @('plain.pdf', 'track.mp3', 'wrapped.zip') }
+            else { @('.DS_Store', '__MACOSX', 'plain.pdf', 'Thumbs.db', 'track.mp+3', 'wrapped.mOv.BZ2') }
+        $actual = @(Get-ChildItem -LiteralPath $d -Force | ForEach-Object Name)
+        $equal = $actual.Count -eq $expected.Count -and !(Compare-Object -ReferenceObject $expected -DifferenceObject $actual)
+        Add-Result $case ($r.Exited -and $equal -and ((Get-LogStatus $r.Log) -eq '成功')) ('输出=' + ($actual -join ', '))
+    }
+}
+finally {
+    Reset-AppIni
+}
+
 # C18 corrupt zip
 Run-FailCase 'C18_corrupt_zip' "$arch\corrupt.zip"
 
