@@ -459,9 +459,16 @@ namespace SmartZip.Settings
             var toolbar = ButtonRow(Button("清除筛选", () => search.Clear()),
                 Button("清空历史", () => Send("clear-log")),
                 Button("打开日志文件", () => Send("open", "log")));
+            foreach (Button button in toolbar.Children)
+                button.VerticalAlignment = VerticalAlignment.Top;
             toolbar.Children.Insert(0, LabeledTool(limitLabel, limit, limitDescription));
             toolbar.Children.Insert(1, LabeledTool("搜索", search));
-            logPane.Children.Add(toolbar);
+            var toolbarPanel = new StackPanel();
+            toolbarPanel.Children.Add(toolbar);
+            var limitHint = SettingDescription(limitDescription);
+            limitHint.Margin = new Thickness(0, 0, 0, 6);
+            toolbarPanel.Children.Add(limitHint);
+            logPane.Children.Add(toolbarPanel);
 
             logTable.AutoGenerateColumns = false;
             logTable.IsReadOnly = true;
@@ -759,17 +766,16 @@ namespace SmartZip.Settings
 
         private FrameworkElement LabeledTool(string label, Control field, string description = null)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var row = new StackPanel {
+                Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 0, 8, 6)
+            };
             var text = description == null ? Text(label) : SettingTitle(label, description);
             text.Margin = new Thickness(0, 0, 6, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(text);
             row.Children.Add(field);
-            var tool = new StackPanel { Margin = new Thickness(0, 0, 8, 6) };
-            tool.Children.Add(row);
-            if (description != null)
-                tool.Children.Add(SettingDescription(description));
-            return tool;
+            return row;
         }
 
         private static Button Button(string label, Action click, string tip = null)
