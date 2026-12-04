@@ -5,12 +5,12 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.2.0.0
-;@Ahk2Exe-SetProductVersion 4.10.1
+;@Ahk2Exe-SetProductVersion 4.10.2
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 26
-MainVersion := "4.10.1"
+buildVersion := 27
+MainVersion := "4.10.2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/04 18:30:00"
+buileTime := "2026/12/04 18:50:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -148,6 +148,7 @@ class SmartZip
         this.copyCleanupText := ""
         this.deletedAfterCopy := Map()
         this.resultNotify := 1
+        this.openFolderAfter := 0
         this.mojibakeSkippedCopy := false
         this.stageList := []
         this.copySucceeded := false
@@ -306,6 +307,7 @@ class SmartZip
             this.delAfterCopy := ini.delAfterCopy = "" ? 0 : Integer(ini.delAfterCopy)
             this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
             this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
+            this.openFolderAfter := ini.openFolderAfter = "" ? 0 : Integer(ini.openFolderAfter)
         }
 
         try
@@ -343,6 +345,13 @@ class SmartZip
         ;解压结束后统一给一个结果通知，包含最终走到哪一步
         if !this.worker && this.to = "x" && this.resultNotify && !this.multiSpawned
             this.ShowResultNotify()
+
+        ;按设置打开压缩包所在的文件夹（多文件并行时只由父进程开一次，避免弹一堆窗口）
+        if !this.worker && !this.multiSpawned && this.to = "x" && this.openFolderAfter && this.successCount > 0
+        {
+            if this.defaultDir && DirExist(this.defaultDir)
+                try Run('explorer.exe "' this.defaultDir '"')
+        }
 
         this.isRunning := false
         if this.worker
@@ -941,6 +950,7 @@ class SmartZip
         this.delAfterCopy := ini.delAfterCopy = "" ? 0 : Integer(ini.delAfterCopy)
         this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
         this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
+        this.openFolderAfter := ini.openFolderAfter = "" ? 0 : Integer(ini.openFolderAfter)
         this.winrarFallback := ini.winrarFallback = "" ? 1 : Integer(ini.winrarFallback)
         this.winrarDir := RelativePath(ini.winrarDir || "")
         this.bsdtarFallback := ini.bsdtarFallback = "" ? 1 : Integer(ini.bsdtarFallback)
@@ -4373,6 +4383,7 @@ Setting()
     GuiCheckBox("autoAddPass", ini.autoAddPass, "自动添加密码", "在7-Zip输入密码框选中显示密码保存")
     GuiCheckBox("resultNotify", ini.resultNotify, "解压结果通知", "解压结束或失败后弹框显示最终结果和处理过程`n失败详情会合并到这个弹框里", "x+190 yp")
     GuiCheckBox("dynamicPassSort", ini.dynamicPassSort, "密码动态排序", "把使用次数最多的排在前面")
+    GuiCheckBox("openFolderAfter", ini.openFolderAfter, "解压完打开所在文件夹", "整次解压成功后，用资源管理器打开压缩包所在的文件夹（勾选「解压路径」时打开那个路径）", "x+190 yp")
     GuiUpDownEdit("autoRemovePass", "删除非常用密码", ini.autoRemovePass, , "为0时禁用`n密码总数超过值的部分会被删除`n需要启用上面两项任意一项")
     pwdImportBtn := set.AddButton("xs", "从文本文件中导入密码")
     pwdImportBtn.OnEvent("Click", pwdImport)
@@ -4920,6 +4931,7 @@ class ini
             autoRemovePass: [0, "set"],
             autoAddPass: [0, "set"],
             resultNotify: [1, "set"],
+            openFolderAfter: [0, "set"],
             autoUpdate: [1, "set"],
             parallel: [0, "set"],
             copyTo: [0, "set"],
@@ -5286,6 +5298,7 @@ IniCreate()
         ini.setWrite("delWhenHasPass", 0)
         ini.setWrite("autoAddPass", 0)
         ini.setWrite("resultNotify", 1)
+        ini.setWrite("openFolderAfter", 0)
         ini.setWrite("autoUpdate", 1)
         ini.setWrite("dynamicPassSort", 1)
         ini.setWrite("autoRemovePass", 0)
@@ -5383,6 +5396,8 @@ IniCreate()
     {
         if ini.Read("resultNotify", , "set") = ""
             ini.setWrite("resultNotify", 1)
+        if ini.Read("openFolderAfter", , "set") = ""
+            ini.setWrite("openFolderAfter", 0)
         if ini.Read("autoUpdate", , "set") = ""
             ini.setWrite("autoUpdate", 1)
         if ini.Read("parallel", , "set") = ""
