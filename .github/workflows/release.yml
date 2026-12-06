@@ -23,7 +23,7 @@ jobs:
           choco install 7zip -y --no-progress
           if (!(Test-Path 'C:\Program Files\7-Zip')) { throw '7-Zip install failed' }
 
-      - name: Validate version
+      - name: Validate version and release notes
         shell: pwsh
         run: |
           $source = Get-Content SmartZip.ahk -Raw
@@ -35,9 +35,12 @@ jobs:
             $tag = $env:GITHUB_REF_NAME.TrimStart('v')
             if ($tag -ne $version) { throw "Tag '$tag' does not match MainVersion '$version'" }
           }
+          $notes = Join-Path $env:RUNNER_TEMP 'smartzip-release-notes.md'
+          .\tools\get-release-notes.ps1 -Version $version | Set-Content -LiteralPath $notes -Encoding UTF8
           "VERSION=$version" >> $env:GITHUB_ENV
           "MAIN=$main" >> $env:GITHUB_ENV
           "BUILD=$build" >> $env:GITHUB_ENV
+          "RELEASE_NOTES=$notes" >> $env:GITHUB_ENV
 
       - name: Check existing release
         id: check
@@ -77,4 +80,4 @@ jobs:
           name: "SmartZip v${{ env.VERSION }}"
           files: ${{ env.ASSET }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          body_path: ${{ env.RELEASE_NOTES }}
