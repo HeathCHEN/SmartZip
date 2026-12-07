@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.21.0
-;@Ahk2Exe-SetProductVersion 4.10.21
+;@Ahk2Exe-SetFileVersion 4.10.22.0
+;@Ahk2Exe-SetProductVersion 4.10.22
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 35
-MainVersion := "4.10.21"
+buildVersion := 36
+MainVersion := "4.10.22"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 02:00:00"
+buileTime := "2026/12/08 02:20:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -387,6 +387,7 @@ class SmartZip
         this.outputs := []
         this.usedPasses := []
         this.resultPasswords := Map()
+        this.taskPassword := ""
         this.copied := Map()
         this.copiedTo := Map()
         this.copySkipped := Map()
@@ -679,6 +680,8 @@ class SmartZip
 
             this.AddStep("移动: " outFile)
             this.AddOutput(archiveFolder ? archiveFolder : outFile)
+            if extractedPassword != ""
+                this.taskPassword := extractedPassword
             if this.resultNotify && !this.worker && !this.vaultProtected && extractedPassword != ""
                 this.resultPasswords[extractedPassword] := true
             if !loopPath
@@ -818,6 +821,7 @@ class SmartZip
                                     {
                                         this.error := 0
                                         matchedPassword := this.AddPass(n, loopPath != "")
+                                        this.taskPassword := matchedPassword
                                         pass := ' -p"' matchedPassword '"'
                                         this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
                                         this.PassGuiClose()
@@ -865,6 +869,7 @@ class SmartZip
                     if i
                     {
                         matchedPassword := this.AddPass(i, loopPath != "")
+                        this.taskPassword := matchedPassword
                         pass := ' -p"' matchedPassword '"'
                         this.AddStep("密码匹配: 7-Zip")
                     }
@@ -916,7 +921,11 @@ class SmartZip
 
                 success := IsSuccess()
                 if success
+                {
                     extractedPassword := matchedPassword
+                    if matchedPassword != ""
+                        this.taskPassword := matchedPassword
+                }
                 if success && part = -1
                 {
                     if loopPath
@@ -935,6 +944,8 @@ class SmartZip
             {
                 if this.needPass = 0
                     extractedPassword := ""
+                if extractedPassword != ""
+                    this.taskPassword := extractedPassword
                 if part != -1
                     return
                 if loopPath
@@ -4527,7 +4538,7 @@ class SmartZip
         return { id: SubStr(StrGet(id, "UTF-16"), 2, 36), owner: pid, token: this.TaskProcessToken(pid),
             time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: sources[1], action: action,
             codePage: SubStr(this.codePage, 7), options: this.commandOptions.args, sources: sources, outputs: [], result: result,
-            order: order, files: 0, size: 0, steps: [] }
+            order: order, files: 0, size: 0, steps: [], passwordUsed: false, password: "", passwordMode: "" }
     }
 
     TaskProcessToken(pid)
@@ -4621,6 +4632,52 @@ class SmartZip
             try FileAppend("`n" this.FormatTaskStep(entry, value), path, "UTF-8")
     }
 
+    RecordTaskPassword(entry)
+    {
+        password := this.taskPassword
+        if !password
+            for value in this.resultPasswords
+            {
+                password := value
+                break
+            }
+        if !password
+            return
+        entry.passwordUsed := true
+        if !this.vaultProtected || !this.vaultCredential
+            return
+        try
+        {
+            sealed := this.SealTaskPassword(password)
+            if sealed && sealed.data
+            {
+                entry.password := sealed.data
+                entry.passwordMode := sealed.mode
+            }
+        }
+    }
+
+    SealTaskPassword(password)
+    {
+        vault := PasswordVault.Read()
+        block := PasswordVault.Seal(password, this.vaultCredential, vault.mode)
+        data := ""
+        for line in StrSplit(block, Chr(10), Chr(13))
+            if RegExMatch(line, "^data\d+=(.*)$", &field)
+                data .= field[1]
+        return { data: data, mode: vault.mode }
+    }
+
+    RevealTaskPassword(entry, masterPassword)
+    {
+        if !entry.password
+            throw Error("此任务没有记录可显示的解压密码。")
+        block := "[passwordVault]" Chr(13) Chr(10) "version=1" Chr(13) Chr(10) "mode=" (entry.passwordMode || "ask") Chr(13) Chr(10) "data1=" entry.password Chr(13) Chr(10)
+        vault := PasswordVault.Parse(block)
+        credential := PasswordVault.Unlock(vault, masterPassword)
+        return PasswordVault.Open(vault, credential)
+    }
+
     FinishTask(result := "")
     {
         if !(entry := this.currentLog)
@@ -4647,6 +4704,7 @@ class SmartZip
         else
             entry.result := "成功"
 
+        this.RecordTaskPassword(entry)
         this.currentLog := ""
         this.completedEntry := entry
         try this.CommitTask(entry)
@@ -4876,6 +4934,8 @@ class SmartZip
     FormatLogDetail(entry)
     {
         s := "时间: " entry.time "`n操作: " this.TaskAction(entry) "`n状态: " (entry.result ? entry.result : "成功")
+        if (entry.password || entry.passwordUsed)
+            s .= "`n密码: ***"
         for option in entry.options
             s .= "`n参数: " option
         for path in entry.sources.Length ? entry.sources : [entry.file]
@@ -4945,6 +5005,12 @@ class SmartZip
                 text .= "  进程: " entry.owner " " entry.token "`n  顺序: " entry.order "`n"
             if entry.codePage
                 text .= "  代码页: " entry.codePage "`n"
+            if entry.passwordUsed
+                text .= "  密码使用: 1`n"
+            if entry.password
+                text .= "  密码: " entry.password "`n"
+            if entry.passwordMode
+                text .= "  密码模式: " entry.passwordMode "`n"
             for option in entry.options
                 text .= "  参数: " option "`n"
             for path in entry.sources
@@ -4966,7 +5032,8 @@ class SmartZip
             return ""
         lines := StrSplit(block, "`n", "`r")
         entry := { time: "-", file: "（无法解析的记录）", result: "", action: "", id: "", key: "",
-            codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [] }
+            codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [],
+            passwordUsed: false, password: "", passwordMode: "" }
         if RegExMatch(lines[1], "^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*(.*)$", &m)
         {
             entry.time := m[1], entry.file := m[2]
@@ -4994,6 +5061,12 @@ class SmartZip
                     entry.options.Push(field[1])
                 else if entry.id && RegExMatch(line, "^  (输入|产物): (.*)$", &field) && this.IsTaskPath(field[2])
                     (field[1] = "输入" ? entry.sources : entry.outputs).Push(field[2])
+                else if entry.id && RegExMatch(line, "^  密码使用: 1$")
+                    entry.passwordUsed := true
+                else if entry.id && RegExMatch(line, "^  密码: ([A-Za-z0-9+/=]+)$", &field)
+                    entry.password := field[1]
+                else if entry.id && RegExMatch(line, "^  密码模式: (ask|restart)$", &field)
+                    entry.passwordMode := field[1]
                 else if Trim(line)
                     entry.steps.Push(Trim(line))
             }

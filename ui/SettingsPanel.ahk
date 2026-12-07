@@ -225,10 +225,23 @@ class SettingsPanel extends SmartZipWindowConnection
                 if args[2] = this.generation && this.logRows.Has(args[3])
                 {
                     entry := this.logRows[args[3]]
-                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry)]
+                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), entry.password ? "1" : "0"]
                     message.Push(entry.outputs*)
                     this.Send(message*)
                 }
+            case "show-task-password":
+                if this.logRows.Has(args[2])
+                {
+                    try
+                    {
+                        password := this.zip.RevealTaskPassword(this.logRows[args[2]], args[3])
+                        this.Send("task-password", password)
+                    }
+                    catch as err
+                        this.Send("notice", err.Message)
+                }
+                else
+                    this.Send("status", "这条任务记录已移出列表")
             case "retry-task", "open-output", "copy-task-path":
                 if this.logRows.Has(args[2])
                     this.HandleTaskAction(args[1], this.logRows[args[2]], args.Has(3) ? args[3] : "")

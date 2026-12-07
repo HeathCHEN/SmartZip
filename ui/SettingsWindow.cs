@@ -63,11 +63,13 @@ namespace SmartZip.Settings
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
         private TextBlock taskEmpty;
+        private Button showPassword;
         private Button retryTask;
         private Button openOutput;
         private Button copyTaskPath;
         private string detailKey;
         private string[] taskOutputs = new string[0];
+        private bool taskHasPassword;
         private string logGeneration = "";
         private string[] taskSnapshot = new string[0];
         private bool updatingLogs;
@@ -527,6 +529,9 @@ namespace SmartZip.Settings
             logDetail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             logDetail.BorderThickness = new Thickness(0);
             AutomationProperties.SetName(logDetail, "任务明细");
+            showPassword = Button("显示密码", ShowTaskPassword,
+                "输入密码库解锁密码后显示此任务使用的密码");
+            showPassword.Visibility = Visibility.Collapsed;
             retryTask = Button("重试", () =>
             {
                 var row = logTable.SelectedItem as LogRow;
@@ -545,7 +550,7 @@ namespace SmartZip.Settings
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 0, SystemParameters.VerticalScrollBarWidth, 0)
             };
-            foreach (var button in new[] { retryTask, openOutput, copyTaskPath })
+            foreach (var button in new[] { showPassword, retryTask, openOutput, copyTaskPath })
             {
                 button.MinHeight = 28;
                 button.FontSize = 13;
@@ -925,9 +930,15 @@ namespace SmartZip.Settings
                     {
                         if (taskDetailText.Text != data[3])
                             taskDetailText.Text = data[3];
-                        taskOutputs = data.Skip(4).ToArray();
+                        taskHasPassword = data.Length > 4 && data[4] == "1";
+                        showPassword.Visibility = taskHasPassword ? Visibility.Visible : Visibility.Collapsed;
+                        taskOutputs = data.Skip(5).ToArray();
                         openOutput.IsEnabled = taskOutputs.Length > 0;
                     }
+                    break;
+                case "task-password":
+                    MessageBox.Show(this, "此任务使用的密码：\n\n" + data[1], "任务密码",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 case "import-preview":
                     if (MessageBox.Show(this, "请确认首行文字显示正常。首行用于校验编码，导入会从第二行开始。\n\n" + data[1],
@@ -1079,10 +1090,23 @@ namespace SmartZip.Settings
                 taskDetailText.Text = "";
                 logDetail.ScrollToHome();
                 taskOutputs = new string[0];
+                taskHasPassword = false;
+                showPassword.Visibility = Visibility.Collapsed;
                 openOutput.IsEnabled = false;
             }
             if (row != null)
                 Send("detail", logGeneration, row.Key);
+        }
+
+        private void ShowTaskPassword()
+        {
+            var row = logTable.SelectedItem as LogRow;
+            if (row == null || !taskHasPassword)
+                return;
+            string password = PromptForVaultPassword("显示任务密码",
+                "请输入密码库解锁密码以显示此任务使用的密码。", "显示", false);
+            if (password != null)
+                Send("show-task-password", row.Key, password);
         }
 
         private void OpenTaskOutput()

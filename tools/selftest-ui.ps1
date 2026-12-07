@@ -309,6 +309,20 @@ try {
             $open = Find-Element $settings '打开产物' 'Button'
             $open -and $open.Current.IsEnabled
         } '任务明细未加载解压产物'
+        $show = Wait-Ui { Find-Element $settings '显示密码' 'Button' } '任务明细没有显示密码按钮'
+        Use-Button $settings '显示密码'
+        $reveal = Wait-Window '显示任务密码'
+        Enter-Password $reveal '解锁密码' $vaultPassword
+        Use-Button $reveal '显示'
+        $message = Wait-Window '任务密码'
+        $elements = $message.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        $found = $false
+        foreach ($element in $elements) {
+            if ($element.Current.Name -match [regex]::Escape($archivePassword)) { $found = $true }
+        }
+        if (!$found) { throw '任务密码窗口没有显示原始密码' }
+        Save-Window $message 'smartzip-task-password.png'
+        Close-NativeDialog $message
         Save-Window $settings 'smartzip-tasks.png'
     }
 
