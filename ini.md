@@ -29,6 +29,8 @@
 | autoAddPass  | set | 2.20(13) | 0 | 自动新增使用过的密码
 | dynamicPassSort  | set | 2.20(13) | 0 | 密码动态排序 | 使用次数多的密码会排在前面
 | autoRemovePass  | set | 2.21(14) | 0 | 自动移除密码 | 0禁用,`密码总数>值`时自动移除
+| passProbe  | set | 4.10.25 | 1 | 并发试密码 | 同时启动多个 7-Zip 进程试密码；0 为逐个测试
+| passProbeThreads  | set | 4.10.25 | 0 | 并发试密码的并发数 | 0 为自动（按 CPU 核数，最多 8），1-16 为固定并发数；关闭 passProbe 时无效
 | resultNotify  | set | 3.5(70) | 1 | 解压结束或失败后弹框显示最终结果和处理过程 | 处理过程按解压/改名/嵌套解压/复制描述，失败详情会合并显示
 | autoUpdate  | set | 3.5(88) | 1 | 启动时自动检查更新 | 从 GitHub Releases 检查，下载后自动安装并重启
 | targetDir  | set | 2.21(14) |  | 设置解压的目标目录 | 为空时为第一个文件所在的目录

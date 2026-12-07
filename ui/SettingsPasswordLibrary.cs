@@ -116,6 +116,15 @@ namespace SmartZip.Settings
             RefreshPasswordFilter();
 
             var protection = BuildPasswordProtection();
+            var probeToggle = (CheckBox)Check("passProbe", "并发试密码",
+                "同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。");
+            var probeThreads = CreateNumber("passProbeThreads", 16);
+            probeThreads.VerticalAlignment = VerticalAlignment.Center;
+            var probeThreadsRow = Row("并发数",
+                "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发试密码」时此项无效。", probeThreads);
+            probeToggle.Checked += (sender, args) => probeThreads.IsEnabled = true;
+            probeToggle.Unchecked += (sender, args) => probeThreads.IsEnabled = false;
+            probeThreads.IsEnabled = probeToggle.IsChecked == true;
             var options = Section("密码管理设置",
                 protection,
                 passwordUnlockModeRow,
@@ -123,6 +132,8 @@ namespace SmartZip.Settings
                     "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。"),
                 Check("dynamicPassSort", "优先尝试常用密码",
                     "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。"),
+                probeToggle,
+                probeThreadsRow,
                 Number("autoRemovePass", "密码库自动保留条数", 3600,
                     "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。"));
 

@@ -181,6 +181,8 @@ class SmartZip
         this.error := false
         this.notLoopPass := ""
         this.parallel := 1
+        this.passProbe := 1
+        this.passProbeThreads := 0
         this.copyTo := 0
         this.copyToDir := ""
         this.delAfterCopy := 0
@@ -421,6 +423,8 @@ class SmartZip
             if this.to = "x"
             {
                 this.parallel := Max(0, Integer(ini.parallel || 0))
+                this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
+                this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
                 this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
             }
             switch this.to
@@ -1154,6 +1158,8 @@ class SmartZip
         this.extractToSameNameFolder := ini.extractToSameNameFolder = "1"
         this.succesSpercent := ini.successPercent
         this.autoRemovePass := ini.autoRemovePass
+        this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
+        this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
         this.parallel := Max(0, Integer(ini.parallel || 0))
         this.copyTo := Integer(ini.copyTo || 0)
         this.copyToDir := RelativePath(ini.copyToDir || "")
@@ -1843,6 +1849,10 @@ class SmartZip
         ;worker 或多选并行的子进程已经在跑多个包，再叠加并发会开出一堆 7z，直接退回串行
         if this.worker || this.queuedTaskId
             return 1
+        if !this.passProbe
+            return 1
+        if this.passProbeThreads > 0
+            return Min(this.passProbeThreads, 16)
         cores := 1
         envCores := EnvGet("NUMBER_OF_PROCESSORS")
         if IsInteger(envCores)
@@ -2021,7 +2031,7 @@ class SmartZip
                 if this.passGui && (A_TickCount - lastGui > 120)
                 {
                     lastGui := A_TickCount
-                    this.passGui.txt.Value := "已完成 " done " / " total "（并发 " limit "，引擎：" engine "）"
+                    this.passGui.txt.Value := "已完成 " done " / " total "（" (limit = 1 ? "逐个" : "并发 " limit) "，引擎：" engine "）"
                     this.passGui.bar.Value := Round(done / total * 100)
                 }
             }
@@ -5472,6 +5482,8 @@ class ini
             hideRunSize: [10, "set"],
             cmdLog: [0, "set"],
             dynamicPassSort: [1, "set"],
+            passProbe: [1, "set"],
+            passProbeThreads: [0, "set"],
             test: [0, "set"],
             partSkip: [0, "set"],
             autoRemovePass: [0, "set"],
@@ -6120,6 +6132,8 @@ IniCreate()
         ini.setWrite("openFolderAfter", 0)
         ini.setWrite("autoUpdate", 1)
         ini.setWrite("dynamicPassSort", 1)
+        ini.setWrite("passProbe", 1)
+        ini.setWrite("passProbeThreads", 0)
         ini.setWrite("autoRemovePass", 0)
         ini.setWrite("targetDir")
         ini.setWrite("test", 0)
