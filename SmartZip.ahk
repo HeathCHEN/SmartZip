@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.24.0
-;@Ahk2Exe-SetProductVersion 4.10.24
+;@Ahk2Exe-SetFileVersion 4.10.25.0
+;@Ahk2Exe-SetProductVersion 4.10.25
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 38
-MainVersion := "4.10.24"
+MainVersion := "4.10.25"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/08 03:00:00"
 app := "SmartZip"
@@ -848,10 +848,12 @@ class SmartZip
                         break
                 }
 
-                this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' i '"')
+                ;并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+                probe := this.FindPasswordParallel(path, this.password)
 
-                if this.continue
+                if probe.continue
                 {
+                    this.continue := true
                     if this.TryWinRAR(path, tmpDir, pass, &extractedPassword)
                     {
                         FallbackSuccess()
@@ -864,17 +866,17 @@ class SmartZip
                     return
                 }
 
-                if !this.error
+                this.error := !probe.password
+                if probe.password
                 {
-                    if i
-                    {
-                        matchedPassword := this.AddPass(i, loopPath != "")
-                        this.taskPassword := matchedPassword
-                        pass := ' -p"' matchedPassword '"'
-                        this.AddStep("密码匹配: 7-Zip")
-                    }
-                    break
+                    matchedPassword := this.AddPass(probe.password, loopPath != "")
+                    this.taskPassword := matchedPassword
+                    pass := ' -p"' matchedPassword '"'
+                    this.AddStep("密码匹配: 7-Zip")
                 }
+                else if probe.reason
+                    this.SetFail(probe.reason)
+                break
             }
 
             if this.error && !this.failReason
@@ -1831,6 +1833,244 @@ class SmartZip
             return
         try this.passGui.gui.Destroy()
         this.passGui := ""
+    }
+
+    ; ===== 并发试密码 =====
+    ; 7-Zip 没有一次试多个密码的接口，所以并发就是同时开多个 7z 进程，
+    ; 每个进程试一个候选；命中或发现压缩包异常时立刻结束其余进程。
+    PasswordProbeLimit()
+    {
+        ;worker 或多选并行的子进程已经在跑多个包，再叠加并发会开出一堆 7z，直接退回串行
+        if this.worker || this.queuedTaskId
+            return 1
+        cores := 1
+        envCores := EnvGet("NUMBER_OF_PROCESSORS")
+        if IsInteger(envCores)
+            cores := Integer(envCores)
+        cores := cores <= 2 ? cores : cores - 1
+        return Min(Max(1, cores), 8)
+    }
+
+    StartPasswordProbe(cmdLine, outPath)
+    {
+        static P8 := (A_PtrSize = 8)
+        sa := Buffer(P8 ? 24 : 12, 0)
+        NumPut("UInt", P8 ? 24 : 12, sa, 0)
+        NumPut("Int", 1, sa, P8 ? 16 : 8)
+        hOut := DllCall("CreateFileW", "Str", outPath, "UInt", 0x40000000, "UInt", 3
+            , "Ptr", sa.Ptr, "UInt", 2, "UInt", 0x80, "Ptr", 0, "Ptr")
+        if (hOut = 0 || hOut = -1)
+            throw OSError("无法创建密码探测临时文件")
+
+        si := Buffer(P8 ? 104 : 68, 0)
+        NumPut("UInt", P8 ? 104 : 68, si, 0)
+        NumPut("UInt", 0x100, si, P8 ? 60 : 44)
+        NumPut("Ptr", hOut, si, P8 ? 88 : 60)
+        NumPut("Ptr", hOut, si, P8 ? 96 : 64)
+        pi := Buffer(P8 ? 24 : 16, 0)
+        ok := DllCall("CreateProcessW", "Ptr", 0, "Str", cmdLine, "Ptr", 0, "Ptr", 0, "Int", 1
+            , "UInt", 0x08000000 | DllCall("GetPriorityClass", "Ptr", -1, "UInt")
+            , "Ptr", 0, "Ptr", 0, "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
+        DllCall("CloseHandle", "Ptr", hOut)
+        if !ok
+            throw OSError("无法启动 7-Zip 密码测试进程")
+
+        job := { pid: NumGet(pi, P8 ? 16 : 8, "UInt"), hProcess: NumGet(pi, 0, "Ptr")
+            , hThread: NumGet(pi, P8 ? 8 : 4, "Ptr"), code: "", pass: "", out: "" }
+        if !job.hProcess
+        {
+            if job.hThread
+                DllCall("CloseHandle", "Ptr", job.hThread)
+            throw OSError("无法启动 7-Zip 密码测试进程")
+        }
+        return job
+    }
+
+    PasswordProbeFinished(job)
+    {
+        if !job.hProcess
+            return true
+        if DllCall("WaitForSingleObject", "Ptr", job.hProcess, "UInt", 0, "UInt") != 0
+            return false
+        code := 0
+        DllCall("GetExitCodeProcess", "Ptr", job.hProcess, "UIntP", &code, "Int")
+        DllCall("CloseHandle", "Ptr", job.hProcess)
+        DllCall("CloseHandle", "Ptr", job.hThread)
+        job.hProcess := 0, job.hThread := 0, job.code := code
+        return true
+    }
+
+    StopPasswordProbe(job)
+    {
+        if !job.hProcess
+            return
+        DllCall("TerminateProcess", "Ptr", job.hProcess, "UInt", 1, "Int")
+        DllCall("WaitForSingleObject", "Ptr", job.hProcess, "UInt", 3000, "UInt")
+        DllCall("CloseHandle", "Ptr", job.hProcess)
+        DllCall("CloseHandle", "Ptr", job.hThread)
+        job.hProcess := 0, job.hThread := 0
+    }
+
+    ; 失败输出归类：优先判定密码错误，其次才是分卷缺失/包损坏。
+    DescribePasswordProbe(text, result)
+    {
+        if InStr(text, "Wrong password?")
+        {
+            if !result.reason
+                result.reason := "密码错误或压缩包已加密"
+            return
+        }
+        if InStr(text, "Unexpected end of archive")
+        {
+            result.continue := true
+            if !result.reason
+                result.reason := "压缩包不完整：缺少后续分卷（.z02/.z03…）或文件未下载完整"
+            return
+        }
+        if InStr(text, "Cannot open the file as archive")
+        {
+            result.continue := true
+            if !result.reason
+                result.reason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
+            return
+        }
+        if InStr(text, "Data Error") || InStr(text, "CRC Failed")
+        {
+            if !result.reason
+                result.reason := "压缩包数据损坏（CRC 校验失败）"
+        }
+    }
+
+    ; 返回 { password, continue, reason }。worker 或单核时并发数为 1，等价于原来的串行行为。
+    FindPasswordParallel(path, candidates, engine := "7-Zip")
+    {
+        result := { password: "", continue: false, reason: "" }
+        list := [], seen := Map()
+        for p in candidates
+        {
+            if IsObject(p) || p = "" || seen.Has(p)
+                continue
+            seen[p] := true
+            list.Push(p)
+        }
+        if !list.Length
+            return result
+
+        total := list.Length
+        limit := Min(this.PasswordProbeLimit(), total)
+        this.PassGuiShow(engine, total)
+
+        outDir := A_Temp "\SmartZip-pass-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
+        try DirCreate(outDir)
+        catch
+            outDir := ""
+
+        jobs := [], next := 1, done := 0, lastGui := 0, found := "", fallback := false
+        try
+        {
+            while (next <= total || jobs.Length) && !found && !result.continue
+            {
+                while (jobs.Length < limit && next <= total)
+                {
+                    p := list[next]
+                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' p '"'
+                    if this.cmdLog
+                        this.testLog .= '`n#####`n' cmd '`n'
+                    out := outDir ? outDir "\" next ".txt" : ""
+                    job := this.StartPasswordProbe(cmd, out)
+                    job.pass := p, job.out := out
+                    jobs.Push(job)
+                    next++
+                }
+
+                if !jobs.Length
+                    break
+
+                Sleep(10)
+
+                i := 1
+                while i <= jobs.Length
+                {
+                    job := jobs[i]
+                    if !this.PasswordProbeFinished(job)
+                    {
+                        i++
+                        continue
+                    }
+                    text := ""
+                    if job.out
+                    {
+                        try text := FileRead(job.out, "CP0")
+                        try FileDelete(job.out)
+                    }
+                    jobs.RemoveAt(i)
+                    done++
+                    ;退出码 0 表示测试通过；1 是"有警告"，只要 7-Zip 明确说 Everything is Ok 也算密码正确。
+                    if job.code = 0 || (job.code = 1 && InStr(text, "Everything is Ok"))
+                    {
+                        found := job.pass
+                        if this.cmdLog
+                            this.testLog .= "匹配: " job.pass '`n'
+                        break
+                    }
+                    this.DescribePasswordProbe(text, result)
+                    if this.cmdLog
+                        this.testLog .= "[" job.code "] 未匹配`n"
+                }
+
+                if this.passGui && (A_TickCount - lastGui > 120)
+                {
+                    lastGui := A_TickCount
+                    this.passGui.txt.Value := "已完成 " done " / " total "（并发 " limit "，引擎：" engine "）"
+                    this.passGui.bar.Value := Round(done / total * 100)
+                }
+            }
+        }
+        catch as err
+        {
+            fallback := true
+            this.Loging("并发试密码失败，改为逐个测试：" err.Message, A_LineNumber)
+        }
+        finally
+        {
+            for job in jobs
+            {
+                this.StopPasswordProbe(job)
+                if job.out
+                    try FileDelete(job.out)
+            }
+            if outDir
+                try DirDelete(outDir, 1)
+            this.PassGuiClose()
+        }
+
+        if fallback
+            return this.FindPasswordSerial(path, list)
+        result.password := found
+        return result
+    }
+
+    ; 并发不可用时的兜底：复用原来的逐个 CheckCMD 路径。
+    FindPasswordSerial(path, list)
+    {
+        result := { password: "", continue: false, reason: "" }
+        for p in list
+        {
+            this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' p '"')
+            if this.continue
+            {
+                result.continue := true
+                return result
+            }
+            if !this.error
+            {
+                result.password := p
+                return result
+            }
+        }
+        if this.failReason
+            result.reason := this.failReason
+        return result
     }
 
     TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword)
