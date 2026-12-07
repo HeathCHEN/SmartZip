@@ -261,6 +261,24 @@ class ArchivePreview
         }
     }
 
+    LibraryPasswords()
+    {
+        if !this.zip.HasOwnProp("password")
+            return []
+        try this.zip.EnsureTaskPasswordLibrary()
+        catch
+            return []
+        list := [], seen := Map()
+        for value in this.zip.password
+        {
+            if value = "" || seen.Has(value)
+                continue
+            seen[value] := true
+            list.Push(value)
+        }
+        return list
+    }
+
     ExpandFileNode(node, depth, force := false)
     {
         if !this.IsArchiveNode(node) || depth > (force ? 8 : 4) || this.nestedCount >= (force ? 60 : 30)
@@ -282,34 +300,74 @@ class ArchivePreview
                 return ""
             }
         }
-        if node.HasOwnProp("encrypted") && node.encrypted
+        if node.HasOwnProp("encrypted") && node.encrypted && !force
         {
-            if !force
-            {
-                this.planConditional := true
-                this.hint := "内层压缩包已加密，请选择后点击「预览内层」。"
-                return ""
-            }
-            if this.password = ""
-            {
-                this.encrypted := true
-                if !this.EnsurePassword()
-                    return ""
-            }
+            this.planConditional := true
+            this.hint := "内层压缩包已加密，请选择后点击「预览内层」。"
+            return ""
         }
         sourceArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
-        this.TrySend("status", (force ? "正在预览内层：" : "正在展开嵌套包：") node.name)
+        timeout := force ? 120 : 15
+        candidates := []
+        if this.password != ""
+            candidates.Push(this.password)
+        else if force
+            candidates := this.LibraryPasswords()
+        if !candidates.Length
+            candidates.Push("")
+        this.TrySend("status", (force ? "正在尝试密码库…" : "正在展开嵌套包：") node.name)
         this.nestedCount++
+        success := false, innerArchive := "", listing := ""
+        for candidate in candidates
+        {
+            this.password := candidate
+            try
+            {
+                innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, timeout)
+                listing := this.ReadPreviewListing(innerArchive, candidate)
+                if listing.readable && !listing.locked
+                {
+                    success := true
+                    break
+                }
+            }
+            catch
+            {
+                this.password := ""
+            }
+        }
+        if !success && force
+        {
+            this.password := ""
+            if node.HasOwnProp("encrypted") && node.encrypted
+                this.encrypted := true
+            if !this.EnsurePassword()
+                return ""
+            try
+            {
+                innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, timeout)
+                listing := this.ReadPreviewListing(innerArchive, this.password)
+                success := listing.readable && !listing.locked
+            }
+            catch
+            {
+                success := false
+            }
+        }
+        if !success
+        {
+            if node.encrypted
+                this.hint := "部分嵌套压缩包需要密码，未能展开。"
+            this.planConditional := true
+            return ""
+        }
+        this.TrySend("status", "正在读取内层目录…")
         try
         {
-            innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, force ? 120 : 15)
-            listing := this.ReadPreviewListing(innerArchive, this.password)
-            if listing.readable && listing.encrypted && this.password = ""
+            if listing.encrypted && this.password = ""
                 this.encrypted := true
             if listing.locked || !listing.readable
             {
-                if listing.locked
-                    this.hint := "部分嵌套压缩包需要密码，未能展开。"
                 this.planConditional := true
                 return ""
             }
