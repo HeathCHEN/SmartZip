@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.25.0
-;@Ahk2Exe-SetProductVersion 4.10.25
+;@Ahk2Exe-SetFileVersion 4.10.26.0
+;@Ahk2Exe-SetProductVersion 4.10.26
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 38
-MainVersion := "4.10.25"
+MainVersion := "4.10.26"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/08 03:00:00"
 app := "SmartZip"
@@ -18,6 +18,7 @@ app := "SmartZip"
 #Include ui\ArchivePreview.ahk
 #Include NetworkCopy.ahk
 #Include PasswordVault.ahk
+#Include ProbeCache.ahk
 
 ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
@@ -1966,9 +1967,36 @@ class SmartZip
         if !list.Length
             return result
 
+        ;续跑记录：跳过这个压缩包上已经试过且失败的候选
+        cache := "", skipped := 0
+        try cache := ProbeCache.Open(ProbeCache.ArchiveKey(path), list.Length)
+        catch
+            cache := ""
+
+        pairs := []
+        for p in list
+        {
+            hash := ProbeCache.Hash64(p)
+            if cache && ProbeCache.Has(cache, hash)
+                skipped++
+            else
+                pairs.Push({ pass: p, hash: hash })
+        }
+        list := pairs
         total := list.Length
+        if skipped
+            this.AddStep("密码续跑: 跳过 " skipped " 个试过的密码")
+        if !total
+        {
+            try ProbeCache.Flush(cache)
+            result.reason := "密码错误或压缩包已加密"
+            return result
+        }
+
         limit := Min(this.PasswordProbeLimit(), total)
         this.PassGuiShow(engine, total)
+        if skipped && this.passGui
+            this.passGui.txt.Value := "共 " total " 个候选密码（已跳过 " skipped " 个试过的）"
 
         outDir := A_Temp "\SmartZip-pass-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
         try DirCreate(outDir)
@@ -1976,19 +2004,20 @@ class SmartZip
             outDir := ""
 
         jobs := [], next := 1, done := 0, lastGui := 0, found := "", fallback := false
+        pending := 0, lastFlush := A_TickCount
         try
         {
             while (next <= total || jobs.Length) && !found && !result.continue
             {
                 while (jobs.Length < limit && next <= total)
                 {
-                    p := list[next]
-                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' p '"'
+                    entry := list[next]
+                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' entry.pass '"'
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmd '`n'
                     out := outDir ? outDir "\" next ".txt" : ""
                     job := this.StartPasswordProbe(cmd, out)
-                    job.pass := p, job.out := out
+                    job.pass := entry.pass, job.hash := entry.hash, job.out := out
                     jobs.Push(job)
                     next++
                 }
@@ -2026,12 +2055,22 @@ class SmartZip
                     this.DescribePasswordProbe(text, result)
                     if this.cmdLog
                         this.testLog .= "[" job.code "] 未匹配`n"
+                    if cache
+                    {
+                        ProbeCache.Add(cache, job.hash)
+                        pending++
+                        if (pending >= 200) || (A_TickCount - lastFlush > 3000)
+                        {
+                            ProbeCache.Flush(cache)
+                            pending := 0, lastFlush := A_TickCount
+                        }
+                    }
                 }
 
                 if this.passGui && (A_TickCount - lastGui > 120)
                 {
                     lastGui := A_TickCount
-                    this.passGui.txt.Value := "已完成 " done " / " total "（" (limit = 1 ? "逐个" : "并发 " limit) "，引擎：" engine "）"
+                    this.passGui.txt.Value := "已完成 " done " / " total "（" (limit = 1 ? "逐个" : "并发 " limit) (skipped ? "，跳过 " skipped : "") "，引擎：" engine "）"
                     this.passGui.bar.Value := Round(done / total * 100)
                 }
             }
@@ -2051,6 +2090,13 @@ class SmartZip
             }
             if outDir
                 try DirDelete(outDir, 1)
+            if cache
+            {
+                if found || result.continue
+                    ProbeCache.Delete(cache)
+                else
+                    ProbeCache.Flush(cache)
+            }
             this.PassGuiClose()
         }
 
@@ -2064,8 +2110,9 @@ class SmartZip
     FindPasswordSerial(path, list)
     {
         result := { password: "", continue: false, reason: "" }
-        for p in list
+        for entry in list
         {
+            p := IsObject(entry) ? entry.pass : entry
             this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' p '"')
             if this.continue
             {
