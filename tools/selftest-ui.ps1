@@ -474,6 +474,12 @@ try {
             $uia::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)
         $assertChoices = {
             param($window, [string[]]$selected)
+            # 关联页是异步渲染的，先等第一组选项出现，避免页面没画完就断言
+            $null = Wait-Ui {
+                $probeName = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, '用 7-Zip 打开')
+                $probeMatch = [Windows.Automation.AndCondition]::new($probeName, $checkBoxMatch)
+                ($window.FindAll($types::Descendants, $probeMatch)).Count -eq 2
+            } '菜单开关未加载'
             foreach ($label in @('用 7-Zip 打开', '智能解压', '创建压缩包', '指定文件名编码解压', '打开 SmartZip 设置', '解压前预览')) {
                 $nameMatch = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $label)
                 $match = [Windows.Automation.AndCondition]::new($nameMatch, $checkBoxMatch)
