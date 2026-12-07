@@ -134,6 +134,9 @@ namespace SmartZip.Settings
                     "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。"),
                 probeToggle,
                 probeThreadsRow,
+                PathField("passDictFile", "字典文件",
+                    "每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。",
+                    DictionaryFile),
                 Number("autoRemovePass", "密码库自动保留条数", 3600,
                     "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。"));
 

@@ -827,6 +827,7 @@ namespace SmartZip.Settings
         private const string Folder = "选文件夹";
         private const string Executable = "选程序";
         private const string IconFile = "选图标";
+        private const string DictionaryFile = "选字典";
 
         private void BrowsePath(string key, TextBox input, string picker)
         {
@@ -844,6 +845,7 @@ namespace SmartZip.Settings
             }
             var file = new OpenFileDialog {
                 Filter = picker == IconFile ? "图标或程序|*.ico;*.exe"
+                    : picker == DictionaryFile ? "密码字典|*.txt;*.dic;*.lst|所有文件|*.*"
                     : key == "winrarDir" ? "WinRAR|WinRAR.exe" : "程序|*.exe"
             };
             if (file.ShowDialog(this) == true)

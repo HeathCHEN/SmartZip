@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.26.0
-;@Ahk2Exe-SetProductVersion 4.10.26
+;@Ahk2Exe-SetFileVersion 4.10.27.0
+;@Ahk2Exe-SetProductVersion 4.10.27
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 38
-MainVersion := "4.10.26"
+MainVersion := "4.10.27"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/08 03:00:00"
 app := "SmartZip"
@@ -184,6 +184,7 @@ class SmartZip
         this.parallel := 1
         this.passProbe := 1
         this.passProbeThreads := 0
+        this.passDictFile := ""
         this.copyTo := 0
         this.copyToDir := ""
         this.delAfterCopy := 0
@@ -426,6 +427,7 @@ class SmartZip
                 this.parallel := Max(0, Integer(ini.parallel || 0))
                 this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
                 this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
+                this.passDictFile := RelativePath(ini.passDictFile || "")
                 this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
             }
             switch this.to
@@ -1161,6 +1163,7 @@ class SmartZip
         this.autoRemovePass := ini.autoRemovePass
         this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
         this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
+        this.passDictFile := RelativePath(ini.passDictFile || "")
         this.parallel := Max(0, Integer(ini.parallel || 0))
         this.copyTo := Integer(ini.copyTo || 0)
         this.copyToDir := RelativePath(ini.copyToDir || "")
@@ -1952,6 +1955,87 @@ class SmartZip
         }
     }
 
+    ; 字典文件编码：优先 BOM，其次按样本判断 UTF-8，最后回退系统 ANSI。
+    DictionaryEncoding(path)
+    {
+        try f := FileOpen(path, "r")
+        catch
+            return "CP0"
+        head := Buffer(3, 0)
+        got := f.RawRead(head, head.Size)
+        f.Close()
+        if (got >= 3 && NumGet(head, 0, "UChar") = 0xEF && NumGet(head, 1, "UChar") = 0xBB && NumGet(head, 2, "UChar") = 0xBF)
+            return "UTF-8"
+        if (got >= 2 && ((NumGet(head, 0, "UChar") = 0xFF && NumGet(head, 1, "UChar") = 0xFE)
+            || (NumGet(head, 0, "UChar") = 0xFE && NumGet(head, 1, "UChar") = 0xFF)))
+            return "UTF-16"
+
+        try f := FileOpen(path, "r")
+        catch
+            return "CP0"
+        sample := Buffer(4096, 0)
+        n := f.RawRead(sample, sample.Size)
+        f.Close()
+        if (n >= 4 && NumGet(sample, 1, "UChar") = 0 && NumGet(sample, 3, "UChar") = 0 && NumGet(sample, 0, "UChar") != 0)
+            return "UTF-16"
+        if (n > 3)
+        {
+            text := StrGet(sample, n - 3, "UTF-8")
+            if !InStr(text, Chr(0xFFFD))
+                return "UTF-8"
+        }
+        return "CP0"
+    }
+
+    ; 数一下字典有多少行，最多数到 limit（进度和布隆容量够用就行）。
+    CountDictLines(path, limit, encoding := "CP0")
+    {
+        if (encoding = "UTF-16")
+        {
+            try f := FileOpen(path, "r", "UTF-16")
+            catch
+                return 0
+            count := 0
+            try
+            {
+                loop
+                {
+                    if (f.AtEOF || count >= limit)
+                        break
+                    f.ReadLine()
+                    count++
+                }
+            }
+            finally
+                f.Close()
+            return count
+        }
+        try f := FileOpen(path, "r")
+        catch
+            return 0
+        count := 0, lastByte := 0
+        buf := Buffer(1 << 20, 0)
+        try
+        {
+            loop
+            {
+                n := f.RawRead(buf, buf.Size)
+                if !n
+                    break
+                lastByte := NumGet(buf, n - 1, "UChar")
+                chunk := StrGet(buf, n, "CP0")
+                count += StrLen(chunk) - StrLen(StrReplace(chunk, "`n", ""))
+                if (count >= limit)
+                    return limit
+            }
+        }
+        finally
+            f.Close()
+        if (lastByte && lastByte != 0x0A)
+            count++
+        return count
+    }
+
     ; 返回 { password, continue, reason }。worker 或单核时并发数为 1，等价于原来的串行行为。
     FindPasswordParallel(path, candidates, engine := "7-Zip")
     {
@@ -1964,12 +2048,37 @@ class SmartZip
             seen[p] := true
             list.Push(p)
         }
-        if !list.Length
+        ;字典文件：每行一个密码，密码库试完后再试
+        dictFile := this.passDictFile
+        if dictFile && !FileExist(dictFile)
+            dictFile := ""
+        dict := 0, dictTotal := 0
+        dictMax := 2000000
+        if dictFile
+        {
+            try
+            {
+                enc := this.DictionaryEncoding(dictFile)
+                dict := { file: FileOpen(dictFile, "r", enc), limit: dictMax, read: 0 }
+                dictTotal := this.CountDictLines(dictFile, dictMax, enc)
+            }
+            catch
+                dict := 0, dictTotal := 0
+        }
+        if (dictTotal >= dictMax)
+            this.AddStep("字典文件超过 " dictMax " 条，只取前 " dictMax " 条")
+
+        total := list.Length + dictTotal
+        if !total
+        {
+            if dict
+                try dict.file.Close()
             return result
+        }
 
         ;续跑记录：跳过这个压缩包上已经试过且失败的候选
         cache := "", skipped := 0
-        try cache := ProbeCache.Open(ProbeCache.ArchiveKey(path), list.Length)
+        try cache := ProbeCache.Open(ProbeCache.ArchiveKey(path), total)
         catch
             cache := ""
 
@@ -1982,15 +2091,42 @@ class SmartZip
             else
                 pairs.Push({ pass: p, hash: hash })
         }
-        list := pairs
-        total := list.Length
         if skipped
             this.AddStep("密码续跑: 跳过 " skipped " 个试过的密码")
-        if !total
+
+        ;按需取下一个候选，避免把大字典整个读进内存
+        NextCandidate(&pass, &hash)
         {
-            try ProbeCache.Flush(cache)
-            result.reason := "密码错误或压缩包已加密"
-            return result
+            loop
+            {
+                if pairs.Length
+                {
+                    entry := pairs.RemoveAt(1)
+                    pass := entry.pass, hash := entry.hash
+                    return true
+                }
+                if !dict
+                    return false
+                if (dict.read >= dict.limit)
+                    break
+                line := dict.file.ReadLine()
+                if (line = "" && dict.file.AtEOF)
+                    break
+                dict.read++
+                if line = ""
+                    continue
+                h := ProbeCache.Hash64(line)
+                if cache && ProbeCache.Has(cache, h)
+                {
+                    skipped++
+                    continue
+                }
+                pass := line, hash := h
+                return true
+            }
+            try dict.file.Close()
+            dict := 0
+            return false
         }
 
         limit := Min(this.PasswordProbeLimit(), total)
@@ -2003,23 +2139,27 @@ class SmartZip
         catch
             outDir := ""
 
-        jobs := [], next := 1, done := 0, lastGui := 0, found := "", fallback := false
+        jobs := [], done := 0, lastGui := 0, found := "", fallback := false, exhausted := false, seq := 0
         pending := 0, lastFlush := A_TickCount
         try
         {
-            while (next <= total || jobs.Length) && !found && !result.continue
+            while ((jobs.Length || !exhausted) && !found && !result.continue)
             {
-                while (jobs.Length < limit && next <= total)
+                while (jobs.Length < limit && !exhausted)
                 {
-                    entry := list[next]
-                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' entry.pass '"'
+                    if !NextCandidate(&pass, &hash)
+                    {
+                        exhausted := true
+                        break
+                    }
+                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' pass '"'
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmd '`n'
-                    out := outDir ? outDir "\" next ".txt" : ""
+                    seq++
+                    out := outDir ? outDir "\" seq ".txt" : ""
                     job := this.StartPasswordProbe(cmd, out)
-                    job.pass := entry.pass, job.hash := entry.hash, job.out := out
+                    job.pass := pass, job.hash := hash, job.out := out
                     jobs.Push(job)
-                    next++
                 }
 
                 if !jobs.Length
@@ -2070,8 +2210,9 @@ class SmartZip
                 if this.passGui && (A_TickCount - lastGui > 120)
                 {
                     lastGui := A_TickCount
-                    this.passGui.txt.Value := "已完成 " done " / " total "（" (limit = 1 ? "逐个" : "并发 " limit) (skipped ? "，跳过 " skipped : "") "，引擎：" engine "）"
-                    this.passGui.bar.Value := Round(done / total * 100)
+                    effective := Max(1, total - skipped)
+                    this.passGui.txt.Value := "已完成 " done " / " effective "（" (limit = 1 ? "逐个" : "并发 " limit) (skipped ? "，跳过 " skipped : "") "，引擎：" engine "）"
+                    this.passGui.bar.Value := Round(done / effective * 100)
                 }
             }
         }
@@ -2088,6 +2229,8 @@ class SmartZip
                 if job.out
                     try FileDelete(job.out)
             }
+            if dict
+                try dict.file.Close()
             if outDir
                 try DirDelete(outDir, 1)
             if cache
@@ -2102,6 +2245,8 @@ class SmartZip
 
         if fallback
             return this.FindPasswordSerial(path, list)
+        if !found && !result.reason
+            result.reason := "密码错误或压缩包已加密"
         result.password := found
         return result
     }
@@ -5531,6 +5676,7 @@ class ini
             dynamicPassSort: [1, "set"],
             passProbe: [1, "set"],
             passProbeThreads: [0, "set"],
+            passDictFile: ["", "set"],
             test: [0, "set"],
             partSkip: [0, "set"],
             autoRemovePass: [0, "set"],
@@ -6181,6 +6327,7 @@ IniCreate()
         ini.setWrite("dynamicPassSort", 1)
         ini.setWrite("passProbe", 1)
         ini.setWrite("passProbeThreads", 0)
+        ini.setWrite("passDictFile")
         ini.setWrite("autoRemovePass", 0)
         ini.setWrite("targetDir")
         ini.setWrite("test", 0)
