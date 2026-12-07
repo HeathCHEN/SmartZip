@@ -263,6 +263,7 @@ namespace SmartZip.Settings
         {
             internal string EntryPath;
             internal string DisplayName;
+            internal string ArchivePath = "";
             internal bool IsFolder;
         }
 
@@ -425,7 +426,7 @@ namespace SmartZip.Settings
                 fileActionPending = true;
                 UpdateFileButtons();
                 fileStatus.Text = action == "open-file" ? "正在打开…" : "正在解压…";
-                send(new[] { action, node.EntryPath, node.DisplayName });
+                send(new[] { action, node.EntryPath, node.DisplayName, node.ArchivePath });
             }
 
             private void Extract()
@@ -495,12 +496,13 @@ namespace SmartZip.Settings
                     items.Clear(); // Remove the placeholder used to expose the expand button.
 
                 TreeViewItem first = null;
-                for (int i = 3; i + 3 < fields.Length; i += 4)
+                for (int i = 3; i + 4 < fields.Length; i += 5)
                 {
-                    string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3];
+                    string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3], archivePath = fields[i + 4];
                     var node = new PreviewNode {
                         EntryPath = entryPath,
                         DisplayName = type == "leaf" ? header : "",
+                        ArchivePath = archivePath,
                         IsFolder = type == "folder"
                     };
                     var item = new TreeViewItem { Header = header, Tag = node };

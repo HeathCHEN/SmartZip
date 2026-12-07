@@ -12,6 +12,7 @@ class ArchivePreview
         ini.ReadLoop("deleteExp", this.rules.deleteExp)
         this.excludeArgs := zip.ExcludeArguments(true)
         this.openTempDirs := []
+        this.previewTempDirs := []
     }
 
     Show()
@@ -61,9 +62,9 @@ class ArchivePreview
                         if this.Extract()
                             return
                     case "extract-file":
-                        this.ExtractFile(args[2], args[3])
+                        this.ExtractFile(args[2], args[3], args[4])
                     case "open-file":
-                        this.OpenFile(args[2], args[3])
+                        this.OpenFile(args[2], args[3], args[4])
                 }
             }
         }
@@ -71,6 +72,8 @@ class ArchivePreview
         {
             this.connection.Stop()
             for dir in this.openTempDirs
+                try DirDelete(dir, 1)
+            for dir in this.previewTempDirs
                 try DirDelete(dir, 1)
         }
     }
@@ -85,6 +88,12 @@ class ArchivePreview
         this.summary := this.detail := this.hint := ""
         this.source := this.output := ""
         this.pending := Map(), this.more := Map()
+        for dir in this.previewTempDirs
+            try DirDelete(dir, 1)
+        this.previewTempDirs := []
+        this.nestedCount := 0
+        this.nesting := ini.nesting = "1"
+        this.nestingMuilt := ini.nestingMuilt = "1"
         try
         {
             if DirExist(this.path)
@@ -108,6 +117,7 @@ class ArchivePreview
 
             this.encrypted := listing.encrypted || password != ""
             this.source := listing.root
+            this.AttachArchiveContext(this.source.items, this.path)
             size := listing.root.unknown && !listing.root.bytes ? "未知"
                 : (listing.root.unknown ? "至少 " : "") this.zip.SizeText(listing.root.bytes)
             this.summary := listing.root.files " 个文件    ·    解压后 " size
@@ -115,14 +125,23 @@ class ArchivePreview
             top := listing.root.items.Length
             this.detail := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
             this.canExtract := true
-            this.hint := "预计结构按当前解压设置计算。嵌套包的内部目录需在实际解压时读取。"
+            this.hint := "预计结构按当前解压设置计算；已按设置展开嵌套压缩包并应用改名规则。"
             if listing.incomplete
                 this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
             else
             {
                 filtered := this.excludeArgs ? this.ReadListing(this.path, password, this.excludeArgs) : listing
                 if filtered.readable && !filtered.incomplete
+                {
                     this.PlanOutput(filtered.root)
+                    if this.output
+                    {
+                        this.AttachArchiveContext(this.output.items, this.path)
+                        this.ExpandNestedOutput()
+                        if this.planConditional
+                            this.hint := "目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。"
+                    }
+                }
                 else
                     this.hint := "无法预览应用排除规则后的目录。可切换到「包内目录」。"
             }
@@ -163,7 +182,137 @@ class ArchivePreview
         return true
     }
 
-    ExtractFile(entryPath, displayName := "")
+    AttachArchiveContext(items, archivePath)
+    {
+        for item in items
+        {
+            item.archivePath := archivePath
+            if item.folder
+                this.AttachArchiveContext(item.items, archivePath)
+        }
+    }
+
+    ExpandNestedOutput()
+    {
+        items := this.output.items
+        if items.Length != 1
+            return
+        node := items[1]
+        if node.folder
+        {
+            if this.nestingMuilt
+                this.ExpandFolderTop(node.items, 1)
+        }
+        else if this.nesting
+        {
+            expanded := this.ExpandFileNode(node, 1)
+            if expanded
+                items[1] := expanded
+        }
+    }
+
+    ExpandFolderTop(items, depth := 1)
+    {
+        i := 1
+        while i <= items.Length
+        {
+            node := items[i]
+            if !node.folder && this.IsArchiveNode(node)
+            {
+                expanded := this.ExpandFileNode(node, depth)
+                if expanded
+                    items[i] := expanded
+            }
+            i++
+        }
+    }
+
+    ExpandFileNode(node, depth)
+    {
+        if depth > 4 || this.nestedCount >= 30 || !this.IsArchiveNode(node)
+        {
+            this.planConditional := true
+            return ""
+        }
+        sourceArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        this.nestedCount++
+        try
+        {
+            innerArchive := this.ExtractNestedArchive(sourceArchive, node.path)
+            listing := this.ReadListing(innerArchive, this.password)
+            if listing.readable && listing.encrypted && this.password = ""
+                this.encrypted := true
+            if listing.locked || !listing.readable
+            {
+                if listing.locked
+                    this.hint := "部分嵌套压缩包需要密码，未能展开。"
+                this.planConditional := true
+                return ""
+            }
+            filtered := this.excludeArgs ? this.ReadListing(innerArchive, this.password, this.excludeArgs) : listing
+            if !filtered.readable || filtered.incomplete
+                filtered := listing
+            inner := this.ProjectChildren(filtered.root)
+            if !inner.items.Length
+            {
+                this.planConditional := true
+                return ""
+            }
+            if inner.items.Length = 1
+                expanded := inner.items[1]
+            else
+                expanded := { name: this.zip.ArchiveOutputFolderName(node.name, "smart"), folder: true, items: inner.items }
+            this.AttachArchiveContext([expanded], innerArchive)
+            if expanded.folder
+            {
+                if this.nestingMuilt
+                    this.ExpandFolderTop(expanded.items, depth + 1)
+            }
+            else if this.nesting
+            {
+                deeper := this.ExpandFileNode(expanded, depth + 1)
+                if deeper
+                    expanded := deeper
+            }
+            return expanded
+        }
+        catch
+        {
+            this.planConditional := true
+            return ""
+        }
+    }
+
+    IsArchiveNode(node)
+    {
+        if node.folder || !node.HasOwnProp("path") || node.path = ""
+            return false
+        ext := RegExMatch(node.path, "\.([^./\\]+)$", &m) ? m[1] : ""
+        return this.zip.IsArchiveExt(ext)
+    }
+
+    ExtractNestedArchive(archivePath, entryPath)
+    {
+        entryName := RegExReplace(entryPath, "^.*[\\/]", "")
+        tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
+        this.EnsureDir(tempDir, "嵌套预览临时文件夹")
+        this.previewTempDirs.Push(tempDir)
+        cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(tempDir)
+        if this.zip.codePage
+            cmd .= this.zip.codePage
+        if this.password != ""
+            cmd .= " -p" this.QuoteArg(this.password)
+        cmd .= " -- " this.QuoteArg(archivePath) " " this.QuoteArg(entryPath)
+        code := RunWait(cmd, , "Hide")
+        nested := RTrim(tempDir, "\") "\" entryName
+        if code != 0 && !FileExist(nested)
+            throw Error("嵌套包读取失败（7-Zip 退出码 " code "）。")
+        if !FileExist(nested)
+            throw Error("没有找到嵌套压缩包。")
+        return nested
+    }
+
+    ExtractFile(entryPath, displayName := "", archivePath := "")
     {
         try
         {
@@ -175,7 +324,7 @@ class ArchivePreview
             try
             {
                 this.EnsureDir(stage, "临时文件夹")
-                extracted := this.ExtractEntry(entryPath, stage)
+                extracted := this.ExtractEntry(entryPath, stage, archivePath != "" ? archivePath : this.path)
                 SplitPath(extracted, &entryName)
                 target := this.zip.PathDupl(RTrim(destination, "\") "\" (displayName || entryName))
                 FileMove(extracted, target, 0)
@@ -192,7 +341,7 @@ class ArchivePreview
         }
     }
 
-    OpenFile(entryPath, displayName := "")
+    OpenFile(entryPath, displayName := "", archivePath := "")
     {
         try
         {
@@ -210,7 +359,7 @@ class ArchivePreview
             temp := A_Temp "\SmartZip-open-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
             this.EnsureDir(temp, "临时文件夹")
             this.openTempDirs.Push(temp)
-            extracted := this.ExtractEntry(entryPath, temp)
+            extracted := this.ExtractEntry(entryPath, temp, archivePath != "" ? archivePath : this.path)
             Run('"' extracted '"', temp)
             this.TrySend("status", "已打开：" extracted)
         }
@@ -253,7 +402,7 @@ class ArchivePreview
         return dir
     }
 
-    ExtractEntry(entryPath, outDir)
+    ExtractEntry(entryPath, outDir, archivePath := "")
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         this.EnsureDir(outDir, "临时文件夹")
@@ -262,7 +411,8 @@ class ArchivePreview
             cmd .= this.zip.codePage
         if this.password != ""
             cmd .= " -p" this.QuoteArg(this.password)
-        cmd .= " -- " this.QuoteArg(this.path) " " this.QuoteArg(entryPath)
+        sourceArchive := archivePath != "" ? archivePath : this.path
+        cmd .= " -- " this.QuoteArg(sourceArchive) " " this.QuoteArg(entryPath)
         code := RunWait(cmd, , "Hide")
         extracted := RTrim(outDir, "\") "\" entryName
         if code != 0 && !FileExist(extracted)
@@ -392,7 +542,7 @@ class ArchivePreview
             node := items[start + A_Index - 1]
             id := String(++this.nodeSerial)
             expandable := node.folder && node.items.Length
-            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "")
+            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "", node.HasOwnProp("archivePath") ? node.archivePath : "")
             if expandable
                 this.pending[id] := node.items
         }
@@ -400,7 +550,7 @@ class ArchivePreview
         {
             id := String(++this.nodeSerial)
             this.more[id] := [items, parent, start + count]
-            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "")
+            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "")
         }
         this.connection.Send(fields*)
     }
