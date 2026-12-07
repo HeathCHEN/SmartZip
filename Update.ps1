@@ -262,7 +262,7 @@ try {
         $downloaded = $false
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-            $cp = Start-Process -FilePath $curl -ArgumentList @('-L', '--fail', '--retry', '3', '--retry-delay', '2', '--retry-connrefused', '--connect-timeout', '20', '--max-time', '600', '-sS', '-o', $zip, $Url) -PassThru -WindowStyle Hidden
+            $cp = Start-Process -FilePath $curl -ArgumentList @('-L', '--fail', '--retry', '3', '--retry-delay', '2', '--retry-connrefused', '--connect-timeout', '20', '--max-time', '600', '-sS', '-o', ('"' + $zip + '"'), ('"' + $Url + '"')) -PassThru -WindowStyle Hidden
             while (-not $cp.HasExited) {
                 if (Test-Path -LiteralPath $zip) {
                     $mb = [Math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)

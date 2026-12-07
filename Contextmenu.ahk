@@ -67,11 +67,11 @@ GetSelectedPaths()
     return ""
 }
 
-if !A_IsCompiled && FileExist("SmartZip.ahk")
+if !A_IsCompiled && FileExist(A_ScriptDir "\SmartZip.ahk")
     Run('"' A_AhkPath '" "' A_ScriptDir '\SmartZip.ahk" ' args)
-else if FileExist("SmartZip.exe")
-    Run("SmartZip.exe " args)
-else if FileExist("SmartZip.ahk")
-    Run("SmartZip.ahk " args)
+else if FileExist(A_ScriptDir "\SmartZip.exe")
+    Run('"' A_ScriptDir '\SmartZip.exe" ' args)
+else if FileExist(A_ScriptDir "\SmartZip.ahk")
+    Run('"' A_ScriptDir '\SmartZip.ahk" ' args)
 else
     MsgBox("主脚本不存在")

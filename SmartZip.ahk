@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.14.0
-;@Ahk2Exe-SetProductVersion 4.10.14
+;@Ahk2Exe-SetFileVersion 4.10.15.0
+;@Ahk2Exe-SetProductVersion 4.10.15
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 33
-MainVersion := "4.10.14"
+MainVersion := "4.10.15"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/05 01:55:00"
+buileTime := "2026/12/07 23:20:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -135,6 +135,7 @@ class SmartZip
         else if interactiveCodePage
             SetCodePage()
 
+        argsArr := this.JoinSplitPaths(argsArr)
         this.arr := []
         for i in argsArr
         {
@@ -257,6 +258,38 @@ class SmartZip
                 ini.Delete("codepage", index)
             }
         }
+    }
+
+    ;兼容未加引号的命令行：把被空格拆开的路径重新拼成一个存在的路径。
+    JoinSplitPaths(args)
+    {
+        if args.Length < 2
+            return args
+        joined := []
+        i := 1
+        while i <= args.Length
+        {
+            value := args[i]
+            if !FileExist(value)
+            {
+                combined := value
+                j := i
+                while j < args.Length
+                {
+                    j++
+                    combined .= " " args[j]
+                    if FileExist(combined)
+                    {
+                        value := combined
+                        i := j
+                        break
+                    }
+                }
+            }
+            joined.Push(value)
+            i++
+        }
+        return joined
     }
 
     ParseCommandOptions(args)
@@ -749,7 +782,7 @@ class SmartZip
                 {
                     this.isFile := this.isCmdReturn := false
                     this.needPass := 4
-                    cmdArgs := this.7z ' l -slt -bsp1  "' path '"'
+                    cmdArgs := '"' this.7z '" l -slt -bsp1  "' path '"'
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmdArgs '`n'
                     this.RunCmd(cmdArgs, , CheckEncrypted)
@@ -777,7 +810,7 @@ class SmartZip
                                     this.PassGuiUpdate(idx, total, "7-Zip")
                                     this.isFile := this.isCmdReturn := false
                                     this.needPass := 5
-                                    cmdArgs := this.7z ' l -slt -bsp1 -p"' n '" "' path '"'
+                                    cmdArgs := '"' this.7z '" l -slt -bsp1 -p"' n '" "' path '"'
                                     this.RunCmd(cmdArgs, , CheckEncrypted)
                                     if this.cmdLog
                                         this.testLog .= '`n#####`n' cmdArgs '`n'
@@ -811,7 +844,7 @@ class SmartZip
                         break
                 }
 
-                this.CheckCMD(, this.7z ' t -bsp1 "' path '" -p"' i '"')
+                this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' i '"')
 
                 if this.continue
                 {
@@ -874,7 +907,7 @@ class SmartZip
                 {
                     this.error := true
                     this.AddStep("验证手动输入的密码")
-                    this.CheckCMD(, this.7z ' t -bsp1 "' path '" -p"' this.tryPasssword '"')
+                    this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' this.tryPasssword '"')
                     if !this.error
                         matchedPassword := this.AddPass(this.tryPasssword, loopPath != "")
                 }
@@ -3792,7 +3825,7 @@ class SmartZip
             {
                 if this.logLevel
                     this.log .= '`n#####`n' this.arr[1] '`n'
-                this.CheckCMD("openZip", this.7z ' l ' path)
+                this.CheckCMD("openZip", '"' this.7z '" l ' path)
             }
 
             if !this.error
@@ -4119,7 +4152,7 @@ class SmartZip
         if !is7z
             SetTimer(EngineTitle, 10)
         try
-            this.exitCode := RunWait((is7z ? this.7z : this.7zG) ' ' xa ' "' path args, , hide ? "hide" : "")
+            this.exitCode := RunWait('"' (is7z ? this.7z : this.7zG) '" ' xa ' "' path args, , hide ? "hide" : "")
         finally
         {
             if !is7z

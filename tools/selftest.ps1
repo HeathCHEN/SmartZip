@@ -380,10 +380,17 @@ function Remove-TestFolder([string]$path) {
     }
     if (Test-Path -LiteralPath $fullPath) { Remove-Item -LiteralPath $fullPath -Recurse -Force -ErrorAction SilentlyContinue }
 }
+function Quote-Arg([string]$value) {
+    # Already quoted as a whole, or an option whose value is quoted (--output="...").
+    if ($value -match '^".*"$' -or $value -match '^[^=]+=".*"$') { return $value }
+    if ($value -match '[\s"]') { return '"' + ($value -replace '"', '\"') + '"' }
+    return $value
+}
 function Invoke-Sz([string[]]$szArgs, [string]$wd, [int]$timeoutSec = 40, [switch]$KeepRunning) {
     $lp = Join-Path $app 'SmartZip.log'
     if (Test-Path $lp) { Remove-Item $lp -Force -ErrorAction SilentlyContinue }
-    $p = Start-Process -FilePath $exe -ArgumentList $szArgs -WorkingDirectory $wd -PassThru
+    $argLine = (@($szArgs | ForEach-Object { Quote-Arg $_ }) -join ' ')
+    $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $wd -PassThru
     $exited = $p.WaitForExit($timeoutSec * 1000)
     $title = ''
     if (-not $exited) {
@@ -753,7 +760,7 @@ Copy-Item "$arch\zip_folder.zip" $d -Force
 Set-AppIni 'resultNotify' '1'
 $seenNotify = $false
 for ($attempt = 1; $attempt -le 2; $attempt++) {
-    $p = Start-Process -FilePath $exe -ArgumentList @('x', (Join-Path $d 'zip_folder.zip')) -WorkingDirectory $d -PassThru
+    $p = Start-Process -FilePath $exe -ArgumentList ('x ' + (Quote-Arg (Join-Path $d 'zip_folder.zip'))) -WorkingDirectory $d -PassThru
     $deadline = (Get-Date).AddSeconds(25)
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 300
@@ -953,6 +960,39 @@ if ($hasPy) {
     Add-Skip 'N36_py_duplicate_entries' '未安装 Python'
     Add-Skip 'N37_py_data_descriptor' '未安装 Python'
 }
+# N38 程序目录含空格（启动、7-Zip 调用和临时文件都要能处理空格）
+$spaceBase = Join-Path $root '程序 目录'
+$spaceApp = Join-Path $spaceBase 'Smart Zip'
+New-Item -ItemType Directory -Path $spaceApp -Force | Out-Null
+Copy-Item (Join-Path $app '*') $spaceApp -Recurse -Force
+$d = New-Case 'N38_app_path_space'
+Copy-Item "$arch\zip_folder.zip" $d -Force
+$spaceExe = Join-Path $spaceApp 'SmartZip.exe'
+$spaceLog = Join-Path $spaceApp 'SmartZip.log'
+Remove-Item -LiteralPath $spaceLog -Force -ErrorAction SilentlyContinue
+$p = Start-Process -FilePath $spaceExe -ArgumentList ('x ' + (Quote-Arg (Join-Path $d 'zip_folder.zip'))) -WorkingDirectory $d -PassThru
+$spaceExited = $p.WaitForExit(40000)
+if (-not $spaceExited) { try { $p.Kill() } catch {} }
+Start-Sleep -Milliseconds 250
+$spaceCode = $null
+try { $spaceCode = $p.ExitCode } catch {}
+$spaceA = Test-Path (Join-Path $d 'pkg\a.txt')
+$spaceB = Test-Path (Join-Path $d 'pkg\b.txt')
+Add-Result 'N38_app_path_space' ($spaceExited -and $spaceA -and $spaceB) ('exit=' + $spaceCode + ' a=' + $spaceA + ' b=' + $spaceB)
+Stop-TestProcess
+
+# N39 未加引号的路径（兼容第三方启动器直接拼接路径）
+$d = New-Case 'N39_unquoted_path'
+Copy-Item "$arch\zip_folder.zip" $d -Force
+$p = Start-Process -FilePath $exe -ArgumentList ('x ' + (Join-Path $d 'zip_folder.zip')) -WorkingDirectory $d -PassThru
+$unquotedExited = $p.WaitForExit(40000)
+if (-not $unquotedExited) { try { $p.Kill() } catch {} }
+Start-Sleep -Milliseconds 250
+$unquotedA = Test-Path (Join-Path $d 'pkg\a.txt')
+$unquotedB = Test-Path (Join-Path $d 'pkg\b.txt')
+Add-Result 'N39_unquoted_path' ($unquotedExited -and $unquotedA -and $unquotedB) ('a=' + $unquotedA + ' b=' + $unquotedB)
+Stop-TestProcess
+
 # 设置和独立窗口使用系统 WPF，使用 Windows PowerShell 启动 UI 自测。
 if (Test-Path -LiteralPath $settingsExe) {
     $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'
