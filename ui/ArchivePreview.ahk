@@ -61,6 +61,22 @@ class ArchivePreview
                     case "extract":
                         if this.Extract()
                             return
+                    case "expand-node":
+                        if this.nodeRefs.Has(args[2])
+                        {
+                            ref := this.nodeRefs[args[2]]
+                            expanded := this.ExpandFileNode(ref.node, 1, true)
+                            if expanded
+                            {
+                                ref.items[ref.index] := expanded
+                                this.TrySend("status", "已展开内层压缩包。")
+                                this.ShowTree()
+                            }
+                            else
+                                this.TrySend("status", "未能展开内层压缩包。")
+                        }
+                        else
+                            this.TrySend("status", "预览已刷新，请重新选择文件。")
                     case "extract-file":
                         this.ExtractFile(args[2], args[3], args[4])
                     case "open-file":
@@ -84,6 +100,8 @@ class ArchivePreview
         this.password := password
         this.encrypted := false
         this.target := ""
+        this.detectedCodePage := ""
+        this.renames := []
         this.canView := this.canUnlock := this.canExtract := false
         this.summary := this.detail := this.hint := ""
         this.source := this.output := ""
@@ -94,6 +112,7 @@ class ArchivePreview
         this.nestedCount := 0
         this.nesting := ini.nesting = "1"
         this.nestingMuilt := ini.nestingMuilt = "1"
+        this.TrySend("status", "正在读取压缩包目录…")
         try
         {
             if DirExist(this.path)
@@ -101,7 +120,7 @@ class ArchivePreview
             if ini.partSkip && !this.zip.IsPart(this.path)
                 throw Error("这是后续分卷。请从第一卷打开预览。")
 
-            listing := this.ReadListing(this.path, password)
+            listing := this.ReadPreviewListing(this.path, password, "", true)
             if listing.locked
             {
                 this.encrypted := true
@@ -130,7 +149,8 @@ class ArchivePreview
                 this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
             else
             {
-                filtered := this.excludeArgs ? this.ReadListing(this.path, password, this.excludeArgs) : listing
+                this.TrySend("status", "正在应用解压规则…")
+                filtered := this.excludeArgs ? this.ReadPreviewListing(this.path, password, this.excludeArgs) : listing
                 if filtered.readable && !filtered.incomplete
                 {
                     this.PlanOutput(filtered.root)
@@ -140,6 +160,7 @@ class ArchivePreview
                         this.ExpandNestedOutput()
                         if this.planConditional
                             this.hint := "目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。"
+                        this.AppendRenameHint()
                     }
                 }
                 else
@@ -154,7 +175,7 @@ class ArchivePreview
         {
             if this.source
             {
-                this.hint := "无法计算预计解压结构。可查看已读取的包内目录。"
+                this.hint := "无法计算预计解压结构：" err.Message
                 this.viewMode := 2
                 this.canView := true
                 this.ShowTree()
@@ -172,7 +193,8 @@ class ArchivePreview
 
     Extract()
     {
-        try this.zip.StartTask({ action: "x", options: [], sources: [this.path], codePage: this.zip.commandOptions.values.Get("code-page", "") })
+        codePage := this.detectedCodePage != "" ? this.detectedCodePage : this.zip.commandOptions.values.Get("code-page", "")
+        try this.zip.StartTask({ action: "x", options: [], sources: [this.path], codePage: codePage })
         catch as err
         {
             this.connection.Send("error", "无法启动智能解压。`n" err.Message)
@@ -194,6 +216,13 @@ class ArchivePreview
 
     ExpandNestedOutput()
     {
+        SplitPath(this.path, , , &ext)
+        if !this.zip.IsArchiveExt(ext) && FileGetSize(this.path) > 500 * 1024 * 1024
+        {
+            this.planConditional := true
+            this.hint := "文件较大且不是标准压缩包扩展名，未在预览中展开嵌套包。"
+            return
+        }
         items := this.output.items
         if items.Length != 1
             return
@@ -227,19 +256,49 @@ class ArchivePreview
         }
     }
 
-    ExpandFileNode(node, depth)
+    ExpandFileNode(node, depth, force := false)
     {
-        if depth > 4 || this.nestedCount >= 30 || !this.IsArchiveNode(node)
+        if !this.IsArchiveNode(node) || depth > (force ? 8 : 4) || this.nestedCount >= (force ? 60 : 30)
         {
             this.planConditional := true
             return ""
         }
+        if node.HasOwnProp("bytes") && node.bytes > 200 * 1024 * 1024
+        {
+            if !force
+            {
+                this.planConditional := true
+                this.hint := "部分嵌套压缩包较大，请选择后点击「预览内层」。"
+                return ""
+            }
+            if MsgBox("内层压缩包较大（" this.zip.SizeText(node.bytes) "）。预览需要先解出，可能耗时。继续吗？", "SmartZip - 预览内层", "Icon! YN Default2") = "No"
+            {
+                this.TrySend("status", "已取消预览内层。")
+                return ""
+            }
+        }
+        if node.HasOwnProp("encrypted") && node.encrypted
+        {
+            if !force
+            {
+                this.planConditional := true
+                this.hint := "内层压缩包已加密，请选择后点击「预览内层」。"
+                return ""
+            }
+            if this.password = ""
+            {
+                this.encrypted := true
+                if !this.EnsurePassword()
+                    return ""
+            }
+        }
         sourceArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        this.TrySend("status", (force ? "正在预览内层：" : "正在展开嵌套包：") node.name)
         this.nestedCount++
         try
         {
-            innerArchive := this.ExtractNestedArchive(sourceArchive, node.path)
-            listing := this.ReadListing(innerArchive, this.password)
+            innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, force ? 120 : 15)
+            listing := this.ReadPreviewListing(innerArchive, this.password)
             if listing.readable && listing.encrypted && this.password = ""
                 this.encrypted := true
             if listing.locked || !listing.readable
@@ -249,7 +308,7 @@ class ArchivePreview
                 this.planConditional := true
                 return ""
             }
-            filtered := this.excludeArgs ? this.ReadListing(innerArchive, this.password, this.excludeArgs) : listing
+            filtered := this.excludeArgs ? this.ReadPreviewListing(innerArchive, this.password, this.excludeArgs) : listing
             if !filtered.readable || filtered.incomplete
                 filtered := listing
             inner := this.ProjectChildren(filtered.root)
@@ -291,7 +350,37 @@ class ArchivePreview
         return this.zip.IsArchiveExt(ext)
     }
 
-    ExtractNestedArchive(archivePath, entryPath)
+    AppendRenameHint()
+    {
+        if !this.renames.Length
+            return
+        text := ""
+        for i, item in this.renames
+        {
+            if i > 3
+                break
+            text .= (text ? "；" : "") item.from " → " item.to
+        }
+        this.hint .= (this.hint ? " " : "") "已应用改名：" text
+            . (this.renames.Length > 3 ? "；等 " this.renames.Length " 项" : "")
+    }
+
+    Run7zWithTimeout(cmd, seconds)
+    {
+        pid := 0
+        try Run(cmd, , "Hide", &pid)
+        catch as err
+            throw Error("无法启动 7-Zip：" err.Message)
+        if !pid
+            throw Error("无法启动 7-Zip。")
+        if ProcessWaitClose(pid, seconds) != 0
+        {
+            try ProcessClose(pid)
+            throw Error("7-Zip 操作超时（" seconds " 秒），可能是文件过大、不是压缩包或需要密码。")
+        }
+    }
+
+    ExtractNestedArchive(archivePath, entryPath, timeout := 15)
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
@@ -303,12 +392,10 @@ class ArchivePreview
         if this.password != ""
             cmd .= " -p" this.QuoteArg(this.password)
         cmd .= " -- " this.QuoteArg(archivePath) " " this.QuoteArg(entryPath)
-        code := RunWait(cmd, , "Hide")
+        this.Run7zWithTimeout(cmd, timeout)
         nested := RTrim(tempDir, "\") "\" entryName
-        if code != 0 && !FileExist(nested)
-            throw Error("嵌套包读取失败（7-Zip 退出码 " code "）。")
         if !FileExist(nested)
-            throw Error("没有找到嵌套压缩包。")
+            throw Error("未能解出嵌套压缩包（可能不是压缩包或文件过大）。")
         return nested
     }
 
@@ -413,12 +500,10 @@ class ArchivePreview
             cmd .= " -p" this.QuoteArg(this.password)
         sourceArchive := archivePath != "" ? archivePath : this.path
         cmd .= " -- " this.QuoteArg(sourceArchive) " " this.QuoteArg(entryPath)
-        code := RunWait(cmd, , "Hide")
+        this.Run7zWithTimeout(cmd, 120)
         extracted := RTrim(outDir, "\") "\" entryName
-        if code != 0 && !FileExist(extracted)
-            throw Error("7-Zip 解压失败（退出码 " code "）。")
         if !FileExist(extracted)
-            throw Error("没有找到解出的文件。")
+            throw Error("未能解出文件（可能不是压缩包、密码错误或文件过大）。")
         return extracted
     }
 
@@ -500,6 +585,8 @@ class ArchivePreview
             if !name || names.Has(name) || !this.zip.ValidOutputName(name)
                 this.planConditional := true
             name := name || entry.name
+            if name != "" && name != entry.name
+                this.renames.Push({ from: entry.name, to: name })
             names[name] := true
             if entry.folder
             {
@@ -511,7 +598,7 @@ class ArchivePreview
             }
             else
             {
-                node := { name: name, folder: false, path: entry.path }
+                node := { name: name, folder: false, path: entry.path, bytes: entry.HasOwnProp("bytes") ? entry.bytes : 0, encrypted: entry.HasOwnProp("encrypted") ? entry.encrypted : false }
                 result.files++
                 result.onlyFile := node
             }
@@ -523,6 +610,7 @@ class ArchivePreview
     ShowTree()
     {
         this.pending := Map(), this.more := Map()
+        this.nodeRefs := Map()
         archiveView := this.viewMode = 2
         model := archiveView ? this.source : this.output
         destination := archiveView ? this.path : model ? this.target : ""
@@ -542,7 +630,10 @@ class ArchivePreview
             node := items[start + A_Index - 1]
             id := String(++this.nodeSerial)
             expandable := node.folder && node.items.Length
-            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "", node.HasOwnProp("archivePath") ? node.archivePath : "")
+            isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
+            type := expandable ? "folder" : isArchive ? "archive" : "leaf"
+            fields.Push(id, type, node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "", node.HasOwnProp("archivePath") ? node.archivePath : "")
+            this.nodeRefs[id] := { items: items, index: start + A_Index - 1, node: node }
             if expandable
                 this.pending[id] := node.items
         }
@@ -555,13 +646,59 @@ class ArchivePreview
         this.connection.Send(fields*)
     }
 
-    ReadListing(path, password, excludes := "")
+    ReadPreviewListing(path, password, excludes := "", detectCodePage := false)
+    {
+        listing := this.ReadListing(path, password, excludes)
+        if this.zip.codePage || !listing.readable || !this.HasGarbledNames(listing.root)
+            return listing
+        retry := this.ReadListing(path, password, excludes, " -mcp=65001")
+        if retry.readable && !this.HasGarbledNames(retry.root)
+        {
+            if detectCodePage
+            {
+                this.readCodePage := " -mcp=65001"
+                this.detectedCodePage := "65001"
+            }
+            return retry
+        }
+        return listing
+    }
+
+    HasGarbledNames(root)
+    {
+        for item in root.items
+        {
+            if this.IsGbkMojibake(item.name)
+                return true
+            if item.folder && this.HasGarbledNames(item)
+                return true
+        }
+        return false
+    }
+
+    IsGbkMojibake(name)
+    {
+        if !name || !RegExMatch(name, "[^\x00-\x7F]")
+            return false
+        try
+        {
+            buf := Buffer(StrLen(name) * 4 + 32, 0)
+            StrPut(name, buf, buf.Size, "CP936")
+            candidate := StrGet(buf, "UTF-8")
+        }
+        catch
+            return false
+        return candidate != "" && candidate != name && !InStr(candidate, Chr(0xFFFD))
+            && RegExMatch(candidate, "[\x{4E00}-\x{9FFF}]")
+    }
+
+    ReadListing(path, password, excludes := "", extra := "")
     {
         ; 7-Zip treats a missing -p value as an interactive request for a password.
         if password = ""
             password := "SmartZipPreview-" Random(0, 0x7FFFFFFF) "-" Random(0, 0x7FFFFFFF)
         cmd := this.QuoteArg(this.zip.7z) " l -slt -sccUTF-8 -bsp0 " this.QuoteArg("-p" password)
-            . this.zip.codePage excludes " --" this.zip.TaskPaths([path])
+            . this.zip.codePage extra excludes " --" this.zip.TaskPaths([path])
         temp := A_Temp "\SmartZip-preview-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount ".txt"
         output := DllCall("CreateFileW", "Str", temp, "UInt", 0xC0000000, "UInt", 0, "Ptr", 0,
             "UInt", 1, "UInt", 0x04000100, "Ptr", 0, "Ptr") ; CREATE_NEW, DELETE_ON_CLOSE, TEMPORARY
@@ -591,12 +728,18 @@ class ArchivePreview
                 throw OSError()
             this.process := NumGet(info, 0, "Ptr")
             DllCall("CloseHandle", "Ptr", NumGet(info, A_PtrSize, "Ptr"))
+            deadline := A_TickCount + 20000
             while (wait := DllCall("WaitForSingleObject", "Ptr", this.process, "UInt", 0, "UInt")) = 258
             {
                 if !ProcessExist(this.connection.pid)
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
                     throw Error("预览已关闭。")
+                }
+                if A_TickCount > deadline
+                {
+                    DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
+                    throw Error("读取压缩包目录超时。文件可能不是压缩包，或体积过大。")
                 }
                 Sleep(35)
             }
@@ -692,7 +835,7 @@ class ArchivePreview
                 folder.unknown := folder.unknown || entry.size < 0
                 if A_Index = parts.Length
                 {
-                    folder.items.Push({ name: part, folder: false, path: entry.path })
+                    folder.items.Push({ name: part, folder: false, path: entry.path, bytes: Max(0, entry.size), encrypted: entry.encrypted })
                     break
                 }
             }

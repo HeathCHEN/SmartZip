@@ -261,10 +261,12 @@ namespace SmartZip.Settings
 
         private sealed class PreviewNode
         {
+            internal string Id;
             internal string EntryPath;
             internal string DisplayName;
             internal string ArchivePath = "";
             internal bool IsFolder;
+            internal bool IsArchive;
         }
 
         private sealed class PreviewWindow
@@ -282,6 +284,7 @@ namespace SmartZip.Settings
             private readonly Button unlock;
             private readonly Button extract;
             private readonly Button extractFile;
+            private readonly Button previewInner;
             private readonly Button openFile;
             private readonly TextBlock fileStatus = ToolText("", 13);
             private bool loadingSelection;
@@ -336,10 +339,11 @@ namespace SmartZip.Settings
                 });
                 extract = ToolButton("智能解压", Extract, true);
                 extractFile = ToolButton("解压此文件", () => SendFile("extract-file", selectedNode));
+                previewInner = ToolButton("预览内层", () => SendExpand(selectedNode));
                 openFile = ToolButton("直接打开", () => SendFile("open-file", selectedNode));
-                extractFile.IsEnabled = openFile.IsEnabled = false;
+                extractFile.IsEnabled = previewInner.IsEnabled = openFile.IsEnabled = false;
                 var actions = ToolActions(extract, ToolButton("关闭", Window.Close));
-                var fileActions = ToolActions(extractFile, openFile);
+                var fileActions = ToolActions(extractFile, previewInner, openFile);
                 var fileBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
                 fileStatus.Foreground = ToolBrush("Muted");
                 fileStatus.VerticalAlignment = VerticalAlignment.Center;
@@ -406,15 +410,18 @@ namespace SmartZip.Settings
             private void UpdateFileButtons()
             {
                 bool leaf = selectedNode != null && !selectedNode.IsFolder && selectedNode.EntryPath.Length > 0;
+                bool archive = leaf && selectedNode.IsArchive;
                 extractFile.IsEnabled = openFile.IsEnabled = leaf && !loading && !fileActionPending;
+                previewInner.IsEnabled = archive && !loading && !fileActionPending;
             }
 
             private void SelectNode(TreeViewItem item)
             {
                 selectedNode = item == null ? null : item.Tag as PreviewNode;
                 bool leaf = selectedNode != null && !selectedNode.IsFolder && selectedNode.EntryPath.Length > 0;
+                bool archive = leaf && selectedNode.IsArchive;
                 fileStatus.Text = leaf
-                    ? "已选择：" + selectedNode.DisplayName + "（可单独解压或直接打开）"
+                    ? "已选择：" + selectedNode.DisplayName + (archive ? "（可预览内层、解压或直接打开）" : "（可单独解压或直接打开）")
                     : "单击文件后可单独解压或直接打开";
                 UpdateFileButtons();
             }
@@ -427,6 +434,16 @@ namespace SmartZip.Settings
                 UpdateFileButtons();
                 fileStatus.Text = action == "open-file" ? "正在打开…" : "正在解压…";
                 send(new[] { action, node.EntryPath, node.DisplayName, node.ArchivePath });
+            }
+
+            private void SendExpand(PreviewNode node)
+            {
+                if (node == null || !node.IsArchive || fileActionPending)
+                    return;
+                fileActionPending = true;
+                UpdateFileButtons();
+                fileStatus.Text = "正在读取内层压缩包…";
+                send(new[] { "expand-node", node.Id });
             }
 
             private void Extract()
@@ -464,6 +481,8 @@ namespace SmartZip.Settings
                         AppendNodes(fields);
                         break;
                     case "status":
+                        if (loading)
+                            summary.Text = fields[1];
                         fileActionPending = false;
                         fileStatus.Text = fields[1];
                         UpdateFileButtons();
@@ -500,10 +519,12 @@ namespace SmartZip.Settings
                 {
                     string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3], archivePath = fields[i + 4];
                     var node = new PreviewNode {
+                        Id = id,
                         EntryPath = entryPath,
-                        DisplayName = type == "leaf" ? header : "",
+                        DisplayName = type == "folder" ? "" : header,
                         ArchivePath = archivePath,
-                        IsFolder = type == "folder"
+                        IsFolder = type == "folder",
+                        IsArchive = type == "archive"
                     };
                     var item = new TreeViewItem { Header = header, Tag = node };
                     nodes.Add(id, item);
@@ -519,18 +540,27 @@ namespace SmartZip.Settings
                                 send(new[] { "expand", id });
                         };
                     }
-                    if (type == "leaf" && entryPath.Length > 0)
+                    if ((type == "leaf" || type == "archive") && entryPath.Length > 0)
                     {
-                        item.ToolTip = "双击直接打开";
+                        item.ToolTip = node.IsArchive ? "双击预览内层" : "双击直接打开";
                         item.MouseDoubleClick += (sender, args) =>
                         {
                             if (item.IsSelected && !fileActionPending)
                             {
                                 args.Handled = true;
-                                SendFile("open-file", node);
+                                if (node.IsArchive)
+                                    SendExpand(node);
+                                else
+                                    SendFile("open-file", node);
                             }
                         };
                         var menu = new ContextMenu();
+                        if (node.IsArchive)
+                        {
+                            var innerItem = new MenuItem { Header = "预览内层" };
+                            innerItem.Click += (sender, args) => SendExpand(node);
+                            menu.Items.Add(innerItem);
+                        }
                         var extractItem = new MenuItem { Header = "解压此文件" };
                         extractItem.Click += (sender, args) => SendFile("extract-file", node);
                         var openItem = new MenuItem { Header = "直接打开" };
