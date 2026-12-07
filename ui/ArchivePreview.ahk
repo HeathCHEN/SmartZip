@@ -112,6 +112,9 @@ class ArchivePreview
         this.nestedCount := 0
         this.nesting := ini.nesting = "1"
         this.nestingMuilt := ini.nestingMuilt = "1"
+        this.fileHash := ""
+        this.TrySend("status", "正在校验文件指纹…")
+        this.fileHash := PreviewFileHash(this.path)
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -648,42 +651,44 @@ class ArchivePreview
 
     LoadListing(password, excludes, detectCodePage := false)
     {
-        if ini.previewCache
+        hash := this.HasOwnProp("fileHash") ? this.fileHash : ""
+        if ini.previewCache && hash != ""
         {
-            cached := this.ReadCache(excludes, detectCodePage)
+            cached := this.ReadCache(excludes, detectCodePage, hash)
             if cached
                 return cached
         }
         listing := this.ReadPreviewListing(this.path, password, excludes, detectCodePage)
-        if ini.previewCache && listing.readable && !listing.locked && !listing.incomplete
-            this.WriteCache(listing, excludes)
+        if ini.previewCache && hash != "" && listing.readable && !listing.locked && !listing.incomplete
+            this.WriteCache(listing, excludes, hash)
         return listing
     }
 
-    ReadCache(keyExtra, detectCodePage)
+    ReadCache(keyExtra, detectCodePage, hash)
     {
-        if !ini.previewCache
+        if !ini.previewCache || hash = ""
             return ""
-        file := PreviewCacheFile(this.path, keyExtra)
+        file := PreviewCacheFile(this.path, keyExtra, hash)
         if !file || !FileExist(file)
             return ""
         try
             lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
         catch
             return ""
-        if lines.Length < 6 || lines[1] != "v1"
+        if lines.Length < 7 || lines[1] != "v2"
             return ""
         source := CacheDecode(SubStr(lines[2], 6))
-        size := SubStr(lines[3], 6)
-        mtime := SubStr(lines[4], 7)
-        codePage := SubStr(lines[5], 10)
-        encrypted := SubStr(lines[6], 11) = "1"
-        if StrLower(source) != StrLower(this.path) || size != FileGetSize(this.path) || mtime != FileGetTime(this.path, "M")
+        cachedHash := SubStr(lines[3], 6)
+        size := SubStr(lines[4], 6)
+        mtime := SubStr(lines[5], 7)
+        codePage := SubStr(lines[6], 10)
+        encrypted := SubStr(lines[7], 11) = "1"
+        if StrLower(source) != StrLower(this.path) || cachedHash != hash
             return ""
         listing := { root: this.NewFolder(""), encrypted: encrypted, locked: false, incomplete: false, readable: true, entries: [] }
         for i, line in lines
         {
-            if i <= 6 || line = ""
+            if i <= 7 || line = ""
                 continue
             parts := StrSplit(line, Chr(9))
             if parts.Length < 2
@@ -704,15 +709,15 @@ class ArchivePreview
         return listing
     }
 
-    WriteCache(listing, keyExtra)
+    WriteCache(listing, keyExtra, hash)
     {
-        if !ini.previewCache || !listing.HasOwnProp("entries") || !listing.entries.Length
+        if !ini.previewCache || hash = "" || !listing.HasOwnProp("entries") || !listing.entries.Length
             return
-        file := PreviewCacheFile(this.path, keyExtra)
+        file := PreviewCacheFile(this.path, keyExtra, hash)
         if !file
             return
         nl := Chr(10), tab := Chr(9)
-        text := "v1" nl "path=" CacheEncode(this.path) nl "size=" FileGetSize(this.path)
+        text := "v2" nl "path=" CacheEncode(this.path) nl "hash=" hash nl "size=" FileGetSize(this.path)
             . nl "mtime=" FileGetTime(this.path, "M") nl "codePage=" this.detectedCodePage
             . nl "encrypted=" (listing.encrypted ? 1 : 0) nl
         for entry in listing.entries

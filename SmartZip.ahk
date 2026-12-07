@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.20.0
-;@Ahk2Exe-SetProductVersion 4.10.20
+;@Ahk2Exe-SetFileVersion 4.10.21.0
+;@Ahk2Exe-SetProductVersion 4.10.21
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 34
-MainVersion := "4.10.20"
+buildVersion := 35
+MainVersion := "4.10.21"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 01:45:00"
+buileTime := "2026/12/08 02:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5207,25 +5207,67 @@ ToSmartZipPath(str)
     return str
 }
 
+PreviewFileHash(path)
+{
+    if !path || !FileExist(path)
+        return ""
+    hProv := 0
+    if !DllCall("advapi32\CryptAcquireContextW", "Ptr*", &hProv, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xF0000000)
+        return ""
+    try
+    {
+        hHash := 0
+        if !DllCall("advapi32\CryptCreateHash", "Ptr", hProv, "UInt", 0x800C, "Ptr", 0, "UInt", 0, "Ptr*", &hHash)
+            return ""
+        try
+        {
+            try
+            {
+                f := FileOpen(path, "r")
+                try
+                {
+                    buf := Buffer(1048576)
+                    while (read := f.RawRead(buf, buf.Size)) > 0
+                        if !DllCall("advapi32\CryptHashData", "Ptr", hHash, "Ptr", buf, "UInt", read, "UInt", 0)
+                            return ""
+                }
+                finally f.Close()
+            }
+            catch
+                return ""
+            hashBuf := Buffer(32, 0)
+            hashLen := 32
+            if !DllCall("advapi32\CryptGetHashParam", "Ptr", hHash, "UInt", 2, "Ptr", hashBuf, "UInt*", &hashLen, "UInt", 0)
+                return ""
+            hex := ""
+            loop hashLen
+                hex .= Format("{:02X}", NumGet(hashBuf, A_Index - 1, "UChar"))
+            return hex
+        }
+        finally DllCall("advapi32\CryptDestroyHash", "Ptr", hHash)
+    }
+    finally DllCall("advapi32\CryptReleaseContext", "Ptr", hProv, "UInt", 0)
+}
+
+PreviewCacheFile(path, keyExtra := "", hash := "")
+{
+    if !path || !FileExist(path)
+        return ""
+    if hash = ""
+        hash := PreviewFileHash(path)
+    if !hash
+        return ""
+    key := StrLower(path) "|" hash "|" keyExtra
+    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", key, "UInt", StrLen(key) * 2, "UInt")
+    return PreviewCacheDir() "\preview_" Format("{:08X}", crc & 0xFFFFFFFF) ".cache"
+}
+
 PreviewCacheDir()
 {
     base := EnvGet("LOCALAPPDATA")
     if !base
         base := A_AppData
     return base "\SmartZip\PreviewCache"
-}
-
-PreviewCacheFile(path, keyExtra := "")
-{
-    if !path || !FileExist(path)
-        return ""
-    size := FileGetSize(path)
-    mtime := FileGetTime(path, "M")
-    if size = "" || mtime = ""
-        return ""
-    key := StrLower(path) "|" size "|" mtime "|" keyExtra
-    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", key, "UInt", StrLen(key) * 2, "UInt")
-    return PreviewCacheDir() "\preview_" Format("{:08X}", crc & 0xFFFFFFFF) ".cache"
 }
 
 PreviewCacheTrim()
