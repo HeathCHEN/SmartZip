@@ -11,6 +11,9 @@ $arch = Join-Path $root '_arch'
 $src = Join-Path $root '_src'
 $pkg = $Package
 New-Item -ItemType Directory -Path $app, $arch, $src -Force | Out-Null
+# 试密码续跑记录写到测试目录里，避免污染本机真实缓存
+$env:LOCALAPPDATA = Join-Path $root 'AppData'
+New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
 Copy-Item (Join-Path $pkg 'SmartZip.exe') $app
 $settingsExe = Join-Path $pkg 'SmartZip.Settings.exe'
 if (Test-Path -LiteralPath $settingsExe) { Copy-Item -LiteralPath $settingsExe -Destination $app }
@@ -137,6 +140,17 @@ Copy-Item "$src\inner.zip" "$src\wrap\inner.zip" -Force
 & $sz7 a -tzip -ptestpass -mem=AES256 "$arch\pw_aes.zip" 'secret.txt' | Out-Null
 & $sz7 a -tzip -pookkgg "$arch\pw_second.zip" 'secret2.txt' | Out-Null
 & $sz7 a -tzip -pnopass "$arch\pw_unknown.zip" 'secret.txt' | Out-Null
+# 字典文件：密码只出现在字典里；另一个用于“续跑”用例
+$dictLines = New-Object System.Collections.Generic.List[string]
+for ($i = 1; $i -le 120; $i++) {
+    if ($i -eq 87) { $dictLines.Add('dictpass') } else { $dictLines.Add('dict-wrong-' + $i) }
+}
+[IO.File]::WriteAllLines("$arch\dict.txt", $dictLines, (New-Object Text.UTF8Encoding($false)))
+& $sz7 a -tzip -pdictpass "$arch\pw_dict.zip" 'secret.txt' | Out-Null
+$resumeLines = New-Object System.Collections.Generic.List[string]
+for ($i = 1; $i -le 40; $i++) { $resumeLines.Add('resume-wrong-' + $i) }
+[IO.File]::WriteAllLines("$arch\dict_resume.txt", $resumeLines, (New-Object Text.UTF8Encoding($false)))
+& $sz7 a -tzip -pdictresume "$arch\pw_dict_resume.zip" 'secret2.txt' | Out-Null
 & $sz7 a "$arch\t7z.7z" 'sub\*' | Out-Null
 & $tarbin -czf "$arch\t.tar.gz" -C $src tg
 & $tarbin -cf "$src\t.tar" -C $src tg
@@ -459,6 +473,24 @@ Run-Unzip 'C04_nested_single_zip' "$arch\nested_single.zip" @('inner.txt')
 Run-Unzip 'C06_pw_zipcrypto' "$arch\pw_crypto.zip" @('secret.txt')
 Run-Unzip 'C07_pw_aes256' "$arch\pw_aes.zip" @('secret.txt')
 Run-Unzip 'C08_pw_second_in_list' "$arch\pw_second.zip" @('secret2.txt')
+
+# C54 字典文件：密码只在字典里
+Set-AppIni 'passDictFile' (Join-Path $arch 'dict.txt')
+Run-Unzip 'C54_dictionary_match' "$arch\pw_dict.zip" @('secret.txt')
+Set-AppIni 'passDictFile' ''
+
+# C55 字典续跑：第一次只放错误密码，第二次补上正确密码，应跳过已试的
+$d = New-Case 'C55_dictionary_resume'
+Copy-Item "$arch\pw_dict_resume.zip" $d -Force
+$resumeDict = Join-Path $arch 'dict_resume.txt'
+Set-AppIni 'passDictFile' $resumeDict
+$first = Invoke-Sz @('x', (Join-Path $d 'pw_dict_resume.zip')) $d 8
+Add-Content -LiteralPath $resumeDict -Value 'dictresume'
+$second = Invoke-Sz @('x', (Join-Path $d 'pw_dict_resume.zip')) $d 30
+Set-AppIni 'passDictFile' ''
+$skippedLog = [bool]($second.Log -match '密码续跑')
+$ok = $second.Exited -and ($second.Code -eq 0) -and (Test-Path "$d\secret2.txt") -and $skippedLog
+Add-Result 'C55_dictionary_resume' $ok ('firstDialog=' + (-not $first.Exited) + ' exit=' + $second.Code + ' skippedLog=' + $skippedLog)
 Run-Unzip 'C09_7z' "$arch\t7z.7z" @('sub\x.txt', 'sub\y.txt')
 Run-Unzip 'C10_tar_gz' "$arch\t.tar.gz" @('tg\notes.txt', 'tg\more.txt')
 Run-Unzip 'C12_chinese_names' "$arch\chinese.zip" @('中文目录\中文文件.txt', '中文目录\第二个.txt')
@@ -1012,6 +1044,22 @@ if (Test-Path -LiteralPath $settingsExe) {
     }
 } else {
     Add-Skip 'UI_suite' '安装包未包含 SmartZip.Settings.exe'
+}
+
+# ProbeCache 单元测试（精确集合 / 布隆过滤器 / 自动转换 / 容量重置）
+$unitScript = Join-Path $PSScriptRoot 'test-probecache.ahk'
+$unitExe = Join-Path $PSScriptRoot 'AutoHotkey64.exe'
+if ((Test-Path -LiteralPath $unitScript) -and (Test-Path -LiteralPath $unitExe)) {
+    $unitOut = Join-Path $root 'probecache.out'
+    $unitErr = Join-Path $root 'probecache.err'
+    $unit = Start-Process -FilePath $unitExe -ArgumentList @('/ErrorStdOut', $unitScript) -Wait -PassThru -RedirectStandardOutput $unitOut -RedirectStandardError $unitErr
+    $unitText = ''
+    if (Test-Path -LiteralPath $unitOut) { $unitText = [IO.File]::ReadAllText($unitOut) }
+    if (Test-Path -LiteralPath $unitErr) { $unitText += [IO.File]::ReadAllText($unitErr) }
+    $unitOk = ($unit.ExitCode -eq 0) -and ($unitText -match 'PASS')
+    Add-Result 'U14_probe_cache_unit' $unitOk ('exit=' + $unit.ExitCode + ' ' + (($unitText -replace '\s+', ' ').Trim()))
+} else {
+    Add-Skip 'U14_probe_cache_unit' '缺少 test-probecache.ahk 或 AutoHotkey64.exe'
 }
 
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）

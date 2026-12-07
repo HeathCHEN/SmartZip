@@ -500,6 +500,21 @@ try {
         Select-Page $settings '关联' '资源管理器'
         & $assertChoices $settings @()
     }
+
+    Test-Case 'U14_dictionary_setting_roundtrip' {
+        Select-Page $settings '密码库' '解压设置'
+        $field = Wait-Ui { Find-Element $settings '字典文件' 'TextBox' } '找不到字典文件输入框'
+        $dict = Join-Path ([IO.Path]::GetTempPath()) ('sz-ui-dict-' + [guid]::NewGuid().ToString('N') + '.txt')
+        [IO.File]::WriteAllLines($dict, @('one', 'two'), [Text.Encoding]::UTF8)
+        try {
+            $field.GetCurrentPattern($valuePattern).SetValue($dict)
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match ('(?m)^passDictFile=' + [regex]::Escape($dict) + '\s*$') } '字典文件设置未保存'
+            $field.GetCurrentPattern($valuePattern).SetValue('')
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^passDictFile=\s*$' } '字典文件设置未清除'
+        } finally {
+            Remove-Item -LiteralPath $dict -Force -ErrorAction SilentlyContinue
+        }
+    }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }
