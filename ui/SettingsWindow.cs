@@ -281,6 +281,19 @@ namespace SmartZip.Settings
                 RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
                 RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
                 RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true));
+            AddPage("缓存", "文件处理", "\uE81C",
+                Section("解压前预览缓存",
+                    Check("previewCache", "记住预览过的压缩包结构",
+                        "再次预览同一文件时直接读取缓存，不再重新扫描压缩包。文件大小或修改时间变化后会自动失效。"),
+                    Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
+                        "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。"),
+                    Number("previewCacheMaxDays", "缓存保留天数", 3650,
+                        "超过天数的缓存会被清理。填 0 表示不限制。"),
+                    Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
+                        "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。")),
+                Section("缓存维护",
+                    ButtonRow(Button("打开缓存文件夹", () => Send("open-cache")),
+                        Button("清理预览缓存", () => SendAfterSaving("clear-cache")))));
 
             var debugLog = Button("查看调试日志", () => Send("open", "debug"));
             var commandLog = Button("查看命令行日志", () => Send("open", "command"));

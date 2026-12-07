@@ -120,7 +120,7 @@ class ArchivePreview
             if ini.partSkip && !this.zip.IsPart(this.path)
                 throw Error("这是后续分卷。请从第一卷打开预览。")
 
-            listing := this.ReadPreviewListing(this.path, password, "", true)
+            listing := this.LoadListing(password, "", true)
             if listing.locked
             {
                 this.encrypted := true
@@ -150,7 +150,7 @@ class ArchivePreview
             else
             {
                 this.TrySend("status", "正在应用解压规则…")
-                filtered := this.excludeArgs ? this.ReadPreviewListing(this.path, password, this.excludeArgs) : listing
+                filtered := this.excludeArgs ? this.LoadListing(password, this.excludeArgs) : listing
                 if filtered.readable && !filtered.incomplete
                 {
                     this.PlanOutput(filtered.root)
@@ -646,6 +646,105 @@ class ArchivePreview
         this.connection.Send(fields*)
     }
 
+    LoadListing(password, excludes, detectCodePage := false)
+    {
+        if ini.previewCache
+        {
+            cached := this.ReadCache(excludes, detectCodePage)
+            if cached
+                return cached
+        }
+        listing := this.ReadPreviewListing(this.path, password, excludes, detectCodePage)
+        if ini.previewCache && listing.readable && !listing.locked && !listing.incomplete
+            this.WriteCache(listing, excludes)
+        return listing
+    }
+
+    ReadCache(keyExtra, detectCodePage)
+    {
+        if !ini.previewCache
+            return ""
+        file := PreviewCacheFile(this.path, keyExtra)
+        if !file || !FileExist(file)
+            return ""
+        try
+            lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
+        catch
+            return ""
+        if lines.Length < 6 || lines[1] != "v1"
+            return ""
+        source := CacheDecode(SubStr(lines[2], 6))
+        size := SubStr(lines[3], 6)
+        mtime := SubStr(lines[4], 7)
+        codePage := SubStr(lines[5], 10)
+        encrypted := SubStr(lines[6], 11) = "1"
+        if StrLower(source) != StrLower(this.path) || size != FileGetSize(this.path) || mtime != FileGetTime(this.path, "M")
+            return ""
+        listing := { root: this.NewFolder(""), encrypted: encrypted, locked: false, incomplete: false, readable: true, entries: [] }
+        for i, line in lines
+        {
+            if i <= 6 || line = ""
+                continue
+            parts := StrSplit(line, Chr(9))
+            if parts.Length < 2
+                continue
+            entryPath := CacheDecode(parts[2])
+            if parts[1] = "D"
+                entry := { path: entryPath, folder: true, size: 0, encrypted: false, anti: false }
+            else if parts[1] = "F" && parts.Length >= 4
+                entry := { path: entryPath, folder: false, size: Integer(parts[3]), encrypted: parts[4] = "1", anti: false }
+            else
+                continue
+            this.AddEntry(listing, entry)
+        }
+        if !listing.root.items.Length
+            return ""
+        if detectCodePage
+            this.detectedCodePage := codePage
+        return listing
+    }
+
+    WriteCache(listing, keyExtra)
+    {
+        if !ini.previewCache || !listing.HasOwnProp("entries") || !listing.entries.Length
+            return
+        file := PreviewCacheFile(this.path, keyExtra)
+        if !file
+            return
+        nl := Chr(10), tab := Chr(9)
+        text := "v1" nl "path=" CacheEncode(this.path) nl "size=" FileGetSize(this.path)
+            . nl "mtime=" FileGetTime(this.path, "M") nl "codePage=" this.detectedCodePage
+            . nl "encrypted=" (listing.encrypted ? 1 : 0) nl
+        for entry in listing.entries
+        {
+            if entry.folder
+                text .= "D" tab CacheEncode(entry.path) nl
+            else
+                text .= "F" tab CacheEncode(entry.path) tab entry.size tab (entry.encrypted ? 1 : 0) nl
+        }
+        dir := PreviewCacheDir()
+        try
+        {
+            if !DirExist(dir)
+                DirCreate(dir)
+            tmp := file ".tmp." DllCall("GetCurrentProcessId", "UInt")
+            try
+            {
+                f := FileOpen(tmp, "w", "UTF-8")
+                try f.Write(text)
+                finally f.Close()
+                FileMove(tmp, file, 1)
+            }
+            finally
+                if FileExist(tmp)
+                    try FileDelete(tmp)
+            PreviewCacheTrim()
+        }
+        catch
+        {
+        }
+    }
+
     ReadPreviewListing(path, password, excludes := "", detectCodePage := false)
     {
         listing := this.ReadListing(path, password, excludes)
@@ -766,7 +865,7 @@ class ArchivePreview
 
     ParseListing(report, code)
     {
-        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: false }
+        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: false, entries: [] }
         entry := ""
         while !report.AtEOF
         {
@@ -818,6 +917,9 @@ class ArchivePreview
     {
         if entry.anti
             return
+        if !listing.HasOwnProp("entries")
+            listing.entries := []
+        listing.entries.Push(entry)
         parts := []
         for part in StrSplit(entry.path, ["\", "/"])
             if part != "" && part != "."

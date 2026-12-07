@@ -218,6 +218,8 @@ class SettingsPanel extends SmartZipWindowConnection
             case "import": this.ImportPasswords(args[2])
             case "confirm-import": this.FinishImport()
             case "register": this.RegisterMenu(args)
+            case "open-cache": this.OpenCache()
+            case "clear-cache": this.ClearCache()
             case "clear-log": this.zip.ClearLog()
             case "detail":
                 if args[2] = this.generation && this.logRows.Has(args[3])
@@ -380,6 +382,8 @@ class SettingsPanel extends SmartZipWindowConnection
         for section, values in sections
             this.SaveRuleSection(section, values)
 
+        if changes.Has("previewCacheMaxMB") || changes.Has("previewCacheMaxDays") || changes.Has("previewCacheMaxFiles")
+            PreviewCacheTrim()
         if changes.Has("logMax")
         {
             this.zip.logMax := this.ReadLogLimit()
@@ -793,6 +797,25 @@ class SettingsPanel extends SmartZipWindowConnection
         catch
             return false
         return target = A_ScriptFullPath && args = command
+    }
+
+    OpenCache()
+    {
+        dir := PreviewCacheDir()
+        try
+        {
+            if !DirExist(dir)
+                DirCreate(dir)
+            Run('"' dir '"')
+        }
+        catch as err
+            this.Send("status", "无法打开缓存文件夹：" err.Message)
+    }
+
+    ClearCache()
+    {
+        count := PreviewCacheClear()
+        this.Send("notice", "已清理 " count " 个预览缓存文件。")
     }
 
     Open(key)

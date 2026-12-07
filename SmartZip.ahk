@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.19.0
-;@Ahk2Exe-SetProductVersion 4.10.19
+;@Ahk2Exe-SetFileVersion 4.10.20.0
+;@Ahk2Exe-SetProductVersion 4.10.20
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 33
-MainVersion := "4.10.19"
+buildVersion := 34
+MainVersion := "4.10.20"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 01:15:00"
+buileTime := "2026/12/08 01:45:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5084,6 +5084,10 @@ class ini
             bsdtarFallback: [1, "set"],
             bsdtarExe: ["%SmartZipDir%\tar.exe", "set"],
             logMax: [100, "set"],
+            previewCache: [1, "set"],
+            previewCacheMaxMB: [200, "set"],
+            previewCacheMaxDays: [30, "set"],
+            previewCacheMaxFiles: [200, "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             openZipName: ["", "menu"],
@@ -5202,6 +5206,83 @@ ToSmartZipPath(str)
         return "%SmartZipDir%" SubStr(str, StrLen(A_ScriptDir) + 1)
     return str
 }
+
+PreviewCacheDir()
+{
+    base := EnvGet("LOCALAPPDATA")
+    if !base
+        base := A_AppData
+    return base "\SmartZip\PreviewCache"
+}
+
+PreviewCacheFile(path, keyExtra := "")
+{
+    if !path || !FileExist(path)
+        return ""
+    size := FileGetSize(path)
+    mtime := FileGetTime(path, "M")
+    if size = "" || mtime = ""
+        return ""
+    key := StrLower(path) "|" size "|" mtime "|" keyExtra
+    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", key, "UInt", StrLen(key) * 2, "UInt")
+    return PreviewCacheDir() "\preview_" Format("{:08X}", crc & 0xFFFFFFFF) ".cache"
+}
+
+PreviewCacheTrim()
+{
+    dir := PreviewCacheDir()
+    if !DirExist(dir)
+        return
+    maxMB := Integer(ini.Read("previewCacheMaxMB", "200", "set") || 200)
+    maxDays := Integer(ini.Read("previewCacheMaxDays", "30", "set") || 30)
+    maxFiles := Integer(ini.Read("previewCacheMaxFiles", "200", "set") || 200)
+    arr := []
+    loop files dir "\preview_*.cache"
+        arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M"), size: FileGetSize(A_LoopFilePath) })
+    loop arr.Length - 1
+    {
+        i := A_Index
+        while (i >= 1 && StrCompare(arr[i].time, arr[i + 1].time) < 0)
+        {
+            tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
+            i--
+        }
+    }
+    total := 0, kept := 0
+    for item in arr
+    {
+        expired := maxDays > 0 && DateDiff("D", item.time, A_Now) > maxDays
+        tooMany := maxFiles > 0 && kept >= maxFiles
+        tooLarge := maxMB > 0 && total + item.size > maxMB * 1024 * 1024
+        if (expired || tooMany || tooLarge)
+        {
+            try FileDelete(item.path)
+        }
+        else
+            total += item.size, kept++
+    }
+}
+
+PreviewCacheClear()
+{
+    dir := PreviewCacheDir()
+    if !DirExist(dir)
+        return 0
+    count := 0
+    loop files dir "\preview_*.cache"
+    {
+        try
+        {
+            FileDelete(A_LoopFilePath)
+            count++
+        }
+    }
+    return count
+}
+
+CacheEncode(value) => StrReplace(StrReplace(StrReplace(StrReplace(value, "%", "%25"), "`t", "%09"), "`r", "%0D"), "`n", "%0A")
+
+CacheDecode(value) => StrReplace(StrReplace(StrReplace(StrReplace(value, "%0A", "`n"), "%0D", "`r"), "%09", "`t"), "%25", "%")
 
 CleanOldBackups()
 {
@@ -5608,6 +5689,10 @@ IniCreate()
         ini.setWrite("bsdtarFallback", 1)
         ini.setWrite("bsdtarExe", "%SmartZipDir%\tar.exe")
         ini.setWrite("logMax", 100)
+        ini.setWrite("previewCache", 1)
+        ini.setWrite("previewCacheMaxMB", 200)
+        ini.setWrite("previewCacheMaxDays", 30)
+        ini.setWrite("previewCacheMaxFiles", 200)
         ini.setWrite("mojibakeFix", 1)
 
         ini.Write(0, "addDir2Pass", "set")
@@ -5705,6 +5790,14 @@ IniCreate()
             ini.setWrite("bsdtarExe", "%SmartZipDir%\tar.exe")
         if ini.Read("logMax", , "set") = ""
             ini.setWrite("logMax", 100)
+        if ini.Read("previewCache", , "set") = ""
+            ini.setWrite("previewCache", 1)
+        if ini.Read("previewCacheMaxMB", , "set") = ""
+            ini.setWrite("previewCacheMaxMB", 200)
+        if ini.Read("previewCacheMaxDays", , "set") = ""
+            ini.setWrite("previewCacheMaxDays", 30)
+        if ini.Read("previewCacheMaxFiles", , "set") = ""
+            ini.setWrite("previewCacheMaxFiles", 200)
         if ini.Read("mojibakeFix", , "set") = ""
             ini.setWrite("mojibakeFix", 1)
         if ini.Read("openZipName", , "menu") = ""
