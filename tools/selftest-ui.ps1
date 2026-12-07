@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Workspace,
@@ -352,6 +352,31 @@ try {
                 ForEach-Object { $_.Current.Name } | Select-Object -First 12)
             throw ('输入压缩包密码后未显示目录：' + ($seen -join ' / '))
         }
+        Use-Button $window '关闭'
+        Wait-SmartZip $previewProcess
+    }
+
+    Test-Case 'U13_archive_preview_extract_single_file' {
+        $singleDir = Join-Path $workspacePath '单文件解压'
+        New-Item -ItemType Directory -Path $singleDir -Force | Out-Null
+        $singleZip = Join-Path $singleDir '预览包.zip'
+        Copy-Item -LiteralPath $publicZip -Destination $singleZip -Force
+        $previewProcess = Start-SmartZip @('preview', $singleZip)
+        $window = Wait-Ui {
+            $candidate = Read-Window 'SmartZip - 解压前预览'
+            if (Find-Element $candidate '文档\' 'TreeViewItem') { $candidate }
+        } '预览未显示目录'
+        Select-SecondChoice $window (Find-Element $window '目录视图' 'ComboBox')
+        $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $singleZip } '未切到包内目录'
+        $folder = Find-Element $window '文档\' 'TreeViewItem'
+        $folder.GetCurrentPattern($expand).Expand()
+        $file = Wait-Ui { Find-Element $window '安装指南.txt' 'TreeViewItem' } '展开目录后未显示文件'
+        $file.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $null = Wait-Ui { $button = Find-Element $window '直接打开' 'Button'; $button -and $button.Current.IsEnabled } '选择文件后“直接打开”按钮不可用'
+        Use-Button $window '解压此文件'
+        $extracted = Join-Path $singleDir '安装指南.txt'
+        $null = Wait-Ui { Test-Path -LiteralPath $extracted } '没有解出选中的深层文件'
+        if ((Get-Item -LiteralPath $extracted).Length -le 0) { throw '解出的文件为空' }
         Use-Button $window '关闭'
         Wait-SmartZip $previewProcess
     }

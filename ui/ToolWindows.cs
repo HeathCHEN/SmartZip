@@ -259,6 +259,13 @@ namespace SmartZip.Settings
             return window.ShowDialog() == true ? new[] { "ok", input.Text.Trim() }.Concat(custom).ToArray() : null;
         }
 
+        private sealed class PreviewNode
+        {
+            internal string EntryPath;
+            internal string DisplayName;
+            internal bool IsFolder;
+        }
+
         private sealed class PreviewWindow
         {
             internal readonly Window Window;
@@ -273,15 +280,21 @@ namespace SmartZip.Settings
             private readonly Dictionary<string, TreeViewItem> nodes = new Dictionary<string, TreeViewItem>();
             private readonly Button unlock;
             private readonly Button extract;
+            private readonly Button extractFile;
+            private readonly Button openFile;
+            private readonly TextBlock fileStatus = ToolText("", 13);
             private bool loadingSelection;
+            private bool loading;
+            private bool fileActionPending;
+            private PreviewNode selectedNode;
 
             internal PreviewWindow(IEnumerable<string> archives, Action<string[]> send)
             {
                 this.send = send;
                 Window = ToolWindow("SmartZip - 解压前预览", 680);
-                Window.Height = 585;
+                Window.Height = 625;
                 Window.MinWidth = 555;
-                Window.MinHeight = 425;
+                Window.MinHeight = 465;
                 var layout = new DockPanel { Margin = new Thickness(18) };
                 var header = new StackPanel();
                 var title = ToolText("解压前预览", 24);
@@ -321,7 +334,19 @@ namespace SmartZip.Settings
                     }
                 });
                 extract = ToolButton("智能解压", Extract, true);
+                extractFile = ToolButton("解压此文件", () => SendFile("extract-file", selectedNode));
+                openFile = ToolButton("直接打开", () => SendFile("open-file", selectedNode));
+                extractFile.IsEnabled = openFile.IsEnabled = false;
                 var actions = ToolActions(extract, ToolButton("关闭", Window.Close));
+                var fileActions = ToolActions(extractFile, openFile);
+                var fileBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+                fileStatus.Foreground = ToolBrush("Muted");
+                fileStatus.VerticalAlignment = VerticalAlignment.Center;
+                fileStatus.Text = "单击文件后可单独解压或直接打开";
+                DockPanel.SetDock(fileActions, Dock.Right);
+                fileBar.Children.Add(fileActions);
+                fileBar.Children.Add(fileStatus);
+                DockPanel.SetDock(fileBar, Dock.Top);
                 var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
                 hint.Foreground = ToolBrush("Muted");
                 hint.Margin = new Thickness(0, 0, 0, 8);
@@ -332,6 +357,7 @@ namespace SmartZip.Settings
                 footer.Children.Add(actions);
                 DockPanel.SetDock(footer, Dock.Bottom);
                 layout.Children.Add(footer);
+                layout.Children.Add(fileBar);
 
                 tree.Background = ToolBrush("Surface");
                 tree.BorderBrush = ToolBrush("Line");
@@ -351,15 +377,20 @@ namespace SmartZip.Settings
                     if (!loadingSelection && view.SelectedIndex >= 0)
                         send(new[] { "view", (view.SelectedIndex + 1).ToString() });
                 };
+                tree.SelectedItemChanged += (sender, args) => SelectNode(args.NewValue as TreeViewItem);
                 StartLoading();
             }
 
             private void StartLoading()
             {
+                loading = true;
+                fileActionPending = false;
+                selectedNode = null;
                 archive.IsEnabled = view.IsEnabled = extract.IsEnabled = false;
                 unlock.Visibility = Visibility.Collapsed;
                 summary.Text = "正在读取压缩包目录…";
                 detail.Text = hint.Text = destination.Text = "";
+                fileStatus.Text = "正在读取压缩包目录…";
                 ClearTree();
             }
 
@@ -367,6 +398,34 @@ namespace SmartZip.Settings
             {
                 tree.Items.Clear();
                 nodes.Clear();
+                selectedNode = null;
+                UpdateFileButtons();
+            }
+
+            private void UpdateFileButtons()
+            {
+                bool leaf = selectedNode != null && !selectedNode.IsFolder && selectedNode.EntryPath.Length > 0;
+                extractFile.IsEnabled = openFile.IsEnabled = leaf && !loading && !fileActionPending;
+            }
+
+            private void SelectNode(TreeViewItem item)
+            {
+                selectedNode = item == null ? null : item.Tag as PreviewNode;
+                bool leaf = selectedNode != null && !selectedNode.IsFolder && selectedNode.EntryPath.Length > 0;
+                fileStatus.Text = leaf
+                    ? "已选择：" + selectedNode.DisplayName + "（可单独解压或直接打开）"
+                    : "单击文件后可单独解压或直接打开";
+                UpdateFileButtons();
+            }
+
+            private void SendFile(string action, PreviewNode node)
+            {
+                if (node == null || node.IsFolder || node.EntryPath.Length == 0 || fileActionPending)
+                    return;
+                fileActionPending = true;
+                UpdateFileButtons();
+                fileStatus.Text = action == "open-file" ? "正在打开…" : "正在解压…";
+                send(new[] { action, node.EntryPath, node.DisplayName });
             }
 
             private void Extract()
@@ -390,21 +449,32 @@ namespace SmartZip.Settings
                         view.IsEnabled = fields[5] == "1";
                         unlock.Visibility = fields[6] == "1" ? Visibility.Visible : Visibility.Collapsed;
                         extract.IsEnabled = fields[7] == "1";
+                        loading = false;
+                        UpdateFileButtons();
                         break;
                     case "tree":
                         ClearTree();
                         destination.Text = fields[1];
+                        fileStatus.Text = "单击文件后可单独解压或直接打开";
                         if (fields[2].Length != 0)
                             tree.Items.Add(new TreeViewItem { Header = fields[2] });
                         break;
                     case "items":
                         AppendNodes(fields);
                         break;
+                    case "status":
+                        fileActionPending = false;
+                        fileStatus.Text = fields[1];
+                        UpdateFileButtons();
+                        break;
                     case "close":
                         Window.Close();
                         break;
                     case "error":
                         extract.IsEnabled = true;
+                        fileActionPending = false;
+                        fileStatus.Text = fields[1];
+                        UpdateFileButtons();
                         MessageBox.Show(Window, fields[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
                         break;
                 }
@@ -425,10 +495,15 @@ namespace SmartZip.Settings
                     items.Clear(); // Remove the placeholder used to expose the expand button.
 
                 TreeViewItem first = null;
-                for (int i = 3; i + 2 < fields.Length; i += 3)
+                for (int i = 3; i + 3 < fields.Length; i += 4)
                 {
-                    string id = fields[i], type = fields[i + 1];
-                    var item = new TreeViewItem { Header = fields[i + 2] };
+                    string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3];
+                    var node = new PreviewNode {
+                        EntryPath = entryPath,
+                        DisplayName = type == "leaf" ? header : "",
+                        IsFolder = type == "folder"
+                    };
+                    var item = new TreeViewItem { Header = header, Tag = node };
                     nodes.Add(id, item);
                     items.Add(item);
                     if (first == null)
@@ -441,6 +516,26 @@ namespace SmartZip.Settings
                             if (args.OriginalSource == item && item.Items.Count == 1 && ((TreeViewItem)item.Items[0]).Header == null)
                                 send(new[] { "expand", id });
                         };
+                    }
+                    if (type == "leaf" && entryPath.Length > 0)
+                    {
+                        item.ToolTip = "双击直接打开";
+                        item.MouseDoubleClick += (sender, args) =>
+                        {
+                            if (item.IsSelected && !fileActionPending)
+                            {
+                                args.Handled = true;
+                                SendFile("open-file", node);
+                            }
+                        };
+                        var menu = new ContextMenu();
+                        var extractItem = new MenuItem { Header = "解压此文件" };
+                        extractItem.Click += (sender, args) => SendFile("extract-file", node);
+                        var openItem = new MenuItem { Header = "直接打开" };
+                        openItem.Click += (sender, args) => SendFile("open-file", node);
+                        menu.Items.Add(extractItem);
+                        menu.Items.Add(openItem);
+                        item.ContextMenu = menu;
                     }
                     if (type == "more")
                     {

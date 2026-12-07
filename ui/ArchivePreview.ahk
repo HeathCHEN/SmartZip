@@ -11,6 +11,7 @@ class ArchivePreview
         ini.ReadLoop("renameExp", this.rules.renameExp, , true)
         ini.ReadLoop("deleteExp", this.rules.deleteExp)
         this.excludeArgs := zip.ExcludeArguments(true)
+        this.openTempDirs := []
     }
 
     Show()
@@ -59,16 +60,27 @@ class ArchivePreview
                     case "extract":
                         if this.Extract()
                             return
+                    case "extract-file":
+                        this.ExtractFile(args[2], args[3])
+                    case "open-file":
+                        this.OpenFile(args[2], args[3])
                 }
             }
         }
         finally
+        {
             this.connection.Stop()
+            for dir in this.openTempDirs
+                try DirDelete(dir, 1)
+        }
     }
 
     Load(password := "")
     {
         this.path := this.zip.arr[this.selected]
+        this.password := password
+        this.encrypted := false
+        this.target := ""
         this.canView := this.canUnlock := this.canExtract := false
         this.summary := this.detail := this.hint := ""
         this.source := this.output := ""
@@ -83,6 +95,7 @@ class ArchivePreview
             listing := this.ReadListing(this.path, password)
             if listing.locked
             {
+                this.encrypted := true
                 this.summary := "已加密 · 目录需要密码"
                 this.detail := password != "" ? "密码未能打开目录，请检查密码后重试。" : "输入密码后可查看文件数、大小和结构。"
                 this.hint := "此处输入的密码仅用于预览。"
@@ -93,6 +106,7 @@ class ArchivePreview
                 throw Error(listing.incomplete ? "压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。"
                     : "无法读取压缩包目录。文件可能已损坏，或格式不受支持。")
 
+            this.encrypted := listing.encrypted || password != ""
             this.source := listing.root
             size := listing.root.unknown && !listing.root.bytes ? "未知"
                 : (listing.root.unknown ? "至少 " : "") this.zip.SizeText(listing.root.bytes)
@@ -147,6 +161,122 @@ class ArchivePreview
         }
         this.connection.Send("close")
         return true
+    }
+
+    ExtractFile(entryPath, displayName := "")
+    {
+        try
+        {
+            if !this.EnsurePassword()
+                return
+            destination := this.ActionDestination()
+            this.EnsureDir(destination, "目标文件夹")
+            stage := A_Temp "\SmartZip-extract-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
+            try
+            {
+                this.EnsureDir(stage, "临时文件夹")
+                extracted := this.ExtractEntry(entryPath, stage)
+                SplitPath(extracted, &entryName)
+                target := this.zip.PathDupl(RTrim(destination, "\") "\" (displayName || entryName))
+                FileMove(extracted, target, 0)
+                this.TrySend("status", "已解压此文件：" target)
+            }
+            finally
+                try DirDelete(stage, 1)
+        }
+        catch as err
+        {
+            if this.encrypted
+                this.password := ""
+            this.TrySend("error", "解压此文件失败。`n" err.Message)
+        }
+    }
+
+    OpenFile(entryPath, displayName := "")
+    {
+        try
+        {
+            if !this.EnsurePassword()
+                return
+            ext := RegExMatch(entryPath, "\.([^./\\]+)$", &m) ? m[1] : ""
+            if this.IsRiskyExtension(ext)
+            {
+                if MsgBox("要直接打开压缩包内的可执行文件吗？`n`n" entryPath, "SmartZip - 直接打开", "Icon! YN Default2") = "No"
+                {
+                    this.TrySend("status", "已取消打开。")
+                    return
+                }
+            }
+            temp := A_Temp "\SmartZip-open-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount
+            this.EnsureDir(temp, "临时文件夹")
+            this.openTempDirs.Push(temp)
+            extracted := this.ExtractEntry(entryPath, temp)
+            Run('"' extracted '"', temp)
+            this.TrySend("status", "已打开：" extracted)
+        }
+        catch as err
+        {
+            if this.encrypted
+                this.password := ""
+            this.TrySend("error", "打开文件失败。`n" err.Message)
+        }
+    }
+
+    EnsurePassword()
+    {
+        if !this.encrypted || this.password != ""
+            return true
+        input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 输入密码", "此压缩包已加密，请输入密码以解压所选文件。")
+        if !input.Has(2) || input[1] != "ok"
+        {
+            this.TrySend("status", "已取消。")
+            return false
+        }
+        this.password := input[2]
+        return true
+    }
+
+    EnsureDir(path, label := "文件夹")
+    {
+        if DirExist(path)
+            return
+        try DirCreate(path)
+        if !DirExist(path)
+            throw Error("无法创建" label "：" path)
+    }
+
+    ActionDestination()
+    {
+        dir := this.viewMode = 2 ? "" : this.target
+        if dir = ""
+            SplitPath(this.path, , &dir)
+        return dir
+    }
+
+    ExtractEntry(entryPath, outDir)
+    {
+        entryName := RegExReplace(entryPath, "^.*[\\/]", "")
+        this.EnsureDir(outDir, "临时文件夹")
+        cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(outDir)
+        if this.zip.codePage
+            cmd .= this.zip.codePage
+        if this.password != ""
+            cmd .= " -p" this.QuoteArg(this.password)
+        cmd .= " -- " this.QuoteArg(this.path) " " this.QuoteArg(entryPath)
+        code := RunWait(cmd, , "Hide")
+        extracted := RTrim(outDir, "\") "\" entryName
+        if code != 0 && !FileExist(extracted)
+            throw Error("7-Zip 解压失败（退出码 " code "）。")
+        if !FileExist(extracted)
+            throw Error("没有找到解出的文件。")
+        return extracted
+    }
+
+    IsRiskyExtension(ext) => ext != "" && RegExMatch(StrLower(ext), "i)^(exe|com|bat|cmd|ps1|vbs|js|jse|wsf|msi|scr|lnk|reg|hta|pif)$")
+
+    TrySend(action, message := "")
+    {
+        try this.connection.Send(action, message)
     }
 
     PlanOutput(root)
@@ -231,7 +361,7 @@ class ArchivePreview
             }
             else
             {
-                node := { name: name, folder: false }
+                node := { name: name, folder: false, path: entry.path }
                 result.files++
                 result.onlyFile := node
             }
@@ -262,7 +392,7 @@ class ArchivePreview
             node := items[start + A_Index - 1]
             id := String(++this.nodeSerial)
             expandable := node.folder && node.items.Length
-            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name)
+            fields.Push(id, expandable ? "folder" : "leaf", node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "")
             if expandable
                 this.pending[id] := node.items
         }
@@ -270,7 +400,7 @@ class ArchivePreview
         {
             id := String(++this.nodeSerial)
             this.more[id] := [items, parent, start + count]
-            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）")
+            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "")
         }
         this.connection.Send(fields*)
     }
@@ -412,7 +542,7 @@ class ArchivePreview
                 folder.unknown := folder.unknown || entry.size < 0
                 if A_Index = parts.Length
                 {
-                    folder.items.Push({ name: part, folder: false })
+                    folder.items.Push({ name: part, folder: false, path: entry.path })
                     break
                 }
             }
