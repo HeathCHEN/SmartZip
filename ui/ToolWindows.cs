@@ -314,7 +314,7 @@ namespace SmartZip.Settings
                 detail.Foreground = ToolBrush("Muted");
                 header.Children.Add(detail);
 
-                view.ItemsSource = new[] { "预计解压结构", "包内目录" };
+                view.ItemsSource = new[] { "预计解压结构", "包内目录", "上次实际结果" };
                 view.SelectedIndex = 0;
                 view.MinWidth = 152;
                 view.Margin = new Thickness(0, 0, 10, 0);

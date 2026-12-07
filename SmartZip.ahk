@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.22.0
-;@Ahk2Exe-SetProductVersion 4.10.22
+;@Ahk2Exe-SetFileVersion 4.10.23.0
+;@Ahk2Exe-SetProductVersion 4.10.23
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 36
-MainVersion := "4.10.22"
+buildVersion := 37
+MainVersion := "4.10.23"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 02:20:00"
+buileTime := "2026/12/08 02:40:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4632,6 +4632,98 @@ class SmartZip
             try FileAppend("`n" this.FormatTaskStep(entry, value), path, "UTF-8")
     }
 
+    PreviewRulesKey()
+    {
+        parts := []
+        for key in ["extractToSameNameFolder", "nesting", "nestingMuilt"]
+            parts.Push(ini.%key%)
+        for section in ["excludeExt", "excludeName", "renameExt", "renameName", "renameExp", "deleteExp"]
+        {
+            loop 200
+            {
+                value := ini.Read(A_Index, "", section)
+                if value = ""
+                    break
+                parts.Push(value)
+            }
+        }
+        key := ""
+        for part in parts
+            key .= part "|"
+        crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", key, "UInt", StrLen(key) * 2, "UInt")
+        return Format("{:08X}", crc & 0xFFFFFFFF)
+    }
+
+    RecordTaskResult(entry)
+    {
+        if !ini.previewCache || entry.action != "x" || (entry.result != "成功" && entry.result != "部分成功")
+            return
+        if entry.sources.Length > 1 || !entry.outputs.Length
+            return
+        source := entry.sources.Length ? entry.sources[1] : entry.file
+        if !FileExist(source)
+            return
+        hash := PreviewFileHash(source)
+        if !hash
+            return
+        entries := [], truncated := false
+        for out in entry.outputs
+        {
+            if DirExist(out)
+            {
+                SplitPath(out, &name)
+                entries.Push("D" Chr(9) CacheEncode(name))
+                prefix := StrLen(out) + 2
+                loop files out "\*.*", "FR"
+                {
+                    relative := SubStr(A_LoopFileFullPath, prefix)
+                    entries.Push("F" Chr(9) CacheEncode(name "\" relative) Chr(9) A_LoopFileSize)
+                    if entries.Length >= 4000
+                    {
+                        truncated := true
+                        break 2
+                    }
+                }
+            }
+            else if FileExist(out)
+            {
+                SplitPath(out, &name)
+                entries.Push("F" Chr(9) CacheEncode(name) Chr(9) FileGetSize(out))
+            }
+        }
+        if !entries.Length
+            return
+        file := PreviewCacheFile(source, "result", hash)
+        if !file
+            return
+        nl := Chr(10)
+        text := "r1" nl "path=" CacheEncode(source) nl "hash=" hash nl "task=" entry.id
+            . nl "time=" entry.time nl "rules=" this.PreviewRulesKey() nl "truncated=" (truncated ? 1 : 0) nl
+        for item in entries
+            text .= item nl
+        try
+        {
+            dir := PreviewCacheDir()
+            if !DirExist(dir)
+                DirCreate(dir)
+            tmp := file ".tmp." DllCall("GetCurrentProcessId", "UInt")
+            try
+            {
+                f := FileOpen(tmp, "w", "UTF-8")
+                try f.Write(text)
+                finally f.Close()
+                FileMove(tmp, file, 1)
+            }
+            finally
+                if FileExist(tmp)
+                    try FileDelete(tmp)
+            PreviewCacheTrim()
+        }
+        catch
+        {
+        }
+    }
+
     RecordTaskPassword(entry)
     {
         password := this.taskPassword
@@ -4705,6 +4797,7 @@ class SmartZip
             entry.result := "成功"
 
         this.RecordTaskPassword(entry)
+        this.RecordTaskResult(entry)
         this.currentLog := ""
         this.completedEntry := entry
         try this.CommitTask(entry)

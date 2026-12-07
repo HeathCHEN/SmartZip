@@ -113,8 +113,10 @@ class ArchivePreview
         this.nesting := ini.nesting = "1"
         this.nestingMuilt := ini.nestingMuilt = "1"
         this.fileHash := ""
+        this.lastResult := ""
         this.TrySend("status", "正在校验文件指纹…")
         this.fileHash := PreviewFileHash(this.path)
+        this.lastResult := this.ReadActualResult(this.fileHash)
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -615,10 +617,35 @@ class ArchivePreview
         this.pending := Map(), this.more := Map()
         this.nodeRefs := Map()
         archiveView := this.viewMode = 2
-        model := archiveView ? this.source : this.output
-        destination := archiveView ? this.path : model ? this.target : ""
-        placeholder := !model ? "无法预览此结构" : model.items.Length ? "" : archiveView ?
+        resultView := this.viewMode = 3
+        model := resultView ? (this.lastResult ? this.lastResult.root : "") : archiveView ? this.source : this.output
+        destination := resultView ? (this.lastResult ? "上次实际结果 · " this.lastResult.time : "上次实际结果")
+            : archiveView ? this.path : model ? this.target : ""
+        placeholder := resultView ? (!this.lastResult ? "暂无上次实际解压记录"
+            : model.items.Length ? (this.lastResult.truncated ? "上次实际结果（条目过多，仅显示部分）" : "") : "上次实际结果为空")
+            : !model ? "无法预览此结构" : model.items.Length ? "" : archiveView ?
             "压缩包中没有条目" : "按当前设置预计没有解压产物"
+        if resultView
+        {
+            summary := "上次实际结果"
+            detail := ""
+            hint := "暂无上次实际解压记录。"
+            if this.lastResult
+            {
+                summary := this.lastResult.root.files " 个文件    ·    " this.zip.SizeText(this.lastResult.root.bytes)
+                detail := "任务时间 " this.lastResult.time
+                if this.lastResult.task != ""
+                    detail .= "    ·    任务 " this.lastResult.task
+                if this.lastResult.truncated
+                    detail .= "    ·    条目过多，仅显示部分"
+                hint := "这是上次实际解压产物；规则变化或产物被移动时仅供参考。"
+                if this.lastResult.stale
+                    hint := "这是上次实际解压产物，但当前改名/排除规则已变化，仅供参考。"
+            }
+            this.connection.Send("state", summary, detail, hint, 3, true, false, false)
+        }
+        else
+            this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
         this.connection.Send("tree", destination, placeholder)
         if model && model.items.Length
             this.RenderPage(model.items, "0", 1)
@@ -635,7 +662,9 @@ class ArchivePreview
             expandable := node.folder && node.items.Length
             isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
             type := expandable ? "folder" : isArchive ? "archive" : "leaf"
-            fields.Push(id, type, node.folder ? node.name "\" : node.name, node.HasOwnProp("path") ? node.path : "", node.HasOwnProp("archivePath") ? node.archivePath : "")
+            entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
+            archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
+            fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath)
             this.nodeRefs[id] := { items: items, index: start + A_Index - 1, node: node }
             if expandable
                 this.pending[id] := node.items
@@ -662,6 +691,49 @@ class ArchivePreview
         if ini.previewCache && hash != "" && listing.readable && !listing.locked && !listing.incomplete
             this.WriteCache(listing, excludes, hash)
         return listing
+    }
+
+    ReadActualResult(hash)
+    {
+        if !ini.previewCache || hash = ""
+            return ""
+        file := PreviewCacheFile(this.path, "result", hash)
+        if !file || !FileExist(file)
+            return ""
+        try
+            lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
+        catch
+            return ""
+        if lines.Length < 7 || lines[1] != "r1"
+            return ""
+        source := CacheDecode(SubStr(lines[2], 6))
+        cachedHash := SubStr(lines[3], 6)
+        if StrLower(source) != StrLower(this.path) || cachedHash != hash
+            return ""
+        meta := { task: SubStr(lines[4], 6), time: SubStr(lines[5], 6),
+            rules: SubStr(lines[6], 7), truncated: SubStr(lines[7], 11) = "1" }
+        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: true, entries: [] }
+        for i, line in lines
+        {
+            if i <= 7 || line = ""
+                continue
+            parts := StrSplit(line, Chr(9))
+            if parts.Length < 2
+                continue
+            entryPath := CacheDecode(parts[2])
+            if parts[1] = "D"
+                entry := { path: entryPath, folder: true, size: 0, encrypted: false, anti: false }
+            else if parts[1] = "F" && parts.Length >= 3
+                entry := { path: entryPath, folder: false, size: Integer(parts[3]), encrypted: false, anti: false }
+            else
+                continue
+            this.AddEntry(listing, entry)
+        }
+        if !listing.root.items.Length
+            return ""
+        meta.root := listing.root
+        meta.stale := meta.rules != "" && meta.rules != this.zip.PreviewRulesKey()
+        return meta
     }
 
     ReadCache(keyExtra, detectCodePage, hash)

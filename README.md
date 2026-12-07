@@ -92,7 +92,7 @@ SmartZip 是 Windows 上的压缩和解压工具。它基于 7-Zip，支持右�
 在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行全量回归。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
 
 ```powershell
-.\tools\selftest.ps1 -Package .\Releases\SmartZip_4.10.22
+.\tools\selftest.ps1 -Package .\Releases\SmartZip_4.10.23
 ```
 
 自测涵盖压缩格式、加密和分卷、嵌套解压、输出规则、并行任务、复制与压缩，以及密码库保护、配置恢复、预览窗口和代码页选择。界面用例需要可交互的 Windows 桌面。加 `-Keep` 可保留测试目录。
