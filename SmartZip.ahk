@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.16.0
-;@Ahk2Exe-SetProductVersion 4.10.16
+;@Ahk2Exe-SetFileVersion 4.10.17.0
+;@Ahk2Exe-SetProductVersion 4.10.17
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 33
-MainVersion := "4.10.16"
+MainVersion := "4.10.17"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 00:45:00"
+buileTime := "2026/12/08 01:05:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5209,21 +5209,21 @@ CleanOldBackups()
     {
         arr := []
         loop files A_ScriptDir "\\" prefix "*", "D"
-            arr.Push(A_LoopFilePath)
+            arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M") })
         if (arr.Length <= 3)
             continue
         loop arr.Length - 1
         {
             i := A_Index
-            while (i >= 1 && StrCompare(arr[i], arr[i + 1]) < 0)
+            while (i >= 1 && StrCompare(arr[i].time, arr[i + 1].time) < 0)
             {
                 tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
                 i--
             }
         }
-        for i, path in arr
+        for i, item in arr
             if (i > 3)
-                try DirDelete(path, 1)
+                try DirDelete(item.path, 1)
     }
 }
 
