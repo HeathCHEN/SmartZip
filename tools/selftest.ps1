@@ -1109,7 +1109,9 @@ Reset-AppIni
 Add-Result 'N41_watch_folder' ($watchExtracted -and $sourceKept -and -not $overExtracted) ('extracted=' + $watchExtracted + ' sourceKept=' + $sourceKept + ' overExtracted=' + $overExtracted)
 
 # 设置和独立窗口使用系统 WPF，使用 Windows PowerShell 启动 UI 自测。
-if (Test-Path -LiteralPath $settingsExe) {
+# GitHub 托管的 runner 无法可靠自动化原生保存对话框，发布 CI 通过环境变量跳过这组用例；
+# 本地发版前仍应运行完整的 selftest（包含 UI）。
+if ((Test-Path -LiteralPath $settingsExe) -and (!$env:SMARTZIP_SELFTEST_SKIP_UI)) {
     $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'
     $uiOutput = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $uiSuite -Package $app -Workspace (Join-Path $root 'UI')
     $uiExit = $LASTEXITCODE
@@ -1125,8 +1127,10 @@ if (Test-Path -LiteralPath $settingsExe) {
     if (!$uiCount -or ($uiExit -ne 0 -and !($uiOutput -match '^CASE\|[^|]+\|FAIL\|'))) {
         Add-Result 'UI_suite' $false "界面自测未正常完成，退出码 $uiExit"
     }
-} else {
+} elseif (!(Test-Path -LiteralPath $settingsExe)) {
     Add-Skip 'UI_suite' '安装包未包含 SmartZip.Settings.exe'
+} else {
+    Add-Skip 'UI_suite' '已按 SMARTZIP_SELFTEST_SKIP_UI 跳过界面自测（非交互环境）'
 }
 
 # ProbeCache 单元测试（精确集合 / 布隆过滤器 / 自动转换 / 容量重置）

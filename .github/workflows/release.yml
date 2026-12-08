@@ -61,6 +61,9 @@ jobs:
       - name: Build package
         if: steps.check.outputs.exists != 'true'
         shell: pwsh
+        env:
+          # 原生保存对话框在 GitHub runner 上无法可靠自动化；界面用例在本地发版前运行。
+          SMARTZIP_SELFTEST_SKIP_UI: '1'
         run: |
           @"
           [set]
