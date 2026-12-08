@@ -532,6 +532,24 @@ try {
             Remove-Item -LiteralPath $dict -Force -ErrorAction SilentlyContinue
         }
     }
+
+    Test-Case 'U15_path_status_marker' {
+        Select-Page $settings '常规' '解压设置'
+        $field = Wait-Ui { Find-Element $settings '7-Zip 安装文件夹' 'TextBox' } '找不到 7-Zip 安装文件夹输入框'
+        $original = $field.GetCurrentPattern($valuePattern).Current.Value
+        try {
+            $field.GetCurrentPattern($valuePattern).SetValue('Z:\SmartZipMissing\7-zip')
+            $null = Wait-Ui {
+                Find-Element $settings '7-Zip 安装文件夹：找不到 7-Zip 安装文件夹。'
+            } '无效路径没有显示警告'
+            $field.GetCurrentPattern($valuePattern).SetValue((Join-Path $packagePath '7-zip'))
+            $null = Wait-Ui {
+                Find-Element $settings '7-Zip 安装文件夹：已找到 7z.exe、7zG.exe、7zFM.exe。'
+            } '有效路径没有显示绿色对勾'
+        } finally {
+            $field.GetCurrentPattern($valuePattern).SetValue($original)
+        }
+    }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }

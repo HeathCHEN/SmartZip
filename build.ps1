@@ -1,4 +1,4 @@
-# 默认打包并部署到 F:\系统软件\SmartZip；用 -NoDeploy 只打包不替换。
+﻿# 默认打包并部署到 F:\系统软件\SmartZip；用 -NoDeploy 只打包不替换。
 # -Deploy 保留兼容旧用法（现在默认就会部署）。
 [CmdletBinding()]
 param(
@@ -12,7 +12,9 @@ param(
     [switch]$NoZip,
     [switch]$KillRunning,
     [switch]$Test,
-    [switch]$SkipTest
+    [switch]$SkipTest,
+    # 默认静默回归；需要观察窗口/运行界面用例时加 -Interactive。
+    [switch]$Interactive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -94,7 +96,7 @@ if ($Test) {
     Copy-Item $IniSource (Join-Path $stage 'SmartZip.ini') -Force
     Write-Host '运行解压自测（tools\selftest.ps1）…'
     $testStart = Get-Date
-    & (Join-Path $repo 'tools\selftest.ps1') -Package $stage
+    & (Join-Path $repo 'tools\selftest.ps1') -Package $stage -Interactive:$Interactive
     if ($LASTEXITCODE -ne 0) {
         throw '解压自测未通过，已中止打包/部署。确实要跳过请加 -SkipTest。'
     }

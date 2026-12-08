@@ -7801,9 +7801,16 @@ WatchReadPid()
     return 0
 }
 
+WatchMutexName()
+{
+    ; 测试可用独立互斥量，避免和本机正在运行的下载监视抢锁。
+    name := EnvGet("SMARTZIP_WATCH_MUTEX")
+    return name ? name : "Local\SmartZip.Watch"
+}
+
 WatchIsRunning()
 {
-    mutex := DllCall("OpenMutexW", "UInt", 0x00100000, "Int", 0, "Str", "Local\SmartZip.Watch", "Ptr")
+    mutex := DllCall("OpenMutexW", "UInt", 0x00100000, "Int", 0, "Str", WatchMutexName(), "Ptr")
     if mutex
     {
         DllCall("CloseHandle", "Ptr", mutex)
@@ -7977,7 +7984,7 @@ class WatchService
     {
         if WatchIsRunning()
             return
-        this.mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Watch", "Ptr")
+        this.mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", WatchMutexName(), "Ptr")
         if !this.mutex
             return
         if A_LastError = 183

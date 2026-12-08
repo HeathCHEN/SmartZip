@@ -272,14 +272,23 @@ A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip �
 
 ## 打包与测试
 
-在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行全量回归。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
+在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
 
 ```powershell
+# 默认静默回归：不弹进度窗、通知、失败框或设置窗口
 .\build.ps1 -NoDeploy -Test -IniSource .\packaging\ci.ini
+
+# 需要观察窗口/运行界面用例时加 -Interactive
+.\build.ps1 -NoDeploy -Test -Interactive -IniSource .\packaging\ci.ini
+
+# 也可以单独测试已有包；同样默认静默
 .\tools\selftest.ps1 -Package .\Releases\SmartZip_4.11.0
+.\tools\selftest.ps1 -Package .\Releases\SmartZip_4.11.0 -Interactive
 ```
 
-自测涵盖压缩格式、加密和分卷、嵌套解压、输出规则、并行任务、复制与压缩、压缩包完整性检查、下载目录监视，以及密码库保护、配置恢复、预览窗口和代码页选择。界面用例需要可交互的 Windows 桌面；GitHub Actions 的 runner 无法可靠自动化原生保存对话框，因此发布 CI 会跳过这部分界面用例，本地发版前仍应运行完整自测。加 `-Keep` 可保留测试目录。
+静默模式会给解压/检查命令加 `--notify=off`，并把进度窗口阈值调到足够大；回归过程中只写控制台和日志，不抢占桌面。代码页选择框、未知密码输入框、7-Zip 窗口、解压结果通知、下载监视提示窗口和设置界面用例会自动跳过，这些用例只在 `-Interactive` 下运行。窗口用例需要可交互的 Windows 桌面；GitHub Actions 的 runner 无法可靠自动化原生保存对话框，因此发布 CI 也使用静默模式。
+
+自测涵盖压缩格式、加密和分卷、嵌套解压、输出规则、并行任务、复制与压缩、压缩包完整性检查、下载目录监视、外部密码库、密码库保护、配置恢复、预览缓存、预览窗口和代码页选择。加 `-Keep` 可保留测试目录。
 
 每次发版前，在 `packaging/更新说明.txt` 顶部新增与 `MainVersion` 一致的版本段落，并把条目写进 `【新增】`、`【修复】`、`【调整】` 分组，说明自上次发布以来用户可见的变化。软件内的「新增内容」按次版本归并：4.10.1、4.10.2 这类修订合并成一条「4.10」，发布 4.11 时单独成组，各组条目也按类别合并展示。GitHub Release 使用当前版本的同一段说明。缺少该段说明时，发布流程会停止。
 

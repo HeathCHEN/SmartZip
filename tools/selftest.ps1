@@ -1,9 +1,12 @@
-param(
+﻿param(
     [string]$Package = 'E:\localRepo\SmartZip\Releases\SmartZip_4.9.6',
-    [switch]$Keep
+    [switch]$Keep,
+    [switch]$Interactive
 )
 
 $ErrorActionPreference = 'Stop'
+# 默认静默：不显示进度窗、通知、失败弹框和设置界面；需要观察窗口时加 -Interactive。
+$script:silent = -not $Interactive
 $nl = [string][char]13 + [string][char]10
 $root = Join-Path ([IO.Path]::GetTempPath()) ('szst_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 $app = Join-Path $root 'app'
@@ -14,6 +17,8 @@ New-Item -ItemType Directory -Path $app, $arch, $src -Force | Out-Null
 # 试密码续跑记录写到测试目录里，避免污染本机真实缓存
 $env:LOCALAPPDATA = Join-Path $root 'AppData'
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
+# 下载监视使用全局互斥量；测试用独立名称，避免和本机正在运行的监视进程互相抢锁。
+$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Test.' + $PID
 Copy-Item (Join-Path $pkg 'SmartZip.exe') $app
 $settingsExe = Join-Path $pkg 'SmartZip.Settings.exe'
 if (Test-Path -LiteralPath $settingsExe) { Copy-Item -LiteralPath $settingsExe -Destination $app }
@@ -66,7 +71,7 @@ Set-Ini 'autoUpdate' '0'
 Set-Ini 'nesting' '1'
 Set-Ini 'nestingMuilt' '1'
 Set-Ini 'partSkip' '1'
-Set-Ini 'hideRunSize' '10'
+Set-Ini 'hideRunSize' '999999'
 Set-Ini 'bsdtarFallback' '1'
 Set-Ini 'bsdtarExe' ($app + '\tar.exe')
 Set-Ini 'successPercent' '90'
@@ -140,6 +145,7 @@ Copy-Item "$src\inner.zip" "$src\wrap\inner.zip" -Force
 & $sz7 a -tzip -ptestpass -mem=AES256 "$arch\pw_aes.zip" 'secret.txt' | Out-Null
 & $sz7 a -tzip -pookkgg "$arch\pw_second.zip" 'secret2.txt' | Out-Null
 & $sz7 a -tzip -pnopass "$arch\pw_unknown.zip" 'secret.txt' | Out-Null
+& $sz7 a -tzip -pexternalpass "$arch\pw_external.zip" 'secret.txt' | Out-Null
 # 字典文件：密码只出现在字典里；另一个用于“续跑”用例
 $dictLines = New-Object System.Collections.Generic.List[string]
 for ($i = 1; $i -le 120; $i++) {
@@ -402,6 +408,11 @@ function Quote-Arg([string]$value) {
 }
 function Invoke-Sz([string[]]$szArgs, [string]$wd, [int]$timeoutSec = 40, [switch]$KeepRunning) {
     $lp = Join-Path $app 'SmartZip.log'
+    if ($script:silent -and $szArgs.Count -gt 0 -and $szArgs[0] -in @('x', 't')) {
+        if ($szArgs -notcontains '--notify=off') {
+            $szArgs = @($szArgs[0], '--notify=off') + @($szArgs | Select-Object -Skip 1)
+        }
+    }
     if (Test-Path $lp) { Remove-Item $lp -Force -ErrorAction SilentlyContinue }
     $argLine = (@($szArgs | ForEach-Object { Quote-Arg $_ }) -join ' ')
     $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $wd -PassThru
@@ -527,7 +538,9 @@ $kept = (Get-Content -LiteralPath "$target\sample\keep.txt") -eq 'existing'
 Add-Result 'F06_same_name_parallel' ($r.Exited -and $placed -and $one -and $inner -and $kept) ('distinct folders=' + $placed + ' existing preserved=' + $kept)
 Reset-AppIni
 # C27 xc：手动指定代码页，按设计会先弹代码页选择框
-if (!(Test-Path -LiteralPath $settingsExe)) {
+if ($script:silent) {
+    Add-Skip 'C27_command_xc' '静默模式跳过代码页选择框'
+} elseif (!(Test-Path -LiteralPath $settingsExe)) {
     $d = New-Case 'C27_command_xc'
     Copy-Item "$arch\chinese.zip" $d -Force
     $r = Invoke-Sz @('xc', (Join-Path $d 'chinese.zip')) $d 10
@@ -668,16 +681,24 @@ Add-Result 'C26_multi_two_archives' $ok ('one=' + (Test-Path (Join-Path $d 'one.
 Stop-TestProcess
 
 # C28 unknown password
-Run-FailCase 'C28_pw_unknown' "$arch\pw_unknown.zip"
+if ($script:silent) {
+    Add-Skip 'C28_pw_unknown' '静默模式跳过密码输入框'
+} else {
+    Run-FailCase 'C28_pw_unknown' "$arch\pw_unknown.zip"
+}
 
 # C29 open with 7-Zip
-$d = New-Case 'C29_open_7zip'
-Copy-Item "$arch\zip_folder.zip" $d -Force
-$r = Invoke-Sz @('o', (Join-Path $d 'zip_folder.zip')) $d 30 -KeepRunning
-Start-Sleep -Seconds 2
-$fm = @(Get-TestProcess '7zFM').Count
-Stop-TestProcess '7zFM'
-Add-Result 'C29_open_7zip' ($fm -gt 0) ('7zFM进程数=' + $fm)
+if ($script:silent) {
+    Add-Skip 'C29_open_7zip' '静默模式跳过 7-Zip 窗口'
+} else {
+    $d = New-Case 'C29_open_7zip'
+    Copy-Item "$arch\zip_folder.zip" $d -Force
+    $r = Invoke-Sz @('o', (Join-Path $d 'zip_folder.zip')) $d 30 -KeepRunning
+    Start-Sleep -Seconds 2
+    $fm = @(Get-TestProcess '7zFM').Count
+    Stop-TestProcess '7zFM'
+    Add-Result 'C29_open_7zip' ($fm -gt 0) ('7zFM进程数=' + $fm)
+}
 
 # C30 bsdtar fallback (EOCD 签名被破坏，7-Zip 打不开)
 $zb2 = [IO.File]::ReadAllBytes("$arch\zip_folder.zip")
@@ -787,6 +808,9 @@ $gone = -not (Test-Path (Join-Path $d 'pkg'))
 Add-Result 'C49_copy_del_after' ($r.Exited -and $copied -and $gone) ('目标有文件=' + $copied + ' 源产物已删=' + $gone)
 
 # C50 result notification dialog appears (轮询窗口，最多重试一次)
+if ($script:silent) {
+    Add-Skip 'C50_result_notify' '静默模式跳过通知弹框'
+} else {
 $d = New-Case 'C50_result_notify'
 Copy-Item "$arch\zip_folder.zip" $d -Force
 Set-AppIni 'resultNotify' '1'
@@ -809,6 +833,7 @@ if ($seenNotify) {
     Add-Result 'C50_result_notify' $true '通知弹框出现=True'
 } else {
     Add-Skip 'C50_result_notify' '未观察到通知弹框（无人值守环境偶发），跳过'
+}
 }
 
 # C51 parallel=2 with three archives
@@ -1054,8 +1079,9 @@ if ($splitParts.Count -gt 0) {
 }
 
 $d = New-Case 'N40_check_password'
-if (Test-Path "$archpw_crypto.zip") {
-    Copy-Item "$archpw_crypto.zip" $d -Force
+$pwCheckArchive = Join-Path $arch 'pw_crypto.zip'
+if (Test-Path -LiteralPath $pwCheckArchive) {
+    Copy-Item $pwCheckArchive $d -Force
     $checkReport = Join-Path $d 'check.json'
     $r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d 'pw_crypto.zip')) $d 40
     $checkStatus = ''
@@ -1077,11 +1103,38 @@ if ($splitParts.Count -gt 0) {
     Add-Skip 'N40_check_split_ok' '缺少 split7z.7z 分卷素材'
 }
 
-# N41 下载监视：自动解压、产物目录不再解压
+$d = New-Case 'N40_check_corrupt'
+Copy-Item "$arch\corrupt.zip" $d -Force
+$checkReport = Join-Path $d 'check.json'
+$r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d 'corrupt.zip')) $d 40
+$checkStatus = ''
+if (Test-Path $checkReport) { $checkStatus = (Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json).status }
+$noExtract = -not (Test-Path (Join-Path $d 'pkg')) -and -not (Test-Path (Join-Path $d 'a.txt'))
+Add-Result 'N40_check_corrupt' ($r.Exited -and $r.Code -eq 1 -and $checkStatus -eq 'failed' -and $noExtract) ('exit=' + $r.Code + ' status=' + $checkStatus + ' noExtract=' + $noExtract)
+
+$d = New-Case 'N40_check_multiple'
+Copy-Item "$arch\zip_folder.zip" $d -Force
+Copy-Item "$arch\corrupt.zip" $d -Force
+$checkReport = Join-Path $d 'check.json'
+$r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d 'zip_folder.zip'), (Join-Path $d 'corrupt.zip')) $d 60
+$checkStatus = ''
+$taskCount = 0
+$errorCount = 0
+if (Test-Path $checkReport) {
+    $json = Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json
+    $checkStatus = $json.status
+    $taskCount = @($json.tasks).Count
+    if ($taskCount -gt 0) { $errorCount = @($json.tasks[0].errors).Count }
+}
+Add-Result 'N40_check_multiple' ($r.Exited -and $r.Code -eq 1 -and $checkStatus -eq 'failed' -and $taskCount -eq 1 -and $errorCount -ge 1) ('exit=' + $r.Code + ' status=' + $checkStatus + ' tasks=' + $taskCount + ' errors=' + $errorCount)
+
+# N41 下载监视：自动解压、递归子文件夹、产物目录不再解压、已处理文件不重复解压
 $d = New-Case 'N41_watch_folder'
 $watchDir = Join-Path $d 'downloads'
-New-Item -ItemType Directory -Path $watchDir -Force | Out-Null
+$watchSub = Join-Path $watchDir 'sub'
+New-Item -ItemType Directory -Path $watchSub -Force | Out-Null
 Copy-Item "$arch\zip_folder.zip" $watchDir -Force
+Copy-Item "$arch\zip_single.zip" $watchSub -Force
 $watchState = Join-Path $env:LOCALAPPDATA 'SmartZip\watch-state.txt'
 Remove-Item -LiteralPath $watchState -Force -ErrorAction SilentlyContinue
 Set-AppIni 'watchEnabled' '1'
@@ -1091,10 +1144,13 @@ Set-AppIni 'watchRecursive' '1'
 Set-AppIni 'watchInterval' '3'
 Set-AppIni 'watchStable' '3'
 $watchProcess = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $d -PassThru
-$deadline = (Get-Date).AddSeconds(40)
+$deadline = (Get-Date).AddSeconds(45)
 $watchExtracted = $false
+$recursiveExtracted = $false
 while ((Get-Date) -lt $deadline) {
-    if (Test-Path (Join-Path $watchDir 'pkg\a.txt')) { $watchExtracted = $true; break }
+    if (Test-Path (Join-Path $watchDir 'pkg\a.txt')) { $watchExtracted = $true }
+    if (Test-Path (Join-Path $watchSub 'one.txt')) { $recursiveExtracted = $true }
+    if ($watchExtracted -and $recursiveExtracted) { break }
     Start-Sleep -Milliseconds 500
 }
 $sourceKept = Test-Path (Join-Path $watchDir 'zip_folder.zip')
@@ -1103,15 +1159,75 @@ if ($watchExtracted) {
     Start-Sleep -Seconds 9
 }
 $overExtracted = (Test-Path (Join-Path $watchDir 'pkg\one.txt')) -or (Test-Path (Join-Path $watchDir 'pkg\zip_single'))
+Start-Sleep -Seconds 6
+$duplicate = Test-Path (Join-Path $watchDir 'pkg_1')
 if ($watchProcess -and -not $watchProcess.HasExited) { try { $watchProcess.Kill() } catch {} }
 Stop-TestProcess
 Reset-AppIni
-Add-Result 'N41_watch_folder' ($watchExtracted -and $sourceKept -and -not $overExtracted) ('extracted=' + $watchExtracted + ' sourceKept=' + $sourceKept + ' overExtracted=' + $overExtracted)
+Add-Result 'N41_watch_folder' ($watchExtracted -and $recursiveExtracted -and $sourceKept -and -not $overExtracted -and -not $duplicate) ('extracted=' + $watchExtracted + ' recursive=' + $recursiveExtracted + ' sourceKept=' + $sourceKept + ' overExtracted=' + $overExtracted + ' duplicate=' + $duplicate)
+
+# N42 下载监视：只提示模式不自动解压
+$d = New-Case 'N42_watch_prompt'
+if ($script:silent) {
+    Add-Skip 'N42_watch_prompt' '静默模式跳过提示窗口用例'
+} elseif ($env:SESSIONNAME -ne 'Console') {
+    Add-Skip 'N42_watch_prompt' '非交互桌面，跳过提示窗口用例'
+} else {
+    $watchDir = Join-Path $d 'downloads'
+    New-Item -ItemType Directory -Path $watchDir -Force | Out-Null
+    Copy-Item "$arch\zip_folder.zip" $watchDir -Force
+    $watchState = Join-Path $env:LOCALAPPDATA 'SmartZip\watch-state.txt'
+    Remove-Item -LiteralPath $watchState -Force -ErrorAction SilentlyContinue
+    Set-AppIni 'watchEnabled' '1'
+    Set-AppIni 'watchDir' $watchDir
+    Set-AppIni 'watchAuto' '0'
+    Set-AppIni 'watchRecursive' '0'
+    Set-AppIni 'watchInterval' '3'
+    Set-AppIni 'watchStable' '3'
+    $watchProcess = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $d -PassThru
+    $deadline = (Get-Date).AddSeconds(45)
+    $promptShown = $false
+    $promptExtracted = $false
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path (Join-Path $watchDir 'pkg\a.txt')) { $promptExtracted = $true; break }
+        try {
+            $watchProcess.Refresh()
+            if ($watchProcess.MainWindowTitle -like '*发现可解压*') { $promptShown = $true; break }
+            $promptProcess = Get-Process -Name SmartZip -ErrorAction SilentlyContinue | Where-Object {
+                try { $_.Path -eq $exe -and $_.MainWindowTitle -like '*发现可解压*' } catch { $false }
+            }
+            if ($promptProcess) { $promptShown = $true; break }
+        } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+    if ($watchProcess -and -not $watchProcess.HasExited) { try { $watchProcess.Kill() } catch {} }
+    Stop-TestProcess
+    Reset-AppIni
+    Add-Result 'N42_watch_prompt' ($promptShown -and -not $promptExtracted) ('prompt=' + $promptShown + ' extracted=' + $promptExtracted)
+}
+
+# N43 外部密码库：只从外部文件读取密码，不依赖 ini 里的密码
+$d = New-Case 'N43_external_vault'
+Copy-Item "$arch\pw_external.zip" $d -Force
+$externalVault = Join-Path $d 'external-vault.txt'
+$externalText = 'externalpass' + [Environment]::NewLine + 'wrong-pass' + [Environment]::NewLine
+[IO.File]::WriteAllText($externalVault, $externalText, (New-Object Text.UTF8Encoding($false)))
+Set-AppIni 'vaultPath' $externalVault
+try {
+    $r = Invoke-Sz @('x', (Join-Path $d 'pw_external.zip')) $d 40
+    $externalUnchanged = ([IO.File]::ReadAllText($externalVault) -eq $externalText)
+    $ok = $r.Exited -and (Test-Path (Join-Path $d 'secret.txt')) -and ((Get-LogStatus $r.Log) -eq '成功') -and $externalUnchanged
+    Add-Result 'N43_external_vault' $ok ('exit=' + $r.Code + ' log=' + (Get-LogStatus $r.Log) + ' unchanged=' + $externalUnchanged)
+} finally {
+    Reset-AppIni
+}
 
 # 设置和独立窗口使用系统 WPF，使用 Windows PowerShell 启动 UI 自测。
 # GitHub 托管的 runner 无法可靠自动化原生保存对话框，发布 CI 通过环境变量跳过这组用例；
 # 本地发版前仍应运行完整的 selftest（包含 UI）。
-if ((Test-Path -LiteralPath $settingsExe) -and (!$env:SMARTZIP_SELFTEST_SKIP_UI)) {
+if ($script:silent) {
+    Add-Skip 'UI_suite' '静默模式跳过界面用例（需要时加 -Interactive）'
+} elseif ((Test-Path -LiteralPath $settingsExe) -and (!$env:SMARTZIP_SELFTEST_SKIP_UI)) {
     $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'
     $uiOutput = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $uiSuite -Package $app -Workspace (Join-Path $root 'UI')
     $uiExit = $LASTEXITCODE
