@@ -274,18 +274,25 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <ContentPresenter VerticalAlignment="Center" Margin="0,0,13,0"/>
-                        <Border x:Name="Track" Grid.Column="1" Width="40" Height="20" CornerRadius="10"
-                                BorderBrush="#777B7B" BorderThickness="1" Background="#16FFFFFF">
-                            <!-- Move the knob with a render transform, not HorizontalAlignment: WPF does not
-                                 reliably run a layout pass when a template child's alignment changes, which left
-                                 the knob on the left until some other layout change forced a pass. -->
-                            <Ellipse x:Name="Thumb" Width="12" Height="12" Fill="#616565"
-                                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0">
-                                <Ellipse.RenderTransform>
-                                    <TranslateTransform x:Name="ThumbShift"/>
-                                </Ellipse.RenderTransform>
-                            </Ellipse>
-                        </Border>
+                        <Grid Grid.Column="1" Width="40" Height="20">
+                            <Border x:Name="Track" CornerRadius="10"
+                                    BorderBrush="#777B7B" BorderThickness="1" Background="#16FFFFFF">
+                                <!-- Move the knob with a render transform, not HorizontalAlignment: WPF does not
+                                     reliably run a layout pass when a template child's alignment changes, which left
+                                     the knob on the left until some other layout change forced a pass. -->
+                                <Ellipse x:Name="Thumb" Width="12" Height="12" Fill="#616565"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0">
+                                    <Ellipse.RenderTransform>
+                                        <TranslateTransform x:Name="ThumbShift"/>
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                            </Border>
+                            <!-- The focus ring is drawn on top instead of thickening the track border. Changing the
+                                 border thickness used to shrink the track's inner area and nudge the knob one pixel
+                                 every time focus moved, which looked like the switch jittering. -->
+                            <Border x:Name="FocusRing" CornerRadius="10" BorderThickness="2"
+                                    BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
@@ -296,9 +303,9 @@
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="ThumbShift" Storyboard.TargetProperty="X"
-                                                         To="20" Duration="0:0:0.15">
+                                                         To="20" Duration="0:0:0.2">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut"/>
+                                                <CubicEase EasingMode="EaseInOut"/>
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -308,9 +315,9 @@
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="ThumbShift" Storyboard.TargetProperty="X"
-                                                         To="0" Duration="0:0:0.15">
+                                                         To="0" Duration="0:0:0.2">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut"/>
+                                                <CubicEase EasingMode="EaseInOut"/>
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -321,8 +328,7 @@
                             <Setter TargetName="Track" Property="Opacity" Value="0.79"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Track" Property="BorderBrush" Value="#17678D"/>
-                            <Setter TargetName="Track" Property="BorderThickness" Value="2"/>
+                            <Setter TargetName="FocusRing" Property="BorderBrush" Value="#17678D"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
