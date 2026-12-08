@@ -1025,6 +1025,89 @@ $unquotedB = Test-Path (Join-Path $d 'pkg\b.txt')
 Add-Result 'N39_unquoted_path' ($unquotedExited -and $unquotedA -and $unquotedB) ('a=' + $unquotedA + ' b=' + $unquotedB)
 Stop-TestProcess
 
+# N40 检查压缩包：完整包、缺分卷、完整分卷
+$d = New-Case 'N40_check_complete'
+Copy-Item "$arch\zip_folder.zip" $d -Force
+$checkReport = Join-Path $d 'check.json'
+$r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d 'zip_folder.zip')) $d 40
+$checkStatus = ''
+if (Test-Path $checkReport) { $checkStatus = (Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json).status }
+Add-Result 'N40_check_complete' ($r.Exited -and $checkStatus -eq 'ok') ('exit=' + $r.Code + ' status=' + $checkStatus)
+
+$splitParts = @(Get-ChildItem $arch -Filter 'split7z.7z.*' -File | Sort-Object Name)
+$d = New-Case 'N40_check_missing'
+if ($splitParts.Count -gt 0) {
+    Copy-Item $splitParts[0].FullName $d -Force
+    if ($splitParts.Count -ge 3) { Copy-Item $splitParts[2].FullName $d -Force }
+    $checkReport = Join-Path $d 'check.json'
+    $r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d $splitParts[0].Name)) $d 40
+    $message = ''
+    if (Test-Path $checkReport) {
+        $json = Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($json.tasks[0].errors.Count -gt 0) { $message = $json.tasks[0].errors[0].message }
+    }
+    $exactGap = ($splitParts.Count -lt 3) -or ($message -match '\.002')
+    $missingOk = ($message -match '缺少分卷') -or ($message -match '分卷不完整')
+    Add-Result 'N40_check_missing' ($r.Exited -and $missingOk -and $exactGap) ('parts=' + $splitParts.Count + ' msg=' + $message)
+} else {
+    Add-Skip 'N40_check_missing' '缺少 split7z.7z 分卷素材'
+}
+
+$d = New-Case 'N40_check_password'
+if (Test-Path "$archpw_crypto.zip") {
+    Copy-Item "$archpw_crypto.zip" $d -Force
+    $checkReport = Join-Path $d 'check.json'
+    $r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d 'pw_crypto.zip')) $d 40
+    $checkStatus = ''
+    if (Test-Path $checkReport) { $checkStatus = (Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json).status }
+    Add-Result 'N40_check_password' ($r.Exited -and $checkStatus -eq 'ok') ('exit=' + $r.Code + ' status=' + $checkStatus)
+} else {
+    Add-Skip 'N40_check_password' '缺少 pw_crypto.zip 素材'
+}
+
+$d = New-Case 'N40_check_split_ok'
+if ($splitParts.Count -gt 0) {
+    foreach ($part in $splitParts) { Copy-Item $part.FullName $d -Force }
+    $checkReport = Join-Path $d 'check.json'
+    $r = Invoke-Sz @('t', '--notify=off', ("--result=" + $checkReport), (Join-Path $d $splitParts[0].Name)) $d 60
+    $checkStatus = ''
+    if (Test-Path $checkReport) { $checkStatus = (Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json).status }
+    Add-Result 'N40_check_split_ok' ($r.Exited -and $checkStatus -eq 'ok') ('exit=' + $r.Code + ' status=' + $checkStatus)
+} else {
+    Add-Skip 'N40_check_split_ok' '缺少 split7z.7z 分卷素材'
+}
+
+# N41 下载监视：自动解压、产物目录不再解压
+$d = New-Case 'N41_watch_folder'
+$watchDir = Join-Path $d 'downloads'
+New-Item -ItemType Directory -Path $watchDir -Force | Out-Null
+Copy-Item "$arch\zip_folder.zip" $watchDir -Force
+$watchState = Join-Path $env:LOCALAPPDATA 'SmartZip\watch-state.txt'
+Remove-Item -LiteralPath $watchState -Force -ErrorAction SilentlyContinue
+Set-AppIni 'watchEnabled' '1'
+Set-AppIni 'watchDir' $watchDir
+Set-AppIni 'watchAuto' '1'
+Set-AppIni 'watchRecursive' '1'
+Set-AppIni 'watchInterval' '3'
+Set-AppIni 'watchStable' '3'
+$watchProcess = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $d -PassThru
+$deadline = (Get-Date).AddSeconds(40)
+$watchExtracted = $false
+while ((Get-Date) -lt $deadline) {
+    if (Test-Path (Join-Path $watchDir 'pkg\a.txt')) { $watchExtracted = $true; break }
+    Start-Sleep -Milliseconds 500
+}
+$sourceKept = Test-Path (Join-Path $watchDir 'zip_folder.zip')
+if ($watchExtracted) {
+    Copy-Item "$arch\zip_single.zip" (Join-Path $watchDir 'pkg') -Force
+    Start-Sleep -Seconds 9
+}
+$overExtracted = (Test-Path (Join-Path $watchDir 'pkg\one.txt')) -or (Test-Path (Join-Path $watchDir 'pkg\zip_single'))
+if ($watchProcess -and -not $watchProcess.HasExited) { try { $watchProcess.Kill() } catch {} }
+Stop-TestProcess
+Reset-AppIni
+Add-Result 'N41_watch_folder' ($watchExtracted -and $sourceKept -and -not $overExtracted) ('extracted=' + $watchExtracted + ' sourceKept=' + $sourceKept + ' overExtracted=' + $overExtracted)
+
 # 设置和独立窗口使用系统 WPF，使用 Windows PowerShell 启动 UI 自测。
 if (Test-Path -LiteralPath $settingsExe) {
     $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'

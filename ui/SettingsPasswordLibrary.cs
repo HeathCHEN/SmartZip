@@ -14,6 +14,13 @@ namespace SmartZip.Settings
     internal sealed partial class SettingsWindow
     {
         private const double PasswordPageMinimumContentHeight = 570;
+        private const int PasswordListMinimumVisibleRows = 5;
+        private const int PasswordListMaximumVisibleRows = 10;
+        // 32px action buttons plus 6px row padding and a 1px divider. Fractional DPI
+        // makes the measured row a little taller than 45, so allow for that.
+        private const double PasswordListRowHeight = 45.5;
+        private const double PasswordListChromeFallbackHeight = 110;
+        private const double PasswordListHeightSafety = 4;
         private static readonly PasswordCategory AllPasswordCategories = new PasswordCategory("*", "全部");
         private static readonly PasswordCategory UncategorizedPasswords = new PasswordCategory("", "未分类");
         private List<PasswordEntry> passwordEntries = new List<PasswordEntry>();
@@ -26,6 +33,12 @@ namespace SmartZip.Settings
         private Button renamePasswordCategory;
         private Button deletePasswordCategory;
         private FrameworkElement passwordPage;
+        private FrameworkElement passwordPageBody;
+        private FrameworkElement passwordOptions;
+        private ScrollViewer passwordPageScroll;
+        private FrameworkElement passwordListToolbar;
+        private FrameworkElement passwordListCategoryBar;
+        private FrameworkElement passwordListArea;
         private Border passwordListCard;
         private Border passwordLockedCard;
         private CheckBox passwordProtectionToggle;
@@ -57,8 +70,8 @@ namespace SmartZip.Settings
         {
             var add = Button("新增密码", () => EditPassword(null));
             add.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            var import = Button("导入密码", ImportPasswords, "支持文本文件和旧版 SmartZip.ini。导入的密码归到「未分类」。");
-            passwordExportButton = Button("导出密码", ExportPasswords, "将全部密码保存为明文文本。分类可随完整配置导出。");
+            var import = Button("导入密码", ImportPasswords, "支持每行一个密码的字典文件、普通文本和旧版 SmartZip.ini。可在导入时选择首行是否为标题。导入的密码归到「未分类」。");
+            passwordExportButton = Button("导出密码", ExportPasswords, "按字典格式导出全部密码：每行一个密码，没有标题行，可直接作为字典文件使用。");
             passwordExportButton.IsEnabled = false;
             var commands = new StackPanel { Orientation = Orientation.Horizontal };
             commands.Children.Add(add);
@@ -73,6 +86,7 @@ namespace SmartZip.Settings
             heading.Children.Add(passwordCount);
 
             var toolbar = new DockPanel { Margin = new Thickness(13, 9, 13, 9) };
+            passwordListToolbar = toolbar;
             DockPanel.SetDock(commands, Dock.Right);
             toolbar.Children.Add(commands);
             toolbar.Children.Add(heading);
@@ -89,6 +103,7 @@ namespace SmartZip.Settings
             deletePasswordCategory = Button("删除分类", DeletePasswordCategory);
             ToolTipService.SetShowOnDisabled(deletePasswordCategory, true);
             var categoryBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(13, 0, 13, 9) };
+            passwordListCategoryBar = categoryBar;
             categoryBar.Children.Add(categoryLabel);
             categoryBar.Children.Add(passwordCategoryFilter);
             categoryBar.Children.Add(addCategory);
@@ -125,7 +140,10 @@ namespace SmartZip.Settings
             probeToggle.Checked += (sender, args) => probeThreads.IsEnabled = true;
             probeToggle.Unchecked += (sender, args) => probeThreads.IsEnabled = false;
             probeThreads.IsEnabled = probeToggle.IsChecked == true;
-            var options = Section("密码管理设置",
+            passwordOptions = Section("密码管理设置",
+                PathField("vaultPath", "密码库文件位置",
+                    "留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。",
+                    VaultFile),
                 protection,
                 passwordUnlockModeRow,
                 Check("autoAddPass", "自动保存解压成功的密码",
@@ -140,9 +158,14 @@ namespace SmartZip.Settings
                 Number("autoRemovePass", "密码库自动保留条数", 3600,
                     "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。"));
 
-            var page = new DockPanel { Height = PasswordPageMinimumContentHeight };
-            DockPanel.SetDock(options, Dock.Top);
-            page.Children.Add(options);
+            var vaultPathField = (TextBox)fields["vaultPath"];
+            vaultPathField.TextChanged += (sender, args) => UpdatePasswordProtectionControls();
+
+            // List first, settings below: the list is what people open this page for, and
+            // putting the tall settings card on top used to push most of it below the fold.
+            var page = new StackPanel { Height = PasswordPageMinimumContentHeight };
+            passwordPageBody = page;
+            passwordOptions.Margin = new Thickness(0, 16, 0, 13);
             unlockPasswordLibrary = Button("解锁密码库", UnlockPasswordLibrary);
             unlockPasswordLibrary.Style = (Style)Application.Current.FindResource("PrimaryButton");
             var locked = new DockPanel { Margin = new Thickness(13) };
@@ -151,22 +174,28 @@ namespace SmartZip.Settings
             locked.Children.Add(SettingLabel("密码库已锁定", "解锁后即可查看和管理已保存的密码。"));
             passwordLockedCard = Card(locked);
             passwordLockedCard.VerticalAlignment = VerticalAlignment.Top;
-            var listArea = new Grid();
+            var listArea = new Grid { Height = PasswordPageMinimumContentHeight };
+            passwordListArea = listArea;
             listArea.Children.Add(passwordListCard);
             listArea.Children.Add(passwordLockedCard);
             page.Children.Add(listArea);
+            page.Children.Add(passwordOptions);
             UpdatePasswordProtectionControls();
 
             var pageScroll = new ScrollViewer {
                 Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
+            passwordPageScroll = pageScroll;
             // Give the list a bounded viewport and keep it reachable in short windows.
             pageScroll.ScrollChanged += (sender, args) =>
             {
                 if (args.OriginalSource == pageScroll && args.ViewportHeightChange != 0)
-                    page.Height = Math.Max(args.ViewportHeight, PasswordPageMinimumContentHeight);
+                    UpdatePasswordPageHeight();
             };
+            // Hiding descriptions (compact mode) or the unlock mode row changes how much
+            // room the settings card needs, so rebalance the list without waiting for a resize.
+            passwordOptions.SizeChanged += (sender, args) => SchedulePasswordPageHeightUpdate();
             passwordList.PreviewMouseWheel += (sender, args) =>
             {
                 if (pageScroll.ScrollableHeight == 0)
@@ -212,8 +241,12 @@ namespace SmartZip.Settings
         {
             bool protectedLibrary = passwordProtectionMode.Length != 0;
             bool available = passwordViewReady && !passwordWritePending;
+            bool externalVault = PasswordLibraryUsesExternalFile();
             passwordProtectionToggle.IsChecked = protectedLibrary;
-            passwordProtectionToggle.IsEnabled = available;
+            passwordProtectionToggle.IsEnabled = available && !externalVault;
+            SetToggleLabel(passwordProtectionToggle, "密码库保护",
+                externalVault ? "使用指定位置时，密码库以明文保存，不能开启保护。"
+                    : "开启后，加密保存密码库。使用时需要输入解锁密码。");
             passwordUnlockModeRow.Visibility = protectedLibrary ? Visibility.Visible : Visibility.Collapsed;
             passwordUnlockMode.SelectedIndex = passwordProtectionMode == "restart" ? 1 : 0;
             passwordUnlockMode.IsEnabled = available && passwordViewUnlocked;
@@ -221,6 +254,7 @@ namespace SmartZip.Settings
             passwordListCard.IsEnabled = available;
             passwordLockedCard.Visibility = passwordViewReady && !passwordViewUnlocked ? Visibility.Visible : Visibility.Collapsed;
             unlockPasswordLibrary.IsEnabled = available;
+            SchedulePasswordPageHeightUpdate();
         }
 
         private void SetPasswordProtection(string mode, bool unlocked)
@@ -231,6 +265,15 @@ namespace SmartZip.Settings
             if (!unlocked)
                 LoadPasswordList(new[] { "passwords", "0" });
             UpdatePasswordProtectionControls();
+        }
+
+        private bool PasswordLibraryUsesExternalFile()
+        {
+            Control control;
+            if (!fields.TryGetValue("vaultPath", out control))
+                return false;
+            var input = control as TextBox;
+            return input != null && input.Text.Trim().Length != 0;
         }
 
         private void LeavePasswordLibrary()
@@ -246,6 +289,9 @@ namespace SmartZip.Settings
         {
             passwordViewReady = false;
             UpdatePasswordProtectionControls();
+            // Always start at the list; it is the first thing on the page now.
+            if (passwordPageScroll != null)
+                passwordPageScroll.ScrollToTop();
             if (!passwordWritePending)
                 Send("password-list");
         }
@@ -357,6 +403,53 @@ namespace SmartZip.Settings
             var scroll = PasswordScroll;
             if (scroll != null)
                 scroll.ScrollToTop();
+            SchedulePasswordPageHeightUpdate();
+        }
+
+        private void SchedulePasswordPageHeightUpdate()
+        {
+            if (passwordPageBody == null)
+                return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdatePasswordPageHeight));
+        }
+
+        // The password page lives in its own scroll viewer. The list card gets a fixed
+        // height for 5 to 10 rows; the settings card follows below it.
+        private void UpdatePasswordPageHeight()
+        {
+            var page = passwordPageBody;
+            if (page == null)
+                return;
+            double optionsHeight = passwordOptions == null
+                ? 0 : passwordOptions.ActualHeight + passwordOptions.Margin.Top + passwordOptions.Margin.Bottom;
+            int rows = passwordViewReady && passwordViewUnlocked && passwordListCard.Visibility == Visibility.Visible
+                ? Math.Min(Math.Max(passwordList.Items.Count, PasswordListMinimumVisibleRows), PasswordListMaximumVisibleRows)
+                : 1;
+            if (rows < 1)
+                rows = 1;
+            double listHeight = PasswordListChromeHeight() + rows * PasswordListRowHeight + PasswordListHeightSafety;
+            if (passwordListArea != null && Math.Abs(passwordListArea.Height - listHeight) > 0.5)
+                passwordListArea.Height = listHeight;
+            double minimum = PasswordPageMinimumContentHeight;
+            if (optionsHeight > 0)
+                minimum = Math.Max(minimum, listHeight + optionsHeight);
+            double viewport = passwordPageScroll == null ? 0 : passwordPageScroll.ViewportHeight;
+            double height = Math.Max(viewport, minimum);
+            if (double.IsNaN(page.Height) || Math.Abs(page.Height - height) > 0.5)
+                page.Height = height;
+        }
+
+        private double PasswordListChromeHeight()
+        {
+            if (passwordListToolbar == null || passwordListCategoryBar == null)
+                return PasswordListChromeFallbackHeight;
+            double toolbar = passwordListToolbar.ActualHeight;
+            double categoryBar = passwordListCategoryBar.ActualHeight;
+            if (toolbar <= 0 || categoryBar <= 0)
+                return PasswordListChromeFallbackHeight;
+            // Toolbar and category bar margins, the list body's top divider and the card border.
+            return toolbar + passwordListToolbar.Margin.Top + passwordListToolbar.Margin.Bottom +
+                categoryBar + passwordListCategoryBar.Margin.Top + passwordListCategoryBar.Margin.Bottom + 3;
         }
 
         private void PasswordRowAction(object sender, RoutedEventArgs args)
@@ -457,7 +550,10 @@ namespace SmartZip.Settings
 
         private void ImportPasswords()
         {
-            var file = new OpenFileDialog { Title = "选择要导入的密码文件", Filter = "密码列表或旧版配置|*.txt;*.ini" };
+            var file = new OpenFileDialog {
+                Title = "选择要导入的密码文件",
+                Filter = "密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*"
+            };
             if (file.ShowDialog(this) == true)
                 StartPasswordWrite("import", file.FileName);
         }
@@ -465,8 +561,8 @@ namespace SmartZip.Settings
         private void ExportPasswords()
         {
             var file = new SaveFileDialog {
-                Title = "导出明文密码", Filter = "密码列表文本|*.txt", FileName = "SmartZip-密码库.txt",
-                DefaultExt = ".txt", AddExtension = true, CheckPathExists = true
+                Title = "导出密码字典表", Filter = "密码字典表|*.txt;*.dic;*.lst|所有文件|*.*",
+                FileName = "SmartZip-密码字典.txt", DefaultExt = ".txt", AddExtension = true, CheckPathExists = true
             };
             if (file.ShowDialog(this) == true)
                 Send("export-passwords", file.FileName);

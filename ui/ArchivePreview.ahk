@@ -13,6 +13,9 @@ class ArchivePreview
         this.excludeArgs := zip.ExcludeArguments(true)
         this.openTempDirs := []
         this.previewTempDirs := []
+        this.polyglot := false
+        this.polyglotParsed := false
+        this.polyglotEntries := Map()
     }
 
     Show()
@@ -114,9 +117,14 @@ class ArchivePreview
         this.nestingMuilt := ini.nestingMuilt = "1"
         this.fileHash := ""
         this.lastResult := ""
-        this.TrySend("status", "正在校验文件指纹…")
-        this.fileHash := PreviewFileHash(this.path)
-        this.lastResult := this.ReadActualResult(this.fileHash)
+        this.polyglot := false
+        this.polyglotParsed := false
+        if ini.previewCache
+        {
+            this.TrySend("status", "正在校验文件指纹…")
+            this.fileHash := PreviewFileHash(this.path)
+            this.lastResult := this.ReadActualResult(this.fileHash)
+        }
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -126,6 +134,17 @@ class ArchivePreview
                 throw Error("这是后续分卷。请从第一卷打开预览。")
 
             listing := this.LoadListing(password, "", true)
+            if !listing.readable && !listing.locked
+            {
+                ;MP4+ZIP 等复合文件：7-Zip 读不了前置数据后的 ZIP，直接读尾部目录
+                poly := this.zip.IsArchiveFile(this.path) ? this.ReadZipTailListing(this.path) : ""
+                if poly
+                {
+                    listing := poly
+                    this.polyglotParsed := true
+                    this.polyglot := !this.HasArchiveHead(this.path)
+                }
+            }
             if listing.locked
             {
                 this.encrypted := true
@@ -155,7 +174,9 @@ class ArchivePreview
             else
             {
                 this.TrySend("status", "正在应用解压规则…")
-                filtered := this.excludeArgs ? this.LoadListing(password, this.excludeArgs) : listing
+                filtered := this.PolyglotListing(this.excludeArgs)
+                if !filtered
+                    filtered := this.excludeArgs ? this.LoadListing(password, this.excludeArgs) : listing
                 if filtered.readable && !filtered.incomplete
                 {
                     this.PlanOutput(filtered.root)
@@ -171,6 +192,8 @@ class ArchivePreview
                 else
                     this.hint := "无法预览应用排除规则后的目录。可切换到「包内目录」。"
             }
+            if this.polyglot
+                this.hint := "这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。" (this.hint ? " " this.hint : "")
             if !this.output
                 this.viewMode := 2
             this.ShowTree()
@@ -324,7 +347,7 @@ class ArchivePreview
             try
             {
                 innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, timeout)
-                listing := this.ReadPreviewListing(innerArchive, candidate)
+                listing := this.ReadListingFor(innerArchive, candidate)
                 if listing.readable && !listing.locked
                 {
                     success := true
@@ -346,7 +369,7 @@ class ArchivePreview
             try
             {
                 innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, timeout)
-                listing := this.ReadPreviewListing(innerArchive, this.password)
+                listing := this.ReadListingFor(innerArchive, this.password)
                 success := listing.readable && !listing.locked
             }
             catch
@@ -371,7 +394,7 @@ class ArchivePreview
                 this.planConditional := true
                 return ""
             }
-            filtered := this.excludeArgs ? this.ReadPreviewListing(innerArchive, this.password, this.excludeArgs) : listing
+            filtered := this.excludeArgs ? this.ReadListingFor(innerArchive, this.password, this.excludeArgs) : listing
             if !filtered.readable || filtered.incomplete
                 filtered := listing
             inner := this.ProjectChildren(filtered.root)
@@ -449,6 +472,9 @@ class ArchivePreview
         tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
         this.EnsureDir(tempDir, "嵌套预览临时文件夹")
         this.previewTempDirs.Push(tempDir)
+        meta := this.PolyglotEntry(archivePath, entryPath)
+        if meta
+            return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta)
         cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(tempDir)
         if this.zip.codePage
             cmd .= this.zip.codePage
@@ -556,6 +582,9 @@ class ArchivePreview
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         this.EnsureDir(outDir, "临时文件夹")
+        meta := this.PolyglotEntry(archivePath != "" ? archivePath : this.path, entryPath)
+        if meta
+            return this.ExtractPolyglotEntry(archivePath != "" ? archivePath : this.path, entryPath, outDir, meta)
         cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(outDir)
         if this.zip.codePage
             cmd .= this.zip.codePage
@@ -749,6 +778,356 @@ class ArchivePreview
         if ini.previewCache && hash != "" && listing.readable && !listing.locked && !listing.incomplete
             this.WriteCache(listing, excludes, hash)
         return listing
+    }
+
+    PolyglotListing(excludes)
+    {
+        if !this.polyglotParsed
+            return ""
+        return this.ReadZipTailListing(this.path, excludes)
+    }
+
+    ReadListingFor(path, password, excludes := "", detectCodePage := false)
+    {
+        listing := this.ReadPreviewListing(path, password, excludes, detectCodePage)
+        if listing.readable || listing.locked
+            return listing
+        if !this.zip.IsArchiveFile(path)
+            return listing
+        poly := this.ReadZipTailListing(path, excludes)
+        return poly ? poly : listing
+    }
+
+    ReadZipTailListing(path, excludes := "")
+    {
+        parsed := this.ParseZipTail(path)
+        if !parsed
+            return ""
+        listing := { root: this.NewFolder(""), encrypted: parsed.encrypted, locked: false, incomplete: false, readable: true, entries: [] }
+        entries := Map()
+        for entry in parsed.entries
+        {
+            if excludes != "" && this.IsZipTailExcluded(entry.path, excludes)
+                continue
+            this.AddEntry(listing, entry)
+            entries[entry.path] := entry
+        }
+        this.polyglotEntries[StrLower(path)] := entries
+        return listing
+    }
+
+    ; 前置数据 + ZIP 复合文件（MP4+ZIP 等）：7-Zip 打不开，但尾部有完整 ZIP 目录。
+    ; 只读 EOCD 和中央目录，不碰数据区，所以再大的文件也是毫秒级。
+    ParseZipTail(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return ""
+        size := FileGetSize(path)
+        if (size < 22)
+            return ""
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            tailLen := Min(size, 65557)
+            tailBase := size - tailLen
+            f.Seek(tailBase)
+            tail := Buffer(tailLen)
+            if f.RawRead(tail, tailLen) != tailLen
+                return ""
+            eocd := -1
+            i := tailLen - 22
+            while (i >= 0)
+            {
+                if NumGet(tail, i, "UInt") = 0x06054B50
+                {
+                    commentLen := NumGet(tail, i + 20, "UShort")
+                    if (i + 22 + commentLen <= tailLen)
+                    {
+                        total := NumGet(tail, i + 10, "UShort")
+                        cdSize := NumGet(tail, i + 12, "UInt")
+                        cdOff := NumGet(tail, i + 16, "UInt")
+                        if (total != 0xFFFF && cdSize != 0xFFFFFFFF && cdOff != 0xFFFFFFFF && cdSize >= 46 && total > 0)
+                        {
+                            eocd := i
+                            break
+                        }
+                    }
+                }
+                i--
+            }
+            if (eocd < 0)
+                return ""
+            total := NumGet(tail, eocd + 10, "UShort")
+            cdSize := NumGet(tail, eocd + 12, "UInt")
+            cdOff := NumGet(tail, eocd + 16, "UInt")
+            eocdAbs := tailBase + eocd
+            zipStart := eocdAbs - cdSize - cdOff
+            if (zipStart < 0)
+                return ""
+            cdAbs := zipStart + cdOff
+            if (cdAbs != eocdAbs - cdSize)
+                return ""
+            f.Seek(cdAbs)
+            header := Buffer(46)
+            listing := { entries: [], encrypted: false }
+            loop total
+            {
+                if (f.RawRead(header, 46) != 46)
+                    return ""
+                if (NumGet(header, 0, "UInt") != 0x02014B50)
+                    return ""
+                flags := NumGet(header, 8, "UShort")
+                method := NumGet(header, 10, "UShort")
+                crc := NumGet(header, 16, "UInt")
+                compressed := NumGet(header, 20, "UInt")
+                uncompressed := NumGet(header, 24, "UInt")
+                nameLen := NumGet(header, 28, "UShort")
+                extraLen := NumGet(header, 30, "UShort")
+                commentLen := NumGet(header, 32, "UShort")
+                attributes := NumGet(header, 38, "UInt")
+                localOffset := NumGet(header, 42, "UInt")
+                nameBuf := Buffer(nameLen + 1, 0)
+                if (nameLen && f.RawRead(nameBuf, nameLen) != nameLen)
+                    return ""
+                if extraLen
+                {
+                    extra := Buffer(extraLen)
+                    if (f.RawRead(extra, extraLen) != extraLen)
+                        return ""
+                    if (compressed = 0xFFFFFFFF || uncompressed = 0xFFFFFFFF || localOffset = 0xFFFFFFFF)
+                    {
+                        pos := 0
+                        while (pos + 4 <= extraLen)
+                        {
+                            id := NumGet(extra, pos, "UShort")
+                            len := NumGet(extra, pos + 2, "UShort")
+                            pos += 4
+                            if (pos + len > extraLen)
+                                break
+                            if (id = 0x0001)
+                            {
+                                cursor := pos
+                                if (uncompressed = 0xFFFFFFFF && cursor + 8 <= pos + len)
+                                    uncompressed := NumGet(extra, cursor, "Int64"), cursor += 8
+                                if (compressed = 0xFFFFFFFF && cursor + 8 <= pos + len)
+                                    compressed := NumGet(extra, cursor, "Int64"), cursor += 8
+                                if (localOffset = 0xFFFFFFFF && cursor + 8 <= pos + len)
+                                    localOffset := NumGet(extra, cursor, "Int64"), cursor += 8
+                                break
+                            }
+                            pos += len
+                        }
+                    }
+                }
+                if commentLen
+                {
+                    commentBuf := Buffer(commentLen)
+                    if (f.RawRead(commentBuf, commentLen) != commentLen)
+                        return ""
+                }
+                name := this.DecodeZipEntryName(nameBuf, nameLen, flags)
+                folder := (SubStr(name, -1) = "/" || (attributes & 0x10))
+                name := RTrim(StrReplace(name, "\", "/"), "/")
+                if (name = "" || name = ".")
+                    continue
+                entry := { path: name, folder: folder, size: Max(0, uncompressed), encrypted: (flags & 1), anti: false,
+                    method: method, compressed: compressed, crc: crc, localOffset: localOffset, zipStart: zipStart }
+                listing.entries.Push(entry)
+                if (flags & 1)
+                    listing.encrypted := true
+            }
+            return listing.entries.Length ? listing : ""
+        }
+        catch
+            return ""
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    DecodeZipEntryName(buf, len, flags)
+    {
+        name := ""
+        if (flags & 0x800)
+        {
+            try name := StrGet(buf, len, "UTF-8")
+            if (name != "" && !InStr(name, Chr(0xFFFD)))
+                return name
+        }
+        try name := StrGet(buf, len, "CP936")
+        if (name = "" || InStr(name, Chr(0xFFFD)))
+            try name := StrGet(buf, len, "CP437")
+        return name
+    }
+
+    IsZipTailExcluded(name, excludes)
+    {
+        pos := 1
+        while RegExMatch(excludes, "-x!(\S+)", &m, pos)
+        {
+            pos := m.Pos + StrLen(m[0])
+            if this.WildcardMatch(name, m[1])
+                return true
+        }
+        return false
+    }
+
+    WildcardMatch(name, pattern)
+    {
+        rx := "^"
+        loop StrLen(pattern)
+        {
+            ch := SubStr(pattern, A_Index, 1)
+            if ch = "*"
+                rx .= ".*"
+            else if ch = "?"
+                rx .= "."
+            else if InStr("\.^$|()[]{}+", ch)
+                rx .= "\" ch
+            else
+                rx .= ch
+        }
+        try return name ~= "i)" rx "$"
+        catch
+            return false
+    }
+
+    HasArchiveHead(path)
+    {
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            magic := f.ReadUInt()
+            if (magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50)
+                return true
+            if (magic = 0x21726152 || magic = 0xAFBC7A37 || magic = 0x4643534D || magic = 0x587A37FD)
+                return true
+            if (magic & 0xFFFF) = 0x8B1F || (magic & 0xFFFFFF) = 0x685A42
+                return true
+            f.Seek(257)
+            if (f.Read(5) = "ustar")
+                return true
+            f.Seek(32769)
+            if (f.Read(5) = "CD001")
+                return true
+            return false
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    PolyglotEntry(archivePath, entryPath)
+    {
+        key := StrLower(archivePath)
+        if !this.polyglotEntries.Has(key)
+            return ""
+        entries := this.polyglotEntries[key]
+        return entries.Has(entryPath) ? entries[entryPath] : ""
+    }
+
+    ExtractPolyglotEntry(archivePath, entryPath, outDir, meta)
+    {
+        this.EnsureDir(outDir, "临时文件夹")
+        if meta.encrypted || meta.method != 0
+            return this.ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta)
+        return this.CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta)
+    }
+
+    CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta)
+    {
+        entryName := RegExReplace(entryPath, "^.*[\\/]", "")
+        if !entryName
+            throw Error("复合压缩包中的文件名无效。")
+        target := this.zip.PathDupl(RTrim(outDir, "\") "\" entryName, 0)
+        source := 0, output := 0, crc := 0
+        try
+        {
+            source := FileOpen(archivePath, "r")
+            if !source
+                throw Error("无法读取复合压缩包。")
+            offset := meta.zipStart + meta.localOffset
+            source.Seek(offset)
+            header := Buffer(30)
+            if (source.RawRead(header, 30) != 30 || NumGet(header, 0, "UInt") != 0x04034B50)
+                throw Error("复合压缩包中的条目结构已损坏。")
+            source.Seek(offset + 30 + NumGet(header, 26, "UShort") + NumGet(header, 28, "UShort"))
+            output := FileOpen(target, "w")
+            if !output
+                throw Error("无法写入临时文件。")
+            buf := Buffer(1048576)
+            remaining := meta.compressed
+            while remaining > 0
+            {
+                read := source.RawRead(buf, Min(buf.Size, remaining))
+                if read <= 0
+                    throw Error("读取复合压缩包失败（文件可能已损坏）。")
+                output.RawWrite(buf, read)
+                crc := DllCall("ntdll\RtlComputeCrc32", "UInt", crc, "Ptr", buf, "UInt", read, "UInt")
+                remaining -= read
+            }
+        }
+        finally
+        {
+            if IsObject(output)
+                output.Close()
+            if IsObject(source)
+                source.Close()
+        }
+        if (meta.crc && crc != meta.crc)
+        {
+            try FileDelete(target)
+            throw Error("复合压缩包中的文件校验失败（CRC 不匹配）。")
+        }
+        return target
+    }
+
+    ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta)
+    {
+        if !this.zip.winrarExe
+            throw Error("这个复合压缩包需要 WinRAR 才能取出文件；请改用「智能解压」。")
+        entryName := RegExReplace(entryPath, "^.*[\\/]", "")
+        destination := RTrim(outDir, "\")
+        cmd := '"' this.zip.winrarExe '" x -o+ -y -ibck'
+        if this.password != ""
+            cmd .= ' -p"' this.password '"'
+        cmd .= ' "' archivePath '" "' entryName '" "' destination '\"'
+        pid := 0
+        try Run(cmd, , "Hide", &pid)
+        catch
+            pid := 0
+        if !pid
+            throw Error("无法启动 WinRAR。")
+        try ProcessWaitClose(pid, 600)
+        if ProcessExist(pid)
+            try ProcessClose(pid)
+        direct := destination "\" entryName
+        if FileExist(direct)
+            return direct
+        found := "", foundTime := ""
+        loop files destination "\*.*", "FR"
+        {
+            if (A_LoopFileName != entryName)
+                continue
+            time := FileGetTime(A_LoopFileFullPath, "M")
+            if (found = "" || time > foundTime)
+                found := A_LoopFileFullPath, foundTime := time
+        }
+        if !found
+            throw Error("未能用 WinRAR 取出这个文件（复合压缩包可能已损坏，或密码错误）。")
+        return found
     }
 
     ReadActualResult(hash)

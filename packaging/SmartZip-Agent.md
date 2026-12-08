@@ -11,6 +11,9 @@ SmartZip 是 Windows 上的压缩和解压工具。请使用与本文件同目�
 | 独立复制 | `SmartZip.exe copy "--to=目标目录" ["--result=结果文件.json"] "源路径" ["其他路径" ...]` | 复制指定文件或文件夹，保留源。目标不存在时尝试创建，重名时添加编号。 |
 | 用 7-Zip 打开 | `SmartZip.exe o "压缩包路径"` | 在桌面打开 7-Zip。传入普通文件或文件夹时，可能会先创建压缩包。 |
 | 指定文件名编码解压 | `SmartZip.exe xc "压缩包路径"` | 在桌面弹出文件名编码选择窗口，由用户选择后继续。 |
+| 检查压缩包 | `SmartZip.exe t [选项...] "压缩包路径" ["其他压缩包路径" ...]` | 只校验完整性和分卷，不解压；缺卷时在错误信息里给出缺失的分卷文件名。 |
+
+`t` 检查时只读取压缩包并做完整性/分卷校验，不解压、不修改文件。可用 `--notify=off` 关闭结果弹窗，用 `--result=结果文件.json` 读取每个输入的状态和错误原因。
 
 方括号内是可选参数。选项写在操作名称后、文件路径前，格式为 `--选项=值`。路径优先用绝对路径。含空格的选项和路径分别用双引号包起来，例如 `"--output=C:\Output Files"`。可用 `--` 标记选项结束。
 
@@ -37,7 +40,7 @@ SmartZip 是 Windows 上的压缩和解压工具。请使用与本文件同目�
 | `--parallel=0` 到 `64` | 限制本次批量解压中同时处理的外层压缩包数量。`1` 逐个处理，`0` 同时启动所有输入。 |
 | `--notify=on` / `off` | 控制任务结束时的结果提示。密码或复制确认等操作仍可能需要用户参与。 |
 | `--open-folder=on` / `off` | 控制成功后是否打开结果文件夹。 |
-| `--mojibake=on` / `off` | 控制检测到乱码时是否打开修复软件。 |
+| `--mojibake=on` / `off` | 控制检测到乱码时是否自动还原文件名（无法判断时打开修复软件）。 |
 
 已有文件或文件夹占用目标名称时，SmartZip 会使用带编号的新路径。例如在原包同目录使用 `archive-file-name`，`sample.zip` 已被原包占用，结果文件夹会叫 `sample.zip_1`。
 
@@ -82,11 +85,14 @@ Start-Process -FilePath $smartZip -ArgumentList ('o "{0}"' -f $archive)
 
 # 在桌面选择文件名编码后解压
 Start-Process -FilePath $smartZip -ArgumentList ('xc "{0}"' -f $archive)
+
+# 检查完整性和分卷，等待检查完成
+Start-Process -FilePath $smartZip -ArgumentList ('t "{0}"' -f $archive) -Wait
 ```
 
 ## 将多个命令串起来
 
-`x`、`copy`、`a` 支持 `--result=文件路径`。请提供尚不存在的 `.json` 绝对路径，父目录须已存在。SmartZip 完成任务后一次性写入 UTF-8 JSON，`version` 为 `1`。启用该选项时默认关闭结果弹窗。解压可显式传 `--notify=on` 打开。
+`x`、`t`、`copy`、`a` 支持 `--result=文件路径`。请提供尚不存在的 `.json` 绝对路径，父目录须已存在。SmartZip 完成任务后一次性写入 UTF-8 JSON，`version` 为 `1`。启用该选项时默认关闭结果弹窗。解压可显式传 `--notify=on` 打开。
 
 - `status` 表示整次调用的状态，可为 `ok`、`partial`、`failed`、`skipped` 或 `cancelled`。每个 `tasks` 元素也有自己的 `status`。
 - `tasks[].outputs` 列出实际可供下一步使用的产物，包含自动避让重名后的路径。若解压任务复制成功，对应产物会优先返回复制路径。

@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.10.27.0
-;@Ahk2Exe-SetProductVersion 4.10.27
+;@Ahk2Exe-SetFileVersion 4.11.0.0
+;@Ahk2Exe-SetProductVersion 4.11.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 38
-MainVersion := "4.10.27"
+buildVersion := 41
+MainVersion := "4.11.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/08 03:00:00"
+buileTime := "2026/12/09 01:55:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -24,6 +24,15 @@ ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
 CleanOldBackups()
 RepairPasswordDatabase()
+
+;目录监视：由设置页或登录启动项拉起同一个程序，进入后台后不再打开设置窗口
+if A_Args.Length && A_Args[1] = "--watch"
+{
+    if !UpdateLockActive()
+        WatchService.Run()
+    ExitApp(0)
+}
+
 zip := SmartZip(RelativePath(ini.zipDir))
 
 ;https://www.iconfont.cn/collections/detail?spm=a313x.7781069.0.da5a778a4&cid=24599
@@ -51,6 +60,11 @@ class SmartZip
     liveOwners := Map()
     vaultProtected := false
     vaultCredential := 0
+    cmdExitCode := -1
+    checkGui := ""
+    checkResults := []
+    checkCancelled := false
+    testOutput := ""
 
     __New(sevenZipDir)
     {
@@ -111,7 +125,7 @@ class SmartZip
         if !argsArr.Length
             ExitApp(2)
 
-        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview)$")
+        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t)$")
             this.to := argsArr[1], argsArr.RemoveAt(1)	;根据第一个传入参数决定动作
         else
             this.to := "x"
@@ -223,7 +237,7 @@ class SmartZip
 
         this.logLevel := ini.logLevel
 
-        this.vaultProtected := PasswordVault.HasSection(ReadTextFileAuto(ini.path))
+        this.vaultProtected := PasswordVault.HasSection(PasswordVault.SourceText())
         this.vaultCredential := 0
         this.vaultPrompted := false
         this.cmdLog := ini.cmdLog && !this.vaultProtected
@@ -307,7 +321,8 @@ class SmartZip
         static copying := Map("to", "", "result", "")
         static extension := "[a-zA-Z0-9_+\-]{1,24}"
         allowed := this.to = "x" ? extraction : this.to = "a" ? compression : this.to = "copy" ? copying
-            : this.to = "preview" ? Map("code-page", "") : Map()
+            : this.to = "preview" ? Map("code-page", "")
+            : this.to = "t" ? Map("result", "", "notify", "on|off") : Map()
         options := this.commandOptions
         while args.Length && SubStr(args[1], 1, 2) = "--"
         {
@@ -440,6 +455,7 @@ class SmartZip
                 case "o": this.OpenZip()
                 case "a": this.CreateZip()
                 case "copy": this.CopyCommand()
+                case "t": this.CheckArchives()
                 default:this.Unzip()
             }
         }
@@ -455,6 +471,8 @@ class SmartZip
         commandExit := reportsResult ? this.WriteCommandReport() : 0
         if this.to = "copy" && !this.commandReportPath && (!this.completedEntry || this.completedEntry.result != "成功")
             commandExit := 1
+        if this.to = "t" && !reportsResult && (this.failures.Length || this.wasCancelled)
+            commandExit := 1
         if executionError && !this.worker && notify != "off"
             MsgBox("处理任务时发生异常：`n`n" executionError, app " - 任务失败", "IconX")
 
@@ -466,6 +484,10 @@ class SmartZip
             else if this.defaultDir
                 this.RefreshExplorer(this.defaultDir)
         }
+
+        ;检查压缩包结束后单独汇总，完整/缺失分卷/损坏分别列出
+        if !this.worker && this.to = "t" && !executionError && notify != "off" && !this.wasCancelled
+            this.ShowCheckNotify()
 
         ;解压结束后统一给一个结果通知，包含最终走到哪一步
         if !this.worker && this.to = "x" && !this.multiSpawned && !executionError && notify != "off"
@@ -1113,6 +1135,357 @@ class SmartZip
 
     }
 
+    ; ===== 检查压缩包（右键「检查压缩包」/ 命令行 t）=====
+    CheckArchives()
+    {
+        if !this.settingsLoaded
+            this.LoadUnzipSettings()
+        this.MarkStage("检查")
+        this.checkResults := []
+        this.checkCancelled := false
+        this.checkTotalBytes := 0
+
+        targets := [], seen := Map()
+        for file in this.arr
+        {
+            vol := ArchiveVolumes(file)
+            first := vol.first
+            key := StrLower(first)
+            if seen.Has(key)
+                continue
+            seen[key] := true
+            targets.Push({ path: first, selected: file, vol: vol })
+            this.checkTotalBytes += this.ArchiveSetSize(vol)
+        }
+        if !targets.Length
+        {
+            this.AddFailure("", "没有可检查的压缩包")
+            return
+        }
+
+        this.CheckProgressShow(this.checkTotalBytes, targets.Length)
+        try
+        {
+            for index, item in targets
+            {
+                if this.checkCancelled
+                {
+                    this.wasCancelled := true
+                    break
+                }
+                this.CheckProgressNext(index, targets.Length, item.path)
+                this.AddStep("检查: " item.path)
+                result := this.CheckArchiveItem(item)
+                if this.checkCancelled
+                {
+                    this.wasCancelled := true
+                    break
+                }
+                this.checkResults.Push(result)
+                if result.ok
+                {
+                    this.successCount++
+                    this.AddStep(result.volumes > 1 ? "分卷齐全，检查通过: " result.volumes " 卷" : "检查通过")
+                    if result.warning
+                        this.AddStep("警告: " result.warning)
+                }
+                else
+                    this.AddFailure(item.path, result.reason)
+            }
+        }
+        finally
+            this.CheckProgressClose()
+    }
+
+    CheckArchiveItem(item)
+    {
+        vol := ArchiveVolumes(item.path)
+        result := { path: item.path, name: "", ok: false, reason: "", warning: "",
+            volumes: vol.volumes.Length, size: this.ArchiveSetSize(vol) }
+        SplitPath(item.path, &resultName)
+        result.name := resultName
+
+        if !vol.firstExists
+        {
+            result.reason := vol.missing.Length ? ("缺少分卷：" this.JoinFileNames(vol.missing)) : ("找不到第一卷：" this.BaseName(vol.first))
+            this.AddStep("缺少: " result.reason)
+            return result
+        }
+        if vol.missing.Length
+        {
+            result.reason := "缺少分卷：" this.JoinFileNames(vol.missing)
+            this.AddStep("缺少分卷: " this.JoinFileNames(vol.missing))
+            return result
+        }
+        if vol.zero.Length
+        {
+            names := []
+            for path in vol.zero
+                names.Push(this.BaseName(path))
+            result.reason := "分卷为空（可能还没下载完整）：" this.JoinFileNames(names)
+            this.AddStep(result.reason)
+            return result
+        }
+        if !this.IsArchiveFile(vol.first)
+        {
+            result.reason := "不是可识别的压缩包（可能不是压缩包、文件头已损坏或还没下载完整）"
+            this.AddStep(result.reason)
+            return result
+        }
+
+        info := this.RunArchiveTest(vol.first, "")
+        if !info.ok && info.encrypted && !this.checkCancelled
+        {
+            ; 加密包只试密码库里的候选；错密码通常很快失败，命中的才会完整测试。
+            if this.vaultProtected
+                this.EnsureTaskPasswordLibrary()
+            tried := Map()
+            for pass in this.password
+            {
+                if !pass || tried.Has(pass)
+                    continue
+                tried[pass] := true
+                if this.checkCancelled
+                    break
+                info := this.RunArchiveTest(vol.first, pass)
+                if info.ok || !info.encrypted
+                    break
+            }
+        }
+
+        if this.checkCancelled
+        {
+            result.reason := "检查已取消"
+            return result
+        }
+        if info.ok
+        {
+            result.ok := true
+            result.warning := info.warning
+            return result
+        }
+
+        if info.missing.Length
+            result.reason := "缺少分卷：" this.JoinFileNames(info.missing)
+        else if info.incomplete
+        {
+            if vol.volumes.Length > 1
+                result.reason := "分卷不完整，可能最后一卷还没下载完：" this.BaseName(vol.volumes[vol.volumes.Length])
+            else
+                result.reason := "压缩包不完整，文件可能还没下载完或已被截断"
+        }
+        else if info.encrypted
+            result.reason := "压缩包已加密，密码库中没有可用密码"
+        else if info.corrupt
+            result.reason := info.detail ? ("压缩包数据损坏（CRC 校验失败）：" info.detail) : "压缩包数据损坏（CRC 校验失败）"
+        else if info.invalid
+            result.reason := "无法读取压缩包（不是压缩包、格式不支持或文件头损坏）"
+        else if info.warning
+            result.reason := info.warning
+        else
+            result.reason := "检查失败（7-Zip 退出码 " info.code "）"
+        this.AddStep("检查失败: " result.reason)
+        return result
+    }
+
+    RunArchiveTest(path, password)
+    {
+        this.testOutput := ""
+        args := '"' this.7z '" t -bsp1 -p'
+        if password != ""
+            args .= '"' password '"'
+        args .= ' "' path '"'
+        this.AddStep("7-Zip 测试: " (password != "" ? "使用密码库中的密码" : "无密码"))
+        this.RunCmd(args, "CP0", (num, line) => this.CollectTestLine(line))
+        return this.AnalyzeTestOutput(this.testOutput, this.cmdExitCode)
+    }
+
+    CollectTestLine(line)
+    {
+        this.testOutput .= line "`n"
+        if RegExMatch(line, "^\s*(\d+)%", &m)
+            this.CheckProgressSet(Integer(m[1]))
+        if GetKeyState("Escape", "P")
+            this.checkCancelled := true
+        if this.checkCancelled && this.CMDPID
+            try ProcessClose(this.CMDPID)
+        return ""
+    }
+
+    AnalyzeTestOutput(text, code)
+    {
+        info := { ok: false, code: code, encrypted: false, incomplete: false, corrupt: false,
+            invalid: false, warning: "", detail: "", missing: [] }
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if RegExMatch(line, "Missing volume\s*:\s*(.+?)\s*$", &m)
+            {
+                name := Trim(m[1])
+                if name && !this.HasFileName(info.missing, name)
+                    info.missing.Push(name)
+                info.incomplete := true
+            }
+            if InStr(line, "Unexpected end of archive")
+                info.incomplete := true
+            if InStr(line, "Can not open encrypted archive") || InStr(line, "Wrong password")
+                info.encrypted := true
+            if InStr(line, "CRC Failed") || InStr(line, "Data Error") || InStr(line, "Headers Error")
+            {
+                info.corrupt := true
+                if !info.detail
+                    info.detail := Trim(line)
+            }
+            if InStr(line, "Can not open the file as archive") || InStr(line, "Cannot open the file as archive") || InStr(line, "Can't open as archive")
+                info.invalid := true
+            if InStr(line, "There are data after the end")
+                info.warning := "压缩包末尾有多余数据"
+            if InStr(line, "Unsupported Method")
+                info.warning := "包含无法校验的压缩方式"
+        }
+        info.ok := (code = 0) && !info.encrypted && !info.incomplete && !info.corrupt && !info.invalid
+        if !info.ok && (code = 1) && !info.encrypted && !info.incomplete && !info.corrupt && !info.invalid
+        {
+            info.ok := true
+            if !info.warning
+                info.warning := "7-Zip 报告 1 个警告"
+        }
+        return info
+    }
+
+    HasFileName(names, name)
+    {
+        for value in names
+            if StrLower(value) = StrLower(name)
+                return true
+        return false
+    }
+
+    JoinFileNames(names, limit := 5)
+    {
+        text := ""
+        for index, name in names
+        {
+            if index > limit
+            {
+                text .= " 等 " names.Length " 个"
+                break
+            }
+            text .= (text ? "、" : "") name
+        }
+        return text
+    }
+
+    BaseName(path)
+    {
+        SplitPath(path, &name)
+        return name
+    }
+
+    ArchiveSetSize(vol)
+    {
+        total := 0
+        for path in vol.volumes
+            try total += FileGetSize(path)
+        return total
+    }
+
+    CheckProgressShow(totalBytes, totalFiles)
+    {
+        this.checkGui := ""
+        if this.childReportPath || this.commandReportPath || totalBytes < 10485760
+            return
+        g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在检查压缩包")
+        g.SetFont("s10")
+        title := g.AddText("w520", "正在检查压缩包的完整性和分卷")
+        info := g.AddText("w520", "共 " totalFiles " 项 / " this.FormatSize(totalBytes))
+        cur := g.AddText("w520", "正在准备…")
+        bar := g.AddProgress("w520 h16 Range0-100")
+        cancel := g.AddButton("w100", "取消")
+        cancel.OnEvent("Click", (*) => this.CancelCheck())
+        g.OnEvent("Close", (*) => this.CancelCheck())
+        g.Show("w560 h190 Center")
+        this.checkGui := { gui: g, title: title, info: info, cur: cur, bar: bar }
+    }
+
+    CancelCheck()
+    {
+        this.checkCancelled := true
+        if this.CMDPID
+            try ProcessClose(this.CMDPID)
+    }
+
+    CheckProgressNext(index, total, path)
+    {
+        if !this.checkGui
+            return
+        this.checkGui.info.Value := "第 " index " / " total " 项"
+        this.checkGui.cur.Value := "正在检查：" this.BaseName(path)
+        this.checkGui.bar.Value := 0
+    }
+
+    CheckProgressSet(pct)
+    {
+        if this.checkGui
+            this.checkGui.bar.Value := Min(100, Max(0, pct))
+    }
+
+    CheckProgressClose()
+    {
+        if !this.checkGui
+            return
+        try this.checkGui.gui.Destroy()
+        this.checkGui := ""
+    }
+
+    ShowCheckNotify()
+    {
+        if !this.checkResults.Length
+            return
+        okCount := 0, failCount := 0
+        for result in this.checkResults
+            if result.ok
+                okCount++
+            else
+                failCount++
+        msg := "检查完成：" okCount " 个正常"
+        if failCount
+            msg .= "，" failCount " 个失败"
+        msg .= "。`n"
+
+        shown := 0
+        for result in this.checkResults
+        {
+            if !result.ok
+                continue
+            shown++
+            if shown > 12
+            {
+                msg .= "`n……另有 " (okCount - 12) " 个正常"
+                break
+            }
+            msg .= "`n正常：" result.name
+            if result.volumes > 1
+                msg .= "（" result.volumes " 卷）"
+            if result.warning
+                msg .= "（" result.warning "）"
+        }
+
+        shown := 0
+        for result in this.checkResults
+        {
+            if result.ok
+                continue
+            shown++
+            if shown > 12
+            {
+                msg .= "`n`n……另有 " (failCount - 12) " 个失败"
+                break
+            }
+            msg .= "`n失败：" result.name "`n    " result.reason
+        }
+        this.MsgBoxCascade(msg, app " - 检查压缩包", failCount ? "Icon!" : "Iconi")
+    }
+
     CreateArchiveAlias(path, ext)
     {
         SplitPath(path, , , &originalExt, &nameNoExt)
@@ -1247,8 +1620,7 @@ class SmartZip
         if targetDir && DirExist(targetDir)
             SetWorkingDir(this.defaultDir := targetDir)
 
-        text := ReadTextFileAuto(ini.path)
-        if PasswordVault.HasSection(text)
+        if PasswordVault.HasSection(PasswordVault.SourceText())
             this.vaultProtected := true, this.cmdLog := false
         this.password := ["", "", this.FormatPassword(A_Clipboard)]
 
@@ -1261,7 +1633,7 @@ class SmartZip
             this.loadedPasswordValues := Map()
         }
         if !this.vaultProtected
-            this.LoadTaskPasswords(ParsePasswordLibrary(text))
+            this.LoadTaskPasswords(ReadPasswordSection(ini.path))
 
         this.fileSystemObject := ComObject("Scripting.FileSystemObject")
         this.FindWinRAR()
@@ -1285,6 +1657,9 @@ class SmartZip
 
     EnsureTaskPasswordLibrary()
     {
+        ; 外部密码库每次需要试密码时都重新读取，任务进行中由其他软件追加的密码也能用上。
+        if PasswordVault.IsExternal() && !this.vaultProtected
+            this.RefreshExternalPasswords()
         if !this.vaultProtected || this.vaultPrompted
             return
         this.vaultPrompted := true
@@ -1310,6 +1685,30 @@ class SmartZip
         this.LoadTaskPasswords(info)
         if IsSet(folderCandidate)
             this.password.Push(folderCandidate)
+    }
+
+    RefreshExternalPasswords()
+    {
+        info := ReadExternalPasswordLibrary()
+        seen := Map()
+        for value in this.password
+            if value
+                seen[value] := true
+        for i, value in info.values
+        {
+            if seen.Has(value)
+                continue
+            ; addDir2Pass 时最后一项是当前压缩包所在文件夹名，新密码插在它前面。
+            position := (this.addDir2Pass && this.password.Length) ? this.password.Length : this.password.Length + 1
+            this.password.InsertAt(position, value)
+            seen[value] := true
+            if this.dynamicPassSort || this.autoAddPass
+            {
+                this.passwordMap[value] := this.dynamicPassArr.Length + 1
+                this.loadedPasswordValues[value] := true
+                this.dynamicPassArr.Push([value, info.counts[i]])
+            }
+        }
     }
 
     UnlockTaskPasswordLibrary(vault)
@@ -1518,31 +1917,44 @@ class SmartZip
         if !PasswordIsSane(password) || InStr(password, "`r") || InStr(password, "`n")
             return
         info := ReadPasswordSection(ini.path, this.vaultCredential)
+        trackCount := this.dynamicPassSort && (vault || PasswordVault.IsExternal())
         changed := vault && info.lastPass != password
         if changed
             info.lastPass := password
-        if add || (vault && this.dynamicPassSort)
+        if add || trackCount
         {
             found := false
             for index, value in info.values
                 if value == password
                 {
                     found := true
-                    if vault && this.dynamicPassSort
+                    if trackCount
                         info.counts[index]++, changed := true
                     break
                 }
             if add && !found && info.values.Length < 2000
             {
                 info.values.Push(password)
-                info.counts.Push(vault && this.dynamicPassSort ? 1 : 0)
+                info.counts.Push(trackCount ? 1 : 0)
                 found := changed := true
             }
             if found
                 this.loadedPasswordValues[password] := true
         }
         if changed
-            WritePasswordLibrary(ini.path, info, this.vaultCredential)
+            this.WritePasswordLibrarySafe(info)
+    }
+
+    ; 外部密码库可能位于网络盘，写入失败不应让已经完成的解压任务失败。
+    WritePasswordLibrarySafe(info)
+    {
+        try WritePasswordLibrary(ini.path, info, this.vaultCredential)
+        catch as err
+        {
+            if !PasswordVault.IsExternal()
+                throw
+            this.Loging("密码库写入失败：" err.Message, A_LineNumber, 3)
+        }
     }
 
     StoreSortedPasswords()
@@ -1588,7 +2000,7 @@ class SmartZip
         }
         info.values := values
         info.counts := counts
-        WritePasswordLibrary(ini.path, info, this.vaultCredential)
+        this.WritePasswordLibrarySafe(info)
         for value in values
             if seen.Has(value)
                 this.loadedPasswordValues[value] := true
@@ -2730,6 +3142,10 @@ class SmartZip
         for m in markers
             if InStr(name, m)
                 return true
+        ; GBK 把无法映射的字节写成私用区字符，正常文件名几乎不会出现
+        loop parse name
+            if (code := Ord(A_LoopField)) >= 0xE000 && code <= 0xF8FF
+                return true
         return false
     }
 
@@ -2760,6 +3176,22 @@ class SmartZip
             return false
         if !this.HasMojibake()
             return false
+
+        ; 先尝试直接把乱码文件名还原成原始名称，还原彻底成功就不再打开外部工具
+        plan := this.BuildMojibakePlan()
+        if plan.Length && this.ConfirmMojibake(plan)
+        {
+            applied := this.ApplyMojibakePlan(plan)
+            if applied && !this.HasMojibake()
+            {
+                this.AddStep("自动还原乱码文件名: " applied " 项")
+                ToolTip("检测到文件名乱码，已自动还原 " applied " 项")
+                SetTimer(() => ToolTip(), -5000)
+                return false
+            }
+        }
+
+        ; 无法自动判断、用户选择手动或仍有残留时，沿用打开修复工具的流程
         this.mojibakeSkippedCopy := true
 
         if !this.mojibakeExe || !FileExist(this.mojibakeExe)
@@ -2783,6 +3215,205 @@ class SmartZip
         ToolTip("检测到解压结果文件名可能乱码，已调用日文乱码处理软件；本次自动复制已跳过")
         SetTimer(() => ToolTip(), -5000)
         return true
+    }
+
+    ; 乱码名的还原思路与“日文乱码处理软件”一致：把当前名称按当时用错的代码页编回字节，
+    ; 再按候选代码页解码。只有往返完全一致、字符也像正常文件名时才采纳。
+    ConvertFileName(text, fromCP, toCP)
+    {
+        length := StrPut(text, "CP" fromCP)
+        if (length <= 1)
+            return ""
+        buf := Buffer(length, 0)
+        written := StrPut(text, buf, "CP" fromCP)
+        return StrGet(buf, written - 1, "CP" toCP)
+    }
+
+    FileNameCharWeight(code)
+    {
+        if (code >= 0x20 && code <= 0x7E)
+            return 1
+        if (code >= 0x3040 && code <= 0x30FF)
+            return 3
+        if (code >= 0x4E00 && code <= 0x9FFF)
+            return 2
+        if (code >= 0xFF61 && code <= 0xFF9F)
+            return 1
+        if (code >= 0xAC00 && code <= 0xD7AF)
+            return 1
+        if (code >= 0x3000 && code <= 0x303F)
+            return 1
+        if (code >= 0xFF01 && code <= 0xFF60)
+            return 1
+        return -1
+    }
+
+    IsPlausibleFileName(text)
+    {
+        if text = "" || StrLen(text) > 200
+            return false
+        loop parse text
+            if this.FileNameCharWeight(Ord(A_LoopField)) < 0
+                return false
+        return true
+    }
+
+    FileNameScore(text)
+    {
+        score := 0
+        loop parse text
+            score += this.FileNameCharWeight(Ord(A_LoopField))
+        return score
+    }
+
+    RepairMojibakeName(name)
+    {
+        if !this.IsGarbledName(name)
+            return ""
+        ; 能触发检测的乱码几乎都来自“UTF-8 字节被别的代码页解码”，
+        ; 所以只尝试还原成 UTF-8；还原不回来说明字节已经丢失，交给外部工具
+        static sources := [932, 936, 1252, 950, 437, 850, 1251, 874, 949]
+        best := "", bestScore := -1
+        seen := Map()
+        for fromCP in sources
+        {
+            converted := this.ConvertFileName(name, fromCP, 65001)
+            if converted = "" || converted = name || seen.Has(converted)
+                continue
+            if !this.IsPlausibleFileName(converted)
+                continue
+            if this.ConvertFileName(converted, 65001, fromCP) != name
+                continue
+            seen[converted] := true
+            score := this.FileNameScore(converted)
+            if (score > bestScore)
+            {
+                best := converted
+                bestScore := score
+            }
+        }
+        return best
+    }
+
+    BuildMojibakePlan()
+    {
+        paths := [], seen := Map()
+        for out in this.outputs
+            if FileExist(out)
+                this.CollectMojibakePaths(out, &paths, &seen)
+
+        plan := []
+        for path in paths
+        {
+            SplitPath(path, &name, &dir)
+            newName := this.RepairMojibakeName(name)
+            if newName = ""
+                continue
+            plan.Push({ old: path, new: dir "\" newName, depth: this.PathDepth(path) })
+        }
+
+        ; 先改深层、再改父目录，避免子项路径失效
+        loop plan.Length - 1
+        {
+            item := plan[A_Index + 1]
+            j := A_Index
+            while (j >= 1 && plan[j].depth < item.depth)
+            {
+                plan[j + 1] := plan[j]
+                j--
+            }
+            plan[j + 1] := item
+        }
+        return plan
+    }
+
+    CollectMojibakePaths(root, &paths, &seen)
+    {
+        if seen.Has(root)
+            return
+        seen[root] := true
+        SplitPath(root, &name)
+        if this.IsGarbledName(name)
+            paths.Push(root)
+        if !DirExist(root)
+            return
+        loop files root "\*.*", "RDF"
+        {
+            path := A_LoopFileFullPath
+            if seen.Has(path)
+                continue
+            seen[path] := true
+            SplitPath(path, &name)
+            if this.IsGarbledName(name)
+                paths.Push(path)
+        }
+    }
+
+    PathDepth(path)
+    {
+        depth := 0
+        loop parse path, "\\"
+            depth++
+        return depth
+    }
+
+    ConfirmMojibake(plan)
+    {
+        ; 命令行/后台调用时不再弹窗，直接按推算结果重命名
+        if this.commandReportPath || this.childReportPath
+            return true
+
+        msg := "检测到解压结果中有疑似乱码的文件名，可以按下面的结果重命名：`n`n"
+        n := 0
+        for item in plan
+        {
+            n++
+            if (n > 10)
+            {
+                msg .= "……另有 " (plan.Length - 10) " 项`n"
+                break
+            }
+            SplitPath(item.old, &oldName)
+            SplitPath(item.new, &newName)
+            msg .= oldName "  →  " newName "`n"
+        }
+        msg .= "`n是否立即重命名？`n选择“否”将打开日文乱码处理软件手动处理，并跳过本次自动复制。"
+        return this.MsgBoxCascade(msg, app " - 乱码文件名", "YesNo Icon?") = "Yes"
+    }
+
+    ApplyMojibakePlan(plan)
+    {
+        applied := 0
+        renamed := Map()
+        for item in plan
+        {
+            if !FileExist(item.old)
+                continue
+            if FileExist(item.new)
+            {
+                this.AddStep("跳过重命名（目标已存在）: " item.new)
+                continue
+            }
+            try
+            {
+                ; AHK 的 FileMove 只处理文件，目录要用 DirMove
+                if DirExist(item.old)
+                    DirMove(item.old, item.new, false)
+                else
+                    FileMove(item.old, item.new, false)
+                if FileExist(item.new)
+                {
+                    renamed[item.old] := item.new
+                    applied++
+                    this.AddStep("重命名: " item.old " -> " item.new)
+                }
+            }
+        }
+        if applied
+            for index, out in this.outputs
+                if renamed.Has(out)
+                    this.outputs[index] := renamed[out]
+        return applied
     }
 
     SetFail(reason)
@@ -4845,6 +5476,7 @@ class SmartZip
 
     ;https://www.autohotkey.com/boards/viewtopic.php?t=93944
     RunCmd(CmdLine, Codepage := "CP0", fn := "") {
+        this.cmdExitCode := -1
         DllCall("CreatePipe", "PtrP", &hPipeR := 0, "PtrP", &hPipeW := 0, "Ptr", 0, "Int", 0)
         , DllCall("SetHandleInformation", "Ptr", hPipeW, "Int", 1, "Int", 1)
         , DllCall("SetNamedPipeHandleState", "Ptr", hPipeR, "UIntP", &PIPE_NOWAIT := 1, "Ptr", 0, "Ptr", 0)
@@ -4871,12 +5503,18 @@ class SmartZip
                 Line := File.ReadLine(), sOutput .= fn ? Fn.Call(LineNum++ , Line) : this.CheckCMD(LineNum++ , Line)
 
         this.CMDPID := 0
-        , hProcess := NumGet(PI, 0, "Ptr")
-        , hThread := NumGet(PI, A_PtrSize, "Ptr")
+        hProcess := NumGet(PI, 0, "Ptr")
+        hThread := NumGet(PI, A_PtrSize, "Ptr")
 
-        , DllCall("CloseHandle", "Ptr", hProcess)
-        , DllCall("CloseHandle", "Ptr", hThread)
-        , DllCall("CloseHandle", "Ptr", hPipeR)
+        if hProcess
+        {
+            code := 0
+            DllCall("GetExitCodeProcess", "Ptr", hProcess, "UIntP", &code, "Int")
+            this.cmdExitCode := code
+        }
+        DllCall("CloseHandle", "Ptr", hProcess)
+        DllCall("CloseHandle", "Ptr", hThread)
+        DllCall("CloseHandle", "Ptr", hPipeR)
 
         Return sOutput
     }
@@ -5454,6 +6092,7 @@ class SmartZip
             case "a": return "压缩"
             case "o": return "用 7-Zip 打开"
             case "copy": return "复制"
+            case "t": return "检查压缩包"
             default: return "日志"
         }
     }
@@ -5482,14 +6121,88 @@ class SmartZip
         if entry.steps.Length
         {
             SplitPath(entry.file, , &baseDir)
-            s .= "`n`n处理步骤（" entry.steps.Length " 项）"
-            for i, step in entry.steps
-            {
-                value := RegExReplace(this.ShortenStep(step, baseDir), "^\d\d:\d\d(?::\d\d)? ", "")
-                s .= "`n" i ". " StrReplace(value, "`n", "`n    ")
-            }
+            steps := this.FormatTaskSteps(entry, baseDir)
+            s .= "`n`n处理步骤（" steps.Length " 项）"
+            for i, step in steps
+                s .= "`n" i ". " StrReplace(step, "`n", "`n    ")
         }
         return s
+    }
+
+    ; 把底层日志行换成用户能看懂的说明，并合并重复的移动/删除记录。
+    FormatTaskSteps(entry, baseDir)
+    {
+        steps := [], prevMove := "", prevDeleted := "", prevRename := ""
+        for raw in entry.steps
+        {
+            value := this.ShortenStep(StrReplace(raw, "`r`n", "`n"), baseDir)
+            value := RegExReplace(value, "^\d\d:\d\d(?::\d\d)? ", "")
+            moveTarget := prevMove, deletedCopy := prevDeleted, renameTarget := prevRename
+            prevMove := "", prevDeleted := "", prevRename := ""
+            if RegExMatch(value, "^\[(-?\d+)\] (解压|压缩) <--> (.+)$", &m)
+                steps.Push((m[1] = "0") ? (m[2] "完成: " m[3]) : (m[2] "未成功（返回值 " m[1] "）: " m[3]))
+            else if RegExMatch(value, "^7-Zip 探测: (.+)$", &m)
+                steps.Push("检查压缩包: " m[1])
+            else if RegExMatch(value, "^输出: (\d+) 个文件 / (\d+) 字节$", &m)
+                steps.Push("解压出 " m[1] " 个文件（" this.FormatSize(m[2]) "）")
+            else if RegExMatch(value, "^嵌套: (.+)$", &m)
+                steps.Push("开始解压里面的压缩包: " m[1])
+            else if RegExMatch(value, "^解压嵌套 <--> (.+)$", &m)
+                steps.Push("里面的压缩包解压完成: " m[1])
+            else if RegExMatch(value, "^可能是分卷包\s*<--> (.+)$", &m)
+                steps.Push("可能是分卷包: " m[1])
+            else if RegExMatch(value, "^打开 <--> (.+)$", &m)
+                steps.Push("打开: " m[1])
+            else if RegExMatch(value, "^(.+) <--> (.+)$", &m)
+            {
+                if (renameTarget && m[2] = renameTarget)
+                    continue
+                prevMove := m[2]
+                steps.Push("移动: " m[1] " → " m[2])
+            }
+            else if RegExMatch(value, "^移动: (.+)$", &m)
+            {
+                if (moveTarget && m[1] = moveTarget)
+                    continue
+                steps.Push(value)
+            }
+            else if RegExMatch(value, "^复制后删除: (.+)$", &m)
+            {
+                prevDeleted := m[1]
+                steps.Push("删除本地副本: " m[1])
+            }
+            else if RegExMatch(value, "^renameExt: (.+?) -> (.+)$", &m)
+            {
+                prevRename := m[2]
+                steps.Push("按规则改名: " m[1] " → " m[2])
+            }
+            else if RegExMatch(value, "^删除: (.+)（匹配 deleteExp）$", &m)
+                steps.Push("删除: " m[1] "（命中排除规则）")
+            else if this.IsShortenedPath(value)
+            {
+                if (deletedCopy && value = deletedCopy)
+                    continue
+                if (value = "<tmp>")
+                    steps.Push("清理临时目录")
+                else if (InStr(value, "<tmp>\") = 1)
+                    steps.Push("清理: " value)
+                else
+                    steps.Push("删除: " value)
+            }
+            else
+                steps.Push(value)
+        }
+        for i, step in steps
+        {
+            step := StrReplace(step, "<tmp>", "临时目录")
+            steps[i] := StrReplace(step, "…\", "压缩包所在目录\")
+        }
+        return steps
+    }
+
+    IsShortenedPath(value)
+    {
+        return value ~= "i)^(?:<tmp>|…\\|[a-z]:\\|\\\\)[^\r\n]*$"
     }
 
     FormatSize(n)
@@ -5584,7 +6297,7 @@ class SmartZip
                     entry.result := field[1]
                 else if RegExMatch(line, "^\s*输出[:：]\s*(\d+)\s*个文件\s*/\s*(\d+)\s*字节", &field)
                     entry.files := Integer(field[1]), entry.size := Integer(field[2])
-                else if RegExMatch(line, "^  任务: ([0-9A-Fa-f-]{36}) ([xao]|copy)$", &field)
+                else if RegExMatch(line, "^  任务: ([0-9A-Fa-f-]{36}) ([xaot]|copy)$", &field)
                     entry.key := entry.id := field[1], entry.action := field[2]
                 else if entry.id && RegExMatch(line, "^  进程: (\d+) (\d+)$", &field)
                     entry.owner := Integer(field[1]), entry.token := Integer(field[2])
@@ -5677,6 +6390,7 @@ class ini
             passProbe: [1, "set"],
             passProbeThreads: [0, "set"],
             passDictFile: ["", "set"],
+            vaultPath: ["", "set"],
             test: [0, "set"],
             partSkip: [0, "set"],
             autoRemovePass: [0, "set"],
@@ -5701,8 +6415,15 @@ class ini
             previewCacheMaxFiles: [200, "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
+            watchEnabled: [0, "set"],
+            watchDir: ["", "set"],
+            watchAuto: [0, "set"],
+            watchRecursive: [1, "set"],
+            watchInterval: [15, "set"],
+            watchStable: [15, "set"],
             openZipName: ["", "menu"],
             unZipName: ["", "menu"],
+            checkZipName: ["检查压缩包", "menu"],
             previewName: ["解压前预览", "menu"],
             unZipCPName: ["", "menu"],
             panelName: ["打开SmartZip控制面板", "menu"],
@@ -5820,8 +6541,38 @@ ToSmartZipPath(str)
 
 PreviewFileHash(path)
 {
-    if !path || !FileExist(path)
+    ;预览缓存指纹：大小 + 修改时间 + 首尾各 1MB 的 SHA-256。
+    ;整包 SHA-256 在几十 GB 的压缩包上要读完全部数据，会让预览比解压还慢，所以只抽样。
+    if !path || !FileExist(path) || DirExist(path)
         return ""
+    try
+    {
+        size := FileGetSize(path)
+        if (size <= 0)
+            return ""
+        mtime := FileGetTime(path, "M")
+        chunk := Min(1048576, size)
+        head := Buffer(chunk, 0)
+        tail := Buffer(chunk, 0)
+        f := FileOpen(path, "r")
+        try
+        {
+            if (head.Size && f.RawRead(head, head.Size) != head.Size)
+                return ""
+            if tail.Size
+            {
+                f.Seek(size - tail.Size)
+                if (f.RawRead(tail, tail.Size) != tail.Size)
+                    return ""
+            }
+        }
+        finally f.Close()
+    }
+    catch
+        return ""
+    stamp := Buffer(16, 0)
+    NumPut("Int64", size, stamp, 0)
+    NumPut("Int64", Integer(mtime), stamp, 8)
     hProv := 0
     if !DllCall("advapi32\CryptAcquireContextW", "Ptr*", &hProv, "Ptr", 0, "Ptr", 0, "UInt", 24, "UInt", 0xF0000000)
         return ""
@@ -5832,20 +6583,13 @@ PreviewFileHash(path)
             return ""
         try
         {
-            try
+            for buf in [stamp, head, tail]
             {
-                f := FileOpen(path, "r")
-                try
-                {
-                    buf := Buffer(1048576)
-                    while (read := f.RawRead(buf, buf.Size)) > 0
-                        if !DllCall("advapi32\CryptHashData", "Ptr", hHash, "Ptr", buf, "UInt", read, "UInt", 0)
-                            return ""
-                }
-                finally f.Close()
+                if !buf.Size
+                    continue
+                if !DllCall("advapi32\CryptHashData", "Ptr", hHash, "Ptr", buf, "UInt", buf.Size, "UInt", 0)
+                    return ""
             }
-            catch
-                return ""
             hashBuf := Buffer(32, 0)
             hashLen := 32
             if !DllCall("advapi32\CryptGetHashParam", "Ptr", hHash, "UInt", 2, "Ptr", hashBuf, "UInt*", &hashLen, "UInt", 0)
@@ -6060,7 +6804,292 @@ PasswordIsSane(p)
 ; 分类通过同一份 INI 中的密码编号关联，读取后按密码值关联，便于重新排序。
 ReadPasswordSection(path, credential := 0)
 {
+    if PasswordVault.IsExternal()
+        return ReadExternalPasswordLibrary(credential)
     return ParsePasswordLibrary(ReadTextFileAuto(path), credential)
+}
+
+; 读取任意一个密码库文件：明文行、普通密码库 INI 或加密块都可以。
+ReadPasswordFile(path, credential := 0)
+{
+    text := ReadTextFileAuto(path)
+    if PasswordLibraryLooksLikeIni(text)
+        return ParsePasswordLibrary(text, credential)
+    return ParsePasswordLines(text)
+}
+
+; 外部密码库就是每行一个密码的明文文件，其他软件可以直接追加一行。
+ParsePasswordLines(text)
+{
+    static maxPasswords := 2000
+    res := { values: [], counts: [], categories: Map(), memberships: Map(), lastCategoryId: 0, lastPass: "", changed: false, total: 0 }
+    seen := Map()
+    for line in StrSplit(text, "`n", "`r")
+    {
+        res.total++
+        if A_Index = 1 && SubStr(line, 1, 1) = Chr(0xFEFF)
+            line := SubStr(line, 2)
+        if Trim(line) = ""
+        {
+            res.changed := true
+            continue
+        }
+        p := RepairMojibakeText(line)
+        if p != line
+            res.changed := true
+        if !PasswordIsSane(p) || seen.Has(p) || res.values.Length >= maxPasswords
+        {
+            res.changed := true
+            continue
+        }
+        seen[p] := true
+        res.values.Push(p)
+    }
+    if res.values.Length != res.total
+        res.changed := true
+    return res
+}
+
+; 用密码本身生成稳定的元数据键，外部文件重排或由别的软件追加时仍能保留分类和使用次数。
+PasswordMetaKey(password)
+{
+    buf := Buffer(StrPut(password, "UTF-8"))
+    StrPut(password, buf, "UTF-8")
+    bytes := buf.Size - 1
+    if bytes <= 0
+        return "0000000000000000"
+    a := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Ptr", buf, "UInt", bytes, "UInt") & 0xFFFFFFFF
+    b := DllCall("ntdll\RtlComputeCrc32", "UInt", 0xFFFFFFFF, "Ptr", buf, "UInt", bytes, "UInt") & 0xFFFFFFFF
+    return Format("{:08X}{:08X}", a, b)
+}
+
+PasswordIniSection(text, name)
+{
+    if RegExMatch(text, "ims)^[ \t]*\[" name "\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)", &section)
+        return section[1]
+    return ""
+}
+
+PasswordLibraryLooksLikeIni(text)
+{
+    if PasswordVault.HasSection(text)
+        return true
+    if !RegExMatch(text, "im)^[ \t]*\[password\][ \t]*\r?$")
+        return false
+    ; 明文密码里可能恰好有一行是 [password]，还要有数字键值才当作密码库 INI。
+    return RegExMatch(text, "im)^[ \t]*\d+[ \t]*=") != 0
+}
+
+; 外部模式下，分类、使用次数和最近使用的密码仍保存在本机 SmartZip.ini 中，
+; 这样其他软件只需要读写明文密码行，不会破坏 SmartZip 的元数据。
+ReadExternalPasswordMetadata()
+{
+    res := { counts: Map(), categoryIds: Map(), categories: Map(), lastCategoryId: 0, lastPass: "" }
+    text := ReadTextFileAuto(ini.path)
+    section := PasswordIniSection(text, "passwordCategories")
+    for line in StrSplit(section, "`n", "`r")
+    {
+        if RegExMatch(line, "i)^\s*lastId\s*=\s*(\d+)\s*$", &m)
+        {
+            res.lastCategoryId := Max(res.lastCategoryId, Integer(m[1]))
+            continue
+        }
+        if !RegExMatch(line, "^\s*(\d+)\s*=(.*)$", &m)
+            continue
+        id := Integer(m[1])
+        if id > 0 && Trim(m[2]) != ""
+        {
+            res.categories[id] := m[2]
+            res.lastCategoryId := Max(res.lastCategoryId, id)
+        }
+    }
+    section := PasswordIniSection(text, "passwordMeta")
+    for line in StrSplit(section, "`n", "`r")
+    {
+        if !RegExMatch(line, "^\s*([0-9A-Fa-f]{8,32})\s*=\s*(-?\d+)\s*\|\s*(\d+)\s*$", &m)
+            continue
+        res.counts[m[1]] := Max(0, Number(m[2]))
+        if Integer(m[3]) > 0
+            res.categoryIds[m[1]] := Integer(m[3])
+    }
+    section := PasswordIniSection(text, "temp")
+    for line in StrSplit(section, "`n", "`r")
+    {
+        if RegExMatch(line, "i)^\s*lastPass\s*=(.*)$", &m)
+        {
+            res.lastPass := m[1]
+            break
+        }
+    }
+    return res
+}
+
+ReadExternalPasswordLibrary(credential := 0)
+{
+    path := PasswordVault.ExternalPath()
+    if !FileExist(path)
+        return ParsePasswordLines("")
+    text := ReadTextFileAuto(path)
+    ; 兼容把完整 SmartZip 密码库或加密块直接放到外部位置。
+    if PasswordLibraryLooksLikeIni(text)
+        return ParsePasswordLibrary(text, credential)
+
+    info := ParsePasswordLines(text)
+    meta := ReadExternalPasswordMetadata()
+    info.categories := meta.categories
+    info.lastCategoryId := meta.lastCategoryId
+    info.lastPass := meta.lastPass
+    for i, value in info.values
+    {
+        key := PasswordMetaKey(value)
+        info.counts.Push(meta.counts.Get(key, 0))
+        categoryId := meta.categoryIds.Get(key, 0)
+        if categoryId && info.categories.Has(categoryId)
+            info.memberships[value] := categoryId
+    }
+    return info
+}
+
+WriteExternalPasswordFile(path, info)
+{
+    text := ""
+    for i, value in info.values
+    {
+        if i > 2000
+            break
+        text .= value "`r`n"
+    }
+    ReplaceTextFile(path, text, "UTF-8-RAW")
+}
+
+WriteExternalPasswordMetadata(info)
+{
+    path := ini.path
+    original := ReadTextFileAuto(path, &encoding)
+    if original = "" && FileExist(path) && FileGetSize(path) > 3
+        throw Error("无法读取配置文件，请稍后重试。")
+    text := "", keep := true, section := "", hasTemp := false
+    for line in StrSplit(original, "`n", "`r")
+    {
+        if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+        {
+            section := Trim(m[1])
+            keep := !RegExMatch(section, "i)^password(?:Sort|Category|Categories|Vault|Meta)?$")
+            if section = "temp" && !hasTemp
+            {
+                hasTemp := true
+                text .= line "`r`n"
+                if info.lastPass != ""
+                    text .= "lastPass=" info.lastPass "`r`n"
+                continue
+            }
+        }
+        if keep && !(section = "temp" && RegExMatch(line, "i)^\s*lastPass\s*="))
+            text .= line "`r`n"
+    }
+    if !hasTemp && info.lastPass != ""
+        text .= "[temp]`r`nlastPass=" info.lastPass "`r`n"
+
+    categories := "[passwordCategories]`r`nlastId=" info.lastCategoryId "`r`n"
+    for id, name in info.categories
+        categories .= id "=" name "`r`n"
+    meta := "[passwordMeta]`r`n"
+    for i, value in info.values
+    {
+        if i > 2000
+            break
+        categoryId := info.memberships.Get(value, 0)
+        count := info.counts[i]
+        if count || categoryId
+            meta .= PasswordMetaKey(value) "=" count "|" categoryId "`r`n"
+    }
+    text := RTrim(text, "`r`n") "`r`n`r`n" categories "`r`n" meta
+    if encoding = "CP0"
+    {
+        encoded := Buffer(StrPut(text, "CP0"))
+        StrPut(text, encoded, "CP0")
+        if !(StrGet(encoded, "CP0") == text)
+            encoding := "UTF-16"
+    }
+    ReplaceTextFile(path, text, encoding)
+}
+
+WriteExternalPasswordLibrary(info)
+{
+    path := PasswordVault.ExternalPath()
+    if !path
+        throw Error("请先设置密码库文件位置。")
+    WriteExternalPasswordFile(path, info)
+    WriteExternalPasswordMetadata(info)
+}
+
+; 切换密码库位置：内部 INI <-> 外部明文文件。迁移时保留已有分类和使用次数。
+SetVaultLocation(newPath, credential := 0)
+{
+    oldPath := PasswordVault.ExternalPath()
+    newPath := Trim(newPath)
+    if newPath
+    {
+        newPath := RelativePath(Trim(newPath, '"'))
+        if !(RegExMatch(newPath, "^[a-zA-Z]:[\\/]") || SubStr(newPath, 1, 2) = "\\")
+            newPath := A_ScriptDir "\" newPath
+        if DirExist(newPath)
+            throw Error("密码库位置必须是文件路径，不能是文件夹。")
+        SplitPath(newPath, , &dir)
+        if dir && !DirExist(dir)
+            throw Error("密码库所在文件夹不存在：" dir)
+        if StrLower(newPath) = StrLower(ini.path)
+            throw Error("密码库文件不能是 SmartZip.ini 本身。")
+    }
+    if StrLower(newPath) = StrLower(oldPath)
+        return
+    if newPath != "" && oldPath = "" && PasswordVault.HasSection(ReadTextFileAuto(ini.path)) && !credential
+        throw Error("请先解锁密码库，再更改密码库文件位置。")
+    if oldPath != "" && !FileExist(oldPath)
+        throw Error("当前密码库文件不存在：" oldPath)
+
+    info := ReadPasswordSection(ini.path, credential)
+    if newPath != "" && FileExist(newPath)
+    {
+        targetText := ReadTextFileAuto(newPath)
+        if RegExMatch(targetText, "im)^[ \t]*\[set\][ \t]*\r?$")
+            throw Error("这个文件是 SmartZip 配置文件，请换一个文件作为密码库。")
+        if targetText != ""
+        {
+            target := ReadPasswordFile(newPath, credential)
+            seen := Map()
+            for value in info.values
+                seen[value] := true
+            for i, value in target.values
+            {
+                if info.values.Length >= 2000
+                    break
+                if seen.Has(value)
+                    continue
+                info.values.Push(value)
+                info.counts.Push(i <= target.counts.Length ? target.counts[i] : 0)
+                seen[value] := true
+            }
+        }
+    }
+
+    if newPath != ""
+    {
+        ; 先写目标文件，成功后再把 SmartZip.ini 指向它，避免失败时留下坏配置。
+        WriteExternalPasswordFile(newPath, info)
+        ini.setWrite("vaultPath", newPath)
+        WriteExternalPasswordMetadata(info)
+    }
+    else
+    {
+        ini.setWrite("vaultPath", "")
+        try WritePasswordLibrary(ini.path, info, credential, "")
+        catch as err
+        {
+            ini.setWrite("vaultPath", oldPath)
+            throw err
+        }
+    }
 }
 
 ParsePasswordLibrary(text, credential := 0)
@@ -6154,6 +7183,9 @@ RepairPasswordDatabase()
 
 RepairPasswordDatabaseLocked()
 {
+    ; 外部密码库由用户或其他软件维护，启动时不自动改写。
+    if PasswordVault.IsExternal()
+        return
     path := ini.path
     if !FileExist(path)
         return
@@ -6172,8 +7204,16 @@ RepairPasswordDatabaseLocked()
     WritePasswordLibrary(path, info)
 }
 
-WritePasswordLibrary(path, info, credential := 0, protection := unset)
+WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInternal := false)
 {
+    ; 外部密码库只写入明文密码行，分类和使用次数另存为本机 SmartZip.ini 的元数据。
+    if !forceInternal && StrLower(path) = StrLower(ini.path) && PasswordVault.IsExternal()
+    {
+        if IsSet(protection) && protection != ""
+            throw Error("使用指定位置时，密码库以明文保存，不能开启保护。")
+        WriteExternalPasswordLibrary(info)
+        return
+    }
     ; Publish the entries, counts and assignments together, keeping the other INI sections intact.
     original := ReadTextFileAuto(path, &encoding)
     if original = "" && FileExist(path) && FileGetSize(path) > 3
@@ -6188,7 +7228,7 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset)
         if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
         {
             section := Trim(m[1])
-            keep := !RegExMatch(section, "i)^password(?:Sort|Category|Categories|Vault)?$")
+            keep := !RegExMatch(section, "i)^password(?:Sort|Category|Categories|Vault|Meta)?$")
             if section = "temp" && !hasTemp
             {
                 hasTemp := true
@@ -6328,6 +7368,7 @@ IniCreate()
         ini.setWrite("passProbe", 1)
         ini.setWrite("passProbeThreads", 0)
         ini.setWrite("passDictFile")
+        ini.setWrite("vaultPath")
         ini.setWrite("autoRemovePass", 0)
         ini.setWrite("targetDir")
         ini.setWrite("test", 0)
@@ -6350,6 +7391,12 @@ IniCreate()
         ini.setWrite("previewCacheMaxDays", 30)
         ini.setWrite("previewCacheMaxFiles", 200)
         ini.setWrite("mojibakeFix", 1)
+        ini.setWrite("watchEnabled", 0)
+        ini.setWrite("watchDir")
+        ini.setWrite("watchAuto", 0)
+        ini.setWrite("watchRecursive", 1)
+        ini.setWrite("watchInterval", 15)
+        ini.setWrite("watchStable", 15)
 
         ini.Write(0, "addDir2Pass", "set")
 
@@ -6357,6 +7404,7 @@ IniCreate()
 
         ini.setWrite("openZipName", "用7-Zip打开")
         ini.setWrite("unZipName", "智能解压")
+        ini.setWrite("checkZipName", "检查压缩包")
         ini.setWrite("unZipCPName", "手动指定代码页解压")
         ini.setWrite("panelName", "打开SmartZip控制面板")
         ini.setWrite("addZipName", "压缩")
@@ -6456,10 +7504,24 @@ IniCreate()
             ini.setWrite("previewCacheMaxFiles", 200)
         if ini.Read("mojibakeFix", , "set") = ""
             ini.setWrite("mojibakeFix", 1)
+        if ini.Read("watchEnabled", , "set") = ""
+            ini.setWrite("watchEnabled", 0)
+        if ini.Read("watchDir", , "set") = ""
+            ini.setWrite("watchDir")
+        if ini.Read("watchAuto", , "set") = ""
+            ini.setWrite("watchAuto", 0)
+        if ini.Read("watchRecursive", , "set") = ""
+            ini.setWrite("watchRecursive", 1)
+        if ini.Read("watchInterval", , "set") = ""
+            ini.setWrite("watchInterval", 15)
+        if ini.Read("watchStable", , "set") = ""
+            ini.setWrite("watchStable", 15)
         if ini.Read("openZipName", , "menu") = ""
             ini.setWrite("openZipName", "用7-Zip打开")
         if ini.Read("unZipName", , "menu") = ""
             ini.setWrite("unZipName", "智能解压")
+        if ini.Read("checkZipName", , "menu") = ""
+            ini.setWrite("checkZipName", "检查压缩包")
         if ini.Read("unZipCPName", , "menu") = ""
             ini.setWrite("unZipCPName", "手动指定代码页解压")
         if ini.Read("addZipName", , "menu") = ""
@@ -6480,6 +7542,887 @@ IniCreate()
 
     if !iniExist || version != buildVersion
         ini.setWrite("version", buildVersion)
+}
+
+
+; ===== 分卷识别：只依赖文件名和同目录文件，不读取压缩包内容 =====
+PadNumber(number, width)
+{
+    text := "" number
+    while StrLen(text) < width
+        text := "0" text
+    return text
+}
+
+SortNumbers(items)
+{
+    if items.Length < 2
+        return items
+    loop items.Length - 1
+    {
+        index := A_Index
+        while index >= 1 && items[index] > items[index + 1]
+        {
+            value := items[index], items[index] := items[index + 1], items[index + 1] := value
+            index--
+        }
+    }
+    return items
+}
+
+VolumeSetSignature(volumes, missing)
+{
+    text := ""
+    for path in volumes
+        text .= StrLower(path) "|" FileGetSize(path) "|" FileGetTime(path, "M") Chr(10)
+    for name in missing
+        text .= "missing|" StrLower(name) Chr(10)
+    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", text, "UInt", StrLen(text) * 2, "UInt")
+    return Format("{:08X}", crc & 0xFFFFFFFF)
+}
+
+MakeVolumeSet(first, volumes, missing, zero, kind)
+{
+    exists := FileExist(first)
+    return { first: first, firstExists: exists, isFirst: false, volumes: volumes,
+        missing: missing, zero: zero, kind: kind,
+        complete: (exists && !missing.Length && !zero.Length),
+        signature: VolumeSetSignature(volumes, missing) }
+}
+
+VolumeSetFinish(path, first, volumes, missing, kind)
+{
+    zero := []
+    for volumePath in volumes
+        if FileGetSize(volumePath) = 0
+            zero.Push(volumePath)
+    info := MakeVolumeSet(first, volumes, missing, zero, kind)
+    info.isFirst := StrLower(path) = StrLower(first)
+    return info
+}
+
+ArchiveVolumes(path)
+{
+    SplitPath(path, &name, &dir)
+    if !dir
+        dir := A_WorkingDir
+    low := StrLower(name)
+
+    ; 1) 资料.part01.rar / 资料.part1.rar
+    if RegExMatch(name, "i)^(.*)\.part(\d+)\.rar$", &m)
+    {
+        prefix := m[1], selected := Integer(m[2])
+        found := Map(), widths := Map()
+        loop files dir "\*.rar", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.part(\d+)\.rar$", &f) && StrLower(f[1]) = StrLower(prefix)
+            {
+                index := Integer(f[2])
+                found[index] := A_LoopFileFullPath
+                widths[index] := StrLen(f[2])
+            }
+        }
+        found[selected] := path
+        widths[selected] := StrLen(m[2])
+        numbers := []
+        for index, volumePath in found
+            numbers.Push(index)
+        SortNumbers(numbers)
+        lowIndex := numbers[1]
+        width := widths.Has(lowIndex) ? widths[lowIndex] : StrLen(m[2])
+        maxIndex := numbers[numbers.Length]
+        missing := []
+        loop maxIndex
+            if !found.Has(A_Index)
+                missing.Push(prefix ".part" PadNumber(A_Index, width) ".rar")
+        first := found.Has(1) ? found[1] : dir "\" prefix ".part" PadNumber(1, width) ".rar"
+        volumes := []
+        for index in numbers
+            volumes.Push(found[index])
+        return VolumeSetFinish(path, first, volumes, missing, "rar-part")
+    }
+
+    ; 2) 资料.7z.001 / 资料.001
+    if RegExMatch(name, "i)^(.*)\.(0\d{2,})$", &m)
+    {
+        prefix := m[1], width := StrLen(m[2]), selected := Integer(m[2])
+        found := Map()
+        loop files dir "\*.*", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.(0\d{2,})$", &f)
+                && StrLower(f[1]) = StrLower(prefix) && StrLen(f[2]) = width
+                found[Integer(f[2])] := A_LoopFileFullPath
+        }
+        found[selected] := path
+        numbers := []
+        for index, volumePath in found
+            numbers.Push(index)
+        SortNumbers(numbers)
+        maxIndex := numbers[numbers.Length]
+        missing := []
+        loop maxIndex
+            if !found.Has(A_Index)
+                missing.Push(prefix "." PadNumber(A_Index, width))
+        first := found.Has(1) ? found[1] : dir "\" prefix "." PadNumber(1, width)
+        volumes := []
+        for index in numbers
+            volumes.Push(found[index])
+        return VolumeSetFinish(path, first, volumes, missing, "numeric")
+    }
+
+    ; 3) 资料.zip + 资料.z01 / 资料.z02
+    if low ~= "\.zip$" || RegExMatch(name, "i)^(.*)\.z\d\d$", &zm)
+    {
+        base := low ~= "\.zip$" ? SubStr(name, 1, -4) : zm[1]
+        found := Map()
+        loop files dir "\*.z*", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f) && StrLower(f[1]) = StrLower(base)
+                found[Integer(f[2])] := A_LoopFileFullPath
+        }
+        if found.Count || !(low ~= "\.zip$")
+        {
+            first := dir "\" base ".zip"
+            numbers := []
+            for index, volumePath in found
+                numbers.Push(index)
+            SortNumbers(numbers)
+            missing := []
+            if !FileExist(first)
+                missing.Push(base ".zip")
+            if numbers.Length
+            {
+                maxIndex := numbers[numbers.Length]
+                loop maxIndex
+                    if !found.Has(A_Index)
+                        missing.Push(base ".z" PadNumber(A_Index, 2))
+            }
+            volumes := []
+            if FileExist(first)
+                volumes.Push(first)
+            for index in numbers
+                volumes.Push(found[index])
+            return VolumeSetFinish(path, first, volumes, missing, "zip-split")
+        }
+    }
+
+    ; 4) 老式 RAR：资料.rar + 资料.r00、资料.r01…（必要时 s00…）
+    if low ~= "\.rar$" || RegExMatch(name, "i)^(.*)\.([r-z])\d\d$", &rm)
+    {
+        base := low ~= "\.rar$" ? SubStr(name, 1, -4) : rm[1]
+        found := Map()
+        loop files dir "\*.*", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.([r-z])(\d\d)$", &f) && StrLower(f[1]) = StrLower(base)
+            {
+                key := 1 + (Ord(StrLower(f[2])) - 114) * 100 + Integer(f[3])
+                found[key] := A_LoopFileFullPath
+            }
+        }
+        if found.Count
+        {
+            first := dir "\" base ".rar"
+            numbers := []
+            for key, volumePath in found
+                numbers.Push(key)
+            SortNumbers(numbers)
+            missing := []
+            if !FileExist(first)
+                missing.Push(base ".rar")
+            maxKey := numbers[numbers.Length]
+            loop maxKey
+            {
+                key := A_Index
+                if found.Has(key)
+                    continue
+                index := key - 1
+                letter := Chr(114 + index // 100)
+                missing.Push(base "." letter PadNumber(Mod(index, 100), 2))
+            }
+            volumes := []
+            if FileExist(first)
+                volumes.Push(first)
+            for key in numbers
+                volumes.Push(found[key])
+            return VolumeSetFinish(path, first, volumes, missing, "rar-old")
+        }
+    }
+
+    ; 5) 单卷
+    volumes := [path]
+    zero := FileGetSize(path) = 0 ? [path] : []
+    info := MakeVolumeSet(path, volumes, [], zero, "single")
+    info.isFirst := true
+    return info
+}
+
+
+; ===== 下载目录监视 =====
+WatchDataDir()
+{
+    dir := EnvGet("LOCALAPPDATA")
+    if !dir
+        dir := A_AppData
+    return dir "\SmartZip"
+}
+
+WatchPidPath() => WatchDataDir() "\watch.pid"
+WatchLogPath() => WatchDataDir() "\watch.log"
+WatchStatePath() => WatchDataDir() "\watch-state.txt"
+
+WatchEnsureDir()
+{
+    dir := WatchDataDir()
+    if !DirExist(dir)
+        try DirCreate(dir)
+    return DirExist(dir) ? dir : ""
+}
+
+WatchLog(text)
+{
+    dir := WatchEnsureDir()
+    if !dir
+        return
+    try FileAppend("[" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "] " text Chr(10), dir "\watch.log", "UTF-8")
+}
+
+WatchWritePid()
+{
+    path := WatchPidPath()
+    if !WatchEnsureDir()
+        return
+    try FileDelete(path)
+    try FileAppend(DllCall("GetCurrentProcessId", "UInt"), path, "UTF-8")
+}
+
+WatchReadPid()
+{
+    try return Integer(Trim(FileRead(WatchPidPath(), "UTF-8")))
+    return 0
+}
+
+WatchIsRunning()
+{
+    mutex := DllCall("OpenMutexW", "UInt", 0x00100000, "Int", 0, "Str", "Local\SmartZip.Watch", "Ptr")
+    if mutex
+    {
+        DllCall("CloseHandle", "Ptr", mutex)
+        return true
+    }
+    return false
+}
+
+WatchRunCommand()
+{
+    if A_IsCompiled
+        return '"' A_ScriptFullPath '" --watch'
+    return '"' A_AhkPath '" "' A_ScriptFullPath '" --watch'
+}
+
+StartWatcher()
+{
+    if WatchIsRunning()
+        return true
+    try
+        Run(WatchRunCommand(), A_ScriptDir, "Hide")
+    catch
+        return false
+    ; 新进程要初始化脚本和 7-Zip 之后才会创建互斥量，这里稍等它起来，状态文字才不会误报
+    loop 20
+    {
+        Sleep(100)
+        if WatchIsRunning()
+            return true
+    }
+    return false
+}
+
+StopWatcher()
+{
+    prev := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    hwnd := WinExist("SmartZip 目录监视")
+    if hwnd
+        try PostMessage(0x0010, 0, 0, , "ahk_id " hwnd)
+    DetectHiddenWindows(prev)
+    loop 20
+    {
+        if !WatchIsRunning()
+            break
+        Sleep(100)
+    }
+    if WatchIsRunning()
+    {
+        pid := WatchReadPid()
+        if pid && ProcessExist(pid)
+        {
+            name := StrLower(ProcessGetName(pid))
+            if name = "smartzip.exe" || name = "autohotkey64.exe" || name = "autohotkey32.exe"
+                try ProcessClose(pid)
+        }
+        Sleep(200)
+    }
+    try FileDelete(WatchPidPath())
+}
+
+SetWatchAutostart(enabled)
+{
+    key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
+    try
+    {
+        if enabled
+            RegWrite(WatchRunCommand(), "REG_SZ", key, "SmartZipWatch")
+        else
+            RegDelete(key, "SmartZipWatch")
+    }
+}
+
+WatchStatusText()
+{
+    enabled := ini.watchEnabled
+    dir := RelativePath(ini.watchDir)
+    if !enabled
+        return "未启用。开启并保存后，登录 Windows 时会自动在后台监视。"
+    if !dir || !DirExist(dir)
+        return "已启用，但监视文件夹不存在：" (dir ? dir : "(未填写)")
+    if WatchIsRunning()
+        return "运行中：" dir "（每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示") "）"
+    return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
+}
+
+WatchInterval()
+{
+    value := Integer(ini.watchInterval || 15)
+    return value < 3 ? 3 : (value > 3600 ? 3600 : value)
+}
+
+WatchStable()
+{
+    value := Integer(ini.watchStable || 15)
+    return value < 3 ? 3 : (value > 3600 ? 3600 : value)
+}
+
+WatchLoadState()
+{
+    state := { items: Map(), outputs: Map() }
+    path := WatchStatePath()
+    if !FileExist(path)
+        return state
+    try text := FileRead(path, "UTF-8")
+    catch
+        return state
+    for line in StrSplit(text, Chr(10), Chr(13))
+    {
+        fields := StrSplit(line, Chr(9))
+        if fields.Length >= 6 && fields[1] = "item"
+        {
+            itemPath := CacheDecode(fields[2])
+            if itemPath
+                state.items[StrLower(itemPath)] := { path: itemPath, sig: fields[3], status: fields[4],
+                    time: fields[5], output: CacheDecode(fields[6]) }
+        }
+        else if fields.Length >= 3 && fields[1] = "output"
+        {
+            outputPath := RTrim(CacheDecode(fields[2]), "\")
+            if outputPath
+                state.outputs[StrLower(outputPath)] := { path: outputPath, time: fields[3] }
+        }
+    }
+    return state
+}
+
+WatchSaveState(state)
+{
+    path := WatchStatePath()
+    if !path || !WatchEnsureDir()
+        return
+    text := "version" Chr(9) "1" Chr(10)
+    count := 0
+    for key, item in state.items
+    {
+        count++
+        if count > 5000
+            continue
+        text .= "item" Chr(9) CacheEncode(item.path) Chr(9) item.sig Chr(9) item.status Chr(9) item.time Chr(9) CacheEncode(item.output) Chr(10)
+    }
+    count := 0
+    for key, output in state.outputs
+    {
+        count++
+        if count > 5000
+            continue
+        text .= "output" Chr(9) CacheEncode(output.path) Chr(9) output.time Chr(10)
+    }
+    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+    try
+    {
+        file := FileOpen(temp, "w", "UTF-8")
+        try file.Write(text)
+        finally file.Close()
+        FileMove(temp, path, 1)
+    }
+    catch
+        try FileDelete(temp)
+}
+
+class WatchService
+{
+    static ctx := 0
+    static mutex := 0
+    static hidden := 0
+    static cache := 0
+    static stopped := false
+
+    static Run()
+    {
+        if WatchIsRunning()
+            return
+        this.mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Watch", "Ptr")
+        if !this.mutex
+            return
+        if A_LastError = 183
+        {
+            DllCall("CloseHandle", "Ptr", this.mutex)
+            this.mutex := 0
+            return
+        }
+
+        sevenZipDir := RelativePath(ini.zipDir)
+        if !sevenZipDir || !FileExist(sevenZipDir "\7z.exe") || !FileExist(sevenZipDir "\7zG.exe") || !FileExist(sevenZipDir "\7zFM.exe")
+        {
+            WatchLog("找不到 7-Zip，目录监视未启动")
+            return
+        }
+        zip := SmartZip(sevenZipDir)
+        if !zip.HasProp("7z") || !FileExist(zip.7z)
+        {
+            WatchLog("找不到 7-Zip，目录监视未启动")
+            return
+        }
+        zip.setShow := true
+        zip.guiShow := true
+
+        this.hidden := Gui("-Caption +ToolWindow", "SmartZip 目录监视")
+        this.hidden.OnEvent("Close", (*) => ExitApp(0))
+        this.hidden.Show("Hide")
+
+        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0,
+            extracting: false, watchDir: "" }
+        WatchWritePid()
+        try
+        {
+            if FileExist(WatchLogPath()) && FileGetSize(WatchLogPath()) > 1048576
+                FileDelete(WatchLogPath())
+        }
+        OnExit((*) => this.Cleanup())
+        WatchLog("目录监视已启动")
+
+        loop
+        {
+            if !ini.watchEnabled || UpdateLockActive()
+                break
+            try this.Tick()
+            catch as err
+                WatchLog("监视异常：" err.Message)
+            Sleep(Max(3, WatchInterval()) * 1000)
+        }
+        this.Cleanup()
+    }
+
+    static Cleanup()
+    {
+        if this.stopped
+            return
+        this.stopped := true
+        if this.ctx
+        {
+            if this.ctx.prompt
+                try this.ctx.prompt.gui.Destroy()
+            if this.ctx.notify
+                try this.ctx.notify.gui.Destroy()
+        }
+        if this.hidden
+            try this.hidden.Destroy()
+        try FileDelete(WatchPidPath())
+        WatchLog("目录监视已停止")
+        this.ctx := 0
+    }
+
+    static Tick()
+    {
+        dir := RTrim(RelativePath(ini.watchDir), "\")
+        if !dir || !DirExist(dir)
+            return
+        this.ctx.watchDir := dir
+        ready := [], seenKeys := Map()
+        mode := ini.watchRecursive ? "R" : "F"
+        loop files dir "\*.*", mode
+        {
+            path := A_LoopFileFullPath
+            seenKeys[StrLower(path)] := true
+            item := this.Candidate(path)
+            if item
+                ready.Push(item)
+        }
+        stale := []
+        for key, entry in this.ctx.seen
+            if !seenKeys.Has(key)
+                stale.Push(key)
+        for key in stale
+            this.ctx.seen.Delete(key)
+        if !ready.Length
+            return
+        if ini.watchAuto
+        {
+            for item in ready
+                this.Process(item)
+        }
+        else
+            this.ShowPrompt(ready)
+    }
+
+    static Candidate(path)
+    {
+        SplitPath(path, &name, , &ext)
+        ext := StrLower(ext)
+        if this.TempFile(name, ext)
+            return 0
+        if !this.ArchiveName(name, ext)
+            return 0
+        if this.UnderOutput(path)
+            return 0
+        vol := ArchiveVolumes(path)
+        if !vol.isFirst || StrLower(vol.first) != StrLower(path)
+            return 0
+        if !vol.complete
+            return 0
+        if !this.ctx.zip.IsArchiveFile(path)
+            return 0
+
+        key := StrLower(path)
+        sig := vol.signature
+        item := this.ctx.state.items.Get(key, 0)
+        if item
+        {
+            if item.sig = sig
+            {
+                ; 用户从「只提示」改为「自动解压」后，之前点过「稍后」的项应继续处理
+                if item.status != "prompted" || !ini.watchAuto
+                    return 0
+                this.ctx.state.items.Delete(key)
+            }
+            else
+                this.ctx.state.items.Delete(key)
+        }
+
+        entry := this.ctx.seen.Get(key, 0)
+        now := A_TickCount
+        if !entry || entry.sig != sig
+        {
+            this.ctx.seen[key] := { sig: sig, since: now }
+            return 0
+        }
+        if (now - entry.since) < WatchStable() * 1000
+            return 0
+        if this.FileLocked(path)
+            return 0
+        return { path: path, vol: vol, sig: sig }
+    }
+
+    static ArchiveName(name, ext)
+    {
+        cache := this.Config()
+        if cache.ext.Has(ext)
+            return true
+        for pattern in cache.extExp
+            if ext ~= "i)" pattern
+                return true
+        return name ~= "i)\.(?:part\d+\.rar|[r-z]\d\d|0\d{2,})$"
+    }
+
+    static Config()
+    {
+        stamp := ""
+        try stamp := FileGetSize(ini.path) "|" FileGetTime(ini.path, "M")
+        if this.cache && this.cache.stamp = stamp
+            return this.cache
+        extSet := Map(), extExp := []
+        loop
+        {
+            value := ini.Read(A_Index, , "ext")
+            if value = ""
+                break
+            extSet[StrLower(value)] := true
+        }
+        loop
+        {
+            value := ini.Read(A_Index, , "extExp")
+            if value = ""
+                break
+            extExp.Push(value)
+        }
+        ; extForOpen 里的 ISO/APK 等也可以交给 7-Zip 解压，监视时一并识别
+        loop
+        {
+            value := ini.Read(A_Index, , "extForOpen")
+            if value = ""
+                break
+            extSet[StrLower(value)] := true
+        }
+        this.cache := { stamp: stamp, ext: extSet, extExp: extExp }
+        return this.cache
+    }
+
+    static TempFile(name, ext)
+    {
+        static names := Map("crdownload", 1, "part", 1, "partial", 1, "download", 1, "downloading", 1,
+            "tmp", 1, "temp", 1, "!qb", 1, "aria2", 1, "bc!", 1, "td", 1, "xltd", 1,
+            "opdownload", 1, "filepart", 1, "sav", 1)
+        if names.Has(ext)
+            return true
+        return name ~= "i)\.(?:crdownload|partial|download|opdownload)$"
+    }
+
+    static UnderOutput(path)
+    {
+        low := StrLower(RTrim(path, "\"))
+        for key, output in this.ctx.state.outputs
+            if low = key || InStr(low, key "\") = 1
+                return true
+        return false
+    }
+
+    static FileLocked(path)
+    {
+        try file := FileOpen(path, "r")
+        catch
+            return true
+        try file.Close()
+        return false
+    }
+
+    static ArchiveInfo(path)
+    {
+        out := this.ctx.zip.RunCmd('"' this.ctx.zip.7z '" l -slt -p "' path '"', "CP0", (num, line) => line Chr(10))
+        code := this.ctx.zip.cmdExitCode
+        info := { ok: false, code: code, encrypted: false, incomplete: false, invalid: false, missing: [] }
+        for line in StrSplit(out, Chr(10), Chr(13))
+        {
+            if InStr(line, "Encrypted = +") || InStr(line, "Can not open encrypted archive") || InStr(line, "Wrong password")
+                info.encrypted := true
+            if InStr(line, "Unexpected end of archive")
+                info.incomplete := true
+            if RegExMatch(line, "Missing volume\s*:\s*(.+?)\s*$", &m)
+            {
+                info.incomplete := true
+                name := Trim(m[1])
+                if name && !this.HasName(info.missing, name)
+                    info.missing.Push(name)
+            }
+            if InStr(line, "Can not open the file as archive") || InStr(line, "Cannot open the file as archive") || InStr(line, "Can't open as archive")
+                info.invalid := true
+        }
+        info.ok := (code = 0) && !info.encrypted && !info.incomplete && !info.invalid
+        return info
+    }
+
+    static HasName(names, name)
+    {
+        for value in names
+            if StrLower(value) = StrLower(name)
+                return true
+        return false
+    }
+
+    static Process(item)
+    {
+        if this.ctx.extracting
+            return
+        info := this.ArchiveInfo(item.path)
+        if info.encrypted
+        {
+            this.Mark(item, "skipped")
+            WatchLog("跳过加密压缩包: " item.path)
+            this.Notify("SmartZip - 下载监视", "发现加密压缩包，需要手动解压：" Chr(10) Chr(10) item.path)
+            return
+        }
+        if info.incomplete
+        {
+            this.Mark(item, "waiting")
+            WatchLog("分卷还没到齐: " item.path)
+            return
+        }
+        if info.invalid
+        {
+            this.Mark(item, "failed")
+            WatchLog("无法读取压缩包: " item.path)
+            this.Notify("SmartZip - 下载监视", "无法读取这个压缩包：" Chr(10) Chr(10) item.path)
+            return
+        }
+
+        this.ctx.extracting := true
+        WatchLog("开始自动解压: " item.path)
+        try
+            result := this.Extract(item.path)
+        finally
+            this.ctx.extracting := false
+
+        if result.ok
+        {
+            this.MarkDone(item, result.outputs)
+            WatchLog("自动解压完成: " item.path)
+        }
+        else if this.IncompleteReason(result.reason)
+        {
+            this.Mark(item, "waiting")
+            WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
+        }
+        else
+        {
+            this.Mark(item, "failed")
+            WatchLog("自动解压失败: " item.path " / " result.reason)
+            this.Notify("SmartZip - 自动解压失败", item.path Chr(10) Chr(10) result.reason)
+        }
+    }
+
+    static IncompleteReason(reason)
+    {
+        for text in ["压缩包不完整", "缺少后续分卷", "缺少分卷", "Unexpected end of archive", "还没下载完"]
+            if InStr(reason, text)
+                return true
+        return false
+    }
+
+    static Extract(path)
+    {
+        zip := this.ctx.zip
+        zip.setShow := true
+        ; 自动监视只继续解压“单个内层压缩包”的情况。多文件产物里夹带的压缩包通常已经是最终内容，
+        ; 再套用全局 nestingMuilt 会把它们解开，造成过度解压。单个内层解压仍尊重常规页的开关。
+        nestedMode := ini.nesting ? "single" : "off"
+        try zip.Init(["x", "--notify=off", "--open-folder=off", "--nested=" nestedMode, path])
+        catch as err
+            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [] }
+        zip.setShow := true
+        zip.guiShow := true
+        try zip.Exec()
+        catch as err
+            return { ok: false, reason: "解压异常：" err.Message, outputs: [] }
+        outputs := zip.outputs.Clone()
+        reason := ""
+        if zip.failures.Length
+            reason := zip.failures[1].reason
+        else if !zip.successCount
+            reason := "没有生成解压结果"
+        ok := (zip.successCount > 0) && !zip.failures.Length && !zip.wasCancelled
+        return { ok: ok, reason: reason, outputs: outputs }
+    }
+
+    static Mark(item, status)
+    {
+        this.ctx.state.items[StrLower(item.path)] := { path: item.path, sig: item.sig, status: status,
+            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: "" }
+        WatchSaveState(this.ctx.state)
+    }
+
+    static MarkDone(item, outputs)
+    {
+        this.ctx.state.items[StrLower(item.path)] := { path: item.path, sig: item.sig, status: "done",
+            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: outputs.Length ? outputs[1] : "" }
+        for out in outputs
+            this.AddOutputRoot(out)
+        WatchSaveState(this.ctx.state)
+    }
+
+    static AddOutputRoot(path)
+    {
+        path := RTrim(path, "\")
+        if !path || !FileExist(path)
+            return
+        low := StrLower(path)
+        root := StrLower(RTrim(this.ctx.watchDir, "\"))
+        if low = root || InStr(root, low "\") = 1
+            return
+        this.ctx.state.outputs[low] := { path: path, time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") }
+    }
+
+    static ShowPrompt(items)
+    {
+        if this.ctx.prompt || this.ctx.extracting
+            return
+        g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 发现可解压的文件")
+        g.SetFont("s10")
+        g.AddText("w540", "监视文件夹里有下载完成、可以解压的内容：")
+        g.AddEdit("w540 h120 ReadOnly", this.PromptText(items))
+        extract := g.AddButton("w120 Default", "立即解压")
+        later := g.AddButton("w120", "稍后")
+        this.ctx.prompt := { gui: g, items: items }
+        extract.OnEvent("Click", (*) => this.PromptExtract())
+        later.OnEvent("Click", (*) => this.PromptLater())
+        g.OnEvent("Close", (*) => this.PromptLater())
+        g.Show("w580 h260 Center")
+    }
+
+    static PromptText(items)
+    {
+        text := ""
+        for index, item in items
+        {
+            if index > 12
+            {
+                text .= "……另有 " (items.Length - 12) " 项"
+                break
+            }
+            SplitPath(item.path, &name)
+            text .= (index > 1 ? Chr(10) : "") index ". " name
+        }
+        return text
+    }
+
+    static PromptExtract()
+    {
+        prompt := this.ctx.prompt
+        if !prompt
+            return
+        this.ctx.prompt := 0
+        try prompt.gui.Destroy()
+        for item in prompt.items
+            this.Process(item)
+    }
+
+    static PromptLater()
+    {
+        prompt := this.ctx.prompt
+        if !prompt
+            return
+        this.ctx.prompt := 0
+        try prompt.gui.Destroy()
+        for item in prompt.items
+            this.Mark(item, "prompted")
+        WatchLog("已提示，稍后手动处理: " prompt.items.Length " 项")
+    }
+
+    static Notify(title, text)
+    {
+        if this.ctx.notify
+            try this.ctx.notify.gui.Destroy()
+        g := Gui("+AlwaysOnTop -MinimizeBox", title)
+        g.SetFont("s10")
+        g.AddText("w520", text)
+        ok := g.AddButton("w100 Default", "知道了")
+        this.ctx.notify := { gui: g }
+        ok.OnEvent("Click", (*) => this.CloseNotify())
+        g.OnEvent("Close", (*) => this.CloseNotify())
+        g.Show("w560 Center")
+    }
+
+    static CloseNotify()
+    {
+        if !this.ctx || !this.ctx.notify
+            return
+        try this.ctx.notify.gui.Destroy()
+        this.ctx.notify := 0
+    }
 }
 
 EnsureIniCoreDefaults()

@@ -32,6 +32,7 @@
 | passProbe  | set | 4.10.25 | 1 | 并发试密码 | 同时启动多个 7-Zip 进程试密码；0 为逐个测试
 | passProbeThreads  | set | 4.10.25 | 0 | 并发试密码的并发数 | 0 为自动（按 CPU 核数，最多 8），1-16 为固定并发数；关闭 passProbe 时无效
 | passDictFile  | set | 4.10.26 |  | 密码字典文件 | 每行一个密码，解压时在密码库之后尝试；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条
+| vaultPath  | set | 4.10.31 |  | 密码库文件位置 | 留空保存在 SmartZip.ini；填写后使用每行一个密码的明文文件，每次打开密码库或解压都会重新读取。不能与密码库保护同时使用
 | resultNotify  | set | 3.5(70) | 1 | 解压结束或失败后弹框显示最终结果和处理过程 | 处理过程按解压/改名/嵌套解压/复制描述，失败详情会合并显示
 | autoUpdate  | set | 3.5(88) | 1 | 启动时自动检查更新 | 从 GitHub Releases 检查，下载后自动安装并重启
 | targetDir  | set | 2.21(14) |  | 设置解压的目标目录 | 为空时为第一个文件所在的目录
@@ -41,8 +42,14 @@
 | delAfterCopy  | set | 3.5(78) | 0 | 复制成功后删除解压产物 | 源压缩包和复制目标不受影响
 | winrarFallback  | set | 3.5(22) | 1 | 7-Zip 失败时尝试 WinRAR | 需要安装 WinRAR；按 renameExt 目标后缀并额外尝试 .zip/.rar
 | winrarDir  | set | 3.5(22) |  | WinRAR 文件夹或 WinRAR.exe 路径 | 留空自动检测注册表/Program Files
-| mojibakeFix  | set | 3.5(23) | 1 | 解压后检测文件名乱码 | 明显乱码时调用日文乱码处理软件
+| mojibakeFix  | set | 3.5(23) | 1 | 解压后检测文件名乱码 | 明显乱码时自动还原文件名；无法判断时调用日文乱码处理软件
 | mojibakeExe  | set | 3.5(23) | %SmartZipDir%\日文乱码处理软件.exe | 乱码处理软件路径 | 可填 exe 或文件夹
+| watchEnabled | set | 4.10.31 | 0 | 启用下载目录监视 | 保存后立即在后台运行，登录 Windows 时自动启动
+| watchDir | set | 4.10.31 |  | 监视的文件夹 | 必须已存在；下载完成的压缩包和解压结果都放在这里
+| watchAuto | set | 4.10.31 | 0 | 自动解压新下载的压缩包 | 0 只提示「可以解压」，1 按当前解压设置自动处理
+| watchRecursive | set | 4.10.31 | 1 | 同时检查监视文件夹的子文件夹 | SmartZip 自己解压出的文件夹会被排除，避免重复解压
+| watchInterval | set | 4.10.31 | 15 | 检查间隔（秒） | 3-3600
+| watchStable | set | 4.10.31 | 15 | 文件稳定多久才算下载完成（秒） | 3-3600；大小和修改时间持续不变超过此值才处理
 | delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 仅整次处理无错误、无跳过、无复制问题时删除；嵌套压缩包总是会被删除
 | delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`；仅整次处理无错误时删除
 | hideRunSize  | set | 2.11(9) | 10 `MB` | 源大小 `<` `值`时隐藏界面运行 | 无干扰但稍慢 `0-100ms`
@@ -55,6 +62,7 @@
 | openZipName  | menu | 2.0(0) | 用7-Zip打开 | `o`右键菜单名称
 | unZipName  | menu | 2.0(0) | 智能解压 | `x`右键菜单名称
 | previewName | menu | | 解压前预览 | `preview` 右键和「发送到」菜单名称
+| checkZipName | menu | 4.10.31 | 检查压缩包 | `t` 右键和「发送到」菜单名称 | 检查完整性，分卷缺卷时直接列出缺失的分卷文件名
 | addZipName  | menu | 2.0(0) | 压缩 | `a`右键菜单名称
 | contextMenu  | menu | 2.14(12) | 1 | 启用提示注册右键 | 只会影响注册界面的默认选中状态
 | sendTo  | menu | 2.14(12) | 1 | 启用提示注册发送到菜单 | 两项启用一项即可显示注册界面

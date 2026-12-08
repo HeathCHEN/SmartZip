@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -12,6 +13,34 @@ namespace SmartZip.Settings
         private readonly StackPanel releaseNotes = new StackPanel();
         private static readonly Regex ReleaseHeading = new Regex(
             @"(?m)^={3,}[ \t]*\nSmartZip[ \t]+(?<version>\d[^\n]*)\n={3,}[ \t]*(?:\n|$)");
+        private static readonly Regex VersionKey = new Regex(@"^\d+(?:\.\d+)?");
+        private static readonly Regex CategoryHeading = new Regex(@"^【(?<category>新增|修复|调整|其他)】$");
+        private static readonly string[] NoteCategories = { "新增", "修复", "调整", "其他" };
+        private static readonly Dictionary<string, string> NoteTags = new Dictionary<string, string> {
+            { "新增", "新增" }, { "修复", "修复" }, { "优化", "调整" }, { "调整", "调整" }, { "其他", "其他" }
+        };
+        private static readonly string[] FixLeads = { "修复", "修正", "解决", "纠正", "修好", "避免", "防止" };
+        private static readonly string[] FeatureLeads = {
+            "新增", "增加", "加入", "添加", "支持", "允许", "提供", "补齐", "补充", "扩展", "兼容", "适配", "引入", "现在"
+        };
+        private static readonly string[] AdjustLeads = {
+            "调整", "优化", "改进", "改善", "改为", "改用", "替换", "更换", "统一", "改名", "重命名", "移除", "删除",
+            "升级", "更新", "重构", "简化", "完善", "整理", "明确", "拆分", "合并"
+        };
+
+        private sealed class ReleaseNote
+        {
+            internal string Text;
+            internal int Indent;
+            internal bool Bullet;
+            internal string Category;
+        }
+
+        private sealed class ReleaseGroup
+        {
+            internal string Version;
+            internal readonly List<ReleaseNote> Notes = new List<ReleaseNote>();
+        }
 
         private void PopulateReleaseNotes(string installedVersion)
         {
@@ -36,13 +65,33 @@ namespace SmartZip.Settings
                 return;
             }
 
+            var groups = new List<ReleaseGroup>();
             for (int i = 0; i < matches.Count; i++)
             {
                 Match heading = matches[i];
                 int start = heading.Index + heading.Length;
                 int end = i + 1 < matches.Count ? matches[i + 1].Index : source.Length;
-                string releaseVersion = heading.Groups["version"].Value.Trim();
-                var notes = NoteLines(source.Substring(start, end - start));
+                string version = heading.Groups["version"].Value.Trim();
+                string series = GroupVersion(version);
+                ReleaseGroup group = groups.Count > 0 && groups[groups.Count - 1].Version == series
+                    ? groups[groups.Count - 1] : null;
+                if (group == null)
+                {
+                    group = new ReleaseGroup { Version = series };
+                    groups.Add(group);
+                }
+                group.Notes.AddRange(ParseNotes(source.Substring(start, end - start)));
+            }
+            if (groups.Count == 0)
+            {
+                releaseNotes.Children.Add(Hint("暂时无法读取更新说明。"));
+                return;
+            }
+
+            string installedSeries = GroupVersion(installedVersion);
+            for (int i = 0; i < groups.Count; i++)
+            {
+                ReleaseGroup group = groups[i];
                 if (i == 0)
                 {
                     var highlight = new StackPanel();
@@ -54,7 +103,7 @@ namespace SmartZip.Settings
                     };
                     DockPanel.SetDock(badge, Dock.Left);
                     header.Children.Add(badge);
-                    if (releaseVersion == installedVersion)
+                    if (!string.IsNullOrEmpty(installedSeries) && installedSeries == group.Version)
                     {
                         var current = new Border {
                             Background = Brush("SubtleHover"), CornerRadius = new CornerRadius(4),
@@ -64,13 +113,13 @@ namespace SmartZip.Settings
                         DockPanel.SetDock(current, Dock.Right);
                         header.Children.Add(current);
                     }
-                    var name = Text("SmartZip " + releaseVersion, 20, FontWeights.SemiBold);
+                    var name = Text("SmartZip " + group.Version, 20, FontWeights.SemiBold);
                     name.VerticalAlignment = VerticalAlignment.Center;
                     header.Children.Add(name);
                     highlight.Children.Add(header);
                     highlight.Children.Add(new Border {
                         BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0),
-                        Padding = new Thickness(16, 11, 16, 10), Child = notes
+                        Padding = new Thickness(16, 11, 16, 10), Child = CategorizedNotes(group.Notes)
                     });
                     var feature = Card(highlight);
                     feature.Margin = new Thickness(0, 0, 0, 16);
@@ -84,40 +133,148 @@ namespace SmartZip.Settings
                     history.Margin = new Thickness(0, 0, 0, 7);
                     releaseNotes.Children.Add(history);
                 }
-                notes.Margin = new Thickness(13, 1, 13, 6);
+                var content = CategorizedNotes(group.Notes);
+                content.Margin = new Thickness(13, 1, 13, 6);
                 var release = new Expander {
-                    Header = Text(releaseVersion, 14, FontWeights.SemiBold), Content = notes,
+                    Header = Text(group.Version, 14, FontWeights.SemiBold), Content = content,
                     Style = (Style)Application.Current.FindResource("NavigationGroup")
                 };
-                AutomationProperties.SetName(release, "SmartZip " + releaseVersion);
+                AutomationProperties.SetName(release, "SmartZip " + group.Version);
                 var card = Card(release);
                 card.Margin = new Thickness(0, 0, 0, 6);
                 releaseNotes.Children.Add(card);
             }
         }
 
+        // 4.10.1、4.10.2 这类补丁版本归并到 4.10，发布 4.11 时历史版本单独列一条。
+        private static string GroupVersion(string version)
+        {
+            if (string.IsNullOrEmpty(version))
+                return "";
+            Match match = VersionKey.Match(version.Trim());
+            return match.Success ? match.Value : version.Trim();
+        }
+
+        private static List<ReleaseNote> ParseNotes(string content)
+        {
+            var notes = new List<ReleaseNote>();
+            string category = null;
+            foreach (string line in content.Split('\n'))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.Length == 0)
+                    continue;
+                Match heading = CategoryHeading.Match(trimmed);
+                if (heading.Success)
+                {
+                    category = heading.Groups["category"].Value;
+                    continue;
+                }
+                bool bullet = trimmed.StartsWith("- ", StringComparison.Ordinal);
+                string text = bullet ? trimmed.Substring(2).Trim() : trimmed;
+                string noteCategory = category;
+                if (bullet)
+                {
+                    string tagged;
+                    string taggedCategory;
+                    if (TagCategory(text, out tagged, out taggedCategory))
+                    {
+                        text = tagged;
+                        if (noteCategory == null)
+                            noteCategory = taggedCategory;
+                    }
+                    else if (noteCategory == null)
+                    {
+                        noteCategory = GuessCategory(text);
+                    }
+                }
+                notes.Add(new ReleaseNote {
+                    Text = text, Indent = line.Length - line.TrimStart().Length,
+                    Bullet = bullet, Category = noteCategory ?? "其他"
+                });
+            }
+            return notes;
+        }
+
+        private static bool TagCategory(string text, out string body, out string category)
+        {
+            body = text;
+            category = null;
+            foreach (var tag in NoteTags)
+            {
+                string prefix = tag.Key + "：";
+                if (!text.StartsWith(prefix, StringComparison.Ordinal) && !text.StartsWith(tag.Key + ":", StringComparison.Ordinal))
+                    continue;
+                body = text.Substring(prefix.Length).TrimStart();
+                category = tag.Value;
+                return true;
+            }
+            return false;
+        }
+
+        private static string GuessCategory(string text)
+        {
+            string head = text.TrimStart();
+            if (StartsWithAny(head, FixLeads))
+                return "修复";
+            if (StartsWithAny(head, FeatureLeads))
+                return "新增";
+            if (StartsWithAny(head, AdjustLeads))
+                return "调整";
+            if (head.IndexOf("修复", StringComparison.Ordinal) >= 0)
+                return "修复";
+            if (head.IndexOf("新增", StringComparison.Ordinal) >= 0)
+                return "新增";
+            return "其他";
+        }
+
+        private static bool StartsWithAny(string text, string[] prefixes)
+        {
+            foreach (string prefix in prefixes)
+                if (text.StartsWith(prefix, StringComparison.Ordinal))
+                    return true;
+            return false;
+        }
+
+        private static StackPanel CategorizedNotes(List<ReleaseNote> notes)
+        {
+            var panel = new StackPanel();
+            foreach (string category in NoteCategories)
+            {
+                var items = notes.FindAll(note => note.Category == category);
+                if (items.Count == 0)
+                    continue;
+                var heading = Text(category, 13, FontWeights.SemiBold);
+                heading.Foreground = Brush("Muted");
+                heading.Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 12, 0, 3);
+                panel.Children.Add(heading);
+                foreach (var note in items)
+                    panel.Children.Add(NoteRow(note));
+            }
+            return panel;
+        }
+
         private static StackPanel NoteLines(string content)
         {
             var notes = new StackPanel();
-            foreach (string line in content.Split('\n'))
-            {
-                string text = line.TrimStart().TrimEnd();
-                if (text.Length == 0)
-                    continue;
-                bool bullet = text.StartsWith("- ", StringComparison.Ordinal);
-                var paragraph = Text(bullet ? text.Substring(2) : text);
-                var row = new DockPanel { Margin = new Thickness(Math.Min(26, (line.Length - line.TrimStart().Length) * 5), 2, 0, 5) };
-                if (bullet)
-                {
-                    var marker = Hint("•");
-                    marker.Margin = new Thickness(0, 0, 8, 0);
-                    DockPanel.SetDock(marker, Dock.Left);
-                    row.Children.Add(marker);
-                }
-                row.Children.Add(paragraph);
-                notes.Children.Add(row);
-            }
+            foreach (var note in ParseNotes(content))
+                notes.Children.Add(NoteRow(note));
             return notes;
+        }
+
+        private static FrameworkElement NoteRow(ReleaseNote note)
+        {
+            var paragraph = Text(note.Text);
+            var row = new DockPanel { Margin = new Thickness(Math.Min(26, note.Indent * 5), 2, 0, 5) };
+            if (note.Bullet)
+            {
+                var marker = Hint("•");
+                marker.Margin = new Thickness(0, 0, 8, 0);
+                DockPanel.SetDock(marker, Dock.Left);
+                row.Children.Add(marker);
+            }
+            row.Children.Add(paragraph);
+            return row;
         }
     }
 }

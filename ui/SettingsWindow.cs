@@ -35,7 +35,8 @@ namespace SmartZip.Settings
             Tuple.Create("创建压缩包", "把选中的文件或文件夹打包成压缩包。"),
             Tuple.Create("指定文件名编码解压", "先选择文件名编码再解压，适合解压后文件名出现乱码的压缩包。"),
             Tuple.Create("打开 SmartZip 设置", "打开此窗口，查看或修改 SmartZip 的设置。"),
-            Tuple.Create("解压前预览", "查看文件数、解压后大小、加密状态和目录结构。")
+            Tuple.Create("解压前预览", "查看文件数、解压后大小、加密状态和目录结构。"),
+            Tuple.Create("检查压缩包", "检查压缩包是否完整、分卷有没有缺卷，并直接指出缺失的分卷文件名。")
         };
         private readonly Dictionary<string, Button> optionalButtons = new Dictionary<string, Button>();
         private readonly List<SettingsPage> pages = new List<SettingsPage>();
@@ -55,6 +56,7 @@ namespace SmartZip.Settings
         private TextBlock aboutUpdateStatus;
         private Button homeUpdateButton;
         private Button aboutCheckUpdateButton;
+        private readonly TextBlock watchStatus = Hint("正在读取监视状态…");
         private bool updateAvailable;
         private readonly DataGrid logTable = new DataGrid();
         private readonly RichTextBox logDetail = new RichTextBox();
@@ -135,6 +137,10 @@ namespace SmartZip.Settings
                 Content = "窗口置顶", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 21, 12),
                 Style = (Style)Application.Current.FindResource("PinButton")
             };
+            // At fractional DPI layout rounding can make the button 1px narrower than its template,
+            // clipping the right border. Opt this corner button out so its stroke stays inside.
+            if (Math.Abs(dpi.DpiScaleX - 1) > 0.01 || Math.Abs(dpi.DpiScaleY - 1) > 0.01)
+                pin.UseLayoutRounding = false;
             pin.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
             Grid.SetRow(pin, 1);
             rightPane.Children.Add(pin);
@@ -275,8 +281,8 @@ namespace SmartZip.Settings
                     PathField("winrarDir", "WinRAR 安装位置",
                         "可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。", Executable, Folder)),
                 Section("乱码处理",
-                    Check("mojibakeFix", "文件名疑似乱码时打开修复工具",
-                        "解压后发现文件名疑似乱码，会打开日文乱码处理软件供你修复。触发时会跳过本次自动复制。"),
+                    Check("mojibakeFix", "文件名疑似乱码时自动修复",
+                        "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
                     PathField("mojibakeExe", "文件名乱码修复工具位置",
                         "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
             AddPage("压缩格式", "文件处理", "\uE7B8",
@@ -320,6 +326,25 @@ namespace SmartZip.Settings
                     Check("test", "试用实验功能",
                         "这是为实验功能预留的开关。当前版本开启后不会改变任务处理方式。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
+            AddPage("下载监视", "运行与日志", "\uE896",
+                Section("监视下载文件夹",
+                    Check("watchEnabled", "启用下载目录监视",
+                        "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。"),
+                    PathField("watchDir", "要监视的文件夹",
+                        "请选择一个已存在的文件夹。下载完成的压缩包和解压后的结果都会出现在这里。", Folder),
+                    Check("watchAuto", "自动解压新下载的压缩包",
+                        "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按当前解压设置自动处理，并在完成后记录状态。"),
+                    Check("watchRecursive", "同时检查子文件夹",
+                        "递归查找下载目录里新出现的压缩包。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。"),
+                    Number("watchInterval", "检查间隔（秒）", 3600,
+                        "每隔多少秒扫描一次监视文件夹。填 3 到 3600，默认 15 秒。"),
+                    Number("watchStable", "文件稳定多久才算下载完成（秒）", 3600,
+                        "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。"),
+                    watchStatus),
+                Section("监视维护",
+                    ButtonRow(Button("重启监视", () => Send("watch-restart")),
+                        Button("打开监视记录", () => Send("open", "watch-log")),
+                        Button("重试未完成项", () => Send("watch-clear")))));
             pages.Add(new SettingsPage(TaskPageTitle, "运行与日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
 
             BuildCommandPage();
@@ -339,6 +364,7 @@ namespace SmartZip.Settings
                     SettingDescription("已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。"),
                     TextField("openZipName", "「用 7-Zip 打开」的菜单名称", "用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
                     TextField("unZipName", "「智能解压」的菜单名称", "用于按 SmartZip 当前设置解压选中的压缩包。"),
+                    TextField("checkZipName", "「检查压缩包」的菜单名称", "用于检查压缩包的完整性和分卷，缺卷时在结果里列出缺失的文件名。"),
                     TextField("addZipName", "「创建压缩包」的菜单名称", "用于把选中的文件或文件夹打包。"),
                     TextField("unZipCPName", "「指定文件名编码解压」的菜单名称", "用于先选择文件名编码再解压。"),
                     TextField("panelName", "「打开 SmartZip 设置」的菜单名称", "用于打开此设置窗口。"),
@@ -383,7 +409,8 @@ namespace SmartZip.Settings
             Tuple.Create("指定压缩包名称和保存目录", @"a --format=zip --name=delivery ""--output=D:\Archive"" ""C:\docs\sample"""),
             Tuple.Create("选择压缩格式和等级", @"a --format=7z --level=7 ""C:\docs\report.txt"" ""C:\docs\images"""),
             Tuple.Create("用 7-Zip 打开（桌面交互）", @"o ""C:\资料\待解压.zip"""),
-            Tuple.Create("指定文件名编码解压（桌面交互）", @"xc ""C:\资料\待解压.zip""")
+            Tuple.Create("指定文件名编码解压（桌面交互）", @"xc ""C:\资料\待解压.zip"""),
+            Tuple.Create("检查压缩包完整性和分卷", @"t ""C:\资料\待解压.part1.rar""")
         };
 
         private void BuildCommandPage()
@@ -420,7 +447,7 @@ namespace SmartZip.Settings
             foreach (var command in DestinationCommands.Concat(ExtractionCommands).Concat(ArchiveCommands))
             {
                 bool wait = command.Item2.StartsWith("x ", StringComparison.Ordinal) || command.Item2.StartsWith("a ", StringComparison.Ordinal)
-                    || command.Item2.StartsWith("copy ", StringComparison.Ordinal);
+                    || command.Item2.StartsWith("copy ", StringComparison.Ordinal) || command.Item2.StartsWith("t ", StringComparison.Ordinal);
                 string arguments = string.IsNullOrEmpty(commandScript) ? command.Item2 : "\"" + commandScript + "\" " + command.Item2;
                 lines.Add(command.Item1);
                 lines.Add("Start-Process -FilePath " + PowerShellLiteral(commandExecutable) +
@@ -558,10 +585,9 @@ namespace SmartZip.Settings
                 actions.Children.Add(button);
             }
             var details = new Paragraph(taskDetailText);
-            // Reserve room beside the scrollable text so it cannot pass under the fixed buttons.
-            actions.SizeChanged += (sender, args) =>
-                details.Margin = new Thickness(0, 0, args.NewSize.Width + actions.Margin.Right + 4, 0);
             logDetail.Document = new FlowDocument(details);
+            // Buttons float over the top-right corner instead of taking a column of their own;
+            // the detail text uses the full width (the header lines are short, so they stay clear).
             var detailContent = new Grid();
             detailContent.Children.Add(logDetail);
             detailContent.Children.Add(actions);
@@ -688,7 +714,7 @@ namespace SmartZip.Settings
         {
             var input = new TextBox();
             fields.Add(key, input);
-            return Row(label, description, input,
+            return Row(label, description, input, PathStatus(key, label, input),
                 pickers.Select(picker => Button(picker, () => BrowsePath(key, input, picker))).ToArray());
         }
 
@@ -716,7 +742,8 @@ namespace SmartZip.Settings
             return input;
         }
 
-        private FrameworkElement Row(string label, string description, FrameworkElement input, params Button[] tools)
+        private FrameworkElement Row(string label, string description, FrameworkElement input,
+            FrameworkElement accessory = null, params Button[] tools)
         {
             var layout = new Grid();
             layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star), MaxWidth = 264 });
@@ -737,6 +764,11 @@ namespace SmartZip.Settings
                 tool.Margin = new Thickness(6, 0, 0, 0);
                 AutomationProperties.SetName(tool, label + " · " + tool.Content);
                 controls.Children.Add(tool);
+            }
+            if (accessory != null)
+            {
+                DockPanel.SetDock(accessory, Dock.Right);
+                controls.Children.Add(accessory);
             }
             controls.Children.Add(input);
             Grid.SetColumn(controls, 1);
@@ -828,9 +860,25 @@ namespace SmartZip.Settings
         private const string Executable = "选程序";
         private const string IconFile = "选图标";
         private const string DictionaryFile = "选字典";
+        private const string VaultFile = "选密码库";
 
         private void BrowsePath(string key, TextBox input, string picker)
         {
+            if (picker == VaultFile)
+            {
+                string current = input.Text.Replace("%SmartZipDir%", parentFolder);
+                string directory = current.Length == 0 ? "" : System.IO.Path.GetDirectoryName(current);
+                var save = new SaveFileDialog {
+                    Title = "选择密码库文件", Filter = "密码库文件|*.txt;*.dic;*.lst|所有文件|*.*",
+                    FileName = current.Length == 0 ? "SmartZip-密码库.txt" : System.IO.Path.GetFileName(current),
+                    DefaultExt = ".txt", AddExtension = true, CheckPathExists = false, OverwritePrompt = false
+                };
+                if (directory != null && System.IO.Directory.Exists(directory))
+                    save.InitialDirectory = directory;
+                if (save.ShowDialog(this) == true)
+                    input.Text = StoredPath(key, save.FileName);
+                return;
+            }
             if (picker == Folder)
             {
                 using (var dialog = new Forms.FolderBrowserDialog { Description = "选择文件夹" })
@@ -907,6 +955,9 @@ namespace SmartZip.Settings
                     homeVersion.Text = "当前版本 " + data[1];
                     buildTime.Text = "修改时间 " + data[2];
                     parentFolder = data[3].TrimEnd('\\');
+                    // Settings arrive before the program folder is known; check %SmartZipDir%
+                    // paths again now that it is available.
+                    RefreshPathChecks();
                     commandExecutable = data.Length > 6 ? data[6] : parentFolder + "\\SmartZip.exe";
                     commandScript = data.Length > 7 ? data[7] : "";
                     optionalButtons["debug"].Visibility = data[4] == "1" ? Visibility.Visible : Visibility.Collapsed;
@@ -943,9 +994,19 @@ namespace SmartZip.Settings
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 case "import-preview":
-                    if (MessageBox.Show(this, "请确认首行文字显示正常。首行用于校验编码，导入会从第二行开始。\n\n" + data[1],
-                        "导入密码", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
-                        Send("confirm-import");
+                    // data[2] 为 1 时首行是 SmartZip 以前导出的标题，直接跳过。
+                    bool knownHeader = data.Length > 2 && data[2] == "1";
+                    string preview = knownHeader
+                        ? "文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n" + data[1] + "\n\n是否继续导入？"
+                        : "文件第一行是：\n\n" + data[1] + "\n\n如果这是标题行，选择「是」跳过它。\n" +
+                          "如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。";
+                    var choice = MessageBox.Show(this, preview, "导入密码",
+                        knownHeader ? MessageBoxButton.YesNo : MessageBoxButton.YesNoCancel,
+                        MessageBoxImage.Question, knownHeader ? MessageBoxResult.Yes : MessageBoxResult.No);
+                    if (choice == MessageBoxResult.Yes)
+                        Send("confirm-import", "skip");
+                    else if (choice == MessageBoxResult.No && !knownHeader)
+                        Send("confirm-import", "keep");
                     else
                         CompletePasswordWrite();
                     break;
@@ -988,6 +1049,15 @@ namespace SmartZip.Settings
                     break;
                 case "status":
                     SetStatus(data[1]);
+                    break;
+                case "watch-status":
+                    watchStatus.Text = data[1];
+                    // 修正监视文件夹后，「监视文件夹不存在」的旧提示会一直留在上方状态条；
+                    // 监视状态变为运行中或已关闭时清除这条过期提示。
+                    if ((data[1].StartsWith("运行中", StringComparison.Ordinal) || data[1].StartsWith("未启用", StringComparison.Ordinal))
+                        && (status.Text.StartsWith("监视文件夹不存在", StringComparison.Ordinal)
+                            || status.Text.StartsWith("请先选择要监视的文件夹", StringComparison.Ordinal)))
+                        SetStatus("");
                     break;
                 case "notice":
                     MessageBox.Show(this, data[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);

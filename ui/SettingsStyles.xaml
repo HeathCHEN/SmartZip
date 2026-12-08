@@ -11,6 +11,7 @@
     <SolidColorBrush x:Key="IconAccent" Color="#17678D"/>
     <SolidColorBrush x:Key="PinAccent" Color="#006FC7"/>
     <SolidColorBrush x:Key="Validation" Color="#A4262C"/>
+    <SolidColorBrush x:Key="PathValid" Color="#107C10"/>
     <SolidColorBrush x:Key="ControlFill" Color="#B3FFFFFF"/>
     <SolidColorBrush x:Key="ControlFillHover" Color="#80FFFFFF"/>
     <SolidColorBrush x:Key="ControlFillPressed" Color="#35F5F5F5"/>

@@ -1,0 +1,476 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SmartZip.Settings
+{
+    internal sealed partial class SettingsWindow
+    {
+        private const int PathCheckDelayMilliseconds = 450;
+        private readonly List<PathFieldState> pathChecks = new List<PathFieldState>();
+
+        private enum PathCheckKind
+        {
+            Folder,
+            CreatableFolder,
+            SevenZipFolder,
+            TarTool,
+            WinRar,
+            MojibakeTool,
+            IconFile,
+            VaultFile,
+            DictionaryFile
+        }
+
+        private enum PathCheckState
+        {
+            Empty,
+            Checking,
+            Valid,
+            Invalid,
+            Deferred
+        }
+
+        private sealed class PathFieldState
+        {
+            internal string Label;
+            internal TextBox Input;
+            internal TextBlock Indicator;
+            internal DispatcherTimer Timer;
+            internal int Version;
+            internal PathCheckKind Kind;
+        }
+
+        private sealed class PathCheckResult
+        {
+            internal static readonly PathCheckResult Hidden = new PathCheckResult { State = PathCheckState.Empty };
+            internal static readonly PathCheckResult Checking = new PathCheckResult { State = PathCheckState.Checking, Message = "正在检测路径…" };
+            internal static readonly PathCheckResult Deferred = new PathCheckResult { State = PathCheckState.Deferred };
+            internal PathCheckState State;
+            internal string Message;
+        }
+
+        private static PathCheckResult Valid(string message)
+        {
+            return new PathCheckResult { State = PathCheckState.Valid, Message = message };
+        }
+
+        private static PathCheckResult Invalid(string message)
+        {
+            return new PathCheckResult { State = PathCheckState.Invalid, Message = message };
+        }
+
+        /// <summary>
+        /// Adds the read-state marker shown right after a path box. The marker is checked again
+        /// after every edit (and after a path is picked) so it always describes the current text.
+        /// </summary>
+        private FrameworkElement PathStatus(string key, string label, TextBox input)
+        {
+            var indicator = new TextBlock {
+                Width = 20, FontSize = 14, TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            var state = new PathFieldState {
+                Label = label, Input = input, Indicator = indicator, Kind = PathKindFor(key),
+                Timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PathCheckDelayMilliseconds) }
+            };
+            state.Timer.Tick += (sender, args) =>
+            {
+                state.Timer.Stop();
+                BeginPathCheck(state);
+            };
+            input.TextChanged += (sender, args) =>
+            {
+                state.Timer.Stop();
+                state.Version++;
+                if (input.Text.Trim().Length == 0)
+                {
+                    ShowPathCheck(state, PathCheckResult.Hidden);
+                    return;
+                }
+                ShowPathCheck(state, PathCheckResult.Checking);
+                state.Timer.Start();
+            };
+            input.LostKeyboardFocus += (sender, args) =>
+            {
+                if (!state.Timer.IsEnabled)
+                    return;
+                state.Timer.Stop();
+                BeginPathCheck(state);
+            };
+            pathChecks.Add(state);
+            return indicator;
+        }
+
+        private static PathCheckKind PathKindFor(string key)
+        {
+            switch (key)
+            {
+                case "zipDir": return PathCheckKind.SevenZipFolder;
+                case "copyToDir": return PathCheckKind.CreatableFolder;
+                case "bsdtarExe": return PathCheckKind.TarTool;
+                case "winrarDir": return PathCheckKind.WinRar;
+                case "mojibakeExe": return PathCheckKind.MojibakeTool;
+                case "icon": return PathCheckKind.IconFile;
+                case "vaultPath": return PathCheckKind.VaultFile;
+                case "passDictFile": return PathCheckKind.DictionaryFile;
+                default: return PathCheckKind.Folder;
+            }
+        }
+
+        private void RefreshPathChecks()
+        {
+            foreach (var state in pathChecks)
+            {
+                state.Timer.Stop();
+                BeginPathCheck(state);
+            }
+        }
+
+        private void BeginPathCheck(PathFieldState state)
+        {
+            state.Version++;
+            int version = state.Version;
+            string text = state.Input.Text;
+            if (text.Trim().Length == 0)
+            {
+                ShowPathCheck(state, PathCheckResult.Hidden);
+                return;
+            }
+
+            ShowPathCheck(state, PathCheckResult.Checking);
+            PathCheckKind kind = state.Kind;
+            string root = parentFolder ?? "";
+            Task.Factory.StartNew(() => EvaluatePathCheck(kind, text, root),
+                CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default).ContinueWith(task =>
+            {
+                PathCheckResult result;
+                try
+                {
+                    result = task.Result;
+                }
+                catch (Exception)
+                {
+                    result = Invalid("检测路径时出错。");
+                }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (state.Version == version && string.Equals(state.Input.Text, text, StringComparison.Ordinal))
+                            ShowPathCheck(state, result);
+                    }));
+                }
+                catch (InvalidOperationException)
+                {
+                    // The settings window is closing; the result is no longer needed.
+                }
+            }, TaskScheduler.Default);
+        }
+
+        private static void ShowPathCheck(PathFieldState state, PathCheckResult result)
+        {
+            TextBlock indicator = state.Indicator;
+            switch (result.State)
+            {
+                case PathCheckState.Checking:
+                    indicator.Text = "\uE895";
+                    indicator.Foreground = Brush("Muted");
+                    break;
+                case PathCheckState.Valid:
+                    indicator.Text = "\uE73E";
+                    indicator.Foreground = Brush("PathValid");
+                    break;
+                case PathCheckState.Invalid:
+                    indicator.Text = "\uE7BA";
+                    indicator.Foreground = Brush("Validation");
+                    break;
+                default:
+                    indicator.Text = "";
+                    break;
+            }
+            indicator.ToolTip = result.Message;
+            AutomationProperties.SetName(indicator,
+                result.Message == null ? state.Label + "的路径状态" : state.Label + "：" + result.Message);
+            AutomationProperties.SetItemStatus(state.Input, result.Message ?? "");
+        }
+
+        private static PathCheckResult EvaluatePathCheck(PathCheckKind kind, string raw, string root)
+        {
+            string text = raw.Trim();
+            if (text.Length == 0)
+                return PathCheckResult.Hidden;
+            if (raw != text)
+                return Invalid("路径前后有空格，请删除。");
+            if (text.IndexOf('"') >= 0)
+                return Invalid("路径不能带引号，请去掉两侧的引号。");
+
+            bool usesRoot = Regex.IsMatch(text, "%SmartZipDir%", RegexOptions.IgnoreCase);
+            if (usesRoot && root.Length == 0)
+                return PathCheckResult.Deferred;
+            text = Regex.Replace(text, "%SmartZipDir%", root.Replace("$", "$$"), RegexOptions.IgnoreCase);
+            if (Regex.IsMatch(text, "%[^%\\s]{1,64}%"))
+                return Invalid("只识别 %SmartZipDir%，其他环境变量不会被展开。");
+            if (text.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+                return Invalid("路径中含有无效字符。");
+
+            if (!Path.IsPathRooted(text))
+            {
+                if (root.Length == 0)
+                    return PathCheckResult.Deferred;
+                text = Path.Combine(root, text);
+            }
+
+            string path;
+            try
+            {
+                path = Path.GetFullPath(text);
+            }
+            catch (PathTooLongException)
+            {
+                return Invalid("路径太长，Windows 无法识别。");
+            }
+            catch (Exception)
+            {
+                return Invalid("路径格式不正确。");
+            }
+
+            switch (kind)
+            {
+                case PathCheckKind.Folder:
+                    return CheckFolder(path, "文件夹可读取。");
+                case PathCheckKind.CreatableFolder:
+                    return CheckCreatableFolder(path);
+                case PathCheckKind.SevenZipFolder:
+                    return CheckSevenZipFolder(path);
+                case PathCheckKind.TarTool:
+                    return CheckTarTool(path);
+                case PathCheckKind.WinRar:
+                    return CheckWinRar(path);
+                case PathCheckKind.MojibakeTool:
+                    return CheckMojibakeTool(path);
+                case PathCheckKind.IconFile:
+                    return CheckIconFile(path);
+                case PathCheckKind.VaultFile:
+                    return CheckVaultFile(path);
+                default:
+                    return CheckDictionaryFile(path);
+            }
+        }
+
+        private static PathCheckResult CheckFolder(string path, string message)
+        {
+            if (File.Exists(path))
+                return Invalid("这是文件，不是文件夹。");
+            if (!Directory.Exists(path))
+                return Invalid("找不到这个文件夹。");
+            if (!CanListFolder(path))
+                return Invalid("文件夹存在，但没有读取权限。");
+            return Valid(message);
+        }
+
+        private static PathCheckResult CheckCreatableFolder(string path)
+        {
+            if (File.Exists(path))
+                return Invalid("这是文件，不是文件夹。");
+            if (Directory.Exists(path))
+                return CanListFolder(path) ? Valid("文件夹可读取，解压结果会复制到这里。") : Invalid("文件夹存在，但没有读取权限。");
+
+            string parent = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(parent))
+                return Invalid("找不到这个文件夹。");
+            if (File.Exists(parent))
+                return Invalid("上级路径是文件，无法创建文件夹。");
+            if (!Directory.Exists(parent))
+                return Invalid("上级文件夹不存在，无法创建这个文件夹。");
+            if (!CanListFolder(parent))
+                return Invalid("上级文件夹没有读取权限。");
+            return Valid("文件夹尚不存在，保存后会创建。");
+        }
+
+        private static PathCheckResult CheckSevenZipFolder(string path)
+        {
+            if (File.Exists(path))
+                return Invalid("这是文件，请选择 7-Zip 所在的文件夹。");
+            if (!Directory.Exists(path))
+                return Invalid("找不到 7-Zip 安装文件夹。");
+            if (!CanListFolder(path))
+                return Invalid("文件夹存在，但没有读取权限。");
+
+            string[] required = { "7z.exe", "7zG.exe", "7zFM.exe" };
+            var missing = new List<string>();
+            foreach (string name in required)
+            {
+                string file = Path.Combine(path, name);
+                if (!File.Exists(file))
+                    missing.Add(name);
+                else if (!CanReadFile(file))
+                    return Invalid("文件夹中的 " + name + " 无法读取，请检查权限。");
+            }
+            if (missing.Count > 0)
+                return Invalid("文件夹中缺少：" + string.Join("、", missing.ToArray()) + "。");
+            return Valid("已找到 7z.exe、7zG.exe、7zFM.exe。");
+        }
+
+        private static PathCheckResult CheckTarTool(string path)
+        {
+            if (Directory.Exists(path))
+            {
+                if (!CanListFolder(path))
+                    return Invalid("文件夹存在，但没有读取权限。");
+                string tar = Path.Combine(path, "tar.exe");
+                if (!File.Exists(tar))
+                    return Invalid("文件夹中没有 tar.exe。");
+                return CanReadFile(tar) ? Valid("文件夹中的 tar.exe 可读取。") : Invalid("tar.exe 无法读取，请检查权限。");
+            }
+            if (File.Exists(path))
+                return CanReadFile(path) ? Valid("tar.exe 可读取。") : Invalid("tar.exe 无法读取，请检查权限。");
+            return Invalid("找不到这个文件或文件夹。");
+        }
+
+        private static PathCheckResult CheckWinRar(string path)
+        {
+            if (Directory.Exists(path))
+            {
+                if (!CanListFolder(path))
+                    return Invalid("文件夹存在，但没有读取权限。");
+                string winrar = Path.Combine(path, "WinRAR.exe");
+                string unrar = Path.Combine(path, "UnRAR.exe");
+                bool hasWinrar = File.Exists(winrar);
+                bool hasUnrar = File.Exists(unrar);
+                if (!hasWinrar && !hasUnrar)
+                    return Invalid("文件夹中没有 WinRAR.exe 或 UnRAR.exe。");
+                if (hasWinrar && !CanReadFile(winrar))
+                    return Invalid("WinRAR.exe 无法读取，请检查权限。");
+                if (hasUnrar && !CanReadFile(unrar))
+                    return Invalid("UnRAR.exe 无法读取，请检查权限。");
+                return Valid(hasWinrar ? "已找到 WinRAR.exe。" : "已找到 UnRAR.exe。");
+            }
+            if (File.Exists(path))
+            {
+                string name = Path.GetFileName(path);
+                if (!string.Equals(name, "WinRAR.exe", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, "UnRAR.exe", StringComparison.OrdinalIgnoreCase))
+                    return Invalid("请选择 WinRAR.exe、UnRAR.exe，或它们所在的文件夹。");
+                return CanReadFile(path) ? Valid(name + " 可读取。") : Invalid(name + " 无法读取，请检查权限。");
+            }
+            return Invalid("找不到这个文件或文件夹。");
+        }
+
+        private static PathCheckResult CheckMojibakeTool(string path)
+        {
+            const string fileName = "日文乱码处理软件.exe";
+            if (Directory.Exists(path))
+            {
+                if (!CanListFolder(path))
+                    return Invalid("文件夹存在，但没有读取权限。");
+                string tool = Path.Combine(path, fileName);
+                if (!File.Exists(tool))
+                    return Invalid("文件夹中没有「" + fileName + "」。");
+                return CanReadFile(tool) ? Valid("日文乱码处理软件可读取。") : Invalid("日文乱码处理软件无法读取，请检查权限。");
+            }
+            if (File.Exists(path))
+                return CanReadFile(path) ? Valid("修复程序可读取。") : Invalid("修复程序无法读取，请检查权限。");
+            return Invalid("找不到这个文件或文件夹。");
+        }
+
+        private static PathCheckResult CheckIconFile(string path)
+        {
+            if (Directory.Exists(path))
+                return Invalid("请选择图标文件，不能是文件夹。");
+            if (!File.Exists(path))
+                return Invalid("找不到图标文件。");
+            string extension = Path.GetExtension(path);
+            if (!string.Equals(extension, ".ico", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase))
+                return Invalid("图标只支持 .ico 或 .exe 文件。");
+            return CanReadFile(path) ? Valid("图标文件可读取。") : Invalid("图标文件无法读取，请检查权限。");
+        }
+
+        private static PathCheckResult CheckVaultFile(string path)
+        {
+            if (Directory.Exists(path))
+                return Invalid("密码库位置必须是文件，不能是文件夹。");
+            if (string.Equals(Path.GetFileName(path), "SmartZip.ini", StringComparison.OrdinalIgnoreCase))
+                return Invalid("密码库不能使用 SmartZip.ini 文件本身。");
+            if (File.Exists(path))
+            {
+                try
+                {
+                    using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                    }
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return Invalid("密码库文件无法写入，请检查权限或只读属性。");
+                }
+                catch (IOException)
+                {
+                    return Invalid("密码库文件正被其他程序占用。");
+                }
+                return Valid("密码库文件可读写。");
+            }
+            string parent = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
+                return Invalid("密码库所在的文件夹不存在。");
+            return Valid("文件尚未创建，保存后会在这个位置创建。");
+        }
+
+        private static PathCheckResult CheckDictionaryFile(string path)
+        {
+            if (Directory.Exists(path))
+                return Invalid("字典文件必须是文本文件，不能是文件夹。");
+            if (!File.Exists(path))
+                return Invalid("找不到字典文件。");
+            return CanReadFile(path) ? Valid("字典文件可读取。") : Invalid("字典文件无法读取，请检查权限。");
+        }
+
+        private static bool CanReadFile(string path)
+        {
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    stream.ReadByte();
+                    return true;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool CanListFolder(string path)
+        {
+            try
+            {
+                var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+                try
+                {
+                    entries.MoveNext();
+                }
+                finally
+                {
+                    entries.Dispose();
+                }
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
+}

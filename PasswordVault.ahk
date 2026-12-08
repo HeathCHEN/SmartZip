@@ -2,6 +2,19 @@ class PasswordVault
 {
     static cachePath := "Software\SmartZip\PasswordVaultSession-v1"
 
+    ; 外部密码库：每行一个密码的明文文件。留空时密码库仍保存在 SmartZip.ini。
+    static ExternalPath()
+    {
+        path := RelativePath(Trim(ini.vaultPath))
+        if path && !(RegExMatch(path, "^[a-zA-Z]:[\\/]") || SubStr(path, 1, 2) = "\\")
+            path := A_ScriptDir "\" path
+        return path
+    }
+    static IsExternal() => this.ExternalPath() != ""
+    static SourcePath() => this.IsExternal() ? this.ExternalPath() : ini.path
+    ; 每次读取都重新访问文件，不做缓存，方便其他软件直接追加密码。
+    static SourceText() => ReadTextFileAuto(this.SourcePath())
+
     static HasSection(text) => RegExMatch(text, "im)^[ \t]*\[passwordVault\][ \t]*\r?$") != 0
 
     static Parse(text)
@@ -36,7 +49,7 @@ class PasswordVault
         return id
     }
 
-    static Read() => this.Parse(ReadTextFileAuto(ini.path))
+    static Read() => this.Parse(this.SourceText())
 
     static Derive(password, salt := 0)
     {

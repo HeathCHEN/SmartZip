@@ -215,10 +215,19 @@ try {
         $null = Wait-Ui { Find-Element $settings '1 条密码' } '密码分类下拉筛选未生效'
         $export = Join-Path $workspacePath '密码列表.txt'
         Use-Button $settings '导出密码'
-        Submit-File '导出明文密码' $export
+        Submit-File '导出密码字典表' $export
         $null = Wait-Ui { Test-Path -LiteralPath $export } '没有导出密码文本'
         $values = [IO.File]::ReadAllLines($export)
-        if ($values.Count -ne 3 -or $values[1] -ne $archivePassword -or $values[2] -ne '第二条样例') { throw '应导出完整密码库和 Unicode 文本' }
+        if ($values.Count -ne 2 -or $values[0] -ne $archivePassword -or $values[1] -ne '第二条样例') { throw '应导出完整密码库和 Unicode 文本' }
+        if ($values[0] -eq 'SmartZip 密码列表') { throw '字典导出不应包含标题行' }
+
+        $dictionary = Join-Path $workspacePath '密码字典.txt'
+        [IO.File]::WriteAllLines($dictionary, @('字典密码甲', '字典密码乙'), [Text.Encoding]::UTF8)
+        Use-Button $settings '导入密码'
+        Submit-File '选择要导入的密码文件' $dictionary
+        $preview = Wait-Window '导入密码'
+        Close-NativeDialog $preview 7
+        $null = Wait-Ui { Find-Element $settings '3 条密码' } '字典导入未完成'
     }
 
     Test-Case 'U02_password_protection_and_relock' {
@@ -467,6 +476,8 @@ try {
     Test-Case 'U11_embedded_release_notes' {
         Select-Page $settings '新增内容'
         $null = Wait-Ui { Find-Element $settings '版本历史' } '未从程序资源加载版本历史'
+        $null = Wait-Ui { Find-Element $settings 'SmartZip 4.9' 'Expander' } '历史版本未按次版本归并'
+        if (Find-Element $settings 'SmartZip 4.10.23' 'Expander') { throw '修订版本仍逐个列出' }
     }
 
     Test-Case 'U12_default_context_menu_choices' {

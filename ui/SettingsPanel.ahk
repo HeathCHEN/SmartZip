@@ -153,6 +153,7 @@ class SettingsPanel extends SmartZipWindowConnection
     generation := 0
     logRows := Map()
     importRows := []
+    importFile := ""
     passwordGrant := 0
     ready := false
     restartAfterClose := false
@@ -160,9 +161,9 @@ class SettingsPanel extends SmartZipWindowConnection
     updateRelease := ""
     sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
         "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
-    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName"]
-    menuCommands := ["o", "x", "a", "xc", "", "preview"]
-    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview"]
+    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName"]
+    menuCommands := ["o", "x", "a", "xc", "", "preview", "t"]
+    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip"]
 
     __New(zip, exe)
     {
@@ -172,9 +173,11 @@ class SettingsPanel extends SmartZipWindowConnection
         this.pollTimer := ObjBindMethod(this, "Poll")
         this.refreshTimer := ObjBindMethod(zip, "RefreshLog")
         this.checkUpdateTimer := ObjBindMethod(this, "CheckForUpdates")
+        this.watchTimer := ObjBindMethod(this, "RefreshWatchStatus")
         OnExit((*) => (this.Stop(), 0))
         SetTimer(this.pollTimer, 50)
         SetTimer(this.refreshTimer, 1000)
+        SetTimer(this.watchTimer, 2000)
     }
 
     Poll()
@@ -216,8 +219,10 @@ class SettingsPanel extends SmartZipWindowConnection
             case "export-passwords": this.ExportPasswords(args[2])
             case "password-change", "password-category-change": this.ChangePasswordLibrary(args)
             case "import": this.ImportPasswords(args[2])
-            case "confirm-import": this.FinishImport()
+            case "confirm-import": this.FinishImport(args.Has(2) ? args[2] : "skip")
             case "register": this.RegisterMenu(args)
+            case "watch-restart": this.RestartWatcher()
+            case "watch-clear": this.ClearWatchState()
             case "open-cache": this.OpenCache()
             case "clear-cache": this.ClearCache()
             case "clear-log": this.zip.ClearLog()
@@ -306,9 +311,17 @@ class SettingsPanel extends SmartZipWindowConnection
         }
         if useContextDefaults
             for i, key in this.menuKeys
-                contexts[i + 2] := key = "unZipName" || key = "panelName" || key = "previewName"
+                contexts[i + 2] := key = "unZipName" || key = "panelName" || key = "previewName" || key = "checkZipName"
         this.Send(contexts*)
         this.Send(shortcuts*)
+
+        if ini.watchEnabled
+        {
+            watchDir := RelativePath(ini.watchDir)
+            if watchDir && DirExist(watchDir) && !WatchIsRunning()
+                StartWatcher()
+        }
+        this.Send("watch-status", WatchStatusText())
 
         this.zip.logMax := this.ReadLogLimit()
         this.ready := true
@@ -320,6 +333,13 @@ class SettingsPanel extends SmartZipWindowConnection
             this.SetUpdateStatus("unavailable", , "源码运行模式，自动更新仅适用于编译版。")
         else if ini.autoUpdate
             SetTimer(this.checkUpdateTimer, -1)
+    }
+
+    RefreshWatchStatus()
+    {
+        if !this.ready
+            return
+        try this.Send("watch-status", WatchStatusText())
     }
 
     SetUpdateStatus(state, latest := "", detail := "")
@@ -389,11 +409,29 @@ class SettingsPanel extends SmartZipWindowConnection
             loop Integer(args[offset++])
                 values.Push(args[offset++])
         }
+        vaultLocationChanged := false
+        if changes.Has("vaultPath")
+        {
+            if !(Trim(changes["vaultPath"]) = Trim(ini.vaultPath))
+            {
+                ini.WithWriteLock(() => SetVaultLocation(changes["vaultPath"], this.passwordGrant))
+                this.passwordGrant := 0
+                vaultLocationChanged := true
+            }
+            changes.Delete("vaultPath")
+        }
         for key, value in changes
             if !(ini.%key% == value)
                 ini.setWrite(key, value)
         for section, values in sections
             this.SaveRuleSection(section, values)
+
+        watchChanged := false
+        for key in ["watchEnabled", "watchDir", "watchAuto", "watchRecursive", "watchInterval", "watchStable"]
+            if changes.Has(key)
+                watchChanged := true
+        if watchChanged
+            this.ApplyWatchSettings()
 
         if changes.Has("previewCacheMaxMB") || changes.Has("previewCacheMaxDays") || changes.Has("previewCacheMaxFiles")
             PreviewCacheTrim()
@@ -411,6 +449,8 @@ class SettingsPanel extends SmartZipWindowConnection
             }
         }
         this.Send("saved", args[2])
+        if vaultLocationChanged
+            this.SendPasswordList(true)
     }
 
     TransferConfiguration(path, importing)
@@ -430,6 +470,17 @@ class SettingsPanel extends SmartZipWindowConnection
         try
         {
             FileCopy(source, staged, 1)
+            if !importing && PasswordVault.IsExternal()
+            {
+                ; 外部密码库不在 SmartZip.ini 里，导出配置时把它合并进备份文件，
+                ; 并清空 vaultPath，使备份可以单独恢复。
+                externalPath := PasswordVault.ExternalPath()
+                if !FileExist(externalPath)
+                    throw Error("密码库文件不存在，无法导出配置：" externalPath)
+                info := ReadPasswordSection(ini.path, this.passwordGrant)
+                WritePasswordLibrary(staged, info, this.passwordGrant, "", true)
+                IniWrite("", staged, "set", "vaultPath")
+            }
             if importing
             {
                 try IniRead(staged, "set", "zipDir")
@@ -480,8 +531,7 @@ class SettingsPanel extends SmartZipWindowConnection
 
     SendPasswordList(changed := false)
     {
-        text := ReadTextFileAuto(ini.path)
-        vault := PasswordVault.Parse(text)
+        vault := PasswordVault.Read()
         if vault && !PasswordVault.Matches(vault, this.passwordGrant)
             this.passwordGrant := PasswordVault.Remembered(vault)
         if vault && !this.passwordGrant
@@ -491,7 +541,9 @@ class SettingsPanel extends SmartZipWindowConnection
                 this.Send("password-operation-complete")
             return
         }
-        try info := ParsePasswordLibrary(text, this.passwordGrant)
+        if PasswordVault.IsExternal() && !FileExist(PasswordVault.ExternalPath())
+            this.Send("status", "密码库文件不存在：" PasswordVault.ExternalPath())
+        try info := ReadPasswordSection(ini.path, this.passwordGrant)
         catch
         {
             if vault
@@ -539,6 +591,12 @@ class SettingsPanel extends SmartZipWindowConnection
 
     SavePasswordProtection(mode, password)
     {
+        if PasswordVault.IsExternal()
+        {
+            if mode != ""
+                throw Error("使用指定位置时，密码库以明文保存，不能开启密码库保护。")
+            return 0
+        }
         current := PasswordVault.Read()
         if current
         {
@@ -681,8 +739,9 @@ class SettingsPanel extends SmartZipWindowConnection
     ExportPasswords(path)
     {
         SplitPath(path, , , &ext)
-        if ext != "txt"
-            throw Error("请选择 .txt 文本文件保存密码。")
+        ext := StrLower(ext)
+        if ext != "txt" && ext != "dic" && ext != "lst"
+            throw Error("请选择 .txt、.dic 或 .lst 字典文件保存密码。")
 
         values := ReadPasswordSection(ini.path, this.passwordGrant).values
         if !values.Length
@@ -691,35 +750,120 @@ class SettingsPanel extends SmartZipWindowConnection
             return
         }
 
-        text := "SmartZip 密码列表`r`n"
+        ; 字典表格式：每行一个密码，没有标题行，导出后可直接作为字典文件使用。
+        ; 不写 BOM，避免其他工具把 BOM 当成第一个密码的一部分。
+        text := ""
         for password in values
             text .= password "`r`n"
-        ReplaceTextFile(path, text)
-        this.Send("status", "已导出 " values.Length " 条密码")
+        ReplaceTextFile(path, text, "UTF-8-RAW")
+        this.Send("status", "已按字典格式导出 " values.Length " 条密码")
     }
 
     ImportPasswords(path)
     {
         SplitPath(path, , , &ext)
-        text := ReadTextFileAuto(path)
+        ext := StrLower(ext)
         if ext = "ini"
         {
+            text := ReadTextFileAuto(path)
             if PasswordVault.HasSection(text)
                 throw Error("请通过主页的「导入配置」恢复加密的密码库。")
             this.importRows := ParseIniPasswordValues(text)
-            this.FinishImport()
+            this.importFile := ""
+            this.FinishImport("skip")
             return
         }
-        this.importRows := StrSplit(text, "`n", "`r")
-        this.Send("import-preview", this.importRows.RemoveAt(1))
+
+        this.importRows := []
+        this.importFile := path
+        firstLine := this.FirstDictionaryLine(path, &knownHeader)
+        if firstLine = ""
+            throw Error("文件里没有可导入的密码。")
+        this.Send("import-preview", firstLine, knownHeader ? "1" : "0")
     }
 
-    FinishImport()
+    FirstDictionaryLine(path, &knownHeader)
     {
-        added := ini.WithWriteLock(ObjBindMethod(this, "SaveImportedPasswords"))
+        knownHeader := false
+        encoding := this.zip.DictionaryEncoding(path)
+        f := FileOpen(path, "r", encoding)
+        try
+        {
+            loop
+            {
+                if f.AtEOF
+                    return ""
+                line := f.ReadLine()
+                if Trim(line, "`r`n") = ""
+                    continue
+                knownHeader := line = "SmartZip 密码列表"
+                return SubStr(line, 1, 200)
+            }
+        }
+        finally
+            f.Close()
+    }
+
+    FinishImport(skipFirst := "skip")
+    {
+        if this.importFile
+            added := this.ImportDictionaryFile(skipFirst = "skip")
+        else
+            added := ini.WithWriteLock(ObjBindMethod(this, "SaveImportedPasswords"))
         this.importRows := []
+        this.importFile := ""
         this.SendPasswordList(true)
         this.Send("status", "已导入 " added " 条密码")
+    }
+
+    ImportDictionaryFile(skipFirst)
+    {
+        path := this.importFile
+        encoding := this.zip.DictionaryEncoding(path)
+        return ini.WithWriteLock(ObjBindMethod(this, "SaveDictionaryPasswords", path, encoding, skipFirst))
+    }
+
+    SaveDictionaryPasswords(path, encoding, skipFirst)
+    {
+        info := ReadPasswordSection(ini.path, this.passwordGrant)
+        values := info.values
+        added := 0
+        seen := Map()
+        for password in values
+            seen[password] := true
+
+        f := FileOpen(path, "r", encoding)
+        try
+        {
+            headerSeen := !skipFirst
+            while values.Length < 2000
+            {
+                if f.AtEOF
+                    break
+                line := f.ReadLine()
+                if !headerSeen
+                {
+                    if Trim(line, "`r`n") = ""
+                        continue
+                    headerSeen := true
+                    continue
+                }
+                password := RepairMojibakeText(line)
+                if PasswordIsSane(password) && !seen.Has(password)
+                {
+                    values.Push(password)
+                    info.counts.Push(0)
+                    seen[password] := true
+                    added++
+                }
+            }
+        }
+        finally
+            f.Close()
+
+        if added
+            WritePasswordLibrary(ini.path, info, this.passwordGrant)
+        return added
     }
 
     SaveImportedPasswords()
@@ -746,6 +890,72 @@ class SettingsPanel extends SmartZipWindowConnection
         if added
             WritePasswordLibrary(ini.path, info, this.passwordGrant)
         return added
+    }
+
+    ApplyWatchSettings()
+    {
+        enabled := ini.watchEnabled
+        dir := RelativePath(ini.watchDir)
+        try
+        {
+            if enabled && dir && DirExist(dir)
+            {
+                SetWatchAutostart(true)
+                if !WatchIsRunning()
+                    StartWatcher()
+            }
+            else
+            {
+                SetWatchAutostart(false)
+                if WatchIsRunning()
+                    StopWatcher()
+                if enabled
+                    this.Send("status", dir ? "监视文件夹不存在：" dir : "请先选择要监视的文件夹。")
+            }
+        }
+        catch as err
+            this.Send("status", "监视设置已保存，但后台进程操作失败：" err.Message)
+        finally
+            this.Send("watch-status", WatchStatusText())
+    }
+
+    ClearWatchState()
+    {
+        if WatchIsRunning()
+            StopWatcher()
+        ; 保留已完成的记录和产物目录，只重试失败/跳过/已提示的项，避免重新解压旧产物
+        state := WatchLoadState()
+        changed := false
+        for key, item in state.items.Clone()
+            if item.status != "done"
+                state.items.Delete(key), changed := true
+        if changed
+            WatchSaveState(state)
+        if ini.watchEnabled
+        {
+            dir := RelativePath(ini.watchDir)
+            if dir && DirExist(dir)
+                StartWatcher()
+        }
+        this.Send("status", "已重置未完成记录，下次扫描会重新检查失败、跳过或提示过的文件。")
+        this.Send("watch-status", WatchStatusText())
+    }
+
+    RestartWatcher()
+    {
+        if WatchIsRunning()
+            StopWatcher()
+        Sleep(200)
+        if ini.watchEnabled
+        {
+            dir := RelativePath(ini.watchDir)
+            if dir && DirExist(dir)
+            {
+                SetWatchAutostart(true)
+                StartWatcher()
+            }
+        }
+        this.Send("watch-status", WatchStatusText())
     }
 
     RegisterMenu(args)
@@ -838,6 +1048,14 @@ class SettingsPanel extends SmartZipWindowConnection
             Run("https://github.com/HeathCHEN/SmartZip")
         else if key = "feedback"
             Run("https://github.com/HeathCHEN/SmartZip/issues/new/choose")
+        else if key = "watch-log"
+        {
+            path := WatchLogPath()
+            if FileExist(path)
+                Run('"' path '"')
+            else
+                this.Send("notice", "还没有监视记录。")
+        }
         else if files.Has(key)
         {
             path := A_ScriptDir "\" files[key]

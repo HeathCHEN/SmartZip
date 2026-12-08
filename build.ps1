@@ -54,7 +54,8 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\Program.cs'), (Join-Path $repo 'ui\SettingsWindow.cs'), (Join-Path $repo 'ui\SettingsNavigation.cs'),
     (Join-Path $repo 'ui\SettingsPersistence.cs'), (Join-Path $repo 'ui\SettingsReleaseNotes.cs'),
     (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
-    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\ToolWindows.cs')
+    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\SettingsPathCheck.cs'),
+    (Join-Path $repo 'ui\ToolWindows.cs')
 )
 & (Join-Path $framework 'csc.exe') @settingsArgs
 if ($LASTEXITCODE -ne 0) { throw '编译 WPF 设置窗口失败' }
