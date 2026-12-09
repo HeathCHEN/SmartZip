@@ -219,8 +219,10 @@ namespace SmartZip.Settings
             if (usesRoot && root.Length == 0)
                 return PathCheckResult.Deferred;
             text = Regex.Replace(text, "%SmartZipDir%", root.Replace("$", "$$"), RegexOptions.IgnoreCase);
-            if (Regex.IsMatch(text, "%[^%\\s]{1,64}%"))
-                return Invalid("只识别 %SmartZipDir%，其他环境变量不会被展开。");
+            string unknownVariable;
+            text = ExpandPathVariables(text, out unknownVariable);
+            if (unknownVariable != null)
+                return Invalid("无法识别环境变量 " + unknownVariable + "，请检查变量名或填写完整路径。");
             if (text.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
                 return Invalid("路径中含有无效字符。");
 
@@ -266,6 +268,24 @@ namespace SmartZip.Settings
                 default:
                     return CheckDictionaryFile(path);
             }
+        }
+
+        /// <summary>
+        /// Expands %NAME% with the Windows environment value, the same way the running app
+        /// resolves configured paths. Returns the first unknown variable so the marker can
+        /// explain why the path does not work instead of just calling it missing.
+        /// </summary>
+        private static string ExpandPathVariables(string text, out string unknown)
+        {
+            unknown = null;
+            foreach (Match match in Regex.Matches(text, "%([^%\\s]{1,64})%"))
+            {
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(match.Groups[1].Value)))
+                    continue;
+                unknown = match.Value;
+                return text;
+            }
+            return Environment.ExpandEnvironmentVariables(text);
         }
 
         private static PathCheckResult CheckFolder(string path, string message)

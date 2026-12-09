@@ -275,7 +275,7 @@ namespace SmartZip.Settings
                     Check("bsdtarFallback", "用 bsdtar 重试解压",
                         "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。"),
                     PathField("bsdtarExe", "bsdtar 程序位置",
-                        "可填写 tar.exe 的完整路径或它所在的文件夹。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable),
+                        "可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable),
                     Check("winrarFallback", "用 WinRAR 或 UnRAR 重试解压",
                         "7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。"),
                     PathField("winrarDir", "WinRAR 安装位置",
@@ -866,7 +866,7 @@ namespace SmartZip.Settings
         {
             if (picker == VaultFile)
             {
-                string current = input.Text.Replace("%SmartZipDir%", parentFolder);
+                string current = Environment.ExpandEnvironmentVariables(input.Text.Replace("%SmartZipDir%", parentFolder));
                 string directory = current.Length == 0 ? "" : System.IO.Path.GetDirectoryName(current);
                 var save = new SaveFileDialog {
                     Title = "选择密码库文件", Filter = "密码库文件|*.txt;*.dic;*.lst|所有文件|*.*",
@@ -883,7 +883,7 @@ namespace SmartZip.Settings
             {
                 using (var dialog = new Forms.FolderBrowserDialog { Description = "选择文件夹" })
                 {
-                    string current = input.Text.Replace("%SmartZipDir%", parentFolder);
+                    string current = Environment.ExpandEnvironmentVariables(input.Text.Replace("%SmartZipDir%", parentFolder));
                     if (System.IO.Directory.Exists(current))
                         dialog.SelectedPath = current;
                     if (dialog.ShowDialog(new DialogOwner(this)) == Forms.DialogResult.OK)

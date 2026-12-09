@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.3.0
-;@Ahk2Exe-SetProductVersion 4.11.3
+;@Ahk2Exe-SetFileVersion 4.11.4.0
+;@Ahk2Exe-SetProductVersion 4.11.4
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.3"
+MainVersion := "4.11.4"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/09 01:55:00"
 app := "SmartZip"
@@ -6581,7 +6581,40 @@ class ini
     }
 }
 
-RelativePath(str) => StrReplace(str, "%SmartZipDir%", A_ScriptDir)
+RelativePath(str) => ExpandEnvVariables(StrReplace(str, "%SmartZipDir%", A_ScriptDir))
+
+; 把配置里写的 %SystemRoot% 等环境变量换成实际值（未知变量保持原样，交给后续 FileExist 判空）
+ExpandEnvVariables(str)
+{
+    if !InStr(str, "%")
+        return str
+    out := ""
+    i := 1
+    len := StrLen(str)
+    while i <= len
+    {
+        if SubStr(str, i, 1) != "%"
+        {
+            out .= SubStr(str, i, 1)
+            i += 1
+            continue
+        }
+        end := InStr(str, "%", , i + 1)
+        if !end
+        {
+            out .= SubStr(str, i)
+            break
+        }
+        name := SubStr(str, i + 1, end - i - 1)
+        value := name != "" && StrLen(name) <= 64 && !InStr(name, " ") && !InStr(name, A_Tab) ? EnvGet(name) : ""
+        if value = ""
+            out .= SubStr(str, i, end - i + 1)
+        else
+            out .= value
+        i := end + 1
+    }
+    return out
+}
 
 
 ToSmartZipPath(str)

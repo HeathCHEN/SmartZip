@@ -21,7 +21,7 @@ SmartZip 4.8 使用说明
      - 排除、删除、改名和压缩格式规则按类别直接列出。点击类别右侧「新增」，或用每条规则的「修改」「删除」操作。
      - 解压后检测乱码并自动修复：默认开启。解压结果文件名明显乱码时，先按编码还原文件名，确认后直接重命名；无法判断或仍有残留时，才打开包内的“日文乱码处理软件”，本次自动复制会跳过。
      - 乱码处理软件路径：默认 %SmartZipDir%\日文乱码处理软件.exe，也可换成 E:\Utilities 里的版本。
-     - 7-Zip 失败时尝试 bsdtar/libarchive：默认开启。对 7-Zip 报 Unexpected end 的 ZIP，用 Windows 自带 tar.exe 先识别密码，再解到短路径；路径默认 %SmartZipDir%\tar.exe，缺失时回退 %SystemRoot%\System32\tar.exe。
+     - 7-Zip 失败时尝试 bsdtar/libarchive：默认开启。对 7-Zip 报 Unexpected end 的 ZIP，用 Windows 自带 tar.exe 先识别密码，再解到短路径；路径默认 %SmartZipDir%\tar.exe，缺失时回退 %SystemRoot%\System32\tar.exe；也可以直接填写 %SystemRoot%\System32\tar.exe 这类带系统环境变量的路径。
      - 7-Zip 失败时尝试 WinRAR：默认开启。bsdtar 也失败后，按 renameExt 目标后缀（并额外尝试 .zip/.rar）调用 WinRAR/UnRAR；需要安装 WinRAR。可直接填写 WinRAR 文件夹或 WinRAR.exe 路径，留空自动检测注册表/Program Files。
        受 WinRAR 许可证限制，本包不附带 WinRAR；也可以把 WinRAR 文件夹放到 SmartZip.exe 旁边，程序会优先使用。
        源后缀本身就是 .zip/.rar 时，只要文件头是压缩包，或文件尾有有效 ZIP EOCD（MP4+ZIP 复合文件），也会尝试 WinRAR。
