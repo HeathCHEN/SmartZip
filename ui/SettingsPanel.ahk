@@ -256,7 +256,7 @@ class SettingsPanel extends SmartZipWindowConnection
                 }
                 else
                     this.Send("status", "这条任务记录已移出列表")
-            case "retry-task", "open-output", "copy-task-path":
+            case "retry-task", "open-output", "copy-task-path", "pause-task", "resume-task", "cancel-task":
                 if this.logRows.Has(args[2])
                     this.HandleTaskAction(args[1], this.logRows[args[2]], args.Has(3) ? args[3] : "")
                 else
@@ -582,15 +582,50 @@ class SettingsPanel extends SmartZipWindowConnection
             if imported != "" && imported != current
                 changed.Push(key "=" imported)
         }
-        if !changed.Length
-            return
-        msg := "导入的配置包含程序路径，继续后 SmartZip 可能执行这些位置的文件：`n`n"
-        for item in changed
-            msg .= "  " item "`n"
-        msg .= "`n选择“否”将保留当前程序路径，只导入其余设置。"
-        if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
-            for key in keys
-                try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+        if changed.Length
+        {
+            msg := "导入的配置包含程序路径，继续后 SmartZip 可能执行这些位置的文件：`n`n"
+            for item in changed
+                msg .= "  " item "`n"
+            msg .= "`n选择“否”将保留当前程序路径，只导入其余设置。"
+            if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
+                for key in keys
+                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+        }
+
+        ;会移动/删除文件或自动处理下载的设置也要单独确认，避免导入恶意配置后误删数据。
+        dangerKeys := ["delSource", "delWhenHasPass", "delAfterCopy", "copyTo", "watchEnabled", "watchAuto"]
+        danger := []
+        for key in dangerKeys
+        {
+            imported := ""
+            try imported := IniRead(path, "set", key, "")
+            current := ini.Read(key, "", "set")
+            if imported != "" && imported != current && imported != "0"
+                danger.Push(key "=" imported)
+        }
+        for key in ["watchDir", "copyToDir"]
+        {
+            imported := ""
+            try imported := IniRead(path, "set", key, "")
+            current := ini.Read(key, "", "set")
+            if imported != "" && imported != current
+                danger.Push(key "=" imported)
+        }
+        if danger.Length
+        {
+            msg := "导入的配置还会改变以下会移动/删除文件或自动处理的设置：`n`n"
+            for item in danger
+                msg .= "  " item "`n"
+            msg .= "`n选择“否”将保留当前值，只导入其余设置。"
+            if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
+            {
+                for key in dangerKeys
+                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+                for key in ["watchDir", "copyToDir"]
+                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+            }
+        }
     }
 
     SaveRuleSection(section, values)
@@ -1182,7 +1217,8 @@ class SettingsPanel extends SmartZipWindowConnection
         {
             this.logRows[entry.key] := entry
             message.Push(entry.key, entry.time, entry.file, this.zip.TaskAction(entry), entry.result ? entry.result : "成功",
-                entry.sources.Length, this.zip.CanRetryTask(entry))
+                entry.sources.Length, this.zip.CanRetryTask(entry),
+                this.zip.CanControlTask(entry) ? 1 : 0, entry.id && this.zip.pausedTasks.Has(entry.id) ? 1 : 0)
         }
         this.Send(message*)
     }
@@ -1202,6 +1238,9 @@ class SettingsPanel extends SmartZipWindowConnection
                     }
                 this.zip.StartTask(entry)
                 this.Send("status", "已重新启动任务")
+            case "pause-task": this.zip.PauseTask(entry)
+            case "resume-task": this.zip.ResumeTask(entry)
+            case "cancel-task": this.zip.CancelTask(entry)
             case "open-output":
                 index := Integer(value)
                 if !entry.outputs.Has(index)

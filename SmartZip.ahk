@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.3.0
-;@Ahk2Exe-SetProductVersion 4.12.3
+;@Ahk2Exe-SetFileVersion 4.12.5.0
+;@Ahk2Exe-SetProductVersion 4.12.5
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.12.3"
+MainVersion := "4.12.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 01:50:00"
+buileTime := "2026/12/10 01:56:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -59,6 +59,7 @@ class SmartZip
     logMax := 100
     logStamp := ""
     liveOwners := Map()
+    pausedTasks := Map()
     vaultProtected := false
     vaultCredential := 0
     cmdExitCode := -1
@@ -946,6 +947,7 @@ class SmartZip
         ;执行解压
         zipx(path, originalPath)
         {
+            this.unsafeArchive := false
             this.PassGuiClose()
             this.AddStep("7-Zip 探测: " path)
             if this.logLevel
@@ -2903,10 +2905,24 @@ class SmartZip
                 break
             }
         }
-        if !first
+        if !first || SubStr(first, 1, 1) = "-"
         {
             try DirDelete(linkDir, 1)
             return false
+        }
+
+        ;RAR 也可能带符号链接/硬链接；解压前先看 unrar lt 的 Type。
+        linkLines := []
+        try this.RunCmd(QuoteArg(this.unrarExe) " lt " QuoteArg(linkPath), "CP0", (n, line) => linkLines.Push(line))
+        for line in linkLines
+        {
+            if RegExMatch(line, "i)^\s*Type:\s*(?:Symbolic|Hard)\s+Link") || InStr(line, "Symbolic Link")
+            {
+                this.unsafeArchive := true
+                this.failReason := "UnRAR 压缩包含链接条目，已跳过"
+                try DirDelete(linkDir, 1)
+                return false
+            }
         }
 
         totalPwd := pwds.Length
@@ -2945,6 +2961,19 @@ class SmartZip
                 if ProcessExist(pid)
                     try ProcessClose(pid)
             }
+            if DirExist(tmpDir)
+            {
+                loop files tmpDir "\*.*", "RDF"
+                {
+                    if InStr(A_LoopFileAttrib, "L")
+                    {
+                        this.unsafeArchive := true
+                        this.failReason := "UnRAR 解压出链接条目，已拒绝"
+                        try DirDelete(tmpDir, 1)
+                        return false
+                    }
+                }
+            }
             if this.DirSize(tmpDir) > 0
             {
                 extractedPassword := found
@@ -2976,6 +3005,9 @@ class SmartZip
             passPwd := m[1]
         if this.TryBsdtar(path, tmpDir, pass, &extractedPassword, passPwd)
             return true
+        ;bsdtar 已发现链接条目时不要再交给 WinRAR/UnRAR，避免换一个引擎写出临时目录。
+        if this.HasOwnProp("unsafeArchive") && this.unsafeArchive
+            return false
         if !this.winrarFallback
             return false
         if DirExist(path)
@@ -3046,6 +3078,8 @@ class SmartZip
         tried := ""
         for candidate in candidates
         {
+            if this.HasOwnProp("unsafeArchive") && this.unsafeArchive
+                return false
             if candidate = "zip" && !this.winrarExe
                 continue
             if candidate = "rar" && !this.winrarExe && !this.unrarExe
@@ -3186,6 +3220,14 @@ class SmartZip
         {
             if !line
                 continue
+            ;bsdtar 会还原符号链接/硬链接，后续条目可以借链接写出临时目录；直接拒绝。
+            mode := SubStr(line, 1, 1)
+            if (mode = "l" || mode = "h")
+            {
+                this.unsafeArchive := true
+                this.failReason := "bsdtar 压缩包含链接条目，已跳过（防止写出临时目录）"
+                return false
+            }
             if RegExMatch(line, "^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s+.*?\s+\d{2}:\d{2}\s+(.*)$", &m)
             {
                 size := Integer(m[1])
@@ -3197,7 +3239,7 @@ class SmartZip
                     first := name
             }
         }
-        if !first
+        if !first || SubStr(first, 1, 1) = "-"
             return false
 
         pwds := []
@@ -3297,6 +3339,21 @@ class SmartZip
         if !cancelled
             try ProcessWaitClose(pid, 1800)
         try pg.Destroy()
+
+        ;双保险：即使 bsdtar 版本没有在列表里暴露链接，也不接受解压出的 reparse point。
+        if !cancelled && DirExist(tmpDir)
+        {
+            loop files tmpDir "\*.*", "RDF"
+            {
+                if InStr(A_LoopFileAttrib, "L")
+                {
+                    this.unsafeArchive := true
+                    this.failReason := "bsdtar 解压出链接条目，已拒绝"
+                    try DirDelete(tmpDir, 1)
+                    return false
+                }
+            }
+        }
 
         if this.DirSize(tmpDir) > 0 && !cancelled
         {
@@ -4791,6 +4848,7 @@ class SmartZip
         for file in this.arr
         {
             job := this.NewTask("x", [file], "排队中")
+            job.controllable := true
             work := { entry: job, pid: 0, report: "" }
             if this.commandReportPath
             {
@@ -5902,7 +5960,7 @@ class SmartZip
         pid := DllCall("GetCurrentProcessId", "UInt")
         DllCall("GetSystemTimePreciseAsFileTime", "Int64*", &order := 0)
         return { id: SubStr(StrGet(id, "UTF-16"), 2, 36), owner: pid, token: this.TaskProcessToken(pid),
-            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: sources[1], action: action,
+            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: sources[1], action: action, controllable: this.queuedTaskId != "",
             codePage: SubStr(this.codePage, 7), options: this.commandOptions.args, sources: sources, outputs: [], result: result,
             order: order, files: 0, size: 0, steps: [], passwordUsed: false, password: "", passwordMode: "" }
     }
@@ -6284,6 +6342,7 @@ class SmartZip
             else
             {
                 this.liveOwners[entry.owner] := entry.token
+                entry.live := true
                 key := (entry.result = "排队中" ? "1" : "0") "|" entry.order "|" entry.id
                 order .= key "`n"
                 live[key] := entry
@@ -6387,6 +6446,107 @@ class SmartZip
     {
         return entry.sources.Length && (entry.result = "失败" || entry.result = "部分成功"
             || entry.result = "已取消" || entry.result = "已中断")
+    }
+
+    CanControlTask(entry)
+    {
+        return entry.HasProp("live") && entry.live && entry.result != "排队中" && entry.HasProp("controllable") && entry.controllable
+    }
+
+    TaskProcessList()
+    {
+        list := []
+        try
+        {
+            for proc in ComObjGet("winmgmts:").ExecQuery("Select ProcessId,ParentProcessId,CommandLine from Win32_Process")
+                list.Push({ pid: proc.ProcessId, parent: proc.ParentProcessId, cmd: proc.CommandLine })
+        }
+        return list
+    }
+
+    TaskProcessIds(id)
+    {
+        pids := []
+        if !id
+            return pids
+        for proc in this.TaskProcessList()
+            if proc.cmd && InStr(proc.cmd, "--sz-task=" id)
+                pids.Push(proc.pid)
+        return pids
+    }
+
+    TaskTreeIds(pids)
+    {
+        all := Map()
+        for pid in pids
+            all[pid] := true
+        if !all.Count
+            return []
+        procs := this.TaskProcessList()
+        changed := true
+        while changed
+        {
+            changed := false
+            for proc in procs
+                if all.Has(proc.parent) && !all.Has(proc.pid)
+                {
+                    all[proc.pid] := true
+                    changed := true
+                }
+        }
+        result := []
+        for pid, _ in all
+            result.Push(pid)
+        return result
+    }
+
+    SuspendTaskTree(pids, suspend)
+    {
+        for pid in pids
+        {
+            handle := DllCall("OpenProcess", "UInt", 0x0800, "Int", false, "UInt", pid, "Ptr")
+            if !handle
+                continue
+            try DllCall("ntdll\Nt" (suspend ? "Suspend" : "Resume") "Process", "Ptr", handle)
+            DllCall("CloseHandle", "Ptr", handle)
+        }
+    }
+
+    PauseTask(entry)
+    {
+        pids := this.TaskProcessIds(entry.id)
+        if !pids.Length
+        {
+            try this.settingsPanel.Send("status", "任务进程已结束。")
+            return
+        }
+        this.SuspendTaskTree(this.TaskTreeIds(pids), true)
+        this.pausedTasks[entry.id] := true
+        try this.settingsPanel.Send("status", "已暂停任务；点「继续」恢复。")
+        try this.settingsPanel.RenderLog()
+    }
+
+    ResumeTask(entry)
+    {
+        pids := this.TaskProcessIds(entry.id)
+        this.SuspendTaskTree(this.TaskTreeIds(pids), false)
+        this.pausedTasks.Delete(entry.id)
+        try this.settingsPanel.Send("status", "已继续任务。")
+        try this.settingsPanel.RenderLog()
+    }
+
+    CancelTask(entry)
+    {
+        pids := this.TaskProcessIds(entry.id)
+        if !pids.Length
+        {
+            try this.settingsPanel.Send("status", "任务进程已结束，无需取消。")
+            return
+        }
+        for pid in this.TaskTreeIds(pids)
+            try RunWait('taskkill /T /F /PID ' pid, , "Hide")
+        this.pausedTasks.Delete(entry.id)
+        try this.settingsPanel.Send("status", "已取消任务，已写入的文件会保留。")
     }
 
     IsTaskPath(path) => path ~= 'i)^(?:[a-z]:\\|\\\\)[^"`r`n]*$'
@@ -6537,6 +6697,8 @@ class SmartZip
             text .= "  任务: " entry.id " " entry.action "`n"
             if entry.result = "进行中" || entry.result = "排队中"
                 text .= "  进程: " entry.owner " " entry.token "`n  顺序: " entry.order "`n"
+            if entry.controllable
+                text .= "  可控: 1`n"
             if entry.codePage
                 text .= "  代码页: " entry.codePage "`n"
             if entry.passwordUsed
@@ -6567,6 +6729,7 @@ class SmartZip
         lines := StrSplit(block, "`n", "`r")
         entry := { time: "-", file: "（无法解析的记录）", result: "", action: "", id: "", key: "",
             codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [],
+            controllable: false,
             passwordUsed: false, password: "", passwordMode: "" }
         if RegExMatch(lines[1], "^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*(.*)$", &m)
         {
@@ -6589,6 +6752,8 @@ class SmartZip
                     entry.owner := Integer(field[1]), entry.token := Integer(field[2])
                 else if entry.id && RegExMatch(line, "^  顺序: (\d+)$", &field)
                     entry.order := Integer(field[1])
+                else if entry.id && RegExMatch(line, "^  可控: 1$")
+                    entry.controllable := true
                 else if entry.id && RegExMatch(line, "^  代码页: (\d+)$", &field)
                     entry.codePage := field[1]
                 else if entry.id && RegExMatch(line, '^  参数: (--[a-z-]+=[^"\x00-\x1F]+)$', &field)
@@ -6666,7 +6831,7 @@ class ini
             extractToSameNameFolder: [0, "set"],
             delSource: [0, "set"],
             delWhenHasPass: [0, "set"],
-            successPercent: [0, "set"],
+            successPercent: [90, "set"],
             extractPrecheck: [1, "set"],
             logLevel: [0, "set"],
             nesting: [0, "set"],
@@ -7045,7 +7210,10 @@ CleanOldBackups()
         {
             if !RegExMatch(A_LoopFileName, "i)" pattern)
                 continue
-            arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M") })
+            try time := FileGetTime(A_LoopFilePath, "M")
+            catch
+                continue
+            arr.Push({ path: A_LoopFilePath, time: time })
         }
         if (arr.Length <= 3)
             continue
@@ -7868,6 +8036,8 @@ IniCreate()
     {
         if ini.Read("resultNotify", , "set") = ""
             ini.setWrite("resultNotify", 1)
+        if ini.Read("successPercent", , "set") = ""
+            ini.setWrite("successPercent", 90)
         if ini.Read("openFolderAfter", , "set") = ""
             ini.setWrite("openFolderAfter", 0)
         if ini.Read("autoUpdate", , "set") = ""

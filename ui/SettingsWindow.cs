@@ -69,6 +69,8 @@ namespace SmartZip.Settings
         private TextBlock taskEmpty;
         private Button showPassword;
         private Button retryTask;
+        private Button pauseTask;
+        private Button cancelTask;
         private Button openOutput;
         private Button copyTaskPath;
         private string detailKey;
@@ -583,6 +585,9 @@ namespace SmartZip.Settings
                 if (row != null)
                     SendAfterSaving("retry-task", row.Key);
             }, "使用当前设置重新运行此任务");
+            pauseTask = Button("暂停", PauseSelectedTask, "暂停或继续这个正在运行的任务");
+            cancelTask = Button("取消任务", CancelSelectedTask, "结束这个正在运行的任务；已写出的文件会保留");
+            pauseTask.Visibility = cancelTask.Visibility = Visibility.Collapsed;
             openOutput = Button("打开产物", OpenTaskOutput, "打开文件夹，或用默认应用打开文件");
             copyTaskPath = Button("复制路径", () =>
             {
@@ -595,7 +600,7 @@ namespace SmartZip.Settings
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 0, SystemParameters.VerticalScrollBarWidth, 0)
             };
-            foreach (var button in new[] { showPassword, retryTask, openOutput, copyTaskPath })
+            foreach (var button in new[] { showPassword, retryTask, pauseTask, cancelTask, openOutput, copyTaskPath })
             {
                 button.MinHeight = 28;
                 button.FontSize = 13;
@@ -1148,12 +1153,13 @@ namespace SmartZip.Settings
             taskSnapshot = data.Skip(2).ToArray();
             var selected = logTable.SelectedItem as LogRow;
             var rows = new List<LogRow>();
-            for (int i = 2; i + 6 < data.Length; i += 7)
+            for (int i = 2; i + 8 < data.Length; i += 9)
             {
                 int sourceCount = int.Parse(data[i + 5], CultureInfo.InvariantCulture);
                 rows.Add(new LogRow { Key = data[i], Time = data[i + 1], Source = data[i + 2],
                     File = sourceCount > 1 ? data[i + 2] + " 等 " + sourceCount + " 项" : data[i + 2],
-                    Action = data[i + 3], Result = data[i + 4], CanCopy = sourceCount > 0, CanRetry = data[i + 6] == "1" });
+                    Action = data[i + 3], Result = data[i + 4], CanCopy = sourceCount > 0, CanRetry = data[i + 6] == "1",
+                    CanControl = data[i + 7] == "1", Paused = data[i + 8] == "1" });
             }
             var view = CollectionViewSource.GetDefaultView(rows);
             var oldView = logTable.ItemsSource as ICollectionView;
@@ -1194,6 +1200,10 @@ namespace SmartZip.Settings
             detailCard.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
             retryTask.IsEnabled = row != null && row.CanRetry;
             copyTaskPath.IsEnabled = row != null && row.CanCopy;
+            bool canControl = row != null && row.CanControl;
+            pauseTask.Visibility = cancelTask.Visibility = canControl ? Visibility.Visible : Visibility.Collapsed;
+            pauseTask.IsEnabled = cancelTask.IsEnabled = canControl;
+            pauseTask.Content = row != null && row.Paused ? "继续" : "暂停";
             string key = row == null ? null : row.Key;
             if (detailKey != key)
             {
@@ -1207,6 +1217,27 @@ namespace SmartZip.Settings
             }
             if (row != null)
                 Send("detail", logGeneration, row.Key);
+        }
+
+        private void PauseSelectedTask()
+        {
+            var row = logTable.SelectedItem as LogRow;
+            if (row == null || !row.CanControl)
+                return;
+            Send(row.Paused ? "resume-task" : "pause-task", row.Key);
+            SetStatus(row.Paused ? "正在继续任务…" : "正在暂停任务…");
+        }
+
+        private void CancelSelectedTask()
+        {
+            var row = logTable.SelectedItem as LogRow;
+            if (row == null || !row.CanControl)
+                return;
+            if (MessageBox.Show(this, "取消会结束这个任务，已经写出的文件会保留。继续吗？",
+                "SmartZip - 取消任务", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+            Send("cancel-task", row.Key);
+            SetStatus("正在取消任务…");
         }
 
         private void ShowTaskPassword()
@@ -1270,6 +1301,8 @@ namespace SmartZip.Settings
             internal string Source;
             internal bool CanRetry;
             internal bool CanCopy;
+            internal bool CanControl;
+            internal bool Paused;
             public string Time { get; set; }
             public string File { get; set; }
             public string Action { get; set; }
