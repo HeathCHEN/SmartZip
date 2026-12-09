@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$Check,
     [string]$CurrentVersion = "",
@@ -7,7 +7,10 @@ param(
     [string]$Url = "",
     [string]$Version = "",
     [string]$InstallDir = "",
-    [int]$WaitPid = 0
+    [string]$Digest = "",
+    [int]$WaitPid = 0,
+    [switch]$Rollback,
+    [string]$BackupDir = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +22,7 @@ function Write-Result {
         [string]$Version = "",
         [string]$Url = "",
         [string]$Name = "",
+        [string]$Digest = "",
         [string]$Message = ""
     )
     $lines = @(
@@ -26,6 +30,7 @@ function Write-Result {
         "VERSION=$Version",
         "URL=$Url",
         "NAME=$Name",
+        "DIGEST=$Digest",
         "MESSAGE=$Message"
     )
     if ($ResultFile) {
@@ -56,6 +61,7 @@ if ($Check) {
     $latest = ""
     $downloadUrl = ""
     $assetName = ""
+    $assetDigest = ""
     try {
         $headers = @{
             'User-Agent' = 'SmartZip-Updater'
@@ -70,6 +76,7 @@ if ($Check) {
         if (-not $asset) { throw 'latest release has no zip asset' }
         $downloadUrl = $asset.browser_download_url
         $assetName = $asset.name
+        $assetDigest = [string]$asset.digest
     } catch {
         $apiError = $_.Exception.Message
         try {
@@ -86,14 +93,14 @@ if ($Check) {
     $isNew = $true
     try { $isNew = ([version]$latest -gt [version]$CurrentVersion) } catch { $isNew = $true }
     if ($isNew) {
-        Write-Result -Status 'update' -Version $latest -Url $downloadUrl -Name $assetName
+        Write-Result -Status 'update' -Version $latest -Url $downloadUrl -Name $assetName -Digest $assetDigest
     } else {
         Write-Result -Status 'latest' -Version $latest
     }
     exit 0
 }
 
-if (-not $Url) {
+if (-not $Url -and -not $Rollback) {
     exit 2
 }
 
@@ -115,6 +122,100 @@ function Copy-PackageItem {
         }
     } else {
         Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    }
+}
+
+if ($Rollback) {
+    $mutex = $null
+    try {
+        $mutex = New-Object System.Threading.Mutex($false, 'Global\SmartZipUpdate')
+        if (-not $mutex.WaitOne(0)) {
+            Write-UpdateLog '另一个更新进程正在运行，回滚已取消'
+            exit 3
+        }
+    } catch {
+        $mutex = $null
+    }
+
+    $exePath = Join-Path $InstallDir 'SmartZip.exe'
+    $settingsExePath = Join-Path $InstallDir 'SmartZip.Settings.exe'
+    $rollbackLock = $null
+    try {
+        if (-not $InstallDir -or -not (Test-Path -LiteralPath $InstallDir)) {
+            throw "安装目录不存在: $InstallDir"
+        }
+        if (-not $BackupDir -or -not (Test-Path -LiteralPath $BackupDir)) {
+            throw '没有可用的更新备份'
+        }
+        $oldExe = Join-Path $BackupDir 'SmartZip.exe.old'
+        if (-not (Test-Path -LiteralPath $oldExe)) {
+            throw '备份中缺少 SmartZip.exe.old'
+        }
+        $rollbackLock = Join-Path $InstallDir '.smartzip_updating'
+        try { Set-Content -LiteralPath $rollbackLock -Value ("pid=$PID" + [Environment]::NewLine + "rollback=1") -Encoding UTF8 } catch {}
+        Write-UpdateLog "开始回滚：$BackupDir"
+
+        if ($WaitPid -gt 0) {
+            try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction Stop }
+            catch { Start-Sleep -Seconds 1 }
+        }
+
+        # 等同一安装目录下的 SmartZip 进程退出，避免覆盖正在使用的程序文件
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-Date) -lt $deadline) {
+            $running = @(Get-Process -Name 'SmartZip', 'SmartZip.Settings' -ErrorAction SilentlyContinue | Where-Object {
+                try { $_.Path -and ($_.Path -ieq $exePath -or $_.Path -ieq $settingsExePath) } catch { $false }
+            })
+            if ($running.Count -eq 0) { break }
+            Start-Sleep -Milliseconds 500
+        }
+
+        $pending = @()
+        $pending += ,@($oldExe, $exePath)
+        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe')) {
+            $source = Join-Path $BackupDir $name
+            if (Test-Path -LiteralPath $source) {
+                $pending += ,@($source, (Join-Path $InstallDir $name))
+            }
+        }
+        # 先复制成同目录临时文件再替换，避免复制到一半留下损坏的 exe
+        foreach ($pair in $pending) {
+            $source = $pair[0]
+            $target = $pair[1]
+            $temp = $target + '.rollback'
+            Copy-Item -LiteralPath $source -Destination $temp -Force
+            for ($attempt = 1; $attempt -le 5; $attempt++) {
+                try {
+                    Move-Item -LiteralPath $temp -Destination $target -Force
+                    Write-UpdateLog ('已恢复 ' + (Split-Path -Leaf $target))
+                    break
+                } catch {
+                    if ($attempt -eq 5) { throw }
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+        }
+        # 保留新版本的 Update.ps1，下一次仍可用它升级或再次回滚
+        Remove-Item -LiteralPath (Join-Path $InstallDir '.smartzip_update_failed') -Force -ErrorAction SilentlyContinue
+        Write-UpdateLog '回滚完成'
+        if ($rollbackLock) { Remove-Item -LiteralPath $rollbackLock -Force -ErrorAction SilentlyContinue; $rollbackLock = $null }
+        Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
+        exit 0
+    } catch {
+        Write-UpdateLog ("回滚失败: " + $_.Exception.Message)
+        if ($rollbackLock) { Remove-Item -LiteralPath $rollbackLock -Force -ErrorAction SilentlyContinue; $rollbackLock = $null }
+        if ($exePath -and (Test-Path -LiteralPath $exePath)) {
+            Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
+        }
+        exit 1
+    } finally {
+        if ($rollbackLock) {
+            try { Remove-Item -LiteralPath $rollbackLock -Force -ErrorAction SilentlyContinue } catch {}
+        }
+        if ($mutex) {
+            try { $mutex.ReleaseMutex() } catch {}
+            try { $mutex.Dispose() } catch {}
+        }
     }
 }
 
@@ -211,6 +312,7 @@ try {
     $mutex = $null
 }
 
+$backup = $null
 try {
     if (-not $InstallDir -or -not (Test-Path -LiteralPath $InstallDir)) {
         throw "安装目录不存在: $InstallDir"
@@ -293,6 +395,25 @@ try {
         Set-UpdateUi $ui '正在下载更新包...' 'Marquee'
         Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
     }
+    if (-not $Digest) {
+        throw '更新包缺少 SHA-256 校验值，已中止更新'
+    }
+    $expectedHash = $Digest.Trim()
+    if ($expectedHash -match '^sha256:') { $expectedHash = $expectedHash.Substring(7) }
+    $expectedHash = $expectedHash.ToLowerInvariant()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [System.IO.File]::OpenRead($zip)
+    try {
+        $actualHash = ([BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
+    if ($actualHash -ne $expectedHash) {
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        throw "更新包 SHA-256 校验失败（期望 $expectedHash，实际 $actualHash）"
+    }
+    Write-UpdateLog "下载校验通过：$actualHash"
     Write-UpdateLog '解压更新包'
     Set-UpdateUi $ui '正在解压更新包...' 'Marquee'
     Expand-Archive -LiteralPath $zip -DestinationPath $pkg -Force
@@ -349,17 +470,29 @@ try {
                 }
                 $oldText = if ($oldInfo) { $oldInfo.Version.ToString() } else { '无' }
                 Write-UpdateLog ("更新 7-zip：{0} → {1}（ZS）" -f $oldText, $newInfo.Version)
-                try {
-                    Remove-Item -LiteralPath $installed7 -Recurse -Force
-                } catch {
-                    Write-UpdateLog ('旧 7-zip 正被占用，保留旧版本：' + $_.Exception.Message)
-                    continue
-                }
             }
+            # 先复制到同目录的临时目录，再整体改名替换；失败时恢复旧目录，避免只剩半个 7-zip。
+            $staged7 = $installed7 + '.new'
+            $old7 = $installed7 + '.old'
             try {
-                Copy-PackageItem -Source $item.FullName -Destination $installed7
+                Remove-Item -LiteralPath $staged7, $old7 -Recurse -Force -ErrorAction SilentlyContinue
+                Copy-PackageItem -Source $item.FullName -Destination $staged7
+                if (Test-Path -LiteralPath $installed7) {
+                    Move-Item -LiteralPath $installed7 -Destination $old7 -Force
+                }
+                Move-Item -LiteralPath $staged7 -Destination $installed7 -Force
+                Remove-Item -LiteralPath $old7 -Recurse -Force -ErrorAction SilentlyContinue
             } catch {
-                Write-UpdateLog ('7-zip 更新失败：' + $_.Exception.Message)
+                Write-UpdateLog ('7-zip 更新失败，恢复旧版本：' + $_.Exception.Message)
+                if (Test-Path -LiteralPath $old7) {
+                    try {
+                        if (Test-Path -LiteralPath $installed7) {
+                            Remove-Item -LiteralPath $installed7 -Recurse -Force -ErrorAction SilentlyContinue
+                        }
+                        Move-Item -LiteralPath $old7 -Destination $installed7 -Force
+                    } catch {}
+                }
+                Remove-Item -LiteralPath $staged7 -Recurse -Force -ErrorAction SilentlyContinue
             }
             continue
         }
@@ -397,8 +530,17 @@ try {
     if ($temp -and (Test-Path -LiteralPath $temp)) {
         Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if ($oldExePath -and -not (Test-Path -LiteralPath $exePath) -and (Test-Path -LiteralPath $oldExePath)) {
-        try { Move-Item -LiteralPath $oldExePath -Destination $exePath -Force } catch {}
+    # 更新失败时无条件恢复旧 exe 和其它已备份程序，避免启动到半个新版本。
+    if ($oldExePath -and (Test-Path -LiteralPath $oldExePath)) {
+        try { Copy-Item -LiteralPath $oldExePath -Destination $exePath -Force } catch {}
+    }
+    if ($backup -and (Test-Path -LiteralPath $backup)) {
+        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe')) {
+            $src = Join-Path $backup $name
+            if (Test-Path -LiteralPath $src) {
+                try { Copy-Item -LiteralPath $src -Destination (Join-Path $InstallDir $name) -Force } catch {}
+            }
+        }
     }
     Start-Sleep -Seconds 3
     Close-UpdateUi $ui

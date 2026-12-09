@@ -1,5 +1,13 @@
 Setting()
 {
+    if FileExist(UpdateFailedPath())
+    {
+        failed := ""
+        try failed := Trim(FileRead(UpdateFailedPath(), "UTF-8"))
+        try FileDelete(UpdateFailedPath())
+        MsgBox("上次更新" (failed ? "到 " failed : "") "没有完成，SmartZip 已继续使用当前版本。`n`n可在「关于」页重新检查更新，或用「回滚到上一版本」恢复更新前的程序文件。`n`n详细记录见程序目录的 update.log。",
+            app " - 更新未完成", "Icon!")
+    }
     try
     {
         exe := SettingsPanel.ExecutablePath()
@@ -161,9 +169,9 @@ class SettingsPanel extends SmartZipWindowConnection
     updateRelease := ""
     sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
         "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
-    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName"]
-    menuCommands := ["o", "x", "a", "xc", "", "preview", "t"]
-    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip"]
+    menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName", "unZipToName", "unZipHereName"]
+    menuCommands := ["o", "x", "a", "xc", "", "preview", "t", "xto", "xhere"]
+    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere"]
 
     __New(zip, exe)
     {
@@ -221,6 +229,7 @@ class SettingsPanel extends SmartZipWindowConnection
             case "import": this.ImportPasswords(args[2])
             case "confirm-import": this.FinishImport(args.Has(2) ? args[2] : "skip")
             case "register": this.RegisterMenu(args)
+            case "rollback-update": this.RollbackUpdate()
             case "watch-restart": this.RestartWatcher()
             case "watch-clear": this.ClearWatchState()
             case "open-cache": this.OpenCache()
@@ -311,7 +320,7 @@ class SettingsPanel extends SmartZipWindowConnection
         }
         if useContextDefaults
             for i, key in this.menuKeys
-                contexts[i + 2] := key = "unZipName" || key = "panelName" || key = "previewName" || key = "checkZipName"
+                contexts[i + 2] := key = "unZipName" || key = "unZipToName" || key = "panelName" || key = "previewName" || key = "checkZipName"
         this.Send(contexts*)
         this.Send(shortcuts*)
 
@@ -378,6 +387,59 @@ class SettingsPanel extends SmartZipWindowConnection
         try this.zip.InstallUpdate(release)
         catch as err
             this.SetUpdateStatus("available", release.version, "启动更新失败：" err.Message)
+    }
+
+    RollbackUpdate()
+    {
+        if this.zip.HasProp("isRunning") && this.zip.isRunning
+        {
+            this.Send("status", "请在解压完成后回滚。")
+            return
+        }
+        backup := this.FindUpdateBackup()
+        if !backup
+        {
+            this.Send("status", "没有可回滚的更新备份。")
+            return
+        }
+        if MsgBox("将把程序文件恢复到更新前的备份：`n`n" backup "`n`nSmartZip 会退出，回滚完成后自动重新打开。继续吗？",
+            "SmartZip - 回滚更新", "YN Icon? Default2") != "Yes"
+            return
+        script := A_ScriptDir "\Update.ps1"
+        if !FileExist(script)
+        {
+            this.Send("notice", "未找到 Update.ps1，无法回滚。")
+            return
+        }
+        ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+        if !FileExist(ps)
+            ps := "powershell.exe"
+        cmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' script '" -Rollback -BackupDir "' backup '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
+        try Run(cmd, A_ScriptDir, "Hide")
+        catch as err
+        {
+            this.Send("notice", "启动回滚失败：" err.Message)
+            return
+        }
+        ExitApp(0)
+    }
+
+    FindUpdateBackup()
+    {
+        latest := ""
+        latestTime := ""
+        loop files A_ScriptDir "\backup_update_*", "D"
+        {
+            if !FileExist(A_LoopFileFullPath "\SmartZip.exe.old")
+                continue
+            time := FileGetTime(A_LoopFileFullPath, "M")
+            if !latest || time > latestTime
+            {
+                latest := A_LoopFileFullPath
+                latestTime := time
+            }
+        }
+        return latest
     }
 
     SendMenuLabels()
@@ -487,6 +549,7 @@ class SettingsPanel extends SmartZipWindowConnection
                 catch
                     throw Error("这个文件缺少 SmartZip 的配置项。请选择 SmartZip.ini 或导出的配置备份。")
                 PasswordVault.Parse(ReadTextFileAuto(staged))
+                this.ConfirmImportedToolPaths(staged)
 
                 backupName := "SmartZip-导入前-" FormatTime(, "yyyyMMdd-HHmmss") "-" pid ".ini"
                 FileCopy(ini.path, A_ScriptDir "\" backupName)
@@ -504,6 +567,30 @@ class SettingsPanel extends SmartZipWindowConnection
         }
         else
             this.Send("status", "配置已导出")
+    }
+
+    ;配置导入可能来自别人，工具路径会决定后续执行哪个 exe，必须让用户确认。
+    ConfirmImportedToolPaths(path)
+    {
+        keys := ["zipDir", "bsdtarExe", "winrarDir", "mojibakeExe"]
+        changed := []
+        for key in keys
+        {
+            imported := ""
+            try imported := IniRead(path, "set", key, "")
+            current := ini.Read(key, "", "set")
+            if imported != "" && imported != current
+                changed.Push(key "=" imported)
+        }
+        if !changed.Length
+            return
+        msg := "导入的配置包含程序路径，继续后 SmartZip 可能执行这些位置的文件：`n`n"
+        for item in changed
+            msg .= "  " item "`n"
+        msg .= "`n选择“否”将保留当前程序路径，只导入其余设置。"
+        if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
+            for key in keys
+                try IniWrite(ini.Read(key, "", "set"), path, "set", key)
     }
 
     SaveRuleSection(section, values)

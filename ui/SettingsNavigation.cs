@@ -138,10 +138,10 @@ namespace SmartZip.Settings
             brand.Children.Add(brandTitle);
             title.Children.Add(brand);
 
-            // var search = BuildSettingsSearch();
-            // Grid.SetColumn(search, 1);
-            // WindowChrome.SetIsHitTestVisibleInChrome(search, true);
-            // title.Children.Add(search);
+            var search = BuildSettingsSearch();
+            Grid.SetColumn(search, 1);
+            WindowChrome.SetIsHitTestVisibleInChrome(search, true);
+            title.Children.Add(search);
 
             var commands = new StackPanel { Orientation = Orientation.Horizontal };
             commands.Children.Add(CaptionButton("最小化", "\uE921", () => SystemCommands.MinimizeWindow(this)));
@@ -328,6 +328,10 @@ namespace SmartZip.Settings
             searchResults.MaxHeight = 282;
             searchResults.BorderThickness = new Thickness(0);
             searchResults.Background = Brushes.Transparent;
+            // 结果列表只用来显示和鼠标选择；不要让它夺走搜索框的键盘焦点，
+            // 否则输入第二个字后焦点会跑到列表里，搜索框就再也收不到按键。
+            searchResults.Focusable = false;
+            searchResults.IsTabStop = false;
             AutomationProperties.SetName(searchResults, "设置搜索结果");
             var popupContent = Card(searchResults, "Surface");
             popupContent.SetBinding(FrameworkElement.WidthProperty, new Binding("ActualWidth") { Source = searchFrame });
@@ -352,7 +356,8 @@ namespace SmartZip.Settings
             };
             PreviewMouseDown += (sender, args) =>
             {
-                if (!searchFrame.IsMouseOver)
+                // 点结果列表时不要先把弹层关掉，否则 MouseUp 里的跳转会丢失。
+                if (!searchFrame.IsMouseOver && !searchResults.IsMouseOver)
                     searchPopup.IsOpen = false;
             };
             PreviewKeyDown += (sender, args) =>
@@ -417,6 +422,8 @@ namespace SmartZip.Settings
             else
                 searchResults.SelectedIndex = 0;
             searchPopup.IsOpen = true;
+            if (!settingsSearch.IsKeyboardFocusWithin)
+                settingsSearch.Focus();
         }
 
         private void SearchKeyDown(object sender, KeyEventArgs args)

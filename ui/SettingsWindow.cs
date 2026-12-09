@@ -36,7 +36,9 @@ namespace SmartZip.Settings
             Tuple.Create("指定文件名编码解压", "先选择文件名编码再解压，适合解压后文件名出现乱码的压缩包。"),
             Tuple.Create("打开 SmartZip 设置", "打开此窗口，查看或修改 SmartZip 的设置。"),
             Tuple.Create("解压前预览", "查看文件数、解压后大小、加密状态和目录结构。"),
-            Tuple.Create("检查压缩包", "检查压缩包是否完整、分卷有没有缺卷，并直接指出缺失的分卷文件名。")
+            Tuple.Create("检查压缩包", "检查压缩包是否完整、分卷有没有缺卷，并直接指出缺失的分卷文件名。"),
+            Tuple.Create("解压到…", "先选择目标文件夹，再按当前设置把选中的压缩包解压到那里。"),
+            Tuple.Create("解压到当前位置", "直接解压到压缩包所在文件夹，不再新建同名子文件夹。")
         };
         private readonly Dictionary<string, Button> optionalButtons = new Dictionary<string, Button>();
         private readonly List<SettingsPage> pages = new List<SettingsPage>();
@@ -323,8 +325,6 @@ namespace SmartZip.Settings
                         "将工具命令及其输出写入 SmartZip 文件夹中的 cmdLog.txt。记录可能包含文件路径和解压密码。"),
                     Number("logLevel", "调试日志详细程度", 5,
                         "填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。"),
-                    Check("test", "试用实验功能",
-                        "这是为实验功能预留的开关。当前版本开启后不会改变任务处理方式。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
             AddPage("下载监视", "运行与日志", "\uE896",
                 Section("监视下载文件夹",
@@ -364,6 +364,8 @@ namespace SmartZip.Settings
                     SettingDescription("已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。"),
                     TextField("openZipName", "「用 7-Zip 打开」的菜单名称", "用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
                     TextField("unZipName", "「智能解压」的菜单名称", "用于按 SmartZip 当前设置解压选中的压缩包。"),
+                    TextField("unZipToName", "「解压到…」的菜单名称", "用于先选择目标文件夹，再把选中的压缩包解压到那里。"),
+                    TextField("unZipHereName", "「解压到当前位置」的菜单名称", "用于直接解压到压缩包所在文件夹，不再新建同名子文件夹。"),
                     TextField("checkZipName", "「检查压缩包」的菜单名称", "用于检查压缩包的完整性和分卷，缺卷时在结果里列出缺失的文件名。"),
                     TextField("addZipName", "「创建压缩包」的菜单名称", "用于把选中的文件或文件夹打包。"),
                     TextField("unZipCPName", "「指定文件名编码解压」的菜单名称", "用于先选择文件名编码再解压。"),
@@ -378,13 +380,15 @@ namespace SmartZip.Settings
             linkText.Inlines.Add(link);
             aboutUpdateStatus = Hint("尚未检查更新");
             aboutCheckUpdateButton = Button("检查更新", () => Send("check-update"));
+            var rollbackUpdateButton = Button("回滚到上一版本", () => Send("rollback-update"),
+                "把程序文件恢复到最近一次自动更新前的备份并重新启动。更新失败或新版本有问题时使用；没有备份时会提示。");
             pages.Add(new SettingsPage("新增内容", "", "\uE789", ScrollablePage("新增内容", releaseNotes), true));
             pages.Add(new SettingsPage("关于", "", "\uE946", ScrollablePage("关于",
                 Section("版本", version, buildTime, linkText),
                 Section("更新",
                     Check("autoUpdate", "打开设置时自动检查更新",
                         "打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。"),
-                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton))), true));
+                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton, rollbackUpdateButton))), true));
         }
 
         private static readonly Tuple<string, string>[] ExtractionCommands = {

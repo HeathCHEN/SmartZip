@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.4.0
-;@Ahk2Exe-SetProductVersion 4.11.4
+;@Ahk2Exe-SetFileVersion 4.11.5.0
+;@Ahk2Exe-SetProductVersion 4.11.5
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.4"
+MainVersion := "4.11.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/09 01:55:00"
+buileTime := "2026/12/10 00:41:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -23,6 +23,7 @@ app := "SmartZip"
 ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
 CleanOldBackups()
+CleanupStaleTempDirs()
 RepairPasswordDatabase()
 
 ;目录监视：由设置页或登录启动项拉起同一个程序，进入后台后不再打开设置窗口
@@ -143,7 +144,7 @@ class SmartZip
         if !argsArr.Length
             ExitApp(2)
 
-        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t)$")
+        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere)$")
             this.to := argsArr[1], argsArr.RemoveAt(1)	;根据第一个传入参数决定动作
         else
             this.to := "x"
@@ -191,6 +192,24 @@ class SmartZip
         SetWorkingDir(this.defaultDir := dir)
         if this.defaultDirOverride && DirExist(this.defaultDirOverride)
             SetWorkingDir(this.defaultDir := this.defaultDirOverride)
+
+        ;右键「解压到…」先让用户选目标文件夹；「解压到当前位置」直接解到原包旁边
+        if this.to = "xto"
+        {
+            folder := DirSelect(this.defaultDir, 0, "选择解压到的文件夹")
+            if !folder
+                ExitApp(0)
+            this.commandOptions.values["output"] := folder
+            this.commandOptions.args.Push("--output=" folder)
+            this.to := "x"
+        }
+        else if this.to = "xhere"
+        {
+            this.commandOptions.values["output"] := "source"
+            this.commandOptions.values["layout"] := "direct"
+            this.commandOptions.args.Push("--output=source", "--layout=direct")
+            this.to := "x"
+        }
 
         this.continue := this.guiShow := this.cmdHide := false
         this.pid := this.log := this.testLog := ''
@@ -270,9 +289,9 @@ class SmartZip
         ExitLog(*)
         {
             if this.log
-                FileAppend(this.log "`n", A_ScriptDir "\log.txt", "UTF-8")
+                FileAppend(RedactSecrets(this.log) "`n", A_ScriptDir "\log.txt", "UTF-8")
             if this.testLog
-                FileAppend(this.testLog "`n", A_ScriptDir "\cmdLog.txt", "UTF-8")
+                FileAppend(RedactSecrets(this.testLog) "`n", A_ScriptDir "\cmdLog.txt", "UTF-8")
         }
 
         SetCodePage()
@@ -339,7 +358,7 @@ class SmartZip
         static compression := Map("format", "zip|7z", "level", "", "output", "", "name", "", "result", "")
         static copying := Map("to", "", "result", "")
         static extension := "[a-zA-Z0-9_+\-]{1,24}"
-        allowed := this.to = "x" ? extraction : this.to = "a" ? compression : this.to = "copy" ? copying
+        allowed := (this.to = "x" || this.to = "xto" || this.to = "xhere") ? extraction : this.to = "a" ? compression : this.to = "copy" ? copying
             : this.to = "preview" ? Map("code-page", "")
             : this.to = "t" ? Map("result", "", "notify", "on|off") : Map()
         options := this.commandOptions
@@ -567,6 +586,25 @@ class SmartZip
             ExitApp(commandExit)
     }
 
+    ;解压临时目录放在当前用户的 %TEMP% 下，并先建一个随机父目录，
+    ;让 7-Zip 创建的子目录继承“仅当前用户可访问”的 ACL，避免 C:\SZ_ 的跨用户读写问题。
+    CreateExtractionTempRoot()
+    {
+        base := RTrim(A_Temp, "\")
+        if !base
+            return ""
+        loop 20
+        {
+            root := base "\SmartZip-" A_TickCount "-" Random(100000, 999999)
+            try DirCreate(root)
+            catch
+                continue
+            if DirExist(root)
+                return root
+        }
+        return ""
+    }
+
     ScheduleSourceDelete(path, pass, part, isNested)
     {
         if isNested || part != -1
@@ -599,7 +637,16 @@ class SmartZip
             if !loopPath
                 this.index := A_Index
 
-            this.temp := tmpDir := "C:\SZ_" A_Now "_" DllCall("GetCurrentProcessId") "_" A_TickCount
+            tmpRoot := this.CreateExtractionTempRoot()
+            if !tmpRoot
+            {
+                this.AddFailure(i, "无法创建临时解压目录")
+                continue
+            }
+            this.temp := tmpRoot
+            tmpDir := tmpRoot "\x"
+            try
+            {
             count := 0
 
             this.currentSize := FileGetSize(i)
@@ -753,6 +800,12 @@ class SmartZip
                     UnZipNesting(A_LoopFileFullPath, A_LoopFileExt)
             if !loopPath
                 this.CopyOutputs()
+            }
+            finally
+            {
+                if tmpRoot
+                    try DirDelete(tmpRoot, 1)
+            }
         }
 
         if loopPath
@@ -836,7 +889,7 @@ class SmartZip
                 {
                     this.isFile := this.isCmdReturn := false
                     this.needPass := 4
-                    cmdArgs := '"' this.7z '" l -slt -bsp1  "' path '"'
+                    cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg(path)
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmdArgs '`n'
                     this.RunCmd(cmdArgs, , CheckEncrypted)
@@ -864,7 +917,7 @@ class SmartZip
                                     this.PassGuiUpdate(idx, total, "7-Zip")
                                     this.isFile := this.isCmdReturn := false
                                     this.needPass := 5
-                                    cmdArgs := '"' this.7z '" l -slt -bsp1 -p"' n '" "' path '"'
+                                    cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
                                     this.RunCmd(cmdArgs, , CheckEncrypted)
                                     if this.cmdLog
                                         this.testLog .= '`n#####`n' cmdArgs '`n'
@@ -873,7 +926,7 @@ class SmartZip
                                         this.error := 0
                                         matchedPassword := this.AddPass(n, loopPath != "")
                                         this.taskPassword := matchedPassword
-                                        pass := ' -p"' matchedPassword '"'
+                                        pass := " " QuoteArg("-p" matchedPassword)
                                         this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
                                         this.PassGuiClose()
                                         break 2
@@ -883,7 +936,7 @@ class SmartZip
                             this.PassGuiClose()
                         }
                         case 3:
-                            if this.TryWinRAR(path, tmpDir, pass, &extractedPassword)
+                            if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
                             {
                                 FallbackSuccess()
                                 return
@@ -905,7 +958,7 @@ class SmartZip
                 if probe.continue
                 {
                     this.continue := true
-                    if this.TryWinRAR(path, tmpDir, pass, &extractedPassword)
+                    if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
                     {
                         FallbackSuccess()
                         return
@@ -922,7 +975,7 @@ class SmartZip
                 {
                     matchedPassword := this.AddPass(probe.password, loopPath != "")
                     this.taskPassword := matchedPassword
-                    pass := ' -p"' matchedPassword '"'
+                    pass := " " QuoteArg("-p" matchedPassword)
                     this.AddStep("密码匹配: 7-Zip")
                 }
                 else if probe.reason
@@ -935,7 +988,7 @@ class SmartZip
 
             if !this.needPass || !this.error	;密码正确或无需密码
             {
-                this.Run7z(hideBool, 'x', path, '" -aou -o' tmpDir pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
+                this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
 
                 if IsSuccess()
                 {
@@ -947,17 +1000,26 @@ class SmartZip
                     else
                         this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
                 }
-                else if this.TryWinRAR(path, tmpDir, pass, &extractedPassword)
+                else if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
                 {
                     FallbackSuccess()
                     return
                 }
             } else
             {
+                ;命令行/后台任务不能弹 7zG 的密码输入框，否则会无限等待。
+                silentMode := this.worker || this.commandReportPath || this.childReportPath
+                    || this.commandOptions.values.Get("notify", "") = "off"
+                if silentMode
+                {
+                    if !this.failReason
+                        this.failReason := "压缩包已加密，密码库中没有可用密码"
+                    return
+                }
                 this.tryPasssword := ""
                 if this.autoAddPass || (this.resultNotify && !this.worker)
                     SetTimer(TrackPass, 10)
-                try this.Run7z(false, 'x', path, '" -aou -o' tmpDir this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
+                try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
                 finally
                     SetTimer(TrackPass, 0), ToolTip()
 
@@ -965,7 +1027,7 @@ class SmartZip
                 {
                     this.error := true
                     this.AddStep("验证手动输入的密码")
-                    this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' this.tryPasssword '"')
+                    this.CheckCMD(, QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" this.tryPasssword))
                     if !this.error
                         matchedPassword := this.AddPass(this.tryPasssword, loopPath != "")
                 }
@@ -986,7 +1048,7 @@ class SmartZip
                     else if this.delSource || this.delWhenHasPass
                         this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
                 }
-                else if !success && this.TryWinRAR(path, tmpDir, pass, &extractedPassword)
+                else if !success && this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
                 {
                     FallbackSuccess()
                     return
@@ -1317,12 +1379,9 @@ class SmartZip
     RunArchiveTest(path, password)
     {
         this.testOutput := ""
-        args := '"' this.7z '" t -bsp1 -p'
-        if password != ""
-            args .= '"' password '"'
-        args .= ' "' path '"'
+        cmd := QuoteArg(this.7z) " t -bsp1 " (password != "" ? QuoteArg("-p" password) : "") " " QuoteArg(path)
         this.AddStep("7-Zip 测试: " (password != "" ? "使用密码库中的密码" : "无密码"))
-        this.RunCmd(args, "CP0", (num, line) => this.CollectTestLine(line))
+        this.RunCmd(cmd, "CP0", (num, line) => this.CollectTestLine(line))
         return this.AnalyzeTestOutput(this.testOutput, this.cmdExitCode)
     }
 
@@ -2616,7 +2675,7 @@ class SmartZip
                         exhausted := true
                         break
                     }
-                    cmd := '"' this.7z '" t -bsp1 "' path '" -p"' pass '"'
+                    cmd := QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" pass)
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmd '`n'
                     seq++
@@ -2722,7 +2781,7 @@ class SmartZip
         for entry in list
         {
             p := IsObject(entry) ? entry.pass : entry
-            this.CheckCMD(, '"' this.7z '" t -bsp1 "' path '" -p"' p '"')
+            this.CheckCMD(, QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" p))
             if this.continue
             {
                 result.continue := true
@@ -2759,7 +2818,7 @@ class SmartZip
 
         ;取第一个文件名，用 UnRAR p 只解出这一个文件验密码，避免每个密码都整包解压
         lines := []
-        try this.RunCmd('"' this.unrarExe '" lb "' linkPath '"', "CP0", (n, line) => lines.Push(line))
+        try this.RunCmd(QuoteArg(this.unrarExe) " lb " QuoteArg(linkPath), "CP0", (n, line) => lines.Push(line))
         first := ""
         for line in lines
         {
@@ -2785,8 +2844,9 @@ class SmartZip
         {
             pwdIdx += 1
             this.PassGuiUpdate(pwdIdx, totalPwd, "UnRAR")
-            cmd := 'cmd /c ""' this.unrarExe '" p -inul -p"' pwd '" "' linkPath '" "' first '" >NUL 2>NUL"'
-            code := RunWait(cmd, dir, "Hide")
+            ; 条目名和密码都可能来自不可信压缩包/密码库，绝不能拼进 cmd.exe；直接启动 UnRAR。
+            cmd := QuoteArg(this.unrarExe) " p -inul " QuoteArg("-p" pwd) " " QuoteArg(linkPath) " " QuoteArg(first)
+            code := this.RunQuiet(cmd)
             if (code = 0)
             {
                 found := pwd
@@ -2803,7 +2863,7 @@ class SmartZip
             try DirDelete(tmpDir, 1)
             try DirCreate(tmpDir)
             pid := 0
-            try Run('"' this.unrarExe '" x -o+ -y -p"' found '" "' linkPath '" "' tmpDir '\"', dir, "Hide", &pid)
+            try Run(QuoteArg(this.unrarExe) " x -o+ -y " QuoteArg("-p" found) " " QuoteArg(linkPath) " " QuoteArg(tmpDir), dir, "Hide", &pid)
             if pid
             {
                 try ProcessWaitClose(pid, 1800)
@@ -2815,9 +2875,9 @@ class SmartZip
                 extractedPassword := found
                 if this.resultNotify && !this.worker && this.needPass = 3
                 {
-                    cmd := 'cmd /d /c ""' this.unrarExe '" p -inul -p- "' linkPath '" "' first '" >NUL 2>NUL"'
+                    cmd := QuoteArg(this.unrarExe) " p -inul " QuoteArg("-p-") " " QuoteArg(linkPath) " " QuoteArg(first)
                     try
-                        if RunWait(cmd, dir, "Hide") = 0
+                        if this.RunQuiet(cmd) = 0
                             extractedPassword := ""
                 }
                 try DirDelete(linkDir, 1)
@@ -2834,9 +2894,12 @@ class SmartZip
         return false
     }
 
-    TryWinRAR(path, tmpDir, pass, &extractedPassword)
+    TryWinRAR(path, tmpDir, pass, &extractedPassword, knownPassword := "")
     {
-        if this.TryBsdtar(path, tmpDir, pass, &extractedPassword)
+        passPwd := knownPassword
+        if passPwd = "" && RegExMatch(pass, '-p"((?:[^"\\]|\\.)*)"', &m)
+            passPwd := m[1]
+        if this.TryBsdtar(path, tmpDir, pass, &extractedPassword, passPwd)
             return true
         if !this.winrarFallback
             return false
@@ -2883,10 +2946,6 @@ class SmartZip
                     candidates.Push(v)
             }
         }
-
-        passPwd := ""
-        if RegExMatch(pass, '-p"(.*)"', &m)
-            passPwd := m[1]
 
         pwds := []
         seen := Map()
@@ -2968,8 +3027,8 @@ class SmartZip
 
                 cmd := baseCmd
                 if pwd
-                    cmd .= ' -p"' pwd '"'
-                cmd .= ' "' linkPath '" "' tmpDir '\"'
+                    cmd .= " " QuoteArg("-p" pwd)
+                cmd .= " " QuoteArg(linkPath) " " QuoteArg(tmpDir)
 
                 pid := 0
                 try
@@ -3026,7 +3085,7 @@ class SmartZip
         return false
     }
 
-    TryBsdtar(path, tmpDir, pass, &extractedPassword)
+    TryBsdtar(path, tmpDir, pass, &extractedPassword, knownPassword := "")
     {
         if !this.bsdtarFallback || !this.bsdtarExe || !FileExist(this.bsdtarExe)
             return false
@@ -3042,7 +3101,7 @@ class SmartZip
 
         lines := []
         try
-            this.RunCmd('"' this.bsdtarExe '" -tvf "' path '"', "CP0", (num, line) => lines.Push(line))
+            this.RunCmd(QuoteArg(this.bsdtarExe) " -tvf " QuoteArg(path), "CP0", (num, line) => lines.Push(line))
         catch
             return false
 
@@ -3076,8 +3135,8 @@ class SmartZip
                 pwds.Push(p)
             }
         }
-        passPwd := ""
-        if RegExMatch(pass, '-p"(.*)"', &m)
+        passPwd := knownPassword
+        if passPwd = "" && RegExMatch(pass, '-p"((?:[^"\\]|\\.)*)"', &m)
             passPwd := m[1]
         addPwd(passPwd)
         this.EnsureTaskPasswordLibrary()
@@ -3107,8 +3166,9 @@ class SmartZip
             txt.Value := "正在试第 " idx " / " pwds.Length " 个密码（引擎：bsdtar）"
             bar.Value := Round((idx - 1) / pwds.Length * 100)
             Sleep(30)
-            cmd := 'cmd /c ""' this.bsdtarExe '" --passphrase "' pwd '" -xOf "' path '" "' first '" >NUL 2>NUL"'
-            code := RunWait(cmd, , "Hide")
+            ; 条目名/密码不经过 cmd.exe，避免引号和 & 被解释成命令。
+            cmd := QuoteArg(this.bsdtarExe) " --passphrase " QuoteArg(pwd) " -xOf " QuoteArg(path) " " QuoteArg(first)
+            code := this.RunQuiet(cmd)
             if (code = 0)
             {
                 found := pwd
@@ -3138,7 +3198,7 @@ class SmartZip
         this.AddStep("bsdtar: 解压 -> " tmpDir)
         pid := 0
         try
-            Run('"' this.bsdtarExe '" --passphrase "' found '" -xf "' path '" -C "' tmpDir '"', , "Hide", &pid)
+            Run(QuoteArg(this.bsdtarExe) " --passphrase " QuoteArg(found) " -xf " QuoteArg(path) " -C " QuoteArg(tmpDir), , "Hide", &pid)
         catch
             pid := 0
         if !pid
@@ -3173,9 +3233,9 @@ class SmartZip
             if this.resultNotify && !this.worker && this.needPass = 3
             {
                 ; 7-Zip 无法探测时，确认 bsdtar 测试的条目确实需要密码。
-                cmd := 'cmd /d /c ""' this.bsdtarExe '" -xOf "' path '" "' first '" <NUL >NUL 2>NUL"'
+                cmd := QuoteArg(this.bsdtarExe) " -xOf " QuoteArg(path) " " QuoteArg(first)
                 try
-                    if RunWait(cmd, , "Hide") = 0
+                    if this.RunQuiet(cmd) = 0
                         extractedPassword := ""
             }
             return true
@@ -3616,7 +3676,7 @@ class SmartZip
         finally
             try FileDelete(resultFile)
 
-        status := "", latest := "", url := "", message := ""
+        status := "", latest := "", url := "", digest := "", message := ""
         for line in StrSplit(text, "`n", "`r")
         {
             p := InStr(line, "=")
@@ -3629,19 +3689,23 @@ class SmartZip
                 latest := value
             else if key = "URL"
                 url := value
+            else if key = "DIGEST"
+                digest := value
             else if key = "MESSAGE"
                 message := value
         }
 
         if status = "latest" && latest
-            return {version: latest, url: ""}
+            return {version: latest, url: "", digest: ""}
         if status != "update"
             throw Error(message ? message : "未收到有效的版本检查结果。")
         if !latest
             throw Error("发布页缺少版本号。")
         if !url
             throw Error("版本 " latest " 缺少可下载的更新包。")
-        return {version: latest, url: url}
+        if !digest
+            throw Error("发布页未提供更新包 SHA-256 校验值，已中止自动更新。请稍后重试或手动下载。")
+        return {version: latest, url: url, digest: digest}
     }
 
     InstallUpdate(release)
@@ -3654,7 +3718,7 @@ class SmartZip
         ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
         if !FileExist(ps)
             ps := "powershell.exe"
-        upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' release.url '" -Version "' release.version '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
+        upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' release.url '" -Version "' release.version '" -Digest "' release.digest '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
         lockFile := UpdateLockPath()
         try FileDelete(UpdateFailedPath())
         try FileDelete(lockFile)
@@ -4034,6 +4098,22 @@ class SmartZip
         if !pending.Length
             return
 
+        ; 本地复制也不能跟随符号链接/联接点，否则可能把目标外的文件复制出去。
+        filtered := []
+        for src in pending
+        {
+            if InStr(FileGetAttrib(src), "L")
+            {
+                this.copyFailed := true
+                this.AddFailure(src, "复制源包含重解析点，已跳过")
+            }
+            else
+                filtered.Push(src)
+        }
+        pending := filtered
+        if !pending.Length
+            return
+
         ; 只有顶层结果全都像压缩包，或只有一个顶层结果且它是压缩包时，才确认
         archiveLike := this.to = "copy" ? [] : this.ArchiveLikeOutputs(pending)
         needsConfirm := archiveLike.Length && (archiveLike.Length = pending.Length || pending.Length = 1)
@@ -4166,6 +4246,12 @@ class SmartZip
                         {
                             if this.copyCancelled
                                 break
+                            if InStr(A_LoopFileAttrib, "L")
+                            {
+                                failCount += 1
+                                this.AddFailure(A_LoopFileFullPath, "复制时跳过重解析点")
+                                continue
+                            }
                             from := RTrim(A_LoopFilePath, "\")
                             rel := LTrim(SubStr(from, StrLen(base) + 1), "\")
                             target := dest (rel ? "\" rel : "")
@@ -4246,10 +4332,10 @@ class SmartZip
         {
             ;取消的日志和目的地清理已在上面的 try 里完成
         }
-        else if failCount
+        else if failCount || this.copyFailed
         {
             this.copyFailed := true
-            this.AddStep("复制结束: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，失败 " failCount " 项，用时 " elapsed " 秒")
+            this.AddStep("复制结束: " stat.files " 个文件 / " this.SizeText(stat.bytes) "，失败 " Max(1, failCount) " 项，用时 " elapsed " 秒")
         }
         else
         {
@@ -5016,7 +5102,7 @@ class SmartZip
                 zipName := this.AUO(customName ? customName : RegExReplace(i, ".*\\"), ext)
                 this.temp := zipName ext
                 this.index := A_Index
-                this.CompressTo(zipName, ext, args ' "' i '\*"', hideBool, hideBool || count > 1)
+                this.CompressTo(zipName, ext, args " " QuoteArg(RTrim(i, "\") "\*"), hideBool, hideBool || count > 1)
 
             }
             return
@@ -5055,8 +5141,13 @@ class SmartZip
 
     CompressTo(base, ext, args, isConsole := false, hide := false)
     {
-        this.Run7z(isConsole, "a", base, args, hide, , A_LineNumber)
-        path := base ext
+        ;args 形如 ".zip" -tzip ...；扩展名和旧式的闭合引号由这里拆掉，路径统一交给 QuoteArg。
+        archive := base ext
+        tail := args
+        if SubStr(tail, 1, StrLen(ext) + 1) = ext '"'
+            tail := SubStr(tail, StrLen(ext) + 2)
+        this.Run7z(isConsole, "a", archive, tail, hide, , A_LineNumber)
+        path := archive
         if this.exitCode = 255
             this.wasCancelled := true
         else if this.exitCode <= 1 && FileExist(path)
@@ -5288,7 +5379,7 @@ class SmartZip
         if !is7z
             SetTimer(EngineTitle, 10)
         try
-            this.exitCode := RunWait('"' (is7z ? this.7z : this.7zG) '" ' xa ' "' path args, , hide ? "hide" : "")
+            this.exitCode := RunWait(QuoteArg(is7z ? this.7z : this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "")
         finally
         {
             if !is7z
@@ -5524,6 +5615,13 @@ class SmartZip
                 return true
 
         return false
+    }
+
+    ;启动进程并丢弃输出，用于只需要退出码的探测（不经过 cmd.exe）。
+    RunQuiet(cmdLine)
+    {
+        this.RunCmd(cmdLine, "CP0", (*) => "")
+        return this.cmdExitCode
     }
 
     ;https://www.autohotkey.com/boards/viewtopic.php?t=93944
@@ -6475,6 +6573,8 @@ class ini
             watchStable: [15, "set"],
             openZipName: ["", "menu"],
             unZipName: ["", "menu"],
+            unZipToName: ["解压到…", "menu"],
+            unZipHereName: ["解压到当前位置", "menu"],
             checkZipName: ["检查压缩包", "menu"],
             previewName: ["解压前预览", "menu"],
             unZipCPName: ["", "menu"],
@@ -6583,6 +6683,20 @@ class ini
 
 RelativePath(str) => ExpandEnvVariables(StrReplace(str, "%SmartZipDir%", A_ScriptDir))
 
+; Windows 命令行参数转义：加引号，并转义参数内部的引号和结尾反斜杠。
+QuoteArg(value)
+{
+    return '"' RegExReplace(RegExReplace(value, '(\\*)"', '$1$1\"'), '\\+$', '$0$0') '"'
+}
+
+;日志脱敏：命令行日志和“匹配: 密码”不能把明文密码写进文件。
+RedactSecrets(text)
+{
+    text := RegExReplace(text, 'i)(?:^|\h)-p(?:"[^"\r\n]*"|[^\s"]*)', " -p***")
+    text := RegExReplace(text, 'im)^(\s*匹配:\s*).*$', "$1***")
+    return text
+}
+
 ; 把配置里写的 %SystemRoot% 等环境变量换成实际值（未知变量保持原样，交给后续 FileExist 判空）
 ExpandEnvVariables(str)
 {
@@ -6626,7 +6740,7 @@ ToSmartZipPath(str)
 
 PreviewFileHash(path)
 {
-    ;预览缓存指纹：大小 + 修改时间 + 首尾各 1MB 的 SHA-256。
+    ;预览缓存指纹：大小 + 修改时间 + 首/中/尾各 1MB 的 SHA-256。
     ;整包 SHA-256 在几十 GB 的压缩包上要读完全部数据，会让预览比解压还慢，所以只抽样。
     if !path || !FileExist(path) || DirExist(path)
         return ""
@@ -6638,12 +6752,20 @@ PreviewFileHash(path)
         mtime := FileGetTime(path, "M")
         chunk := Min(1048576, size)
         head := Buffer(chunk, 0)
+        mid := Buffer(chunk, 0)
         tail := Buffer(chunk, 0)
+        midOffset := size > chunk * 2 ? Max(0, size // 2 - chunk // 2) : 0
         f := FileOpen(path, "r")
         try
         {
             if (head.Size && f.RawRead(head, head.Size) != head.Size)
                 return ""
+            if (mid.Size && midOffset)
+            {
+                f.Seek(midOffset)
+                if (f.RawRead(mid, mid.Size) != mid.Size)
+                    return ""
+            }
             if tail.Size
             {
                 f.Seek(size - tail.Size)
@@ -6668,7 +6790,7 @@ PreviewFileHash(path)
             return ""
         try
         {
-            for buf in [stamp, head, tail]
+            for buf in [stamp, head, mid, tail]
             {
                 if !buf.Size
                     continue
@@ -6770,9 +6892,15 @@ CleanOldBackups()
 {
     for prefix in ["backup_update_", "backup_before_"]
     {
+        pattern := prefix = "backup_update_" ? "^backup_update_\d{8}_\d{6}$"
+            : "^backup_before_[0-9A-Za-z._-]+_\d{8}_\d{6}$"
         arr := []
         loop files A_ScriptDir "\\" prefix "*", "D"
+        {
+            if !RegExMatch(A_LoopFileName, "i)" pattern)
+                continue
             arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M") })
+        }
         if (arr.Length <= 3)
             continue
         loop arr.Length - 1
@@ -6787,6 +6915,33 @@ CleanOldBackups()
         for i, item in arr
             if (i > 3)
                 try DirDelete(item.path, 1)
+    }
+}
+
+;清理本程序留下的过期临时目录；只处理符合自身命名格式且足够旧的目录，避免误删用户文件。
+CleanupStaleTempDirs()
+{
+    cutoff := DateAdd(A_Now, -7, "Days")
+    base := RTrim(A_Temp, "\")
+    if base
+    {
+        loop files base "\SmartZip-*", "D"
+        {
+            if !RegExMatch(A_LoopFileName, "^SmartZip-\d+-\d+$")
+                continue
+            try
+                if FileGetTime(A_LoopFilePath, "M") < cutoff
+                    DirDelete(A_LoopFilePath, 1)
+        }
+    }
+    ;兼容旧版本留在 C:\ 根目录的 SZ_<时间>_<pid>_<tick> 目录。
+    loop files "C:\SZ_*", "D"
+    {
+        if !RegExMatch(A_LoopFileName, "^SZ_\d{14}_\d+_\d+$")
+            continue
+        try
+            if FileGetTime(A_LoopFilePath, "M") < cutoff
+                DirDelete(A_LoopFilePath, 1)
     }
 }
 
@@ -7489,6 +7644,8 @@ IniCreate()
 
         ini.setWrite("openZipName", "用7-Zip打开")
         ini.setWrite("unZipName", "智能解压")
+        ini.setWrite("unZipToName", "解压到…")
+        ini.setWrite("unZipHereName", "解压到当前位置")
         ini.setWrite("checkZipName", "检查压缩包")
         ini.setWrite("unZipCPName", "手动指定代码页解压")
         ini.setWrite("panelName", "打开SmartZip控制面板")
