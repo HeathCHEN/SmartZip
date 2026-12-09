@@ -1092,6 +1092,7 @@ class SettingsPanel extends SmartZipWindowConnection
                 menuPath := '"' menuPath '.exe" '
         }
         any := false
+        useShell := !sendTo && FileExist(A_ScriptDir "\SmartZip.shell-installed")
         for i, key in this.menuKeys
         {
             if !args.Has(i + 2)
@@ -1111,6 +1112,11 @@ class SettingsPanel extends SmartZipWindowConnection
             else
             {
                 path := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i]
+                if useShell
+                {
+                    try RegDeleteKey(path)
+                    continue
+                }
                 if selected
                 {
                     if command && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
@@ -1129,7 +1135,10 @@ class SettingsPanel extends SmartZipWindowConnection
         }
         if !sendTo
             ini.Write(1, "contextMenuApplied", "menu")
-        this.Send("notice", (any ? "已注册" : "已删除") (sendTo ? "发送到菜单" : "右键菜单"))
+        if useShell
+            this.Send("notice", "已移除经典右键菜单，请使用 Windows 11 的 SmartZip 子菜单")
+        else
+            this.Send("notice", (any ? "已注册" : "已删除") (sendTo ? "发送到菜单" : "右键菜单"))
     }
 
     ShortcutPath(name) => A_StartMenu "\..\SendTo\" name ".lnk"

@@ -83,6 +83,29 @@ static HRESULT LaunchAction(const wchar_t* action, IShellItemArray* items)
     return S_OK;
 }
 
+static HRESULT LaunchSettings()
+{
+    std::wstring commandLine = L"\"";
+    commandLine += g_smartZip;
+    commandLine += L"\"";
+
+    std::wstring directory(g_smartZip);
+    size_t slash = directory.find_last_of(L'\\');
+    if (slash != std::wstring::npos)
+        directory.resize(slash);
+
+    STARTUPINFOW si = {};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(nullptr, &commandLine[0], nullptr, nullptr, FALSE, 0, nullptr,
+        directory.c_str(), &si, &pi))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return S_OK;
+}
+
 class CCommand final : public IExplorerCommand
 {
 public:
@@ -153,6 +176,8 @@ public:
     {
         if (m_root)
             return S_OK;
+        if (!m_action || m_action[0] == 0)
+            return LaunchSettings();
         return LaunchAction(m_action, items);
     }
 
@@ -190,6 +215,10 @@ public:
         m_commands.push_back(new (std::nothrow) CCommand(false, L"解压到当前位置", L"xhere"));
         m_commands.push_back(new (std::nothrow) CCommand(false, L"解压前预览", L"preview"));
         m_commands.push_back(new (std::nothrow) CCommand(false, L"检查压缩包", L"t"));
+        m_commands.push_back(new (std::nothrow) CCommand(false, L"用 7-Zip 打开", L"o"));
+        m_commands.push_back(new (std::nothrow) CCommand(false, L"创建压缩包", L"a"));
+        m_commands.push_back(new (std::nothrow) CCommand(false, L"指定文件名编码解压", L"xc"));
+        m_commands.push_back(new (std::nothrow) CCommand(false, L"打开 SmartZip 设置", L""));
     }
 
     IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override

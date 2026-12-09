@@ -57,7 +57,7 @@ SmartZip 是 Windows 上的绿色压缩和解压工具。它基于 7-Zip，支�
 2. 解压到一个固定目录，例如 `D:\Tools\SmartZip`。不要在压缩包内直接运行。
 3. 双击 `SmartZip.exe` 打开设置窗口。第一次运行会在程序目录生成或补全 `SmartZip.ini`。
 4. 需要右键菜单时，打开「资源管理器 → 关联」，勾选常用命令，再点「应用右键菜单设置」。
-5. 选中压缩包，右键选择「智能解压」；Windows 11 可从「显示更多选项」进入经典右键菜单。
+5. 选中压缩包右键即可使用「智能解压」。Windows 11 默认在「显示更多选项」里；如果安装了下面的一级菜单包，它会出现在一级右键菜单的 **SmartZip** 子菜单中。
 
 ## 快速开始
 
@@ -73,7 +73,9 @@ SmartZip 是 Windows 上的绿色压缩和解压工具。它基于 7-Zip，支�
 
 ### Windows 11 一级右键菜单（可选）
 
-Windows 11 的一级右键菜单必须由带包身份的 COM 服务器提供，不能只写注册表。仓库里的 `shell/` 是一个可选的 sparse MSIX + `IExplorerCommand` 实现，会在右键菜单顶层增加一个 **SmartZip** 子菜单（智能解压、解压到…、解压到当前位置、解压前预览、检查压缩包）。
+Windows 11 的一级右键菜单必须由带包身份的 COM 服务器提供，不能只写注册表。仓库里的 `shell/` 是一个可选的 sparse MSIX + `IExplorerCommand` 实现，会在右键菜单顶层增加一个 **SmartZip** 子菜单：智能解压、解压到…、解压到当前位置、解压前预览、检查压缩包、用 7-Zip 打开、创建压缩包、指定文件名编码解压、打开 SmartZip 设置。
+
+安装后，程序目录会生成 `SmartZip.shell-installed` 标记；之后在「关联」页点「应用右键菜单设置」时，程序会**删除经典 `*\shell` / `AllFilesystemObjects\shell` 菜单项**，把功能统一收进 SmartZip 子菜单，避免同一功能出现两份。
 
 本机安装需要 **管理员 PowerShell、Visual Studio Build Tools（C++）和 Windows SDK**：
 

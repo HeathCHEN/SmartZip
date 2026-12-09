@@ -368,7 +368,7 @@ namespace SmartZip.Settings
             BuildCommandPage();
 
             AddPage("关联", "资源管理器", "\uE71B",
-                MenuSection("context", "右键菜单", "选择要显示在资源管理器右键菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应命令。"),
+                MenuSection("context", "右键菜单", "选择要显示在资源管理器右键菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应命令。安装 Windows 11 一级菜单后，应用时会自动移除这些经典菜单项，改用 SmartZip 子菜单。"),
                 MenuSection("sendto", "发送到菜单", "选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。"));
             AddPage("自定义", "资源管理器", "\uE70F",
                 Section("图标和参数",

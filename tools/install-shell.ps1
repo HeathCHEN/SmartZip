@@ -110,6 +110,7 @@ if ($SkipInstall) {
 # 7. 安装 sparse 包（外部位置就是应用目录）
 Get-AppxPackage -Name 'SmartZip.Shell' -ErrorAction SilentlyContinue | Remove-AppxPackage
 Add-AppxPackage -Path $msix -ExternalLocation $appDir
+Set-Content -LiteralPath (Join-Path $appDir 'SmartZip.shell-installed') -Value '1' -Encoding ASCII
 Write-Host "已安装 SmartZip.Shell（外部位置：$appDir）。"
 Write-Host '如果资源管理器里还没出现，请注销/重新登录，或运行本脚本时加 -RestartExplorer。'
 
