@@ -57,6 +57,24 @@ function Get-LatestFromPage {
     return [pscustomobject]@{ tag_name = $tag; version = $ver; name = $assetName; url = $assetUrl }
 }
 
+# GitHub API 限流时没有 digest 字段；随发布包上传的 .sha256 文件作为校验值来源。
+function Get-SidecarHash([string]$Url) {
+    if (-not $Url) { return '' }
+    try {
+        $content = (Invoke-WebRequest -Uri ($Url + '.sha256') -UseBasicParsing -TimeoutSec 20).Content
+        if ($content -is [byte[]]) {
+            $text = [System.Text.Encoding]::UTF8.GetString($content)
+        } else {
+            $text = [string]$content
+        }
+        $match = [regex]::Match($text, '(?i)\b[0-9a-f]{64}\b')
+        if ($match.Success) {
+            return 'sha256:' + $match.Value.ToLowerInvariant()
+        }
+    } catch {}
+    return ''
+}
+
 if ($Check) {
     $latest = ""
     $downloadUrl = ""
@@ -88,6 +106,10 @@ if ($Check) {
             Write-Result -Status 'error' -Message ($apiError + ' / ' + $_.Exception.Message)
             exit 1
         }
+    }
+
+    if (-not $assetDigest -and $downloadUrl) {
+        $assetDigest = Get-SidecarHash $downloadUrl
     }
 
     $isNew = $true
@@ -394,6 +416,9 @@ try {
     } else {
         Set-UpdateUi $ui '正在下载更新包...' 'Marquee'
         Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing -TimeoutSec 600
+    }
+    if (-not $Digest) {
+        $Digest = Get-SidecarHash $Url
     }
     if (-not $Digest) {
         throw '更新包缺少 SHA-256 校验值，已中止更新'

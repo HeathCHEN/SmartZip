@@ -73,6 +73,8 @@ jobs:
           .\build.ps1 -NoDeploy -IniSource .\ci.ini -Test
           $src = "Releases/SmartZip_$env:MAIN.zip"
           if (!(Test-Path $src)) { throw "Missing $src" }
+          $hash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ($src + '.sha256') -Value ("$hash  " + (Split-Path $src -Leaf)) -Encoding ASCII
           "ASSET=$src" >> $env:GITHUB_ENV
 
       - name: Create GitHub Release and tag
@@ -81,6 +83,8 @@ jobs:
         with:
           tag_name: v${{ env.VERSION }}
           name: "SmartZip v${{ env.VERSION }}"
-          files: ${{ env.ASSET }}
+          files: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
           target_commitish: ${{ github.sha }}
           body_path: ${{ env.RELEASE_NOTES }}

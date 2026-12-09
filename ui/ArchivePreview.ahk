@@ -1100,10 +1100,10 @@ class ArchivePreview
             throw Error("这个复合压缩包需要 WinRAR 才能取出文件；请改用「智能解压」。")
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         destination := RTrim(outDir, "\")
-        cmd := '"' this.zip.winrarExe '" x -o+ -y -ibck'
+        cmd := this.QuoteArg(this.zip.winrarExe) " x -o+ -y -ibck"
         if this.password != ""
-            cmd .= ' -p"' this.password '"'
-        cmd .= ' "' archivePath '" "' entryName '" "' destination '\"'
+            cmd .= " " this.QuoteArg("-p" this.password)
+        cmd .= " " this.QuoteArg(archivePath) " " this.QuoteArg(entryName) " " this.QuoteArg(destination)
         pid := 0
         try Run(cmd, , "Hide", &pid)
         catch

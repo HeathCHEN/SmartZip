@@ -1379,7 +1379,8 @@ class SmartZip
     RunArchiveTest(path, password)
     {
         this.testOutput := ""
-        cmd := QuoteArg(this.7z) " t -bsp1 " (password != "" ? QuoteArg("-p" password) : "") " " QuoteArg(path)
+        ;即使密码为空也要显式传 -p，避免 7z 进入交互式密码提示。
+        cmd := QuoteArg(this.7z) " t -bsp1 " QuoteArg("-p" password) " " QuoteArg(path)
         this.AddStep("7-Zip 测试: " (password != "" ? "使用密码库中的密码" : "无密码"))
         this.RunCmd(cmd, "CP0", (num, line) => this.CollectTestLine(line))
         return this.AnalyzeTestOutput(this.testOutput, this.cmdExitCode)

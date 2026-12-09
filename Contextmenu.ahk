@@ -37,7 +37,10 @@ if !temp
 args := action
 for i in StrSplit(temp, "`n", "`r")
     if i
-        args .= ' "' i '"'
+    {
+        ;结尾反斜杠（例如盘符根目录 C:）会转义后面的引号，先加倍再包引号。
+        args .= ' "' RegExReplace(i, '\\+$', '$0$0') '"'
+    }
 
 GetSelectedPaths()
 {
