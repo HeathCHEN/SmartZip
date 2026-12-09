@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.2.0
-;@Ahk2Exe-SetProductVersion 4.12.2
+;@Ahk2Exe-SetFileVersion 4.12.3.0
+;@Ahk2Exe-SetProductVersion 4.12.3
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.12.2"
+MainVersion := "4.12.3"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 01:44:00"
+buileTime := "2026/12/10 01:50:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -354,7 +354,7 @@ class SmartZip
             "open-folder", "on|off", "mojibake", "on|off", "source", "keep|delete|delete-if-password",
             "copy-source", "keep|delete", "fallback", "none|bsdtar|winrar|both", "rules", "on|off",
             "layout", "smart|archive-name|archive-file-name|direct", "folder-name", "", "output", "", "result", "",
-            "copy-to", "", "code-page", "", "as-ext", "", "rename-ext", "", "exclude-ext", "", "exclude-name", "", "parallel", "")
+            "copy-to", "", "code-page", "", "as-ext", "", "rename-ext", "", "exclude-ext", "", "exclude-name", "", "parallel", "", "precheck", "on|off")
         static compression := Map("format", "zip|7z|tar", "level", "", "output", "", "name", "", "result", "",
             "password", "", "volume", "", "solid", "on|off", "method", "lzma2|zstd|brotli|lz4|lz5",
             "threads", "", "delete-source", "on|off", "encrypt-header", "on|off", "exclude-ext", "", "exclude-name", "")
@@ -611,6 +611,68 @@ class SmartZip
         return ""
     }
 
+    ;解压前预检：只处理 20 MB 以上的外层包，避免小文件多一次 7-Zip 调用。
+    PrecheckExtraction(path)
+    {
+        target := A_WorkingDir
+        if SubStr(target, 1, 2) = "\\"	;UNC 路径无法查询剩余空间
+            return true
+        acc := { size: 0, names: Map() }
+        cmd := QuoteArg(this.7z) " l -slt " QuoteArg("-p") " " QuoteArg(path)
+        try
+            this.RunCmd(cmd, "CP0", (n, line) => this.PrecheckScan(acc, line))
+        catch
+            return true
+        if acc.size <= 0
+            return true
+
+        targetDrive := SubStr(target, 1, 2)
+        tempDrive := SubStr(A_Temp, 1, 2)
+        freeTarget := DriveGetSpaceFree(targetDrive)
+        freeTemp := DriveGetSpaceFree(tempDrive)
+        needMB := acc.size / 1024 / 1024
+        conflicts := 0
+        for name, _ in acc.names
+            if name != "" && (FileExist(target "\" name) || DirExist(target "\" name))
+                conflicts++
+
+        this.AddStep("预检: 解压后约 " this.SizeText(acc.size) "，目标盘剩余 " this.SizeText(freeTarget * 1024 * 1024) "，临时盘剩余 " this.SizeText(freeTemp * 1024 * 1024))
+        if conflicts
+            this.AddStep("预检: " conflicts " 个同名项已存在，将自动编号")
+
+        if freeTarget >= needMB * 1.02 && freeTemp >= needMB * 1.02
+            return true
+
+        msg := "预计解压后约 " this.SizeText(acc.size) "。`n`n目标盘剩余空间: " this.SizeText(freeTarget * 1024 * 1024)
+            . "`n临时盘剩余空间: " this.SizeText(freeTemp * 1024 * 1024)
+        if conflicts
+            msg .= "`n`n另有 " conflicts " 个同名项，继续时会自动编号。"
+        if this.worker || this.commandReportPath || this.childReportPath || !this.resultNotify
+        {
+            this.AddFailure(path, "磁盘空间不足：" msg)
+            return false
+        }
+        if MsgBox(msg "`n`n仍要继续解压吗？", "SmartZip - 磁盘空间不足", "Icon! YN Default2") = "No"
+        {
+            this.AddSkip(path, "磁盘空间不足，已取消")
+            return false
+        }
+        return true
+    }
+
+    PrecheckScan(acc, line)
+    {
+        if RegExMatch(line, "^Size = (\d+)$", &m)
+            acc.size += Integer(m[1])
+        else if RegExMatch(line, "^Path = (.+)$", &p)
+        {
+            name := StrSplit(p[1], "\")[1]
+            if name != ""
+                acc.names[name] := true
+        }
+        return ""
+    }
+
     ScheduleSourceDelete(path, pass, part, isNested)
     {
         if isNested || part != -1
@@ -656,6 +718,11 @@ class SmartZip
             count := 0
 
             this.currentSize := FileGetSize(i)
+            if !loopPath && this.extractPrecheck && this.currentSize >= 20 * 1024 * 1024
+            {
+                if !this.PrecheckExtraction(i)
+                    continue
+            }
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
 
             part := this.IsPart(i)
@@ -1624,6 +1691,7 @@ class SmartZip
         this.nesting := ini.nesting
         this.nestingMuilt := ini.nestingMuilt
         this.extractToSameNameFolder := ini.extractToSameNameFolder = "1"
+        this.extractPrecheck := ini.extractPrecheck = "" ? 1 : Integer(ini.extractPrecheck)
         this.succesSpercent := ini.successPercent
         this.autoRemovePass := ini.autoRemovePass
         this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
@@ -1691,7 +1759,7 @@ class SmartZip
         if values.Has("parallel")
             this.parallel := Integer(values["parallel"])
         for key, prop in Map("folder", "extractToSameNameFolder", "notify", "resultNotify", "open-folder", "openFolderAfter",
-            "mojibake", "mojibakeFix", "copy-source", "delAfterCopy")
+            "mojibake", "mojibakeFix", "copy-source", "delAfterCopy", "precheck", "extractPrecheck")
             if values.Has(key)
                 this.%prop% := values[key] = (key = "copy-source" ? "delete" : "on")
         if (this.commandReportPath || this.childReportPath) && !values.Has("notify")
@@ -6599,6 +6667,7 @@ class ini
             delSource: [0, "set"],
             delWhenHasPass: [0, "set"],
             successPercent: [0, "set"],
+            extractPrecheck: [1, "set"],
             logLevel: [0, "set"],
             nesting: [0, "set"],
             nestingMuilt: [0, "set"],
@@ -7690,6 +7759,7 @@ IniCreate()
         ini.setWrite("targetDir")
         ini.setWrite("test", 0)
         ini.setWrite("successPercent", 90)
+        ini.setWrite("extractPrecheck", 1)
         ini.setWrite("logLevel", 0)
         ini.setWrite("cmdLog", 0)
         ini.setWrite("hideRunSize", ini.map.hideRunSize[1])

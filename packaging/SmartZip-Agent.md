@@ -38,6 +38,7 @@ SmartZip 是 Windows 上的压缩和解压工具。请使用与本文件同目�
 | `--source=keep` / `delete` / `delete-if-password` | 保留外层原包、按成功条件回收原包，或只回收成功使用密码解开的原包。 |
 | `--fallback=none` / `bsdtar` / `winrar` / `both` | 设置 7-Zip 失败后可用的备用引擎。`both` 先试 bsdtar，再试 WinRAR 或 UnRAR。 |
 | `--parallel=0` 到 `64` | 限制本次批量解压中同时处理的外层压缩包数量。`1` 逐个处理，`0` 同时启动所有输入。 |
+| `--precheck=on` / `off` | 是否在解压 20 MB 以上的压缩包前检查目标盘和临时盘剩余空间。空间不足时交互模式会询问，`--result` 等非交互模式会直接报错。 |
 | `--notify=on` / `off` | 控制任务结束时的结果提示。密码或复制确认等操作仍可能需要用户参与。 |
 | `--open-folder=on` / `off` | 控制成功后是否打开结果文件夹。 |
 | `--mojibake=on` / `off` | 控制检测到乱码时是否自动还原文件名（无法判断时打开修复软件）。 |
