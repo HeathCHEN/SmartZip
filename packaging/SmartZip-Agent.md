@@ -48,8 +48,16 @@ SmartZip 是 Windows 上的压缩和解压工具。请使用与本文件同目�
 
 | 选项 | 行为 |
 | --- | --- |
-| `--format=zip` / `7z` | 本次使用指定格式的 7-Zip 参数。 |
+| `--format=zip` / `7z` / `tar` | 本次使用的格式。zip 兼容性最好，7z 压缩率更高，tar 只打包不压缩。 |
 | `--level=0` 到 `9` | 本次使用指定压缩级别，`0` 只打包。 |
+| `--password=密码` | 用密码加密压缩包。zip 使用 AES-256；7z 可配合 `--encrypt-header` 加密文件名。 |
+| `--encrypt-header=on` / `off` | 仅 7z：是否把文件名也加密。 |
+| `--method=lzma2` / `zstd` / `brotli` / `lz4` / `lz5` | 仅 7z：指定压缩算法。zstd 等由内置 7-Zip ZS 提供。 |
+| `--volume=100m` | 分卷大小，可用 b/k/m/g 结尾；留空不分卷。产物命名为 `资料.zip.001` 等。 |
+| `--solid=on` / `off` | 仅 7z：是否使用固实压缩。 |
+| `--threads=0` 到 `64` | 压缩线程数，`0` 表示自动。 |
+| `--exclude-ext=tmp` / `--exclude-name=node_modules` | 压缩时跳过指定扩展名或名称包含指定文字的项目。两项均可重复。 |
+| `--delete-source=on` / `off` | 压缩成功后删除源文件（7-Zip `-sdel`，不进入回收站）。 |
 | `--output=目录` | 将新压缩包保存在已存在的绝对目录。 |
 | `--name=delivery` | 指定压缩包基本名称，SmartZip 会附加格式后缀。使用这个选项时，多个需要单独打包的文件夹应分开调用。 |
 

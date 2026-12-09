@@ -51,6 +51,16 @@
 | watchRecursive | set | 4.10.31 | 1 | 同时检查监视文件夹的子文件夹 | SmartZip 自己解压出的文件夹会被排除，避免重复解压
 | watchInterval | set | 4.10.31 | 15 | 检查间隔（秒） | 3-3600
 | watchStable | set | 4.10.31 | 15 | 文件稳定多久才算下载完成（秒） | 3-3600；大小和修改时间持续不变超过此值才处理
+| compressFormat | set | 4.12.0 | zip | 创建压缩包格式 | zip / 7z / tar
+| compressLevel | set | 4.12.0 | 5 | 压缩级别 | 0 只打包，9 压缩率最高
+| compressMethod | set | 4.12.0 | lzma2 | 7z 压缩方法 | lzma2 / zstd / brotli / lz4 / lz5；后几种由内置 7-Zip ZS 提供
+| compressPassword | set | 4.12.0 |  | 压缩密码 | 明文保存；zip 使用 AES-256，7z 可同时加密文件名
+| compressHeader | set | 4.12.0 | 1 | 7z 加密文件名 | 0 只加密内容，1 连文件名一起加密
+| compressVolume | set | 4.12.0 |  | 分卷大小 | 例如 100m、1g；留空不分卷
+| compressSolid | set | 4.12.0 | 0 | 7z 固实压缩 | 0 禁用，1 启用
+| compressThreads | set | 4.12.0 | 0 | 压缩线程数 | 0 自动，1-64 固定
+| compressDeleteSource | set | 4.12.0 | 0 | 压缩成功后删除源文件 | 使用 7-Zip 的 -sdel，不进入回收站
+| 1,2,3... | compressExclude | 4.12.0 |  | 压缩时排除的通配符 | 例如 *.tmp、Thumbs.db、node_modules
 | delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 仅整次处理无错误、无跳过、无复制问题时删除；嵌套压缩包总是会被删除
 | delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`；仅整次处理无错误时删除
 | hideRunSize  | set | 2.11(9) | 10 `MB` | 源大小 `<` `值`时隐藏界面运行 | 无干扰但稍慢 `0-100ms`
@@ -68,7 +78,7 @@
 | contextMenu  | menu | 2.14(12) | 1 | 启用提示注册右键 | 只会影响注册界面的默认选中状态
 | sendTo  | menu | 2.14(12) | 1 | 启用提示注册发送到菜单 | 两项启用一项即可显示注册界面
 | openAdd  | 7z | 2.0(0) | .zip" -tzip -mx=0 -aou -ad | 7-zip新建压缩包默认参数 | 执行`o`时(用7-zip打开非压缩文件)
-| add  | 7z | 2.0(0) | .zip" -tzip -mx=0 -aou -ad | 压缩默认参数 | 执行`a`时(压缩)
+| add  | 7z | 2.0(0) | .zip" | 旧版压缩参数（已不再使用） | 4.12.0 起由 compress* 设置生成，保留仅为兼容旧配置
 | 1,2,3...  | ext | 2.0(0) | `zip`... | 源后缀名`=` `值`表示其为压缩包 | 会在打开或解压时判断
 | 1,2,3...  | extExp | 2.0(0) | `^\d+$`... | 源后缀名`~=` `值`表示其可能为压缩包 | 会在解压时判断
 | 1,2,3...  | extForOpen | 2.0(0) | `iso`... | 源后缀名`=` `值`表示其可作为压缩包打开 | 会在打开时判断

@@ -168,7 +168,7 @@ class SettingsPanel extends SmartZipWindowConnection
     updateState := "idle"
     updateRelease := ""
     sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
-        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1)
+        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1, "compressExclude", 1)
     menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName", "unZipToName", "unZipHereName"]
     menuCommands := ["o", "x", "a", "xc", "", "preview", "t", "xto", "xhere"]
     menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere"]

@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.5.0
-;@Ahk2Exe-SetProductVersion 4.11.5
+;@Ahk2Exe-SetFileVersion 4.12.0.0
+;@Ahk2Exe-SetProductVersion 4.12.0
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.5"
+MainVersion := "4.12.0"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 00:41:00"
+buileTime := "2026/12/10 01:26:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -355,7 +355,9 @@ class SmartZip
             "copy-source", "keep|delete", "fallback", "none|bsdtar|winrar|both", "rules", "on|off",
             "layout", "smart|archive-name|archive-file-name|direct", "folder-name", "", "output", "", "result", "",
             "copy-to", "", "code-page", "", "as-ext", "", "rename-ext", "", "exclude-ext", "", "exclude-name", "", "parallel", "")
-        static compression := Map("format", "zip|7z", "level", "", "output", "", "name", "", "result", "")
+        static compression := Map("format", "zip|7z|tar", "level", "", "output", "", "name", "", "result", "",
+            "password", "", "volume", "", "solid", "on|off", "method", "lzma2|zstd|brotli|lz4|lz5",
+            "threads", "", "delete-source", "on|off", "encrypt-header", "on|off", "exclude-ext", "", "exclude-name", "")
         static copying := Map("to", "", "result", "")
         static extension := "[a-zA-Z0-9_+\-]{1,24}"
         allowed := (this.to = "x" || this.to = "xto" || this.to = "xhere") ? extraction : this.to = "a" ? compression : this.to = "copy" ? copying
@@ -413,9 +415,13 @@ class SmartZip
                 case "level":
                     if !(value ~= "^[0-9]$")
                         throw ValueError("--level 需要 0 到 9 的整数。")
-                case "parallel":
+                case "parallel", "threads":
                     if !(value ~= "^\d{1,2}$") || value > 64
-                        throw ValueError("--parallel 需要 0 到 64 的整数。")
+                        throw ValueError("--" key " 需要 0 到 64 的整数。")
+                case "volume":
+                    value := StrLower(value)
+                    if !(value ~= "^\d{1,6}[bkmg]?$")
+                        throw ValueError("--volume 需要类似 100m、1g 的大小（可用 b/k/m/g 结尾）。")
             }
             options.values[key] := value
             options.args.Push("--" key "=" value)
@@ -5077,7 +5083,6 @@ class SmartZip
                 count++
         hideBool := IsHide()
 
-        args := ini.add
         values := this.commandOptions.values
         sourceDir := A_WorkingDir
         if values.Has("output")
@@ -5085,11 +5090,12 @@ class SmartZip
         customName := values.Get("name", "")
         if customName && count = this.arr.Length && count > 1
             throw ValueError("指定压缩包名称时，请单独压缩每个文件夹。")
-        if values.Has("format")
-            args := "." values["format"] '" -t' values["format"]
-        if values.Has("level")
-            args .= " -mx=" values["level"]
-        ext := RegExReplace(args, '(.+?)".*', "$1")
+
+        format := StrLower(values.Get("format", ini.compressFormat || "zip"))
+        if !InStr("|zip|7z|tar|", "|" format "|")
+            throw ValueError("--format 支持 zip、7z 或 tar。")
+        args := this.CompressionArguments(format, values)
+        ext := "." format
 
         if count = this.arr.Length	;全是文件夹,单独添加
         {
@@ -5140,9 +5146,66 @@ class SmartZip
         }
     }
 
+    ;根据设置和命令行参数生成 7-Zip 的压缩参数（不含输入路径）。
+    CompressionArguments(format, values)
+    {
+        password := values.Get("password", ini.compressPassword || "")
+        if format = "tar" && password != ""
+            throw ValueError("tar 格式不支持密码，请改用 zip 或 7z。")
+
+        args := " -t" format
+        level := values.Get("level", ini.compressLevel)
+        if level != ""
+        {
+            if !(level ~= "^[0-9]$")
+                throw ValueError("压缩级别需要 0 到 9 的整数。")
+            args .= " -mx=" level
+        }
+        if password != ""
+        {
+            args .= " " QuoteArg("-p" password)
+            if format = "zip"
+                args .= " -mem=AES256"
+        }
+        if format = "7z"
+        {
+            encryptHeader := values.Get("encrypt-header", ini.compressHeader ? "on" : "off")
+            if password != "" && encryptHeader = "on"
+                args .= " -mhe=on"
+            method := StrLower(values.Get("method", ini.compressMethod || "lzma2"))
+            if !(method ~= "^[a-z0-9]+$")
+                throw ValueError("压缩方法只能包含字母和数字。")
+            if method != "lzma2"
+                args .= " -m0=" method
+            solid := values.Get("solid", ini.compressSolid ? "on" : "off")
+            args .= solid = "on" ? " -ms=on" : " -ms=off"
+        }
+        threads := Integer(values.Get("threads", ini.compressThreads || 0))
+        if threads > 0
+            args .= " -mmt=" threads
+        volume := StrLower(values.Get("volume", ini.compressVolume || ""))
+        if volume != ""
+        {
+            if !(volume ~= "^\d{1,6}[bkmg]?$")
+                throw ValueError("分卷大小需要类似 100m、1g 的格式。")
+            args .= " -v" volume
+        }
+        patterns := []
+        ini.ReadLoop("compressExclude", patterns)
+        for pattern in patterns
+            if pattern != ""
+                args .= " " QuoteArg("-x!" pattern)
+        ;命令行 --exclude-ext / --exclude-name 已经在解析时转成了带引号的 -x! 参数
+        for exclude in this.commandOptions.excludes
+            args .= " " exclude
+        if values.Get("delete-source", ini.compressDeleteSource ? "on" : "off") = "on"
+            args .= " -sdel"
+        return args
+    }
+
     CompressTo(base, ext, args, isConsole := false, hide := false)
     {
-        ;args 形如 ".zip" -tzip ...；扩展名和旧式的闭合引号由这里拆掉，路径统一交给 QuoteArg。
+        ;args 形如 -tzip ...；扩展名由这里拼接，路径统一交给 QuoteArg。
         archive := base ext
         tail := args
         if SubStr(tail, 1, StrLen(ext) + 1) = ext '"'
@@ -5151,9 +5214,13 @@ class SmartZip
         path := archive
         if this.exitCode = 255
             this.wasCancelled := true
-        else if this.exitCode <= 1 && FileExist(path)
+        else if this.exitCode <= 1 && (FileExist(path) || FileExist(path ".001"))
         {
-            this.AddOutput(path)
+            if FileExist(path)
+                this.AddOutput(path)
+            else
+                ;分卷压缩只把第一卷作为产物，后续卷交给解压时自动识别。
+                this.AddOutput(path ".001")
             if this.exitCode
                 this.AddFailure(path, "压缩完成，但 7-Zip 报告有文件未能完整添加")
         }
@@ -6572,6 +6639,15 @@ class ini
             watchRecursive: [1, "set"],
             watchInterval: [15, "set"],
             watchStable: [15, "set"],
+            compressFormat: ["zip", "set"],
+            compressLevel: [5, "set"],
+            compressMethod: ["lzma2", "set"],
+            compressPassword: ["", "set"],
+            compressHeader: [1, "set"],
+            compressVolume: ["", "set"],
+            compressSolid: [0, "set"],
+            compressThreads: [0, "set"],
+            compressDeleteSource: [0, "set"],
             openZipName: ["", "menu"],
             unZipName: ["", "menu"],
             unZipToName: ["解压到…", "menu"],
@@ -7638,6 +7714,15 @@ IniCreate()
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
         ini.setWrite("watchStable", 15)
+        ini.setWrite("compressFormat", "zip")
+        ini.setWrite("compressLevel", 5)
+        ini.setWrite("compressMethod", "lzma2")
+        ini.setWrite("compressPassword")
+        ini.setWrite("compressHeader", 1)
+        ini.setWrite("compressVolume")
+        ini.setWrite("compressSolid", 0)
+        ini.setWrite("compressThreads", 0)
+        ini.setWrite("compressDeleteSource", 0)
 
         ini.Write(0, "addDir2Pass", "set")
 

@@ -287,6 +287,20 @@ namespace SmartZip.Settings
                         "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
                     PathField("mojibakeExe", "文件名乱码修复工具位置",
                         "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
+            AddPage("压缩", "文件处理", "\uE7B8",
+                Section("默认压缩设置",
+                    Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
+                    Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
+                    Combo("compressMethod", "压缩方法（仅 7z）", "7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。", "lzma2", "zstd", "brotli", "lz4", "lz5"),
+                    TextField("compressPassword", "默认密码", "留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。"),
+                    Check("compressHeader", "加密文件名（仅 7z）", "开启后连包内文件名也加密，必须输入密码才能查看目录。"),
+                    TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。"),
+                    Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
+                    Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
+                    Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
+                Section("压缩时排除",
+                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
+                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"));
             AddPage("压缩格式", "文件处理", "\uE7B8",
                 RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
                 RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
@@ -357,9 +371,7 @@ namespace SmartZip.Settings
                     PathField("icon", "右键菜单图标",
                         "选择 .ico 文件或带图标的程序，应用右键菜单设置后生效。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", IconFile),
                     TextField("openAdd", "用 7-Zip 打开普通文件时的打包参数",
-                        "使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。"),
-                    TextField("add", "创建压缩包时的 7-Zip 参数",
-                        "使用「创建压缩包」命令时应用这组参数，可设置格式和压缩级别。开头是新压缩包的扩展名，请保留紧随其后的双引号。")),
+                        "使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。")),
                 Section("菜单名称",
                     SettingDescription("已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。"),
                     TextField("openZipName", "「用 7-Zip 打开」的菜单名称", "用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
@@ -714,6 +726,18 @@ namespace SmartZip.Settings
             return Row(label, description, input);
         }
 
+        private FrameworkElement Combo(string key, string label, string description, params string[] options)
+        {
+            var combo = new ComboBox { MinWidth = 180, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var option in options)
+                combo.Items.Add(option);
+            combo.SelectedIndex = 0;
+            fields.Add(key, combo);
+            AutomationProperties.SetName(combo, label);
+            AutomationProperties.SetHelpText(combo, description);
+            return Row(label, description, combo);
+        }
+
         private FrameworkElement PathField(string key, string label, string description, params string[] pickers)
         {
             var input = new TextBox();
@@ -920,10 +944,19 @@ namespace SmartZip.Settings
                     if (fields.TryGetValue(data[1], out control))
                     {
                         var check = control as CheckBox;
+                        var combo = control as ComboBox;
                         if (check != null)
                         {
                             check.IsChecked = data[2] == "1";
                             savedFields[data[1]] = check.IsChecked == true ? "1" : "0";
+                        }
+                        else if (combo != null)
+                        {
+                            string value = data[2];
+                            if (!combo.Items.Contains(value))
+                                value = combo.Items.Count > 0 ? combo.Items[0] as string ?? "" : "";
+                            combo.SelectedItem = value;
+                            savedFields[data[1]] = value;
                         }
                         else
                         {

@@ -80,6 +80,12 @@ namespace SmartZip.Settings
                     check.Unchecked += (sender, args) => ScheduleSave();
                     continue;
                 }
+                var combo = pair.Value as ComboBox;
+                if (combo != null)
+                {
+                    combo.SelectionChanged += (sender, args) => ScheduleSave();
+                    continue;
+                }
                 var input = (TextBox)pair.Value;
                 string key = pair.Key;
                 input.TextChanged += (sender, args) => ScheduleSave();
@@ -139,9 +145,12 @@ namespace SmartZip.Settings
             {
                 var check = pair.Value as CheckBox;
                 var number = pair.Value as SettingsNumberBox;
+                var combo = pair.Value as ComboBox;
                 if (number != null && !number.HasValidValue)
                     continue;
-                string value = check != null ? (check.IsChecked == true ? "1" : "0") : ((TextBox)pair.Value).Text;
+                string value = check != null ? (check.IsChecked == true ? "1" : "0")
+                    : combo != null ? (combo.SelectedItem as string ?? "")
+                    : ((TextBox)pair.Value).Text;
                 if (value != savedFields[pair.Key])
                     changes.Fields.Add(pair.Key, value);
             }
