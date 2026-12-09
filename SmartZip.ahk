@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.2.0
-;@Ahk2Exe-SetProductVersion 4.11.2
+;@Ahk2Exe-SetFileVersion 4.11.3.0
+;@Ahk2Exe-SetProductVersion 4.11.3
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.2"
+MainVersion := "4.11.3"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/09 01:55:00"
 app := "SmartZip"
@@ -84,6 +84,24 @@ class SmartZip
 
         if !FileExist(this.7z) || !FileExist(this.7zG) || !FileExist(this.7zFM)
             return MsgBox("7-zip 文件夹中必需包含 7z.exe,7zG.exe,7zFM.exe`n请检测文件夹是否设置正确")
+
+        ;兼容模式：用户配置的是官方 7-Zip（版本号不带 ZS，没有 zstd/brotli/lz4），
+        ;而程序目录里带着内置的 7-Zip ZS 时，自动改用内置版本，免得没改设置就解不了新格式。
+        this.zsCompatible := false
+        if !InStr(ZipVersionString(this.7z), "ZS")
+        {
+            bundledDir := A_ScriptDir "\7-zip"
+            if FileExist(bundledDir "\7z.exe") && FileExist(bundledDir "\7zG.exe") && FileExist(bundledDir "\7zFM.exe")
+            {
+                if InStr(ZipVersionString(bundledDir "\7z.exe"), "ZS")
+                {
+                    this.7z := bundledDir "\7z.exe"
+                    this.7zG := bundledDir "\7zG.exe"
+                    this.7zFM := bundledDir "\7zFM.exe"
+                    this.zsCompatible := true
+                }
+            }
+        }
     }
 
     Init(argsArr)
@@ -565,6 +583,8 @@ class SmartZip
             if !this.settingsLoaded
                 this.LoadUnzipSettings()
             arr := this.arr
+            if this.zsCompatible
+                this.AddStep("兼容模式: 配置的 7-Zip 不支持 zstd，已改用内置 7-Zip ZS")
         } else
         {
             arr := [loopPath]
@@ -8466,6 +8486,43 @@ class WatchService
         try this.ctx.notify.gui.Destroy()
         this.ctx.notify := 0
     }
+}
+
+;读取 exe 的版本资源字符串（AHK 的 FileGetVersion 只给数字，识别不了 "26.05 ZS v1.5.7 R1"）
+ZipVersionString(path)
+{
+    static cache := Map()
+    key := StrLower(path)
+    if cache.Has(key)
+        return cache[key]
+    result := ""
+    try
+    {
+        size := DllCall("version\GetFileVersionInfoSizeW", "Str", path, "UInt*", &zero := 0, "UInt")
+        if size
+        {
+            buf := Buffer(size, 0)
+            if DllCall("version\GetFileVersionInfoW", "Str", path, "UInt", 0, "UInt", size, "Ptr", buf, "Int")
+            {
+                if DllCall("version\VerQueryValueW", "Ptr", buf, "Str", "\VarFileInfo\Translation", "Ptr*", &trans := 0, "UInt*", &transLen := 0, "Int")
+                {
+                    loop transLen // 4
+                    {
+                        lang := NumGet(trans, (A_Index - 1) * 4, "UShort")
+                        page := NumGet(trans, (A_Index - 1) * 4 + 2, "UShort")
+                        sub := Format("\StringFileInfo\{:04x}{:04x}\FileVersion", lang, page)
+                        if DllCall("version\VerQueryValueW", "Ptr", buf, "Str", sub, "Ptr*", &val := 0, "UInt*", &valLen := 0, "Int") && valLen > 0
+                        {
+                            result := StrGet(val, valLen, "UTF-16")
+                            break
+                        }
+                    }
+                }
+            }
+        }
+    }
+    cache[key] := result
+    return result
 }
 
 EnsureIniCoreDefaults()
