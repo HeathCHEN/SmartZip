@@ -1,0 +1,4 @@
+LIBRARY SmartZipShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

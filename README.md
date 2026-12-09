@@ -71,6 +71,24 @@ SmartZip 是 Windows 上的绿色压缩和解压工具。它基于 7-Zip，支�
 
 同一页也可以单独配置「发送到」菜单。要移除某项，关闭该项开关后重新应用对应菜单设置。
 
+### Windows 11 一级右键菜单（可选）
+
+Windows 11 的一级右键菜单必须由带包身份的 COM 服务器提供，不能只写注册表。仓库里的 `shell/` 是一个可选的 sparse MSIX + `IExplorerCommand` 实现，会在右键菜单顶层增加一个 **SmartZip** 子菜单（智能解压、解压到…、解压到当前位置、解压前预览、检查压缩包）。
+
+本机安装需要 **管理员 PowerShell、Visual Studio Build Tools（C++）和 Windows SDK**：
+
+```powershell
+.\tools\install-shell.ps1 -AppDir "F:\系统软件\SmartZip" -RestartExplorer
+```
+
+脚本会编译 `SmartZipShell.dll`、生成并签名 sparse MSIX、把 DLL 和图标资源放到 `AppDir`，然后用 `Add-AppxPackage -ExternalLocation` 注册包。卸载：
+
+```powershell
+.\tools\uninstall-shell.ps1 -AppDir "F:\系统软件\SmartZip"
+```
+
+> 脚本使用 `CN=SmartZipDev` 自签名开发证书，并把它加入本机受信任存储，仅适合本机测试。正式分发需要换成受信任的代码签名证书，同时修改 `shell/AppxManifest.xml` 的 `Publisher` 后重新打包；也可以先用经典菜单的 `AppliesTo` 过渡方案。
+
 ![关联页，预选智能解压、打开设置和预览等命令，并显示应用右键菜单设置按钮](pic/smartzip-association.png)
 
 ## 解压与预览
