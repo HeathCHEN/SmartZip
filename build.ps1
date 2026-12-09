@@ -1,9 +1,10 @@
-﻿# 默认打包并部署到 F:\系统软件\SmartZip；用 -NoDeploy 只打包不替换。
+# 默认打包并部署到 F:\系统软件\SmartZip；用 -NoDeploy 只打包不替换。
 # -Deploy 保留兼容旧用法（现在默认就会部署）。
 [CmdletBinding()]
 param(
     [string]$IniSource = 'F:\系统软件\SmartZip\SmartZip.ini',
-    [string]$SevenZipSource = 'C:\Program Files\7-Zip',
+    # 留空则使用 tools\get-7zip-zstd.ps1 固定版本的 7-Zip ZS（含 zstd/brotli/lz4 等编解码器）
+    [string]$SevenZipSource = '',
     [string]$Ahk2Exe = "$PSScriptRoot\tools\Ahk2Exe.exe",
     [string]$BaseExe = "$PSScriptRoot\tools\AutoHotkey64.exe",
     [string]$DeployDir = 'F:\系统软件\SmartZip',
@@ -32,6 +33,13 @@ if (-not $mainVersion -or -not $buildVersion) {
 $packageName = "SmartZip_$mainVersion"
 $package = Join-Path $releases $packageName
 $zipPath = Join-Path $releases "$packageName.zip"
+
+if (-not $SevenZipSource) {
+    $SevenZipSource = & (Join-Path $repo 'tools\get-7zip-zstd.ps1') | Select-Object -Last 1
+    if (-not $SevenZipSource -or -not (Test-Path (Join-Path $SevenZipSource '7z.exe'))) {
+        throw '无法准备 7-Zip ZS，请检查网络或手动指定 -SevenZipSource'
+    }
+}
 
 foreach ($p in @($IniSource, $SevenZipSource, $Ahk2Exe, $BaseExe, (Join-Path $repo 'ico.ico'), (Join-Path $repo 'Update.ps1'), (Join-Path $repo 'packaging\功能说明.md'))) {
     if (-not (Test-Path $p)) { throw "缺少文件/目录: $p" }
@@ -151,6 +159,15 @@ Remove-Item (Join-Path $package '7-zip\Uninstall.exe') -Force -ErrorAction Silen
 Remove-Item (Join-Path $package '7-zip\descript.ion') -Force -ErrorAction SilentlyContinue
 
 # 部署目录里正在运行的 SmartZip/Contextmenu 会占用 exe，导致复制失败，先处理掉
+function Get-SevenZipInfo([string]$dir) {
+    $exe = Join-Path $dir '7z.exe'
+    if (-not (Test-Path $exe)) { return $null }
+    try {
+        $fv = (Get-Item $exe).VersionInfo.FileVersion
+        return [pscustomobject]@{ Version = [version]($fv.Split(' ')[0]); IsZS = ($fv -match '(?i)\bZS\b') }
+    } catch { return $null }
+}
+
 function Get-DeployProcesses([string]$dir) {
     $prefix = [IO.Path]::GetFullPath($dir).TrimEnd('\') + '\'
     $list = @()
@@ -230,9 +247,32 @@ if (-not $NoDeploy) {
         $deployedPictures = New-Item -ItemType Directory -Path (Join-Path $DeployDir 'pic') -Force
         Copy-Item -LiteralPath $screenshots.FullName -Destination $deployedPictures.FullName -Force
     }
-    # 目标目录没有 7-zip 时才复制包内的；已有 7-Zip 不覆盖（可能比包内新）
-    if (-not (Test-Path (Join-Path $DeployDir '7-zip'))) {
-        Copy-Item (Join-Path $package '7-zip') (Join-Path $DeployDir '7-zip') -Recurse
+    # 7-Zip 随包升级：包内是带 zstd/brotli/lz4 的 ZS 分支。目标不是 ZS、或版本更旧时替换；
+    # 只有用户自己装了同样带 zstd 的更新 ZS 版本才保留。
+    $bundled7 = Join-Path $package '7-zip'
+    $target7 = Join-Path $DeployDir '7-zip'
+    $bundledInfo = Get-SevenZipInfo $bundled7
+    $targetInfo = Get-SevenZipInfo $target7
+    $needZip = -not (Test-Path $target7) -or -not $targetInfo -or -not $targetInfo.IsZS -or
+        ($bundledInfo -and $targetInfo.Version -lt $bundledInfo.Version)
+    if ($needZip) {
+        $from = '无'
+        if ($targetInfo) {
+            $from = $targetInfo.Version.ToString()
+            if (-not $targetInfo.IsZS) { $from += '（不含 zstd）' }
+        }
+        $to = if ($bundledInfo) { $bundledInfo.Version.ToString() + ' (ZS)' } else { '包内版本' }
+        Write-Host ("更新 7-Zip：$from → $to")
+        try {
+            if (Test-Path $target7) { Remove-Item $target7 -Recurse -Force }
+            Copy-Item $bundled7 $target7 -Recurse
+        } catch {
+            Write-Warning ('替换 7-zip 失败，改为逐文件覆盖：' + $_.Exception.Message)
+            New-Item -ItemType Directory -Path $target7 -Force | Out-Null
+            Copy-Item (Join-Path $bundled7 '*') $target7 -Recurse -Force
+        }
+    } else {
+        Write-Host ("保留现有 7-Zip：$($targetInfo.Version) (ZS)")
     }
 
     # 不覆盖 SmartZip.ini：让新程序自己把新设置合并进去

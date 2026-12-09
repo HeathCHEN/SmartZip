@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [switch]$Check,
     [string]$CurrentVersion = "",
@@ -116,6 +116,15 @@ function Copy-PackageItem {
     } else {
         Copy-Item -LiteralPath $Source -Destination $Destination -Force
     }
+}
+
+function Get-7ZipInfo([string]$dir) {
+    $exe = Join-Path $dir '7z.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { return $null }
+    try {
+        $fv = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+        return [pscustomobject]@{ Version = [version]($fv.Split(' ')[0]); IsZS = ($fv -match '(?i)\bZS\b') }
+    } catch { return $null }
 }
 
 function New-UpdateUi {
@@ -328,8 +337,30 @@ try {
         $itemIndex++
         Set-UpdateUi $ui ("正在替换程序文件... " + $item.Name) 'Continuous' ([int](100 * $itemIndex / [Math]::Max(1, $items.Count)))
         if ($item.Name -ieq 'SmartZip.ini') { continue }
-        if ($item.Name -ieq '7-zip' -and (Test-Path -LiteralPath (Join-Path $InstallDir '7-zip'))) {
-            Write-UpdateLog '保留现有 7-zip 目录（避免 7z.dll 占用）'
+        if ($item.Name -ieq '7-zip') {
+            $installed7 = Join-Path $InstallDir '7-zip'
+            if (Test-Path -LiteralPath $installed7) {
+                $oldInfo = Get-7ZipInfo $installed7
+                $newInfo = Get-7ZipInfo $item.FullName
+                if (-not $newInfo -or ($oldInfo -and $oldInfo.IsZS -and $oldInfo.Version -ge $newInfo.Version)) {
+                    $oldText = if ($oldInfo) { $oldInfo.Version.ToString() } else { '无' }
+                    Write-UpdateLog ("保留现有 7-zip 目录（{0}）" -f $oldText)
+                    continue
+                }
+                $oldText = if ($oldInfo) { $oldInfo.Version.ToString() } else { '无' }
+                Write-UpdateLog ("更新 7-zip：{0} → {1}（ZS）" -f $oldText, $newInfo.Version)
+                try {
+                    Remove-Item -LiteralPath $installed7 -Recurse -Force
+                } catch {
+                    Write-UpdateLog ('旧 7-zip 正被占用，保留旧版本：' + $_.Exception.Message)
+                    continue
+                }
+            }
+            try {
+                Copy-PackageItem -Source $item.FullName -Destination $installed7
+            } catch {
+                Write-UpdateLog ('7-zip 更新失败：' + $_.Exception.Message)
+            }
             continue
         }
         $itemCopied = $false

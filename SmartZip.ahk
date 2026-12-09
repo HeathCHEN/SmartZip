@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.1.0
-;@Ahk2Exe-SetProductVersion 4.11.1
+;@Ahk2Exe-SetFileVersion 4.11.2.0
+;@Ahk2Exe-SetProductVersion 4.11.2
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.1"
+MainVersion := "4.11.2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/09 01:55:00"
 app := "SmartZip"
@@ -1029,7 +1029,11 @@ class SmartZip
                 else if InStr(Line, "Encrypted = -")
                     this.needPass := 0
 
-                else if InStr(Line, "Encrypted = +") || InStr(Line, "Wrong password?")
+                ;密码错误绝不能被当成命中：7-Zip ZS 会先把这行 ERROR 写进管道，
+                ;19.00 则先写 stdout 的 Errors: 1；按行判定时两种顺序都要走同一个分支。
+                else if InStr(Line, "Wrong password?")
+                    LogAndReturn(2, A_LineNumber)
+                else if InStr(Line, "Encrypted = +")
                     LogAndReturn(1, A_LineNumber)
                 else if InStr(Line, "Enter password (will not be echoed):")
                     LogAndReturn(2, A_LineNumber)
@@ -2094,7 +2098,10 @@ class SmartZip
         ext := StrLower(ext)
         if this.ext.Has(ext)
             return true
-        for k in ["rar", "zip", "7z", "tar", "gz", "bz2", "xz", "cab", "iso"]
+        ;rar/zip/7z 等是 7-Zip 的标准格式；zst/br/lz4 等来自 7-Zip ZS 分支，
+        ;不能只靠 ini 里的 [ext] 规则，否则监视和嵌套会把它们当普通文件。
+        for k in ["rar", "zip", "7z", "tar", "gz", "bz2", "xz", "cab", "iso",
+            "zst", "tzst", "tzstd", "zstd", "br", "brotli", "lz4", "tlz4", "lz5", "tlz5", "liz", "tliz"]
             if ext = k
                 return true
         return false
@@ -2110,12 +2117,20 @@ class SmartZip
 
     IsArchiveFile(path)
     {
+        SplitPath(path, , , &ext)
+        ext := StrLower(ext)
         try
         {
             f := FileOpen(path, "r")
             if !f
                 return false
             magic := f.ReadUInt()
+            ;Zstandard：0xFD2FB528，旧格式为 0xFD2FB522..0xFD2FB527；跳过帧 0x184D2A50..0x184D2A5F
+            if (magic >= 0xFD2FB522 && magic <= 0xFD2FB528) || (magic >= 0x184D2A50 && magic <= 0x184D2A5F)
+                return true
+            ;LZ4 / LZ5 / Lizard（7-Zip ZS 分支）
+            if (magic = 0x184D2204 || magic = 0x184D2205 || magic = 0x184D2206)
+                return true
             ;只接受 ZIP 本地头/EOCD/ZIP64 结构；PK 07 08 是 data descriptor，不是合法起点
             if (magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50)
                 return true
@@ -2169,6 +2184,9 @@ class SmartZip
                     }
                 }
             }
+            ;Brotli 没有魔数，只能认扩展名
+            if (ext = "br" || ext = "brotli")
+                return true
             return false
         }
         catch
@@ -8190,6 +8208,10 @@ class WatchService
                 break
             extSet[StrLower(value)] := true
         }
+        ; 7-Zip ZS 等分支的格式即使 ini 没列也要识别（与 IsArchiveExt 的内置列表一致）
+        for k in ["rar", "zip", "7z", "tar", "gz", "bz2", "xz", "cab", "iso",
+            "zst", "tzst", "tzstd", "zstd", "br", "brotli", "lz4", "tlz4", "lz5", "tlz5", "liz", "tliz"]
+            extSet[k] := true
         this.cache := { stamp: stamp, ext: extSet, extExp: extExp }
         return this.cache
     }
