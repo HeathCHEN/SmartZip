@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.11.0.0
-;@Ahk2Exe-SetProductVersion 4.11.0
+;@Ahk2Exe-SetFileVersion 4.11.1.0
+;@Ahk2Exe-SetProductVersion 4.11.1
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.11.0"
+MainVersion := "4.11.1"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/09 01:55:00"
 app := "SmartZip"
@@ -194,6 +194,7 @@ class SmartZip
         this.failReason := ""
         this.lastErrorLine := ""
         this.error := false
+        this.passwordCountsDirty := false
         this.notLoopPass := ""
         this.parallel := 1
         this.passProbe := 1
@@ -405,6 +406,7 @@ class SmartZip
         this.skips := []
         this.outputs := []
         this.usedPasses := []
+        this.passwordCountsDirty := false
         this.resultPasswords := Map()
         this.taskPassword := ""
         this.copied := Map()
@@ -1631,6 +1633,7 @@ class SmartZip
             this.dynamicPassArr := []
             this.passwordMap := Map()
             this.loadedPasswordValues := Map()
+            this.passwordCountsDirty := false
         }
         if !this.vaultProtected
             this.LoadTaskPasswords(ReadPasswordSection(ini.path))
@@ -1781,17 +1784,24 @@ class SmartZip
         if this.worker && !this.vaultProtected
             this.usedPasses.Push(pass)
 
-        add := false
+        add := false, countsDirty := false
         if this.dynamicPassSort || this.autoAddPass
         {
             if this.passwordMap.Has(pass)
+            {
                 this.dynamicPassArr[this.passwordMap[pass]][2]++
+                ; 命中密码库里的密码时使用次数会变，即使顺序没变也要写回。
+                countsDirty := true
+            }
             else if this.password[3] != pass
             {
                 this.dynamicPassArr.Push([pass, 1]), this.passwordMap[pass] := this.dynamicPassArr.Length
                 add := this.autoAddPass
+                countsDirty := add
             }
         }
+        if countsDirty
+            this.passwordCountsDirty := true
         if this.vaultProtected || (!this.worker && (add || this.password[2] != pass))
         {
             ini.WithWriteLock(() => this.SaveUsedPassword(pass, add))
@@ -1850,8 +1860,12 @@ class SmartZip
             }
         }
 
-        if changed
+        ; 使用次数变了但排序没变时也要写回，否则密码库里的使用次数永远停在旧值。
+        if changed || this.passwordCountsDirty
+        {
             this.WritePasswordSections()
+            this.passwordCountsDirty := false
+        }
 
         this.BuildPasswordRuntimeList()
     }

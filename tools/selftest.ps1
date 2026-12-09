@@ -476,6 +476,26 @@ function Run-FailCase([string]$name, [string]$archive, [string]$expectText = '',
     Add-Result $name $ok $detail
 }
 
+function Get-PasswordUses([string]$password) {
+    $path = Join-Path $app 'SmartZip.ini'
+    if (-not (Test-Path -LiteralPath $path)) { return -1 }
+    $text = [IO.File]::ReadAllText($path, $enc)
+    $pm = [regex]::Match($text, '(?ms)^\[password\]\r?\n(.*?)(?=\r?\n\[|\z)')
+    if (-not $pm.Success) { return -1 }
+    $index = 0
+    foreach ($line in ($pm.Groups[1].Value -split '\r?\n')) {
+        if ($line -match '^(\d+)=(.*)$' -and $Matches[2] -eq $password) { $index = [int]$Matches[1]; break }
+    }
+    if (-not $index) { return -1 }
+    $sm = [regex]::Match($text, '(?ms)^\[passwordSort\]\r?\n(.*?)(?=\r?\n\[|\z)')
+    if ($sm.Success) {
+        foreach ($line in ($sm.Groups[1].Value -split '\r?\n')) {
+            if ($line -match '^(\d+)=(\d+)$' -and [int]$Matches[1] -eq $index) { return [int]$Matches[2] }
+        }
+    }
+    return 0
+}
+
 # ---------- cases ----------
 Run-Unzip 'C01_zip_folder' "$arch\zip_folder.zip" @('pkg\a.txt', 'pkg\b.txt')
 Run-Unzip 'C02_zip_single_file' "$arch\zip_single.zip" @('one.txt')
@@ -484,6 +504,12 @@ Run-Unzip 'C04_nested_single_zip' "$arch\nested_single.zip" @('inner.txt')
 Run-Unzip 'C06_pw_zipcrypto' "$arch\pw_crypto.zip" @('secret.txt')
 Run-Unzip 'C07_pw_aes256' "$arch\pw_aes.zip" @('secret.txt')
 Run-Unzip 'C08_pw_second_in_list' "$arch\pw_second.zip" @('secret2.txt')
+
+# C56 使用次数：命中密码库后，[passwordSort] 里的使用次数应增加
+$usesBefore = Get-PasswordUses 'testpass'
+Run-Unzip 'C56_password_usage_extract' "$arch\pw_crypto.zip" @('secret.txt')
+$usesAfter = Get-PasswordUses 'testpass'
+Add-Result 'C56_password_usage_count' ($usesAfter -eq $usesBefore + 1) ('before=' + $usesBefore + ' after=' + $usesAfter)
 
 # C54 字典文件：密码只在字典里
 Set-AppIni 'passDictFile' (Join-Path $arch 'dict.txt')
