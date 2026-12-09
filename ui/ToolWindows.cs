@@ -10,8 +10,10 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace SmartZip.Settings
 {
@@ -267,6 +269,9 @@ namespace SmartZip.Settings
             internal string ArchivePath = "";
             internal bool IsFolder;
             internal bool IsArchive;
+            internal long Size;
+            internal string Time = "";
+            internal CheckBox Check;
         }
 
         private sealed class PreviewWindow
@@ -291,6 +296,23 @@ namespace SmartZip.Settings
             private bool loading;
             private bool fileActionPending;
             private PreviewNode selectedNode;
+            private readonly TextBox searchBox = new TextBox {
+                Width = 190, VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "按名称搜索已加载的条目"
+            };
+            private readonly ComboBox sortBox = new ComboBox {
+                Width = 118, Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            private readonly ToggleButton reverseSort = new ToggleButton {
+                Content = "倒序", Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            private readonly HashSet<PreviewNode> checkedNodes = new HashSet<PreviewNode>();
+            private Button extractChecked;
+            private Button selectAll;
+            private Button clearChecked;
+            private Button exportList;
 
             internal PreviewWindow(IEnumerable<string> archives, Action<string[]> send)
             {
@@ -325,6 +347,44 @@ namespace SmartZip.Settings
                 pathRow.Children.Add(view);
                 pathRow.Children.Add(destination);
                 header.Children.Add(pathRow);
+
+                sortBox.ItemsSource = new[] { "名称", "大小", "修改时间" };
+                sortBox.SelectedIndex = 0;
+                AutomationProperties.SetName(sortBox, "排序方式");
+                AutomationProperties.SetName(searchBox, "搜索条目");
+                searchBox.TextChanged += (sender, args) => ApplyFilter();
+                sortBox.SelectionChanged += (sender, args) => SortTree();
+                reverseSort.Checked += (sender, args) => SortTree();
+                reverseSort.Unchecked += (sender, args) => SortTree();
+                exportList = ToolButton("导出清单", ExportList);
+                var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+                var searchLabel = ToolText("搜索", 13);
+                searchLabel.Foreground = ToolBrush("Muted");
+                searchLabel.VerticalAlignment = VerticalAlignment.Center;
+                searchLabel.Margin = new Thickness(0, 0, 6, 0);
+                DockPanel.SetDock(searchLabel, Dock.Left);
+                searchRow.Children.Add(searchLabel);
+                DockPanel.SetDock(searchBox, Dock.Left);
+                searchRow.Children.Add(searchBox);
+                var searchRight = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                searchRight.Children.Add(sortBox);
+                searchRight.Children.Add(reverseSort);
+                exportList.Margin = new Thickness(8, 0, 0, 0);
+                searchRight.Children.Add(exportList);
+                DockPanel.SetDock(searchRight, Dock.Right);
+                searchRow.Children.Add(searchRight);
+                header.Children.Add(searchRow);
+
+                selectAll = ToolButton("全选", () => SetAllVisibleChecks(true));
+                clearChecked = ToolButton("清除选择", () => SetAllChecks(false));
+                extractChecked = ToolButton("解压选中", ExtractChecked, true);
+                extractChecked.IsEnabled = false;
+                var batchBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+                batchBar.Children.Add(selectAll);
+                batchBar.Children.Add(clearChecked);
+                batchBar.Children.Add(extractChecked);
+                header.Children.Add(batchBar);
+
                 DockPanel.SetDock(header, Dock.Top);
                 layout.Children.Add(header);
 
@@ -403,6 +463,7 @@ namespace SmartZip.Settings
             {
                 tree.Items.Clear();
                 nodes.Clear();
+                checkedNodes.Clear();
                 selectedNode = null;
                 UpdateFileButtons();
             }
@@ -413,6 +474,185 @@ namespace SmartZip.Settings
                 bool archive = leaf && selectedNode.IsArchive;
                 extractFile.IsEnabled = openFile.IsEnabled = leaf && !loading && !fileActionPending;
                 previewInner.IsEnabled = archive && !loading && !fileActionPending;
+                UpdateBatchButtons();
+            }
+
+            private void UpdateBatchButtons()
+            {
+                int count = checkedNodes.Count;
+                extractChecked.Content = count > 0 ? "解压选中 (" + count + ")" : "解压选中";
+                extractChecked.IsEnabled = count > 0 && !loading && !fileActionPending;
+                selectAll.IsEnabled = !loading && nodes.Count > 0;
+                clearChecked.IsEnabled = count > 0 && !loading;
+                exportList.IsEnabled = nodes.Count > 0;
+            }
+
+            private void ToggleNode(PreviewNode node, bool selected)
+            {
+                if (selected)
+                    checkedNodes.Add(node);
+                else
+                    checkedNodes.Remove(node);
+                UpdateBatchButtons();
+            }
+
+            private void SetAllVisibleChecks(bool selected)
+            {
+                foreach (var item in nodes.Values)
+                {
+                    var node = item.Tag as PreviewNode;
+                    if (node == null || node.Check == null || item.Visibility != Visibility.Visible)
+                        continue;
+                    node.Check.IsChecked = selected;
+                }
+            }
+
+            private void SetAllChecks(bool selected)
+            {
+                if (selected)
+                {
+                    SetAllVisibleChecks(true);
+                    return;
+                }
+                foreach (var node in checkedNodes.ToList())
+                    node.Check.IsChecked = false;
+            }
+
+            private void ExtractChecked()
+            {
+                if (fileActionPending)
+                    return;
+                var files = checkedNodes.Where(node => node.EntryPath.Length > 0).ToList();
+                if (files.Count == 0)
+                    return;
+                fileActionPending = true;
+                UpdateFileButtons();
+                fileStatus.Text = "正在解压选中项…";
+                var values = new List<string> { "extract-many", files.Count.ToString() };
+                foreach (var node in files)
+                {
+                    values.Add(node.EntryPath);
+                    values.Add(node.ArchivePath);
+                }
+                send(values.ToArray());
+            }
+
+            private void ApplyFilter()
+            {
+                string query = searchBox.Text.Trim();
+                foreach (TreeViewItem item in tree.Items)
+                    FilterItem(item, query, false);
+            }
+
+            private bool FilterItem(TreeViewItem item, string query, bool ancestorMatched)
+            {
+                var node = item.Tag as PreviewNode;
+                bool matched = query.Length == 0 || ancestorMatched;
+                if (!matched)
+                {
+                    string name = node != null ? node.DisplayName : (item.Header as string ?? "");
+                    matched = name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0;
+                }
+                bool childMatched = false;
+                foreach (TreeViewItem child in item.Items)
+                    childMatched |= FilterItem(child, query, matched);
+                bool visible = matched || childMatched;
+                item.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (visible && query.Length > 0 && item.Items.Count > 0)
+                    item.IsExpanded = true;
+                return visible;
+            }
+
+            private void SortTree()
+            {
+                SortItems(tree.Items);
+                foreach (var item in nodes.Values)
+                    if (item.Items.Count > 0)
+                        SortItems(item.Items);
+                ApplyFilter();
+            }
+
+            private void SortItems(ItemCollection items)
+            {
+                var nodesInLevel = items.Cast<TreeViewItem>().Where(item => item.Tag is PreviewNode).ToList();
+                if (nodesInLevel.Count < 2)
+                    return;
+                var others = items.Cast<TreeViewItem>().Where(item => !(item.Tag is PreviewNode)).ToList();
+                nodesInLevel.Sort(CompareNodes);
+                items.Clear();
+                foreach (var item in nodesInLevel)
+                    items.Add(item);
+                foreach (var item in others)
+                    items.Add(item);
+            }
+
+            private int CompareNodes(TreeViewItem left, TreeViewItem right)
+            {
+                var a = (PreviewNode)left.Tag;
+                var b = (PreviewNode)right.Tag;
+                if (a.IsFolder != b.IsFolder)
+                    return a.IsFolder ? -1 : 1;
+                int result;
+                switch (sortBox.SelectedIndex)
+                {
+                    case 1:
+                        result = a.Size.CompareTo(b.Size);
+                        break;
+                    case 2:
+                        result = string.Compare(a.Time, b.Time, StringComparison.OrdinalIgnoreCase);
+                        break;
+                    default:
+                        result = string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase);
+                        break;
+                }
+                if (result == 0)
+                    result = string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase);
+                return reverseSort.IsChecked == true ? -result : result;
+            }
+
+            private void ExportList()
+            {
+                var dialog = new SaveFileDialog {
+                    Title = "导出压缩包清单",
+                    Filter = "CSV 文件|*.csv|文本文件|*.txt",
+                    FileName = "SmartZip-清单.csv",
+                    DefaultExt = ".csv",
+                    AddExtension = true
+                };
+                if (dialog.ShowDialog(Window) != true)
+                    return;
+                bool csv = dialog.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+                var text = new StringBuilder();
+                if (csv)
+                    text.AppendLine("名称,类型,大小(字节),修改时间,包内路径,内层压缩包");
+                int count = 0;
+                Action<TreeViewItem, int> walk = null;
+                walk = (item, depth) =>
+                {
+                    var node = item.Tag as PreviewNode;
+                    if (node != null)
+                    {
+                        string type = node.IsFolder ? "文件夹" : node.IsArchive ? "内层压缩包" : "文件";
+                        if (csv)
+                            text.AppendLine(string.Join(",", new[] {
+                                node.DisplayName, type, node.Size.ToString(), node.Time, node.EntryPath, node.ArchivePath
+                            }.Select(QuoteCsv)));
+                        else
+                            text.AppendLine(new string(' ', depth * 2) + node.DisplayName + "	" + type + "	" + node.Size + "	" + node.Time + "	" + node.EntryPath);
+                        count++;
+                    }
+                    foreach (TreeViewItem child in item.Items)
+                        walk(child, depth + 1);
+                };
+                foreach (TreeViewItem item in tree.Items)
+                    walk(item, 0);
+                File.WriteAllText(dialog.FileName, text.ToString(), new UTF8Encoding(true));
+                fileStatus.Text = "已导出 " + count + " 条到 " + dialog.FileName;
+            }
+
+            private static string QuoteCsv(string value)
+            {
+                return "\"" + (value ?? "").Replace("\"", "\"\"") + "\"";
             }
 
             private void SelectNode(TreeViewItem item)
@@ -515,18 +755,40 @@ namespace SmartZip.Settings
                     items.Clear(); // Remove the placeholder used to expose the expand button.
 
                 TreeViewItem first = null;
-                for (int i = 3; i + 4 < fields.Length; i += 5)
+                for (int i = 3; i + 6 < fields.Length; i += 7)
                 {
                     string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3], archivePath = fields[i + 4];
+                    long size;
+                    long.TryParse(fields[i + 5], out size);
                     var node = new PreviewNode {
                         Id = id,
                         EntryPath = entryPath,
-                        DisplayName = type == "folder" ? "" : header,
+                        DisplayName = type == "folder" ? header.TrimEnd('\\') : header,
                         ArchivePath = archivePath,
                         IsFolder = type == "folder",
-                        IsArchive = type == "archive"
+                        IsArchive = type == "archive",
+                        Size = size,
+                        Time = fields[i + 6]
                     };
-                    var item = new TreeViewItem { Header = header, Tag = node };
+                    FrameworkElement headerContent;
+                    if ((type == "leaf" || type == "archive") && entryPath.Length > 0)
+                    {
+                        CheckBox check = new CheckBox {
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Margin = new Thickness(0, 0, 6, 0),
+                            Focusable = false
+                        };
+                        check.Checked += (sender, args) => ToggleNode(node, true);
+                        check.Unchecked += (sender, args) => ToggleNode(node, false);
+                        node.Check = check;
+                        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+                        panel.Children.Add(check);
+                        panel.Children.Add(new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center });
+                        headerContent = panel;
+                    }
+                    else
+                        headerContent = new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center };
+                    var item = new TreeViewItem { Header = headerContent, Tag = node };
                     nodes.Add(id, item);
                     items.Add(item);
                     if (first == null)
@@ -589,6 +851,8 @@ namespace SmartZip.Settings
                 }
                 else if (parent == null && tree.Items.Count == 1 && first != null && first.HasItems)
                     first.IsExpanded = true;
+                SortItems(items);
+                ApplyFilter();
             }
         }
     }

@@ -82,6 +82,8 @@ class ArchivePreview
                             this.TrySend("status", "预览已刷新，请重新选择文件。")
                     case "extract-file":
                         this.ExtractFile(args[2], args[3], args[4])
+                    case "extract-many":
+                        this.ExtractFiles(args)
                     case "open-file":
                         this.OpenFile(args[2], args[3], args[4])
                 }
@@ -517,6 +519,62 @@ class ArchivePreview
         }
     }
 
+    ExtractFiles(args)
+    {
+        try
+        {
+            count := Integer(args[2] || 0)
+            if count < 1
+                return
+            if !this.EnsurePassword()
+                return
+            entries := []
+            i := 3
+            loop count
+            {
+                path := args[i], archive := args[i + 1]
+                i += 2
+                if path != ""
+                    entries.Push({ path: path, archive: archive })
+            }
+            if !entries.Length
+                return
+            destination := this.ActionDestination()
+            this.EnsureDir(destination, "目标文件夹")
+            groups := Map()
+            for entry in entries
+            {
+                key := entry.archive != "" ? entry.archive : this.path
+                if !groups.Has(key)
+                    groups[key] := []
+                groups[key].Push(entry.path)
+            }
+            total := 0
+            for archive, paths in groups
+            {
+                cmd := this.QuoteArg(this.zip.7z) " x -y -aoa -o" this.QuoteArg(destination)
+                if this.zip.codePage
+                    cmd .= this.zip.codePage
+                if this.password != ""
+                    cmd .= " -p" this.QuoteArg(this.password)
+                cmd .= " -- " this.QuoteArg(archive)
+                for path in paths
+                {
+                    cmd .= " " this.QuoteArg(path)
+                    total++
+                }
+                this.Run7zWithTimeout(cmd, 600)
+            }
+            this.TrySend("status", "已解压 " total " 个文件到 " destination)
+        }
+        catch as err
+        {
+            if this.encrypted
+                this.password := ""
+            this.TrySend("error", "批量解压失败。`n" err.Message)
+        }
+    }
+
     OpenFile(entryPath, displayName := "", archivePath := "")
     {
         try
@@ -751,7 +809,9 @@ class ArchivePreview
             type := expandable ? "folder" : isArchive ? "archive" : "leaf"
             entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
             archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
-            fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath)
+            size := node.HasOwnProp("bytes") ? node.bytes : 0
+            time := node.HasOwnProp("time") ? node.time : ""
+            fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath, size, time)
             this.nodeRefs[id] := { items: items, index: start + A_Index - 1, node: node }
             if expandable
                 this.pending[id] := node.items
@@ -1204,9 +1264,11 @@ class ArchivePreview
                 continue
             entryPath := CacheDecode(parts[2])
             if parts[1] = "D"
-                entry := { path: entryPath, folder: true, size: 0, encrypted: false, anti: false }
+                entry := { path: entryPath, folder: true, size: 0, encrypted: false, anti: false,
+                    time: parts.Length >= 3 ? parts[3] : "" }
             else if parts[1] = "F" && parts.Length >= 4
-                entry := { path: entryPath, folder: false, size: Integer(parts[3]), encrypted: parts[4] = "1", anti: false }
+                entry := { path: entryPath, folder: false, size: Integer(parts[3]), encrypted: parts[4] = "1", anti: false,
+                    time: parts.Length >= 5 ? parts[5] : "" }
             else
                 continue
             this.AddEntry(listing, entry)
@@ -1232,9 +1294,9 @@ class ArchivePreview
         for entry in listing.entries
         {
             if entry.folder
-                text .= "D" tab CacheEncode(entry.path) nl
+                text .= "D" tab CacheEncode(entry.path) tab entry.time nl
             else
-                text .= "F" tab CacheEncode(entry.path) tab entry.size tab (entry.encrypted ? 1 : 0) nl
+                text .= "F" tab CacheEncode(entry.path) tab entry.size tab (entry.encrypted ? 1 : 0) tab entry.time nl
         }
         dir := PreviewCacheDir()
         try
@@ -1395,7 +1457,7 @@ class ArchivePreview
             {
                 if entry
                     this.AddEntry(listing, entry)
-                entry := { path: SubStr(line, 8), folder: false, size: -1, encrypted: false, anti: false }
+                entry := { path: SubStr(line, 8), folder: false, size: -1, encrypted: false, anti: false, time: "" }
             }
             else if entry
             {
@@ -1405,6 +1467,8 @@ class ArchivePreview
                     entry.folder := true
                 else if RegExMatch(line, "^Size = (\d+)$", &size)
                     entry.size := Integer(size[1])
+                else if RegExMatch(line, "^Modified = (.+)$", &modified)
+                    entry.time := modified[1]
                 else if line = "Encrypted = +"
                     entry.encrypted := true
                 else if line = "Anti = +"
@@ -1425,7 +1489,7 @@ class ArchivePreview
         return listing
     }
 
-    NewFolder(name) => { name: name, folder: true, items: [], dirs: Map(), files: 0, bytes: 0, unknown: false }
+    NewFolder(name) => { name: name, folder: true, items: [], dirs: Map(), files: 0, bytes: 0, unknown: false, time: "" }
 
     AddEntry(listing, entry)
     {
@@ -1451,10 +1515,12 @@ class ArchivePreview
                 folder.unknown := folder.unknown || entry.size < 0
                 if A_Index = parts.Length
                 {
-                    folder.items.Push({ name: part, folder: false, path: entry.path, bytes: Max(0, entry.size), encrypted: entry.encrypted })
+                    folder.items.Push({ name: part, folder: false, path: entry.path, bytes: Max(0, entry.size), encrypted: entry.encrypted, time: entry.time })
                     break
                 }
             }
+            if entry.time != "" && (folder.time = "" || StrCompare(entry.time, folder.time) > 0)
+                folder.time := entry.time
             if !folder.dirs.Has(part)
             {
                 child := this.NewFolder(part)
