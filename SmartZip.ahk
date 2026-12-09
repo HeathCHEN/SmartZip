@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.1.0
-;@Ahk2Exe-SetProductVersion 4.12.1
+;@Ahk2Exe-SetFileVersion 4.12.2.0
+;@Ahk2Exe-SetProductVersion 4.12.2
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.12.1"
+MainVersion := "4.12.2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 01:36:00"
+buileTime := "2026/12/10 01:44:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -8307,6 +8307,8 @@ class WatchService
     static hidden := 0
     static cache := 0
     static stopped := false
+    static trayPaused := false
+    static scanRequested := false
 
     static Run()
     {
@@ -8350,18 +8352,98 @@ class WatchService
                 FileDelete(WatchLogPath())
         }
         OnExit((*) => this.Cleanup())
+        this.SetupTray()
         WatchLog("目录监视已启动")
 
         loop
         {
             if !ini.watchEnabled || UpdateLockActive()
                 break
-            try this.Tick()
-            catch as err
-                WatchLog("监视异常：" err.Message)
-            Sleep(Max(3, WatchInterval()) * 1000)
+            if !this.trayPaused
+            {
+                try this.Tick()
+                catch as err
+                    WatchLog("监视异常：" err.Message)
+            }
+            this.WaitNext()
         }
         this.Cleanup()
+    }
+
+    static SetupTray()
+    {
+        A_IconHidden := false
+        TraySetIcon(this.TrayIconPath())
+        A_IconTip := "SmartZip 下载监视"
+        A_TrayMenu.Delete()
+        A_TrayMenu.Add("打开 SmartZip 设置", (*) => this.OpenSettings())
+        A_TrayMenu.Add("暂停监视", (*) => this.TogglePause())
+        A_TrayMenu.Add("立即扫描", (*) => this.ScanNow())
+        A_TrayMenu.Add()
+        A_TrayMenu.Add("打开监视记录", (*) => this.OpenLog())
+        A_TrayMenu.Add("退出下载监视", (*) => ExitApp(0))
+        A_TrayMenu.Default := "打开 SmartZip 设置"
+        TrayTip("下载监视已启动", "SmartZip 下载监视", 1)
+    }
+
+    static TrayIconPath()
+    {
+        icon := RelativePath(ini.icon)
+        if icon && FileExist(icon)
+            return icon
+        if FileExist(A_ScriptDir "\ico.ico")
+            return A_ScriptDir "\ico.ico"
+        return A_ScriptFullPath
+    }
+
+    static OpenSettings()
+    {
+        exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+        try Run(exe, A_ScriptDir)
+    }
+
+    static OpenLog()
+    {
+        if FileExist(WatchLogPath())
+        {
+            try Run(WatchLogPath())
+        }
+        else
+            TrayTip("还没有监视记录", "SmartZip 下载监视", 1)
+    }
+
+    static TogglePause()
+    {
+        this.trayPaused := !this.trayPaused
+        A_TrayMenu.ToggleCheck("暂停监视")
+        A_IconTip := this.trayPaused ? "SmartZip 下载监视（已暂停）" : "SmartZip 下载监视"
+        TrayTip(this.trayPaused ? "已暂停扫描" : "已继续扫描", "SmartZip 下载监视", 1)
+    }
+
+    static ScanNow()
+    {
+        this.scanRequested := true
+        if this.trayPaused
+        {
+            this.trayPaused := false
+            A_TrayMenu.ToggleCheck("暂停监视")
+            A_IconTip := "SmartZip 下载监视"
+        }
+        TrayTip("正在扫描监视文件夹…", "SmartZip 下载监视", 1)
+    }
+
+    static WaitNext()
+    {
+        interval := Max(3, WatchInterval()) * 1000
+        waited := 0
+        while waited < interval
+        {
+            if this.scanRequested || this.stopped
+                break
+            Sleep(200)
+            waited += 200
+        }
+        this.scanRequested := false
     }
 
     static Cleanup()
@@ -8369,6 +8451,7 @@ class WatchService
         if this.stopped
             return
         this.stopped := true
+        try A_IconHidden := true
         if this.ctx
         {
             if this.ctx.prompt
@@ -8407,6 +8490,8 @@ class WatchService
             this.ctx.seen.Delete(key)
         if !ready.Length
             return
+        TrayTip(ini.watchAuto ? "开始自动解压 " ready.Length " 个压缩包" : "发现 " ready.Length " 个可解压的压缩包",
+            "SmartZip 下载监视", 1)
         if ini.watchAuto
         {
             for item in ready
