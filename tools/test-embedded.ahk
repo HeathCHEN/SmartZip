@@ -88,6 +88,7 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
         if (wantCandidates >= 0 && probe.candidates != wantCandidates)
             ok := false
         detail := probe.format " offset=" probe.offset " end=" probe.end
+            . " endKnown=" (probe.HasOwnProp("endKnown") ? probe.endKnown : true)
             . " candidates=" probe.candidates " damaged=" probe.damaged " ms=" elapsed
         if !ok
             detail .= "（期望 " wantFormat " offset=" wantOffset
@@ -104,7 +105,8 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
     if !ok
         fail++
 
-    if (sliceDir && probe.found && !IsAbsolutePath(name))
+    if (sliceDir && probe.found && !IsAbsolutePath(name)
+        && (!probe.HasOwnProp("endKnown") || probe.endKnown))
     {
         sliceIndex++
         ; 切片文件名只用 ASCII：避免测试脚本的控制台编码影响路径
@@ -126,9 +128,11 @@ cancelTarget := dir "\perf_fakeheads.bin"
 if FileExist(cancelTarget)
 {
     total++
+    started := A_TickCount
     cancelProbe := EmbeddedArchive.Probe(cancelTarget, (*) => true)
-    ok := cancelProbe.cancelled && !cancelProbe.found
-    FileAppend("CASE|__cancel_probe__|" (ok ? "PASS" : "FAIL") "|cancelled=" cancelProbe.cancelled "`n", "*", "UTF-8")
+    cancelMs := A_TickCount - started
+    ok := cancelProbe.cancelled && !cancelProbe.found && cancelMs <= 500
+    FileAppend("CASE|__cancel_probe__|" (ok ? "PASS" : "FAIL") "|cancelled=" cancelProbe.cancelled " ms=" cancelMs "`n", "*", "UTF-8")
     if !ok
         fail++
     if sliceDir
@@ -136,13 +140,24 @@ if FileExist(cancelTarget)
         total++
         cancelSlice := sliceDir "\cancel_slice.tmp"
         try FileDelete(cancelSlice)
+        started := A_TickCount
         cancelSliceOk := EmbeddedArchive.Slice(cancelTarget, 0, 1048576, cancelSlice, (*) => true)
-        ok := !cancelSliceOk
+        cancelSliceMs := A_TickCount - started
+        ok := !cancelSliceOk && cancelSliceMs <= 500
         try FileDelete(cancelSlice)
-        FileAppend("CASE|__cancel_slice__|" (ok ? "PASS" : "FAIL") "|sliceReturned=" cancelSliceOk "`n", "*", "UTF-8")
+        FileAppend("CASE|__cancel_slice__|" (ok ? "PASS" : "FAIL") "|sliceReturned=" cancelSliceOk " ms=" cancelSliceMs "`n", "*", "UTF-8")
         if !ok
             fail++
     }
+    ; 切片写失败要保留底层错误（这里用不存在的目标目录稳定触发）
+    total++
+    badDest := A_Temp "\sz_no_such_dir_" A_TickCount "\x.bin"
+    badOk := EmbeddedArchive.Slice(cancelTarget, 0, 1024, badDest)
+    badErr := EmbeddedArchive.LastSliceError
+    ok := !badOk && badErr != ""
+    FileAppend("CASE|__slice_error__|" (ok ? "PASS" : "FAIL") "|error=" badErr "`n", "*", "UTF-8")
+    if !ok
+        fail++
 }
 
 FileAppend("SUMMARY|total=" total " fail=" fail "`n", "*", "UTF-8")

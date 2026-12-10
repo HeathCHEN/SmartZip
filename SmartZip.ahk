@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.10.0
 ;@Ahk2Exe-SetProductVersion 4.12.10
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 44
-MainVersion := "4.12.10-candidate2"
+buildVersion := 45
+MainVersion := "4.12.10-candidate3"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 14:10:00"
+buileTime := "2026/12/11 14:45:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -769,7 +769,9 @@ class SmartZip
                             this.embeddedInfo := probe
                             ; 非零偏移、或 ZIP 的 EOCD 之后还跟着数据时，切出真实包区间；
                             ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
-                            if (probe.offset > 0 || probe.end < FileGetSize(i))
+                            ; endKnown=false（例如 RAR5 -hp）不切“假 end”，直接把原文件交给后端。
+                            endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
+                            if ((probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
                                 aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
                             if (aliasPath = "" && this.wasCancelled)
                                 scanCancelled := true
@@ -1732,14 +1734,25 @@ class SmartZip
             this.wasCancelled := true
             return { cancelled: true }
         }
+        if (result.failure = "error")
+        {
+            ; 读取文件本身失败（权限/IO）：保留原始错误，交给后端/后续错误路径判断。
+            this.AddStep("内嵌压缩包扫描失败: " result.error)
+            this.embeddedProbe := result
+            return result
+        }
         this.embeddedProbe := result
         if result.found
         {
-            this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
-                . "，有效候选 " result.candidates " 个，取文件顺序第一个）")
+            endKnown := !result.HasOwnProp("endKnown") || result.endKnown
+            if endKnown
+                this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
+                    . "，有效候选 " result.candidates " 个，取文件顺序第一个）")
+            else
+                this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束位置未确认，不切片）")
             if this.currentLog
                 this.currentLog.embedded := { format: result.format, offset: result.offset, end: result.end
-                    , candidates: result.candidates, damaged: result.damaged, failure: result.failure }
+                    , endKnown: endKnown, candidates: result.candidates, damaged: result.damaged, failure: result.failure }
         }
         else if (result.failure = "damaged")
         {
@@ -1775,6 +1788,8 @@ class SmartZip
         if (this.failReason && this.LooksLikeBackendFailure(this.failReason))
             return
         probe := this.embeddedProbe
+        if (probe.HasOwnProp("failure") && probe.failure = "error")
+            return
         if probe.found
         {
             if RegExMatch(this.failReason, "密码|加密")
@@ -1836,13 +1851,15 @@ class SmartZip
         dest := folder "\slice." info.ext
         if !EmbeddedArchive.Slice(path, info.offset, info.end, dest, ObjBindMethod(this, "EmbeddedScanCancelled"))
         {
+            try FileDelete(dest)
             if this.EmbeddedScanCancelled()
             {
                 this.wasCancelled := true
-                try FileDelete(dest)
                 return ""
             }
-            throw Error("无法写出内嵌压缩包切片：" dest)
+            ; 保留底层错误信息（权限/磁盘/路径），不要盖成“内嵌包损坏”。
+            errText := EmbeddedArchive.LastSliceError
+            throw Error("无法写出内嵌压缩包切片：" (errText ? errText : dest))
         }
         this.AddStep("内嵌切片: " dest "（" (info.end - info.offset) " 字节）")
         return dest
@@ -4994,9 +5011,12 @@ class SmartZip
         if entry.HasOwnProp("embedded") && entry.embedded
         {
             info := entry.embedded
+            endKnown := !info.HasOwnProp("endKnown") || info.endKnown
+            endJson := endKnown ? info.end : "null"
             embedded := ',"embedded":{"format":' this.JsonString(info.format)
                 . ',"offset":' info.offset ',"offsetBase":0'
-                . ',"end":' info.end ',"candidates":' info.candidates
+                . ',"end":' endJson ',"endKnown":' (endKnown ? "true" : "false")
+                . ',"candidates":' info.candidates
                 . ',"damaged":' info.damaged ',"failure":' this.JsonString(info.failure) '}'
         }
         json := '{"status":' this.JsonString(status) ',"sources":' this.JsonArray(entry.sources, true)

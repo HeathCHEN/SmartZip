@@ -317,8 +317,8 @@ Add-Case 'embedded12.7z.jpg' '7z' $p9.Length ($p9.Length + $seven.Length) '' 1
 Add-Case 'zip64_normal_fields.zip' 'ZIP' 0 $zip64.Length '' 1 5000
 Add-Case 'malformed_rar5.bin' '-' 0 -1 'no-candidate' -1 3000
 Add-Case 'malformed_7z.bin' '-' 0 -1 'damaged' -1 3000
-if ($hasRar) { Add-Case 'rar5_hp.dat' 'RAR5' 0 $hpLen '' 1 3000 }
-if ($hasRar) { Add-Case 'embedded_rar5_hp.pdf' '-' $p10.Length -1 'damaged' -1 3000 }
+if ($hasRar) { Add-Case 'rar5_hp.dat' 'RAR5' 0 -1 '' 1 3000 }
+if ($hasRar) { Add-Case 'embedded_rar5_hp.pdf' 'RAR5' $p10.Length -1 '' 1 3000 }
 Add-Case 'perf_fakeheads.bin' 'ZIP' $perfLen ($perfLen + $zip.Length) '' 1 5000
 Add-Case 'plain.mp4' '-' 0 -1 'no-candidate'
 Add-Case 'plain.pdf' '-' 0 -1 'no-candidate'
@@ -438,7 +438,7 @@ if ($SmartZipExe) {
     }
     $procSnapshot = @(Get-ArchiveProcesses | Select-Object -ExpandProperty Id)
 
-    function Test-Case([string]$name, [string]$fixture, [string]$expectFile, [string]$expectText, [long]$expectOffset, [bool]$expectOk, [string]$expectFailure = '') {
+    function Test-Case([string]$name, [string]$fixture, [string]$expectFile, [string]$expectText, [long]$expectOffset, [bool]$expectOk, [string]$expectFailure = '', [bool]$expectEndNull = $false) {
         $script:e2eCount++
         $dir = Join-Path $root ('case_' + $script:e2eCount)
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -463,6 +463,7 @@ if ($SmartZipExe) {
                         $ok = $false; $detail += ' json-offset-mismatch'
                     }
                     if ($json -notmatch '"failure":"none"') { $ok = $false; $detail += ' json-failure-mismatch' }
+                    if ($expectEndNull -and $json -notmatch '"end":null') { $ok = $false; $detail += ' json-end-not-null' }
                 }
             } else { $ok = $false; $detail += ' no-report' }
             $logPath = Join-Path $app 'SmartZip.log'
@@ -499,8 +500,8 @@ if ($SmartZipExe) {
     if ($hasRar) { Test-Case 'e2e_embedded12_rar5' (Join-Path $fix 'embedded12.rar5.pdf') 'payload.txt' $payloadText $p9.Length $true }
     Test-Case 'e2e_embedded12_7z' (Join-Path $fix 'embedded12.7z.jpg') 'payload.txt' $payloadText $p9.Length $true
     Test-Case 'e2e_zip64_normal' (Join-Path $fix 'zip64_normal_fields.zip') 'payload.txt' $payloadText 0 $true
-    if ($hasRar) { Test-Case 'e2e_rar5_hp' (Join-Path $fix 'rar5_hp.dat') 'secret.txt' 'embedded-secret-ok' 0 $true }
-    if ($hasRar) { Test-Case 'e2e_embedded_rar5_hp' (Join-Path $fix 'embedded_rar5_hp.pdf') 'secret.txt' 'embedded-secret-ok' -1 $true }
+    if ($hasRar) { Test-Case 'e2e_rar5_hp' (Join-Path $fix 'rar5_hp.dat') 'secret.txt' 'embedded-secret-ok' 0 $true '' $true }
+    if ($hasRar) { Test-Case 'e2e_embedded_rar5_hp' (Join-Path $fix 'embedded_rar5_hp.pdf') 'secret.txt' 'embedded-secret-ok' $p10.Length $true '' $true }
     Test-Case 'e2e_malformed_rar5' (Join-Path $fix 'malformed_rar5.bin') '' '' -1 $false 'no-candidate'
     Test-Case 'e2e_malformed_7z' (Join-Path $fix 'malformed_7z.bin') '' '' -1 $false 'damaged'
     Test-Case 'e2e_perf_fakeheads' (Join-Path $fix 'perf_fakeheads.bin') 'payload.txt' $payloadText $perfLen $true

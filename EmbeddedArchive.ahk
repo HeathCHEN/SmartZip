@@ -17,6 +17,7 @@ class EmbeddedArchive
     static MaxCandidates := 20000
     static MaxHeader := 4194304
     static SliceChunk := 1048576
+    static LastSliceError := ""
 
     ; 返回对象（始终返回，便于报告失败分类）：
     ; { found, format, offset, end, candidates, damaged, failure, encrypted, cancelled }
@@ -30,10 +31,15 @@ class EmbeddedArchive
     static Probe(path, cancel := 0)
     {
         result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0
-            , failure: "no-candidate", encrypted: false, cancelled: false }
+            , failure: "no-candidate", encrypted: false, cancelled: false, endKnown: true, error: "" }
         if !path || !FileExist(path) || DirExist(path)
             return result
-        size := FileGetSize(path)
+        try size := FileGetSize(path)
+        catch as err
+        {
+            result.failure := "error", result.error := err.Message
+            return result
+        }
         if (size < 24)
             return result
 
@@ -42,7 +48,10 @@ class EmbeddedArchive
         {
             f := FileOpen(path, "r")
             if !f
+            {
+                result.failure := "error", result.error := "无法打开文件"
                 return result
+            }
 
             candidates := []
             base := 0
@@ -107,7 +116,8 @@ class EmbeddedArchive
             if firstValid
                 return { found: true, format: firstValid.format, ext: firstValid.ext, offset: firstValid.offset
                     , end: firstValid.end, candidates: validCount, damaged: damagedCount, failure: "none"
-                    , encrypted: firstValid.HasOwnProp("encrypted") ? firstValid.encrypted : false, cancelled: false }
+                    , encrypted: firstValid.HasOwnProp("encrypted") ? firstValid.encrypted : false
+                    , endKnown: firstValid.HasOwnProp("endKnown") ? firstValid.endKnown : true, cancelled: false }
 
             result.damaged := damagedCount
             if (damagedCount > 0 && firstDamaged)
@@ -118,8 +128,11 @@ class EmbeddedArchive
             }
             return result
         }
-        catch
+        catch as err
+        {
+            result.failure := "error", result.error := err.Message
             return result
+        }
         finally
         {
             if IsObject(f)
@@ -231,38 +244,63 @@ class EmbeddedArchive
     ; cancel 是可选的取消回调，每 1 MB 检查一次，取消时返回 false 且不留下半个切片。
     static Slice(path, offset, end, dest, cancel := 0)
     {
+        this.LastSliceError := ""
         try size := FileGetSize(path)
-        catch
+        catch as err
+        {
+            this.LastSliceError := err.Message
             return false
+        }
         if (offset < 0 || end <= offset || end > size)
+        {
+            this.LastSliceError := "切片范围无效"
             return false
+        }
 
         src := 0
         dst := 0
         try
         {
             src := FileOpen(path, "r")
-            dst := FileOpen(dest, "w")
-            if (!src || !dst)
+            if !src
+            {
+                this.LastSliceError := "无法打开源文件"
                 return false
+            }
+            dst := FileOpen(dest, "w")
+            if !dst
+            {
+                this.LastSliceError := "无法创建切片文件"
+                return false
+            }
             src.Seek(offset)
             remaining := end - offset
             buf := Buffer(this.SliceChunk)
             while (remaining > 0)
             {
                 if IsObject(cancel) && cancel.Call()
+                {
+                    this.LastSliceError := "已取消"
                     return false
+                }
                 want := Min(this.SliceChunk, remaining)
                 got := src.RawRead(buf, want)
                 if (got < 1)
+                {
+                    this.LastSliceError := "读取源文件失败"
                     return false
+                }
                 dst.RawWrite(buf, got)
                 remaining -= got
             }
             return true
         }
-        catch
+        catch as err
+        {
+            ; 保留底层 OSError/权限/磁盘错误的原始信息和错误码。
+            this.LastSliceError := err.Message
             return false
+        }
         finally
         {
             if IsObject(src)
@@ -761,12 +799,10 @@ class EmbeddedArchive
             }
             else if (type = 4 && !sawMain)
             {
-                ; RAR5 头加密（-hp）：加密头本身通过 CRC 校验，但后面全是密文，
-                ; 无法从头部推算真实结束位置。offset=0 时整个文件就是入口，保留密码流程；
-                ; 内嵌偏移时宁可不切片（上层报 damaged/无法确认），也不猜一个错误边界。
-                if (offset = 0)
-                    return { format: "RAR5", ext: "rar", offset: offset, end: size, encrypted: true }
-                return ""
+                ; RAR5 头加密（-hp）：加密头通过 CRC 校验，但后面全是密文，无法确认真实结束。
+                ; 对外不报告 end（endKnown=false），也不按文件大小切“假 end”；SmartZip 会把
+                ; 原文件直接交给现有解压/密码流程，文件末尾只作为后端读取上限。
+                return { format: "RAR5", ext: "rar", offset: offset, end: size, encrypted: true, endKnown: false }
             }
             else if (type != 3 && type != 4)  ; 3=服务头 4=加密头
                 return ""
