@@ -25,11 +25,15 @@ namespace SmartZip.Settings
                 Owner = this, Title = title,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, SizeToContent = SizeToContent.Height,
-                Width = 440, FontFamily = FontFamily, FontSize = FontSize, Background = Brush("Canvas"), Foreground = Brush("Ink")
+                Width = 440, FontFamily = FontFamily, FontSize = FontSize
             };
+            dialog.SetResourceReference(Window.BackgroundProperty, "Canvas");
+            dialog.SetResourceReference(Window.ForegroundProperty, "Ink");
+            // 对话框是独立窗口，需要单独挂一份当前外观调色板。
+            SettingsTheme.Attach(dialog);
             var error = Text("", 13);
             error.Margin = new Thickness(0, 6, 0, 0);
-            error.Foreground = Brush("Validation");
+            error.SetResourceReference(TextBlock.ForegroundProperty, "Validation");
             error.Visibility = Visibility.Collapsed;
             content.Children.Add(error);
 

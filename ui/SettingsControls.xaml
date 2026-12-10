@@ -53,7 +53,7 @@
                                    VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
                         <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
-                            <Border Background="#FCFCFC" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                            <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                                     CornerRadius="8" Padding="4" SnapsToDevicePixels="True" UseLayoutRounding="True">
                                 <StackPanel>
                                     <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}"
@@ -72,7 +72,7 @@
                             <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ControlFillHover}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="White"/>
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource FieldFillFocus}"/>
                             <Setter TargetName="FocusEdge" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -85,12 +85,18 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style TargetType="TextBox" BasedOn="{StaticResource SettingsTextInput}"/>
-    <Style TargetType="PasswordBox" BasedOn="{StaticResource SettingsTextInput}"/>
+    <Style TargetType="TextBox" BasedOn="{StaticResource SettingsTextInput}">
+        <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource IconAccent}"/>
+    </Style>
+    <Style TargetType="PasswordBox" BasedOn="{StaticResource SettingsTextInput}">
+        <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+    </Style>
 
     <!-- Non-editable ComboBox template adapted from Microsoft WPF Fluent (MIT):
          https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/Styles/ComboBox.xaml -->
     <Style x:Key="SettingsComboBoxItem" TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Padding" Value="10,4"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -179,7 +185,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Grid Background="Transparent">
-                        <Border x:Name="Mark" Background="#AD616362" CornerRadius="3"
+                        <Border x:Name="Mark" Background="{DynamicResource ScrollThumb}" CornerRadius="3"
                                 Margin="0,1" HorizontalAlignment="Center" Width="2"/>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -191,7 +197,7 @@
                             <Setter TargetName="Mark" Property="Margin" Value="1,0"/>
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
-                            <Setter TargetName="Mark" Property="Background" Value="#8A555756"/>
+                            <Setter TargetName="Mark" Property="Background" Value="{DynamicResource ScrollThumbHover}"/>
                         </DataTrigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
@@ -208,7 +214,7 @@
                             <Setter TargetName="Mark" Property="Height" Value="6"/>
                         </MultiDataTrigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="Mark" Property="Background" Value="#C9464948"/>
+                            <Setter TargetName="Mark" Property="Background" Value="{DynamicResource ScrollThumbPressed}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -264,7 +270,7 @@
                 <RowDefinition/>
                 <RowDefinition Height="12"/>
             </Grid.RowDefinitions>
-            <Border x:Name="Rail" Grid.RowSpan="3" Background="#0A000000" CornerRadius="5"
+            <Border x:Name="Rail" Grid.RowSpan="3" Background="{DynamicResource ScrollRail}" CornerRadius="5"
                     Visibility="Collapsed" IsHitTestVisible="False"/>
             <RepeatButton Command="{x:Static ScrollBar.LineUpCommand}" Style="{StaticResource ScrollArrow}">
                 <Path Style="{StaticResource ScrollArrowGlyph}" Data="M 0,3 L 3,0 L 6,3"/>
@@ -298,7 +304,7 @@
                 <ColumnDefinition/>
                 <ColumnDefinition Width="12"/>
             </Grid.ColumnDefinitions>
-            <Border x:Name="Rail" Grid.ColumnSpan="3" Background="#0A000000" CornerRadius="5"
+            <Border x:Name="Rail" Grid.ColumnSpan="3" Background="{DynamicResource ScrollRail}" CornerRadius="5"
                     Visibility="Collapsed" IsHitTestVisible="False"/>
             <RepeatButton Command="{x:Static ScrollBar.LineLeftCommand}" Style="{StaticResource ScrollArrow}">
                 <Path Style="{StaticResource ScrollArrowGlyph}" Data="M 3,0 L 0,3 L 3,6"/>
@@ -342,8 +348,8 @@
     </Style>
 
     <Style x:Key="LogColumnHeader" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="#F3F5F7"/>
-        <Setter Property="BorderBrush" Value="#E6EBEF"/>
+        <Setter Property="Background" Value="{DynamicResource GridFill}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource GridBorder}"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
         <Setter Property="Padding" Value="12,5"/>
         <Setter Property="MinHeight" Value="32"/>
@@ -375,18 +381,18 @@
                         <Border x:Name="RowFill" Margin="0,1" CornerRadius="5" Background="Transparent"/>
                         <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
                         <Border x:Name="RowMarker" Width="3" Margin="3,8" HorizontalAlignment="Left" CornerRadius="2"
-                                Background="#78A4BD" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                Background="{DynamicResource GridMarker}" Visibility="Collapsed" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="RowFill" Property="Background" Value="#F3F6F8"/>
+                            <Setter TargetName="RowFill" Property="Background" Value="{DynamicResource GridRowHover}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="RowFill" Property="Background" Value="#ECF3F8"/>
+                            <Setter TargetName="RowFill" Property="Background" Value="{DynamicResource GridRowSelected}"/>
                             <Setter TargetName="RowMarker" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="RowFill" Property="Background" Value="#E2EFF8"/>
+                            <Setter TargetName="RowFill" Property="Background" Value="{DynamicResource GridRowFocus}"/>
                             <Setter TargetName="RowMarker" Property="Background" Value="{DynamicResource IconAccent}"/>
                             <Setter TargetName="RowMarker" Property="Visibility" Value="Visible"/>
                         </Trigger>
@@ -400,7 +406,7 @@
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="RowHeight" Value="34"/>
         <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-        <Setter Property="HorizontalGridLinesBrush" Value="#EEF0F2"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource GridLine}"/>
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource LogColumnHeader}"/>
         <Setter Property="CellStyle" Value="{StaticResource LogCell}"/>
         <Setter Property="RowStyle" Value="{StaticResource LogTableRow}"/>
@@ -418,7 +424,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
         <Style.Triggers>
             <DataTrigger Binding="{Binding Result}" Value="成功">
-                <Setter Property="Foreground" Value="#24634A"/>
+                <Setter Property="Foreground" Value="{DynamicResource StatusOk}"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding Result}" Value="失败">
                 <Setter Property="Foreground" Value="{DynamicResource Validation}"/>

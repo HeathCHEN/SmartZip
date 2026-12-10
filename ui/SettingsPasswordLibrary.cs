@@ -129,9 +129,11 @@ namespace SmartZip.Settings
             listPanel.Children.Add(toolbar);
             DockPanel.SetDock(categoryBar, Dock.Top);
             listPanel.Children.Add(categoryBar);
-            listPanel.Children.Add(new Border {
-                BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Child = listBody
-            });
+            var listBorder = new Border {
+                BorderThickness = new Thickness(0, 1, 0, 0), Child = listBody
+            };
+            listBorder.SetResourceReference(Border.BorderBrushProperty, "Line");
+            listPanel.Children.Add(listBorder);
             passwordListCard = Card(listPanel);
             passwordCategoryFilter.SelectionChanged += (sender, args) => RefreshPasswordFilter();
             RefreshPasswordFilter();

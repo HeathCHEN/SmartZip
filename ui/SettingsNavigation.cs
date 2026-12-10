@@ -144,6 +144,9 @@ namespace SmartZip.Settings
             title.Children.Add(search);
 
             var commands = new StackPanel { Orientation = Orientation.Horizontal };
+            var appearance = CreateAppearanceSwitch();
+            WindowChrome.SetIsHitTestVisibleInChrome(appearance, true);
+            commands.Children.Add(appearance);
             commands.Children.Add(CaptionButton("最小化", "\uE921", () => SystemCommands.MinimizeWindow(this)));
             var maximize = CaptionButton("最大化", "\uE922", () =>
             {
@@ -194,9 +197,10 @@ namespace SmartZip.Settings
             DockPanel.SetDock(chooser, Dock.Right);
             intro.Children.Add(chooser);
             var badge = new Border {
-                Width = 54, Height = 54, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromRgb(218, 234, 241)),
+                Width = 54, Height = 54, CornerRadius = new CornerRadius(10),
                 Margin = new Thickness(0, 0, 14, 0), Child = CreateBrandIcon(36)
             };
+            badge.SetResourceReference(Border.BackgroundProperty, "BadgeFill");
             DockPanel.SetDock(badge, Dock.Left);
             intro.Children.Add(badge);
             var introText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -467,19 +471,22 @@ namespace SmartZip.Settings
 
         private static Border Card(UIElement child, string background = "Card")
         {
-            return new Border {
-                Background = Brush(background), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8), Child = child
+            var card = new Border {
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = child
             };
+            card.SetResourceReference(Border.BackgroundProperty, background);
+            card.SetResourceReference(Border.BorderBrushProperty, "Line");
+            return card;
         }
 
         private static TextBlock Glyph(string glyph, double size, string foreground)
         {
-            return new TextBlock {
+            var block = new TextBlock {
                 Text = glyph, FontSize = size, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                Foreground = Brush(foreground), HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             };
+            block.SetResourceReference(TextBlock.ForegroundProperty, foreground);
+            return block;
         }
 
         private sealed class SettingsPage

@@ -98,18 +98,20 @@ namespace SmartZip.Settings
                     var header = new DockPanel { Margin = new Thickness(16, 15, 16, 11) };
                     var badge = new Border {
                         Width = 42, Height = 42, CornerRadius = new CornerRadius(8),
-                        Background = Brush("SubtleHover"), Child = Glyph("\uE789", 20, "IconAccent"),
+                        Child = Glyph("\uE789", 20, "IconAccent"),
                         Margin = new Thickness(0, 0, 12, 0)
                     };
+                    badge.SetResourceReference(Border.BackgroundProperty, "SubtleHover");
                     DockPanel.SetDock(badge, Dock.Left);
                     header.Children.Add(badge);
                     if (!string.IsNullOrEmpty(installedSeries) && installedSeries == group.Version)
                     {
                         var current = new Border {
-                            Background = Brush("SubtleHover"), CornerRadius = new CornerRadius(4),
+                            CornerRadius = new CornerRadius(4),
                             Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(8, 0, 0, 0),
                             VerticalAlignment = VerticalAlignment.Center, Child = Hint("当前版本")
                         };
+                        current.SetResourceReference(Border.BackgroundProperty, "SubtleHover");
                         DockPanel.SetDock(current, Dock.Right);
                         header.Children.Add(current);
                     }
@@ -117,10 +119,12 @@ namespace SmartZip.Settings
                     name.VerticalAlignment = VerticalAlignment.Center;
                     header.Children.Add(name);
                     highlight.Children.Add(header);
-                    highlight.Children.Add(new Border {
-                        BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0),
+                    var notes = new Border {
+                        BorderThickness = new Thickness(0, 1, 0, 0),
                         Padding = new Thickness(16, 11, 16, 10), Child = CategorizedNotes(group.Notes)
-                    });
+                    };
+                    notes.SetResourceReference(Border.BorderBrushProperty, "Line");
+                    highlight.Children.Add(notes);
                     var feature = Card(highlight);
                     feature.Margin = new Thickness(0, 0, 0, 16);
                     releaseNotes.Children.Add(feature);
@@ -245,7 +249,7 @@ namespace SmartZip.Settings
                 if (items.Count == 0)
                     continue;
                 var heading = Text(category, 13, FontWeights.SemiBold);
-                heading.Foreground = Brush("Muted");
+                heading.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 heading.Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 12, 0, 3);
                 panel.Children.Add(heading);
                 foreach (var note in items)

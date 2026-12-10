@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+
+namespace SmartZip.Settings
+{
+    internal enum AppearanceMode
+    {
+        Auto,
+        Light,
+        Dark
+    }
+
+    // 设置窗口的外观调色板与自动时段。调色板放在窗口级资源里：DynamicResource 能随资源替换
+    // 立即重绘，而应用级资源会在使用时冻结画刷，无法原地改色。工具窗口/对话框各自 Attach
+    // 一份当前调色板，未附加时退回 SettingsStyles.xaml 里的浅色默认值。
+    internal static class SettingsTheme
+    {
+        private sealed class Entry
+        {
+            internal readonly string Key;
+            internal readonly Color Light;
+            internal readonly Color Dark;
+
+            internal Entry(string key, string light, string dark)
+            {
+                Key = key;
+                Light = Parse(light);
+                Dark = Parse(dark);
+            }
+
+            private static Color Parse(string value)
+            {
+                return (Color)ColorConverter.ConvertFromString(value);
+            }
+        }
+
+        // 前 21 项与 SettingsStyles.xaml 的浅色画刷保持一致；其余是原先散落在模板里的硬编码色。
+        private static readonly Entry[] Entries = new Entry[]
+        {
+            new Entry("Canvas", "#F3F3F3", "#1B1B1B"),
+            new Entry("WindowFrame", "#949494", "#3C3C3C"),
+            new Entry("Surface", "#FCFFFFFF", "#FC202020"),
+            new Entry("Card", "#BDFFFFFF", "#BD2A2A2A"),
+            new Entry("Ink", "#1A1A1A", "#F2F2F2"),
+            new Entry("Muted", "#616161", "#B0B0B0"),
+            new Entry("Line", "#DEDEDE", "#3A3A3A"),
+            new Entry("Accent", "#30343C", "#3A6EA5"),
+            new Entry("IconAccent", "#17678D", "#6CB6E8"),
+            new Entry("PinAccent", "#006FC7", "#2D7DD2"),
+            new Entry("Validation", "#A4262C", "#FF99A4"),
+            new Entry("PathValid", "#107C10", "#6CCB7A"),
+            new Entry("ControlFill", "#B3FFFFFF", "#26FFFFFF"),
+            new Entry("ControlFillHover", "#80FFFFFF", "#33FFFFFF"),
+            new Entry("ControlFillPressed", "#35F5F5F5", "#1AFFFFFF"),
+            new Entry("ControlFillDisabled", "#4DFFFFFF", "#14FFFFFF"),
+            new Entry("ControlStroke", "#18000000", "#33FFFFFF"),
+            new Entry("ControlBottomStroke", "#66000000", "#5CFFFFFF"),
+            new Entry("TextDisabled", "#5C000000", "#70FFFFFF"),
+            new Entry("SubtleHover", "#0F000000", "#14FFFFFF"),
+            new Entry("SubtlePressed", "#17000000", "#22FFFFFF"),
+            new Entry("BadgeFill", "#DAEAF1", "#25343B"),
+            new Entry("QuickFill", "#23FFFFFF", "#14FFFFFF"),
+            new Entry("SwitchTrackBorder", "#777B7B", "#8A8A8A"),
+            new Entry("SwitchTrackFill", "#16FFFFFF", "#22FFFFFF"),
+            new Entry("SwitchThumb", "#616565", "#D0D0D0"),
+            new Entry("FocusRing", "#17678D", "#6CB6E8"),
+            new Entry("NavSelected", "#1027282B", "#26FFFFFF"),
+            new Entry("NavHover", "#0B27282B", "#18FFFFFF"),
+            new Entry("CloseHover", "#C42B1C", "#C42B1C"),
+            new Entry("ClosePressed", "#A32419", "#A32419"),
+            new Entry("FieldFill", "#FCFCFC", "#262626"),
+            new Entry("FieldFillFocus", "#FFFFFF", "#2E2E2E"),
+            new Entry("ScrollThumb", "#AD616362", "#AD9A9A9A"),
+            new Entry("ScrollThumbHover", "#8A555756", "#C8AEAEAE"),
+            new Entry("ScrollThumbPressed", "#C9464948", "#E0C8C8C8"),
+            new Entry("ScrollRail", "#0A000000", "#14FFFFFF"),
+            new Entry("GridFill", "#F3F5F7", "#232323"),
+            new Entry("GridBorder", "#E6EBEF", "#3A3A3A"),
+            new Entry("GridLine", "#EEF0F2", "#333333"),
+            new Entry("GridRowHover", "#F3F6F8", "#2F2F2F"),
+            new Entry("GridRowSelected", "#ECF3F8", "#2C3B47"),
+            new Entry("GridRowFocus", "#E2EFF8", "#33495C"),
+            new Entry("GridMarker", "#78A4BD", "#5A87A0"),
+            new Entry("StatusOk", "#24634A", "#6CCB7A")
+        };
+
+        private static readonly string ClockFile = Environment.GetEnvironmentVariable("SMARTZIP_CLOCK_FILE");
+
+        internal static AppearanceMode Mode { get; private set; }
+
+        static SettingsTheme()
+        {
+            Mode = AppearanceMode.Auto;
+        }
+
+        internal static ResourceDictionary CreatePalette(bool dark)
+        {
+            var dictionary = new ResourceDictionary();
+            foreach (var entry in Entries)
+                dictionary[entry.Key] = new SolidColorBrush(dark ? entry.Dark : entry.Light);
+            return dictionary;
+        }
+
+        internal static void Attach(Window window)
+        {
+            window.Resources.MergedDictionaries.Add(CreatePalette(EffectiveDark));
+        }
+
+        internal static bool EffectiveDark
+        {
+            get { return ShouldUseDark(Mode, Now()); }
+        }
+
+        // 测试可注入时钟：SMARTZIP_CLOCK_FILE 每行一个本地时间（如 2026-12-11T06:59:00）。
+        // 生产环境没有该变量时使用本机时钟；不会改系统时间。
+        internal static DateTime Now()
+        {
+            if (!string.IsNullOrEmpty(ClockFile))
+            {
+                try
+                {
+                    string text = File.ReadAllText(ClockFile).Trim();
+                    DateTime parsed;
+                    if (DateTime.TryParse(text, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeLocal, out parsed))
+                        return parsed;
+                }
+                catch (IOException) { }
+                catch (ArgumentException) { }
+            }
+            return DateTime.Now;
+        }
+
+        internal static bool IsDay(DateTime time)
+        {
+            TimeSpan value = time.TimeOfDay;
+            return value >= TimeSpan.FromHours(7) && value < TimeSpan.FromHours(19);
+        }
+
+        internal static bool ShouldUseDark(AppearanceMode mode, DateTime time)
+        {
+            return mode == AppearanceMode.Dark || (mode == AppearanceMode.Auto && !IsDay(time));
+        }
+
+        internal static AppearanceMode ParseMode(string value)
+        {
+            if (string.Equals(value, "light", StringComparison.OrdinalIgnoreCase))
+                return AppearanceMode.Light;
+            if (string.Equals(value, "dark", StringComparison.OrdinalIgnoreCase))
+                return AppearanceMode.Dark;
+            return AppearanceMode.Auto;
+        }
+
+        internal static string ModeValue(AppearanceMode mode)
+        {
+            switch (mode)
+            {
+                case AppearanceMode.Light: return "light";
+                case AppearanceMode.Dark: return "dark";
+                default: return "auto";
+            }
+        }
+
+        internal static string ModeLabel(AppearanceMode mode)
+        {
+            switch (mode)
+            {
+                case AppearanceMode.Light: return "白天";
+                case AppearanceMode.Dark: return "黑夜";
+                default: return "自动";
+            }
+        }
+
+        internal static void SetMode(AppearanceMode mode)
+        {
+            Mode = mode;
+        }
+
+        internal static Color ColorOf(Window window, string key)
+        {
+            var brush = window.TryFindResource(key) as SolidColorBrush;
+            if (brush != null)
+                return brush.Color;
+            foreach (var entry in Entries)
+                if (entry.Key == key)
+                    return entry.Light;
+            return Colors.Transparent;
+        }
+    }
+}

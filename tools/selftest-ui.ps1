@@ -14,6 +14,11 @@ $iniPath = Join-Path $workspacePath 'SmartZip.ini'
 $lines = [Environment]::NewLine
 $archivePassword = 'DemoArchive630'
 $vaultPassword = 'VaultTest321'
+# 外观自动档用可注入时钟验证 07:00 / 19:00 边界，不改本机系统时间：设置进程读取这个文件。
+$clockFile = Join-Path $workspacePath 'appearance-clock.txt'
+Set-Content -LiteralPath $clockFile -Value '2026-12-11T12:00:00' -Encoding Ascii
+$env:SMARTZIP_CLOCK_FILE = $clockFile
+$env:SMARTZIP_THEME_TICK_MS = '300'
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.exe') -Destination $exe
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.Settings.exe') -Destination $settingsExe
 
@@ -28,6 +33,7 @@ public static class SmartZipUiTest {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, string value);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr window, ChildCallback callback, IntPtr context);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
@@ -557,6 +563,69 @@ try {
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=0\s*$' } '关闭自动识别未写入 ini'
         $toggleField.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=1\s*$' } '重新开启自动识别未写入 ini'
+    }
+
+    Test-Case 'U17_appearance_modes_and_auto_boundaries' {
+        Select-Page $settings '常规' '解压设置'
+        $lightButton = Wait-Ui { Find-Element $settings '外观：白天' } '找不到白天档'
+        $autoButton = Find-Element $settings '外观：自动'
+        $darkButton = Find-Element $settings '外观：黑夜'
+        function Get-AppearanceHelp($button) {
+            [string]$button.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::HelpTextProperty)
+        }
+        function Wait-Appearance([string]$text) {
+            $null = Wait-Ui { (Get-AppearanceHelp $autoButton) -like ('*' + $text + '*') } ('外观没有切换到 ' + $text)
+        }
+        if ($autoButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '缺少 appearance 时默认不是自动档' }
+        if ([IO.File]::ReadAllText($iniPath) -notmatch '(?m)^appearance=auto\s*$') { throw '老配置没有迁移 appearance=auto' }
+
+        # 07:00 前黑夜 -> 07:00 白天；19:00 前白天 -> 19:00 黑夜（时钟来自注入文件）
+        Set-Content -LiteralPath $clockFile -Value '2026-12-11T06:59:00' -Encoding Ascii
+        Wait-Appearance '当前显示黑夜'
+        Set-Content -LiteralPath $clockFile -Value '2026-12-11T07:00:00' -Encoding Ascii
+        Wait-Appearance '当前显示白天'
+        Set-Content -LiteralPath $clockFile -Value '2026-12-11T18:59:59' -Encoding Ascii
+        Wait-Appearance '当前显示白天'
+        Set-Content -LiteralPath $clockFile -Value '2026-12-11T19:00:00' -Encoding Ascii
+        Wait-Appearance '当前显示黑夜'
+
+        # 手动档：写回 ini、立即生效，且不随时钟变化
+        $lightButton.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=light\s*$' } '白天档没有写入 ini'
+        Wait-Appearance '当前显示白天'
+        Save-Window $settings 'appearance-light.png'
+        Set-Content -LiteralPath $clockFile -Value '2026-12-11T23:00:00' -Encoding Ascii
+        Start-Sleep -Milliseconds 800
+        if ((Get-AppearanceHelp $darkButton) -notlike '*当前显示白天*') { throw '手动白天档不应随时钟变成黑夜' }
+        $darkButton.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=dark\s*$' } '黑夜档没有写入 ini'
+        Wait-Appearance '当前显示黑夜'
+        Save-Window $settings 'appearance-dark.png'
+
+        # 窄窗：外观开关、搜索框和窗口按钮仍可见且不互相重叠（SWP_NOSIZE 用 0x0001，这里用 0x0004 不动 Z 序）
+        $handle = [IntPtr]$settings.Current.NativeWindowHandle
+        [void][SmartZipUiTest]::SetWindowPos($handle, [IntPtr]::Zero, 40, 40, 720, 520, 0x0004)
+        Start-Sleep -Milliseconds 600
+        $narrowDark = Find-Element $settings '外观：黑夜'
+        $narrowSearch = Find-Element $settings '搜索设置'
+        $minimize = Find-Element $settings '最小化' 'Button'
+        if (!$narrowDark -or !$narrowSearch -or !$minimize) { throw '窄窗下外观开关/搜索/窗口按钮不可见' }
+        if ($narrowSearch.Current.BoundingRectangle.Right -gt $narrowDark.Current.BoundingRectangle.Left + 1) { throw '窄窗下搜索框与外观开关重叠' }
+        if ($narrowDark.Current.BoundingRectangle.Right -gt $minimize.Current.BoundingRectangle.Left + 1) { throw '窄窗下外观开关与窗口按钮重叠' }
+        Save-Window $settings 'appearance-narrow.png'
+
+        # 重启读回
+        (Find-Element $settings '关闭' 'Button').GetCurrentPattern($invoke).Invoke()
+        $null = Wait-Ui { -not (Read-Window 'SmartZip 设置') } '设置窗口没有关闭'
+        $null = Start-SmartZip
+        $script:settings = Wait-Settings
+        $darkAgain = Wait-Ui { Find-Element $script:settings '外观：黑夜' } '重启后找不到外观开关'
+        if ($darkAgain.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '重启后没有读回黑夜外观' }
+        if ((Get-AppearanceHelp $darkAgain) -notlike '*当前显示黑夜*') { throw '重启后外观没有应用' }
+        # 收尾恢复自动档
+        $autoAgain = Find-Element $script:settings '外观：自动'
+        $autoAgain.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=auto\s*$' } '恢复自动档失败'
     }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })

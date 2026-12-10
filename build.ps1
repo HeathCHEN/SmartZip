@@ -65,6 +65,7 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\SettingsPersistence.cs'), (Join-Path $repo 'ui\SettingsReleaseNotes.cs'),
     (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
     (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\SettingsPathCheck.cs'),
+    (Join-Path $repo 'ui\SettingsTheme.cs'), (Join-Path $repo 'ui\SettingsAppearance.cs'),
     (Join-Path $repo 'ui\ToolWindows.cs')
 )
 & (Join-Path $framework 'csc.exe') @settingsArgs

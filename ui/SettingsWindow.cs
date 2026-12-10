@@ -102,8 +102,8 @@ namespace SmartZip.Settings
             MinHeight = Math.Min(420, workArea.Height);
             Width = Math.Min(1496 / dpi.DpiScaleX, workArea.Width);
             Height = Math.Min(1076 / dpi.DpiScaleY, workArea.Height);
-            Background = Brush("Canvas");
-            Foreground = Brush("Ink");
+            SetResourceReference(BackgroundProperty, "Canvas");
+            SetResourceReference(ForegroundProperty, "Ink");
             ExitCommand = "close";
             WindowStyle = WindowStyle.None;
             WindowChrome.SetWindowChrome(this, new WindowChrome {
@@ -126,7 +126,7 @@ namespace SmartZip.Settings
             Grid.SetRow(rightPane, 1);
             body.IsEnabled = false;
             var content = new DockPanel();
-            status.Foreground = Brush("Muted");
+            status.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             statusCard = Card(status);
             statusCard.Padding = new Thickness(10, 7, 10, 7);
             statusCard.Margin = new Thickness(20, 3, 21, 6);
@@ -161,6 +161,7 @@ namespace SmartZip.Settings
 
             BuildPages();
             pages.Insert(0, new SettingsPage("主页", "", "\uE80F", BuildHome()));
+            InitializeAppearance();
             AddNavigation(shell);
             AddTitleBar(shell);
             ConfigureAutoSave();
@@ -194,6 +195,7 @@ namespace SmartZip.Settings
 
         private enum DwmAttribute
         {
+            UseImmersiveDarkMode = 20,
             WindowCornerPreference = 33,
             BorderColor = 34,
             SystemBackdropType = 38
@@ -202,19 +204,35 @@ namespace SmartZip.Settings
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, DwmAttribute attribute, ref int value, int size);
 
+        private bool micaEnabled;
+
         private void ConfigureNativeFrame()
         {
             windowHandle = new WindowInteropHelper(this).Handle;
             int rounded = 2;
             DwmSetWindowAttribute(windowHandle, DwmAttribute.WindowCornerPreference, ref rounded, sizeof(int));
-            UpdateNativeBorder();
 
             int mica = 2;
-            if (DwmSetWindowAttribute(windowHandle, DwmAttribute.SystemBackdropType, ref mica, sizeof(int)) == 0)
+            micaEnabled = DwmSetWindowAttribute(windowHandle, DwmAttribute.SystemBackdropType, ref mica, sizeof(int)) == 0;
+            if (micaEnabled)
             {
                 WindowChrome.GetWindowChrome(this).GlassFrameThickness = WindowChrome.GlassFrameCompleteThickness;
                 Background = Brushes.Transparent;
             }
+            ApplyAppearanceChrome();
+        }
+
+        // 让标题栏/Mica/系统边框跟随外观：Mica 的明暗由窗口的 immersive dark mode 决定，
+        // 自定义边框颜色要按当前主题重新算一次。
+        private void ApplyAppearanceChrome()
+        {
+            if (windowHandle == IntPtr.Zero)
+                return;
+            int dark = SettingsTheme.EffectiveDark ? 1 : 0;
+            DwmSetWindowAttribute(windowHandle, DwmAttribute.UseImmersiveDarkMode, ref dark, sizeof(int));
+            if (!micaEnabled)
+                SetResourceReference(BackgroundProperty, "Canvas");
+            UpdateNativeBorder();
         }
 
         protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs args)
@@ -226,7 +244,7 @@ namespace SmartZip.Settings
 
         private void UpdateNativeBorder()
         {
-            var color = ((SolidColorBrush)Brush(Topmost ? "PinAccent" : "WindowFrame")).Color;
+            var color = SettingsTheme.ColorOf(this, Topmost ? "PinAccent" : "WindowFrame");
             int colorRef = color.R | (color.G << 8) | (color.B << 16);
             windowOutline.Tag = DwmSetWindowAttribute(windowHandle, DwmAttribute.BorderColor, ref colorRef, sizeof(int)) == 0;
         }
@@ -576,7 +594,7 @@ namespace SmartZip.Settings
 
             logDetail.IsReadOnly = true;
             logDetail.Background = Brushes.Transparent;
-            logDetail.Foreground = Brush("Ink");
+            logDetail.SetResourceReference(Control.ForegroundProperty, "Ink");
             logDetail.Padding = new Thickness(0);
             logDetail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             logDetail.BorderThickness = new Thickness(0);
@@ -678,8 +696,9 @@ namespace SmartZip.Settings
             {
                 var row = new Border {
                     Padding = new Thickness(13, 6, 13, 6),
-                    BorderBrush = Brush("Line"), Child = element
+                    Child = element
                 };
+                row.SetResourceReference(Border.BorderBrushProperty, "Line");
                 row.SetBinding(VisibilityProperty, new Binding("Visibility") { Source = element });
                 row.IsVisibleChanged += updateDividers;
                 rows.Children.Add(row);
@@ -917,8 +936,6 @@ namespace SmartZip.Settings
             return button;
         }
 
-        private static Brush Brush(string key) { return (Brush)Application.Current.FindResource(key); }
-
         private static TextBlock Text(string text, double size = 14, FontWeight? weight = null)
         {
             return new TextBlock { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
@@ -927,7 +944,7 @@ namespace SmartZip.Settings
         private static TextBlock Hint(string text)
         {
             var hint = Text(text, 13);
-            hint.Foreground = Brush("Muted");
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             return hint;
         }
 
@@ -1017,6 +1034,9 @@ namespace SmartZip.Settings
                             ((TextBox)control).Text = data[2];
                             savedFields[data[1]] = data[2];
                         }
+                        // 外观是窗口自身的状态，设置到达时立刻生效（不触发保存）。
+                        if (data[1] == "appearance")
+                            OnAppearanceSettingReceived(data[2]);
                     }
                     break;
                 case "rules":

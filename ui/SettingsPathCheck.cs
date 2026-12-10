@@ -185,15 +185,15 @@ namespace SmartZip.Settings
             {
                 case PathCheckState.Checking:
                     indicator.Text = "\uE895";
-                    indicator.Foreground = Brush("Muted");
+                    indicator.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                     break;
                 case PathCheckState.Valid:
                     indicator.Text = "\uE73E";
-                    indicator.Foreground = Brush("PathValid");
+                    indicator.SetResourceReference(TextBlock.ForegroundProperty, "PathValid");
                     break;
                 case PathCheckState.Invalid:
                     indicator.Text = "\uE7BA";
-                    indicator.Foreground = Brush("Validation");
+                    indicator.SetResourceReference(TextBlock.ForegroundProperty, "Validation");
                     break;
                 default:
                     indicator.Text = "";

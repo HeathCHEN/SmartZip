@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.11.0
-;@Ahk2Exe-SetProductVersion 4.12.11
+;@Ahk2Exe-SetFileVersion 4.12.12.0
+;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 46
-MainVersion := "4.12.11-candidate"
+buildVersion := 47
+MainVersion := "4.12.12-candidate"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/11 14:45:00"
 app := "SmartZip"
@@ -7272,6 +7272,8 @@ class ini
             autoAddPass: [0, "set"],
             resultNotify: [1, "set"],
             compactSettings: [0, "set"],
+            ;设置窗口外观：light/auto/dark，缺字段或未知值按 auto。
+            appearance: ["auto", "set"],
             openFolderAfter: [0, "set"],
             autoUpdate: [1, "set"],
             parallel: [0, "set"],
@@ -8354,6 +8356,7 @@ IniCreate()
         ini.setWrite("successPercent", 90)
         ini.setWrite("extractPrecheck", 1)
         ini.setWrite("embeddedAuto", 1)
+        ini.setWrite("appearance", "auto")
         ini.setWrite("logLevel", 0)
         ini.setWrite("cmdLog", 0)
         ini.setWrite("hideRunSize", ini.map.hideRunSize[1])
@@ -8465,6 +8468,9 @@ IniCreate()
         ; 4.12.11 起新增开关；老配置没有该字段时按开启迁移，延续旧版自动识别行为。
         if ini.Read("embeddedAuto", , "set") = ""
             ini.setWrite("embeddedAuto", 1)
+        ; 设置窗口外观（light/auto/dark）：老配置缺字段时迁移为 auto。
+        if ini.Read("appearance", , "set") = ""
+            ini.setWrite("appearance", "auto")
         if ini.Read("successPercent", , "set") = ""
             ini.setWrite("successPercent", 90)
         if ini.Read("openFolderAfter", , "set") = ""
