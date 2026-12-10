@@ -329,14 +329,14 @@ A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip �
 
 ## 打包与测试
 
-在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
+在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。分发包默认只带 `packaging\SmartZip-default.ini.template` 合成的最小模板（首次启动由程序补全），不会打包安装目录里的用户真实配置；如需自定义干净默认值，可用 `-IniSource` 指定，但部署目录里的 `SmartZip.ini` 会被拒绝。
 
 ```powershell
 # 默认静默回归：不弹进度窗、通知、失败框或设置窗口
-.\build.ps1 -NoDeploy -Test -IniSource .\packaging\ci.ini
+.\build.ps1 -NoDeploy -Test
 
 # 需要观察窗口/运行界面用例时加 -Interactive
-.\build.ps1 -NoDeploy -Test -Interactive -IniSource .\packaging\ci.ini
+.\build.ps1 -NoDeploy -Test -Interactive
 
 # 也可以单独测试已有包；同样默认静默
 .\tools\selftest.ps1 -Package .\Releases\SmartZip_4.11.0

@@ -2,7 +2,9 @@
 # -Deploy 保留兼容旧用法（现在默认就会部署）。
 [CmdletBinding()]
 param(
-    [string]$IniSource = 'F:\系统软件\SmartZip\SmartZip.ini',
+    # 留空 = 使用 packaging\SmartZip-default.ini.template 的安全模板。
+    # 默认绝不能指向安装目录里的用户真实配置。
+    [string]$IniSource = '',
     # 留空则使用 tools\get-7zip-zstd.ps1 固定版本的 7-Zip ZS（含 zstd/brotli/lz4 等编解码器）
     [string]$SevenZipSource = '',
     [string]$Ahk2Exe = "$PSScriptRoot\tools\Ahk2Exe.exe",
@@ -22,6 +24,16 @@ $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 $releases = Join-Path $repo 'Releases'
 $buildDir = Join-Path $repo 'build'
+
+# 分发包只允许带合成的最小模板（首次启动由程序补全），绝不打包用户真实配置。
+$defaultIniTemplate = Join-Path $repo 'packaging\SmartZip-default.ini.template'
+if (-not $IniSource) { $IniSource = $defaultIniTemplate }
+$iniFull = if ([IO.Path]::IsPathRooted($IniSource)) { [IO.Path]::GetFullPath($IniSource) } else { [IO.Path]::GetFullPath((Join-Path $repo $IniSource)) }
+$IniSource = $iniFull
+$deployPrefix = [IO.Path]::GetFullPath($DeployDir).TrimEnd('\') + '\'
+if ($IniSource.StartsWith($deployPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw '拒绝打包部署目录里的 SmartZip.ini（用户真实配置）。请留空使用安全模板，或用 -IniSource 指定干净的配置。'
+}
 
 $source = Get-Content (Join-Path $repo 'SmartZip.ahk') -Raw
 $mainVersion = [regex]::Match($source, 'MainVersion\s*:=\s*"([^"]+)"').Groups[1].Value
@@ -280,7 +292,7 @@ if (-not $NoDeploy) {
     # 不覆盖 SmartZip.ini：让新程序自己把新设置合并进去
     $p = Start-Process -FilePath (Join-Path $DeployDir 'SmartZip.exe') -ArgumentList @('x', '__nonexistent__') -Wait -PassThru -NoNewWindow
     Write-Host "已部署到 $DeployDir；ini 迁移退出码 $($p.ExitCode)（2 表示无文件参数，正常）"
-    Copy-Item (Join-Path $DeployDir 'SmartZip.ini') (Join-Path $package 'SmartZip.ini') -Force
+    Copy-Item $IniSource (Join-Path $package 'SmartZip.ini') -Force
 } else {
     Copy-Item $IniSource (Join-Path $package 'SmartZip.ini') -Force
 }
