@@ -1,29 +1,3 @@
-; Preserve existing A_LineNumber values in task debug logs.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 class SmartZip
 {
     currentLog := ""

@@ -329,7 +329,7 @@ A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip �
 
 ## 打包与测试
 
-`SmartZip.ahk` 是源码和 Ahk2Exe 的入口，保留版本信息、模块组合及启动调用。`app/Startup.ahk` 负责启动和模式分派，`app/SmartZipFacade.ahk` 保留任务编排及现有业务接口，`core/ArchiveVolumes.ahk` 负责分卷识别；`config/` 保存 INI 定义、初始化和默认值，`platform/` 保存目录监视及 Windows 版本读取，`compat/Shared.ahk` 暂存仍被多个模块共享的兼容函数。模块仍在同一个 AHK 脚本中通过根入口按顺序 `#Include`，共享现有全局状态；调整顺序、位置或接口时须同时检查源码运行、编译、配置和进程间行为。
+`SmartZip.ahk` 是源码和 Ahk2Exe 的入口，保留版本信息、模块组合及启动调用。`app/Startup.ahk` 负责启动和模式分派，`app/SmartZipFacade.ahk` 保留任务编排及现有业务接口，`core/ArchiveVolumes.ahk` 负责分卷识别；`config/` 保存 INI 定义、初始化和默认值，`platform/` 保存目录监视及 Windows 版本读取，`compat/Shared.ahk` 暂存仍被多个模块共享的兼容函数。模块仍在同一个 AHK 脚本中通过根入口按顺序 `#Include`，共享现有全局状态；调整顺序、位置或接口时须同时检查源码运行、编译、配置和进程间行为。诊断中的文件名和行号以当前源码为准，不保证跨版本稳定。
 
 在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
 
