@@ -1,0 +1,478 @@
+param(
+    # 扫描器单测用的 AutoHotkey（构建机 tools 目录里的 64 位解释器）
+    [string]$AutoHotkey = (Join-Path $PSScriptRoot 'AutoHotkey64.exe'),
+    [string]$SevenZip = 'C:\Program Files\7-Zip\7z.exe',
+    [string]$Rar = 'C:\Program Files\WinRAR\Rar.exe',
+    # 传了 SmartZip.exe 就额外跑入口级端到端用例（使用 7-Zip 作为后端）
+    [string]$SmartZipExe = '',
+    # Tester 的只读样例目录：传入后按 manifest.json 追加扫描器用例
+    [string]$SamplesDir = '',
+    # 额外做进程快照/强制结束清理用例（较慢，默认关闭）
+    [switch]$ProcessCleanup,
+    [switch]$Keep
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Join-Path ([IO.Path]::GetTempPath()) ('szemb_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+$fix = Join-Path $root 'fixtures'
+$sliceDir = Join-Path $root 'slices'
+$src = Join-Path $root '_src'
+New-Item -ItemType Directory -Path $fix, $sliceDir, $src -Force | Out-Null
+
+function Fail([string]$message) { throw $message }
+function Quote-Arg([string]$value) {
+    if ($value -match '[\s"]') { return '"' + ($value -replace '"', '\"') + '"' }
+    return $value
+}
+function Add-Case([string]$name, [string]$format, [long]$offset, [long]$end, [string]$failure = '', [int]$candidates = -1) {
+    $line = ($name + "`t" + $format + "`t" + $offset + "`t" + $end)
+    if ($failure -or $candidates -ge 0) { $line += "`t" + $failure }
+    if ($candidates -ge 0) { $line += "`t" + $candidates }
+    $script:manifest.Add($line)
+}
+function Get-Crc32([byte[]]$data, [int]$start = 0, [int]$count = -1) {
+    if ($count -lt 0) { $count = $data.Length - $start }
+    [uint32]$crc = [uint32]::MaxValue
+    for ($i = 0; $i -lt $count; $i++) {
+        $crc = [uint32]($crc -bxor [uint32]$data[$start + $i])
+        for ($k = 0; $k -lt 8; $k++) {
+            if (($crc -band [uint32]1) -ne 0) { $crc = [uint32](($crc -shr 1) -bxor [uint32]3988292384) }
+            else { $crc = [uint32]($crc -shr 1) }
+        }
+    }
+    return [uint32]($crc -bxor [uint32]::MaxValue)
+}
+# 构造一个最小可解压的 RAR4（store），用于覆盖 7-Zip 无法生成 RAR4 的场景。
+function New-Rar4([string]$path, [string]$name, [byte[]]$content) {
+    $nameBytes = [Text.Encoding]::ASCII.GetBytes($name)
+    $fileCrc = Get-Crc32 $content 0 $content.Length
+    $fh = New-Object System.Collections.Generic.List[byte]
+    $fh.AddRange([byte[]](0, 0, 0x74, 0x00, 0x80))
+    $hs = 32 + $nameBytes.Length
+    $fh.Add([byte]($hs -band 0xFF)); $fh.Add([byte](($hs -shr 8) -band 0xFF))
+    $fh.AddRange([BitConverter]::GetBytes([uint32]$content.Length))
+    $fh.AddRange([BitConverter]::GetBytes([uint32]$content.Length))
+    $fh.Add(0)
+    $fh.AddRange([BitConverter]::GetBytes([uint32]$fileCrc))
+    $fh.AddRange([BitConverter]::GetBytes([uint32]0x5A210000))
+    $fh.Add(20)
+    $fh.Add(0x30)
+    $fh.AddRange([BitConverter]::GetBytes([uint16]$nameBytes.Length))
+    $fh.AddRange([BitConverter]::GetBytes([uint32]0x20))
+    $fh.AddRange($nameBytes)
+    $fa = $fh.ToArray()
+    $crc16 = [uint32](Get-Crc32 $fa 2 ($fa.Length - 2))
+    $fa[0] = [byte]($crc16 -band 0xFF); $fa[1] = [byte](($crc16 -shr 8) -band 0xFF)
+    $mh = [byte[]](0, 0, 0x73, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0)
+    $mcrc = [uint32](Get-Crc32 $mh 2 11); $mh[0] = [byte]($mcrc -band 0xFF); $mh[1] = [byte](($mcrc -shr 8) -band 0xFF)
+    $eh = [byte[]](0, 0, 0x7B, 0x00, 0x40, 7, 0)
+    $ecrc = [uint32](Get-Crc32 $eh 2 5); $eh[0] = [byte]($ecrc -band 0xFF); $eh[1] = [byte](($ecrc -shr 8) -band 0xFF)
+    $out = New-Object System.Collections.Generic.List[byte]
+    $out.AddRange([byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00))
+    $out.AddRange($mh); $out.AddRange($fa); $out.AddRange($content); $out.AddRange($eh)
+    [IO.File]::WriteAllBytes($path, $out.ToArray())
+}
+function New-RandomBytes([int]$length, [int]$seed) {
+    $b = New-Object byte[] $length
+    ([Random]::new($seed)).NextBytes($b)
+    return $b
+}
+function Set-Header([byte[]]$buffer, [byte[]]$marker) {
+    [Array]::Copy($marker, 0, $buffer, 0, $marker.Length)
+}
+function New-Embedded([string]$dest, [string]$kind, [byte[]]$prefix, [byte[]]$archive, [int]$suffixLen, [int]$seed) {
+    $suffix = $suffixLen -gt 0 ? (New-RandomBytes $suffixLen $seed) : [byte[]]::new(0)
+    $out = New-Object byte[] ($prefix.Length + $archive.Length + $suffix.Length)
+    [Array]::Copy($prefix, 0, $out, 0, $prefix.Length)
+    [Array]::Copy($archive, 0, $out, $prefix.Length, $archive.Length)
+    [Array]::Copy($suffix, 0, $out, $prefix.Length + $archive.Length, $suffix.Length)
+    [IO.File]::WriteAllBytes($dest, $out)
+}
+function New-Prefix([string]$kind, [int]$length, [int]$seed) {
+    $b = New-RandomBytes $length $seed
+    switch ($kind) {
+        'mp4' { Set-Header $b ([byte[]](0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D)) }
+        'pdf' { $m = [Text.Encoding]::ASCII.GetBytes("%PDF-1.7`n%"); Set-Header $b $m }
+        'jpg' { Set-Header $b ([byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46)) }
+        default { }
+    }
+    return $b
+}
+
+if (-not (Test-Path $AutoHotkey)) { Fail "找不到 AutoHotkey: $AutoHotkey" }
+if (-not (Test-Path $SevenZip)) { Fail "找不到 7-Zip: $SevenZip" }
+$hasRar = Test-Path $Rar
+
+# ---------- 基础压缩包 ----------
+$payloadText = 'embedded-payload-ok'
+Set-Content -LiteralPath (Join-Path $src 'payload.txt') -Value $payloadText -NoNewline -Encoding ascii
+Set-Content -LiteralPath (Join-Path $src 'secret.txt') -Value 'embedded-secret-ok' -NoNewline -Encoding ascii
+Set-Content -LiteralPath (Join-Path $src 'empty.txt') -Value '' -NoNewline -Encoding ascii
+Push-Location $src
+try {
+    & $SevenZip a -tzip (Join-Path $fix 'normal.zip') 'payload.txt' | Out-Null
+    & $SevenZip a -t7z (Join-Path $fix 'normal.7z') 'payload.txt' | Out-Null
+    & $SevenZip a -tzip -ptestpass (Join-Path $fix 'pw.zip') 'secret.txt' | Out-Null
+    if ($hasRar) {
+        & $Rar a -ep1 -r- -ma5 (Join-Path $fix 'normal_rar5.rar') 'payload.txt' | Out-Null
+        & $Rar a -ep1 -r- -ma5 (Join-Path $fix 'emptyfile.rar') 'empty.txt' | Out-Null
+    }
+}
+finally { Pop-Location }
+New-Rar4 (Join-Path $fix 'normal_rar4.rar') 'payload.txt' ([Text.Encoding]::ASCII.GetBytes($payloadText))
+# 空 ZIP（22 字节，EOCD total=0）：不能进入无限循环，也不能误报
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$emptyDir = Join-Path $src 'emptydir'
+New-Item -ItemType Directory -Path $emptyDir -Force | Out-Null
+[IO.Compression.ZipFile]::CreateFromDirectory($emptyDir, (Join-Path $fix 'empty.zip'))
+
+$zip = [IO.File]::ReadAllBytes((Join-Path $fix 'normal.zip'))
+$seven = [IO.File]::ReadAllBytes((Join-Path $fix 'normal.7z'))
+$rar4 = [IO.File]::ReadAllBytes((Join-Path $fix 'normal_rar4.rar'))
+$rar5 = $hasRar ? [IO.File]::ReadAllBytes((Join-Path $fix 'normal_rar5.rar')) : $null
+$emptyRar5 = $hasRar ? [IO.File]::ReadAllBytes((Join-Path $fix 'emptyfile.rar')) : $null
+$pwzip = [IO.File]::ReadAllBytes((Join-Path $fix 'pw.zip'))
+
+# 伪装后缀：整体是压缩包，偏移 0
+Copy-Item (Join-Path $fix 'normal.zip') (Join-Path $fix 'renamed.mp4') -Force
+
+# 内嵌：前缀 2.5 MB + ZIP + 200 KB 尾部，强制跨块扫描并走“向后找 EOCD”
+$p1 = New-Prefix 'mp4' 2500000 101
+New-Embedded (Join-Path $fix 'embedded_prefix.zip.mp4') 'mp4' $p1 $zip 200000 201
+# 内嵌：ZIP 在文件尾部，走 64 KB 尾部快路径
+$p2 = New-Prefix 'mp4' 1200000 102
+New-Embedded (Join-Path $fix 'embedded_tail.zip.mp4') 'mp4' $p2 $zip 0 202
+# PDF + RAR5 + 尾部垃圾
+if ($hasRar) {
+    $p3 = New-Prefix 'pdf' 900000 103
+    New-Embedded (Join-Path $fix 'embedded.rar5.pdf') 'pdf' $p3 $rar5 80000 203
+}
+# JPG + 7z + 尾部垃圾
+$p4 = New-Prefix 'jpg' 1100000 104
+New-Embedded (Join-Path $fix 'embedded.7z.jpg') 'jpg' $p4 $seven 120000 204
+# 无后缀 + RAR4 + 尾部垃圾
+$p5 = New-RandomBytes 700000 105
+New-Embedded (Join-Path $fix 'embedded.rar4.bin') 'bin' $p5 $rar4 100000 205
+# 加密 ZIP 内嵌
+$p6 = New-Prefix 'pdf' 800000 106
+New-Embedded (Join-Path $fix 'embedded_pw.zip.pdf') 'pdf' $p6 $pwzip 60000 206
+# ZIP EOCD 后再接 10 MiB 数据（回归 §4.5：7-Zip 打不开、旧版会挂住）
+$tail10 = New-RandomBytes (10 * 1024 * 1024) 401
+$zipTail = New-Object byte[] ($zip.Length + $tail10.Length)
+[Array]::Copy($zip, 0, $zipTail, 0, $zip.Length)
+[Array]::Copy($tail10, 0, $zipTail, $zip.Length, $tail10.Length)
+[IO.File]::WriteAllBytes((Join-Path $fix 'zip_tail10m.zip'), $zipTail)
+$p8 = New-Prefix 'mp4' 1200000 402
+New-Embedded (Join-Path $fix 'embedded_tail10m.mp4') 'mp4' $p8 $zip $tail10.Length 403
+# 12 MiB 前导数据后接 RAR5 / 7z（BA 实测缺口）
+$p9 = New-Prefix 'pdf' (12 * 1024 * 1024) 404
+if ($hasRar) { New-Embedded (Join-Path $fix 'embedded12.rar5.pdf') 'pdf' $p9 $rar5 200000 405 }
+New-Embedded (Join-Path $fix 'embedded12.7z.jpg') 'jpg' $p9 $seven 200000 406
+# 带空格和中文的文件名
+Copy-Item (Join-Path $fix 'embedded_tail.zip.mp4') (Join-Path $fix '内嵌 测试.mp4') -Force
+# RAR5 里只有空文件：DataSize=0 也必须算作有效文件头
+if ($hasRar) {
+    $p7 = New-Prefix 'pdf' 400000 107
+    New-Embedded (Join-Path $fix 'embedded_empty.rar5.pdf') 'pdf' $p7 $emptyRar5 30000 207
+}
+
+# ---------- 普通文件 / 损坏包 ----------
+$plainMp4 = New-Prefix 'mp4' 3000000 301
+[IO.File]::WriteAllBytes((Join-Path $fix 'plain.mp4'), $plainMp4)
+$plainPdf = New-Prefix 'pdf' 2000000 302
+[IO.File]::WriteAllBytes((Join-Path $fix 'plain.pdf'), $plainPdf)
+# 普通数据里恰好出现 PK 03 04
+$fake = New-RandomBytes 400000 303
+[Array]::Copy([byte[]](0x50, 0x4B, 0x03, 0x04), 0, $fake, 12345, 4)
+[IO.File]::WriteAllBytes((Join-Path $fix 'fake_pk.bin'), $fake)
+# 只有 ZIP 本地头（含文件名）和一段数据，没有 EOCD/中央目录
+$corruptPrefix = New-Prefix 'mp4' 1300000 304
+$zipNameLen = [BitConverter]::ToUInt16($zip, 26)
+$cutLen = [Math]::Min($zip.Length, 30 + $zipNameLen + 64)
+$cut = New-Object byte[] $cutLen
+[Array]::Copy($zip, 0, $cut, 0, $cutLen)
+$tail = New-RandomBytes 50000 305
+$corrupt = New-Object byte[] ($corruptPrefix.Length + $cut.Length + $tail.Length)
+[Array]::Copy($corruptPrefix, 0, $corrupt, 0, $corruptPrefix.Length)
+[Array]::Copy($cut, 0, $corrupt, $corruptPrefix.Length, $cut.Length)
+[Array]::Copy($tail, 0, $corrupt, $corruptPrefix.Length + $cut.Length, $tail.Length)
+[IO.File]::WriteAllBytes((Join-Path $fix 'corrupt_zip.mp4'), $corrupt)
+# 截断的 RAR5 / 7z
+$rp = New-Prefix 'pdf' 800000 306
+$rarHead = New-Object byte[] 12
+if ($hasRar) { [Array]::Copy($rar5, 0, $rarHead, 0, 12) }
+New-Embedded (Join-Path $fix 'truncated_rar5.pdf') 'pdf' $rp $rarHead 40000 307
+$zp = New-Prefix 'jpg' 1000000 308
+$sevenHead = New-Object byte[] 16
+[Array]::Copy($seven, 0, $sevenHead, 0, 16)
+New-Embedded (Join-Path $fix 'truncated_7z.jpg') 'jpg' $zp $sevenHead 40000 309
+
+# ---------- 清单 ----------
+$manifest = New-Object System.Collections.Generic.List[string]
+Add-Case 'normal.zip' 'ZIP' 0 $zip.Length '' 1
+Add-Case 'normal.7z' '7z' 0 $seven.Length '' 1
+Add-Case 'normal_rar4.rar' 'RAR4' 0 $rar4.Length '' 1
+if ($hasRar) { Add-Case 'normal_rar5.rar' 'RAR5' 0 $rar5.Length '' 1 }
+Add-Case 'renamed.mp4' 'ZIP' 0 $zip.Length '' 1
+Add-Case 'embedded_prefix.zip.mp4' 'ZIP' $p1.Length ($p1.Length + $zip.Length) '' 1
+Add-Case 'embedded_tail.zip.mp4' 'ZIP' $p2.Length ($p2.Length + $zip.Length) '' 1
+Add-Case 'zip_tail10m.zip' 'ZIP' 0 $zip.Length '' 1
+Add-Case 'embedded_tail10m.mp4' 'ZIP' $p8.Length ($p8.Length + $zip.Length) '' 1
+if ($hasRar) { Add-Case 'embedded.rar5.pdf' 'RAR5' $p3.Length ($p3.Length + $rar5.Length) '' 1 }
+Add-Case 'embedded.7z.jpg' '7z' $p4.Length ($p4.Length + $seven.Length) '' 1
+Add-Case 'embedded.rar4.bin' 'RAR4' $p5.Length ($p5.Length + $rar4.Length) '' 1
+Add-Case 'embedded_pw.zip.pdf' 'ZIP' $p6.Length ($p6.Length + $pwzip.Length) '' 1
+Add-Case '内嵌 测试.mp4' 'ZIP' $p2.Length ($p2.Length + $zip.Length) '' 1
+if ($hasRar) { Add-Case 'embedded_empty.rar5.pdf' 'RAR5' $p7.Length ($p7.Length + $emptyRar5.Length) '' 1 }
+if ($hasRar) { Add-Case 'embedded12.rar5.pdf' 'RAR5' $p9.Length ($p9.Length + $rar5.Length) '' 1 }
+Add-Case 'embedded12.7z.jpg' '7z' $p9.Length ($p9.Length + $seven.Length) '' 1
+Add-Case 'plain.mp4' '-' 0 -1 'no-candidate'
+Add-Case 'plain.pdf' '-' 0 -1 'no-candidate'
+Add-Case 'empty.zip' '-' 0 -1 'no-candidate'
+Add-Case 'fake_pk.bin' '-' 0 -1 'no-candidate'
+Add-Case 'corrupt_zip.mp4' '-' 1300000 -1 'damaged'
+if ($hasRar) { Add-Case 'truncated_rar5.pdf' '-' 0 -1 'no-candidate' }
+Add-Case 'truncated_7z.jpg' '-' 0 -1 'no-candidate'
+
+# Tester 只读样例：直接按 manifest.json 追加扫描器用例
+if ($SamplesDir) {
+    $qaManifest = Join-Path $SamplesDir 'manifest.json'
+    if (!(Test-Path $qaManifest)) { Fail "找不到 QA manifest: $qaManifest" }
+    $qa = Get-Content -LiteralPath $qaManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    function Get-QaFormat([string]$value) {
+        if ($value -match '(?i)rar4') { return 'RAR4' }
+        if ($value -match '(?i)rar') { return 'RAR5' }
+        if ($value -match '(?i)7z') { return '7z' }
+        if ($value -match '(?i)zip') { return 'ZIP' }
+        return ''
+    }
+    foreach ($s in $qa.samples) {
+        $samplePath = Join-Path (Join-Path $SamplesDir 'samples') $s.file
+        if (!(Test-Path $samplePath)) { continue }
+        if ($s.kind -eq 'volume') { continue }
+        $candidates = $s.name -eq 'multi_candidates_zip.bin' ? 2 : 1
+        switch ($s.expect) {
+            'extract_ok' { Add-Case $samplePath (Get-QaFormat $s.format) $s.expectedOffset -1 '' $candidates }
+            'detect_no_extract' { Add-Case $samplePath '-' $s.expectedOffset -1 'damaged' }
+            'not_archive' { Add-Case $samplePath '-' 0 -1 'no-candidate' }
+        }
+    }
+}
+$manifestPath = Join-Path $root 'manifest.tsv'
+[IO.File]::WriteAllLines($manifestPath, $manifest, (New-Object Text.UTF8Encoding($false)))
+
+Write-Host ('ROOT=' + $root)
+Write-Host '--- 扫描器单测 ---'
+$scanStdout = Join-Path $root 'scan.out'
+$scanStderr = Join-Path $root 'scan.err'
+$scanArgs = @('/ErrorStdOut', (Join-Path $PSScriptRoot 'test-embedded.ahk'), $fix, $manifestPath, $sliceDir)
+$scanLine = ($scanArgs | ForEach-Object { Quote-Arg $_ }) -join ' '
+$scanProc = Start-Process -FilePath $AutoHotkey -ArgumentList $scanLine -Wait -PassThru -NoNewWindow `
+    -RedirectStandardOutput $scanStdout -RedirectStandardError $scanStderr
+$scanFail = $scanProc.ExitCode
+$scanOut = @()
+if (Test-Path $scanStdout) { $scanOut += Get-Content -LiteralPath $scanStdout -Encoding utf8 }
+if (Test-Path $scanStderr) { $scanErr = Get-Content -LiteralPath $scanStderr -Encoding utf8; $scanOut += $scanErr }
+$scanOut | ForEach-Object { Write-Host $_ }
+
+# ---------- 用 7-Zip 验证切片确实可解压 ----------
+Write-Host '--- 切片后端验证 ---'
+$sliceFail = 0
+$sliceCount = 0
+foreach ($line in $scanOut) {
+    if ($line -notmatch '^SLICE\|') { continue }
+    $parts = $line -split '\|'
+    if ($parts.Count -lt 6) { continue }
+    $sliceCount++
+    $slicePath = $parts[1]
+    $flag = $parts[5]
+    $isPw = $flag -eq 'pw'
+    $isEmpty = $flag -eq 'empty'
+    $outDir = Join-Path $root ('sliceout_' + $sliceCount)
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+    if ($isPw) { & $SevenZip x -y -ptestpass ("-o" + $outDir) $slicePath 2>&1 | Out-Null }
+    else { & $SevenZip x -y ("-o" + $outDir) $slicePath 2>&1 | Out-Null }
+    $wantFile = $isPw ? 'secret.txt' : $isEmpty ? 'empty.txt' : 'payload.txt'
+    $wantText = $isPw ? 'embedded-secret-ok' : $isEmpty ? '' : $payloadText
+    $outFile = Join-Path $outDir $wantFile
+    $ok = (Test-Path $outFile) -and ([IO.File]::ReadAllText($outFile) -eq $wantText)
+    if ($ok) { Write-Host ('SLICE-OK|' + (Split-Path $slicePath -Leaf)) }
+    else { Write-Host ('SLICE-FAIL|' + $slicePath); $sliceFail++ }
+}
+
+# ---------- 入口级端到端（可选） ----------
+$e2eFail = 0
+$e2eCount = 0
+if ($SmartZipExe) {
+    if (-not (Test-Path $SmartZipExe)) { Fail "找不到 SmartZip.exe: $SmartZipExe" }
+    Write-Host '--- 入口级端到端（SmartZip.exe x） ---'
+    $app = Join-Path $root 'app'
+    New-Item -ItemType Directory -Path $app -Force | Out-Null
+    Copy-Item $SmartZipExe (Join-Path $app 'SmartZip.exe') -Force
+    $iniLines = @(
+        '[set]',
+        ('zipDir=' + (Split-Path $SevenZip -Parent)),
+        'winrarFallback=0',
+        'bsdtarFallback=0',
+        'resultNotify=0',
+        'extractPrecheck=0',
+        'nesting=0',
+        'nestingMuilt=0',
+        'partSkip=1',
+        'autoUpdate=0',
+        'mojibakeFix=0',
+        'hideRunSize=999999',
+        'logMax=100',
+        '[password]',
+        '1=testpass'
+    )
+    [IO.File]::WriteAllLines((Join-Path $app 'SmartZip.ini'), $iniLines, [Text.Encoding]::GetEncoding(936))
+    $exe = Join-Path $app 'SmartZip.exe'
+
+    function Invoke-Sz([string]$dir, [string]$file, [string]$report) {
+        if (Test-Path $report) { Remove-Item $report -Force }
+        $argLine = (@('x', '--notify=off', ('--result=' + $report), $file) | ForEach-Object { Quote-Arg $_ }) -join ' '
+        $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $dir -PassThru -Wait
+        return $p.ExitCode
+    }
+    function Get-ArchiveProcesses {
+        return @(Get-Process 7z, 7zG, UnRAR, WinRAR -ErrorAction SilentlyContinue)
+    }
+    $procSnapshot = @(Get-ArchiveProcesses | Select-Object -ExpandProperty Id)
+
+    function Test-Case([string]$name, [string]$fixture, [string]$expectFile, [string]$expectText, [long]$expectOffset, [bool]$expectOk, [string]$expectFailure = '') {
+        $script:e2eCount++
+        $dir = Join-Path $root ('case_' + $script:e2eCount)
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $fileName = Split-Path $fixture -Leaf
+        Copy-Item $fixture (Join-Path $dir $fileName) -Force
+        $report = Join-Path $dir 'result.json'
+        $code = Invoke-Sz $dir (Join-Path $dir $fileName) $report
+        $ok = $true
+        $detail = "exit=$code"
+        $json = ''
+        if (Test-Path $report) { $json = [IO.File]::ReadAllText($report) }
+        if ($expectOk) {
+            if ($code -ne 0) { $ok = $false }
+            if ($expectFile) {
+                $out = Join-Path $dir $expectFile
+                if (-not (Test-Path $out)) { $ok = $false; $detail += " missing=$expectFile" }
+                elseif ($expectText -and ([IO.File]::ReadAllText($out) -ne $expectText)) { $ok = $false; $detail += ' content-mismatch' }
+            }
+            if ($json) {
+                if ($expectOffset -ge 0) {
+                    if ($json -notmatch ('"offset":' + $expectOffset + ',"offsetBase":0')) {
+                        $ok = $false; $detail += ' json-offset-mismatch'
+                    }
+                    if ($json -notmatch '"failure":"none"') { $ok = $false; $detail += ' json-failure-mismatch' }
+                }
+            } else { $ok = $false; $detail += ' no-report' }
+            $logPath = Join-Path $app 'SmartZip.log'
+            if (Test-Path $logPath) {
+                $log = [IO.File]::ReadAllText($logPath)
+                if ($expectOffset -ge 0 -and $log -notmatch ('内嵌压缩包: \S+ 偏移 ' + $expectOffset + '（从 0 起算')) {
+                    $ok = $false; $detail += ' log-offset-missing'
+                }
+            } else { $ok = $false; $detail += ' no-log' }
+        } else {
+            if ($code -eq 0) { $ok = $false }
+            if ($expectFile -and (Test-Path (Join-Path $dir $expectFile))) { $ok = $false; $detail += ' unexpected-output' }
+            $text = $json
+            switch ($expectFailure) {
+                'no-candidate' { if ($text -notmatch '无候选') { $ok = $false; $detail += ' failure-not-classified' } }
+                'damaged' { if ($text -notmatch '结构损坏或截断' -and $text -notmatch '"failure":"damaged"') { $ok = $false; $detail += ' failure-not-classified' } }
+                'no-password' { if ($text -notmatch '密码' -or $text -notmatch '"failure":"no-password"') { $ok = $false; $detail += ' failure-not-classified' } }
+            }
+        }
+        if ($ok) { Write-Host ('E2E-PASS|' + $name + '|' + $detail) }
+        else { Write-Host ('E2E-FAIL|' + $name + '|' + $detail); $script:e2eFail++ }
+    }
+
+    Test-Case 'e2e_normal_zip' (Join-Path $fix 'normal.zip') 'payload.txt' $payloadText -1 $true
+    Test-Case 'e2e_normal_7z' (Join-Path $fix 'normal.7z') 'payload.txt' $payloadText -1 $true
+    Test-Case 'e2e_normal_rar4' (Join-Path $fix 'normal_rar4.rar') 'payload.txt' $payloadText -1 $true
+    if ($hasRar) { Test-Case 'e2e_normal_rar5' (Join-Path $fix 'normal_rar5.rar') 'payload.txt' $payloadText -1 $true }
+    Test-Case 'e2e_renamed_mp4' (Join-Path $fix 'renamed.mp4') 'payload.txt' $payloadText 0 $true
+    Test-Case 'e2e_embedded_prefix' (Join-Path $fix 'embedded_prefix.zip.mp4') 'payload.txt' $payloadText $p1.Length $true
+    Test-Case 'e2e_embedded_tail' (Join-Path $fix 'embedded_tail.zip.mp4') 'payload.txt' $payloadText $p2.Length $true
+    Test-Case 'e2e_embedded_chinese' (Join-Path $fix '内嵌 测试.mp4') 'payload.txt' $payloadText $p2.Length $true
+    Test-Case 'e2e_zip_tail10m' (Join-Path $fix 'zip_tail10m.zip') 'payload.txt' $payloadText 0 $true
+    Test-Case 'e2e_embedded_tail10m' (Join-Path $fix 'embedded_tail10m.mp4') 'payload.txt' $payloadText $p8.Length $true
+    if ($hasRar) { Test-Case 'e2e_embedded12_rar5' (Join-Path $fix 'embedded12.rar5.pdf') 'payload.txt' $payloadText $p9.Length $true }
+    Test-Case 'e2e_embedded12_7z' (Join-Path $fix 'embedded12.7z.jpg') 'payload.txt' $payloadText $p9.Length $true
+    if ($hasRar) { Test-Case 'e2e_embedded_rar5' (Join-Path $fix 'embedded.rar5.pdf') 'payload.txt' $payloadText $p3.Length $true }
+    if ($hasRar) { Test-Case 'e2e_embedded_empty_rar5' (Join-Path $fix 'embedded_empty.rar5.pdf') 'empty.txt' '' $p7.Length $true }
+    Test-Case 'e2e_embedded_7z' (Join-Path $fix 'embedded.7z.jpg') 'payload.txt' $payloadText $p4.Length $true
+    Test-Case 'e2e_embedded_rar4' (Join-Path $fix 'embedded.rar4.bin') 'payload.txt' $payloadText $p5.Length $true
+    Test-Case 'e2e_embedded_pw' (Join-Path $fix 'embedded_pw.zip.pdf') 'secret.txt' 'embedded-secret-ok' $p6.Length $true
+    Test-Case 'e2e_plain_mp4' (Join-Path $fix 'plain.mp4') '' '' -1 $false 'no-candidate'
+    Test-Case 'e2e_plain_pdf' (Join-Path $fix 'plain.pdf') '' '' -1 $false 'no-candidate'
+    Test-Case 'e2e_empty_zip' (Join-Path $fix 'empty.zip') '' '' -1 $false 'no-candidate'
+    Test-Case 'e2e_corrupt_zip' (Join-Path $fix 'corrupt_zip.mp4') '' '' -1 $false 'damaged'
+    if ($hasRar) { Test-Case 'e2e_truncated_rar5' (Join-Path $fix 'truncated_rar5.pdf') '' '' -1 $false 'no-candidate' }
+    Test-Case 'e2e_truncated_7z' (Join-Path $fix 'truncated_7z.jpg') '' '' -1 $false 'no-candidate'
+
+    # 无密码副本：确认静默模式不卡交互，并归为“缺密码”失败
+    $appNoPw = Join-Path $root 'app_nopw'
+    New-Item -ItemType Directory $appNoPw -Force | Out-Null
+    Copy-Item (Join-Path $app '*') $appNoPw -Recurse -Force
+    $noPwLines = $iniLines | Where-Object { $_ -notin @('[password]', '1=testpass') }
+    [IO.File]::WriteAllLines((Join-Path $appNoPw 'SmartZip.ini'), $noPwLines, [Text.Encoding]::GetEncoding(936))
+    $savedExe = $exe
+    $exe = Join-Path $appNoPw 'SmartZip.exe'
+    Test-Case 'e2e_no_password' (Join-Path $fix 'embedded_pw.zip.pdf') '' '' $p6.Length $false 'no-password'
+    $exe = $savedExe
+
+    # 所有解压相关用例结束后不能留下本次启动的 7z/7zG/UnRAR/WinRAR
+    Start-Sleep -Seconds 1
+    $leftover = @(Get-ArchiveProcesses | Where-Object { $_.Id -notin $procSnapshot })
+    if ($leftover.Count) {
+        Write-Host ('E2E-FAIL|process-cleanup|leftover=' + (($leftover | ForEach-Object { "$($_.Id):$($_.ProcessName)" }) -join ','))
+        $e2eFail++
+    } else { Write-Host 'E2E-PASS|process-cleanup|no leftover 7z/7zG/UnRAR/WinRAR' }
+
+    # 可选：解压中强杀 SmartZip，验证 Job Object 会带走 7z 子进程
+    if ($ProcessCleanup) {
+        $bigSrc = Join-Path $root '_slow_big.bin'
+        $bigZip = Join-Path $root 'slow.zip'
+        fsutil file createnew $bigSrc 1288490188 | Out-Null
+        Push-Location $root
+        try { & $SevenZip a -tzip -mx=1 $bigZip '_slow_big.bin' | Out-Null }
+        finally { Pop-Location; Remove-Item $bigSrc -Force -ErrorAction SilentlyContinue }
+        $case = Join-Path $root 'case_kill'
+        New-Item -ItemType Directory (Join-Path $case 'out') -Force | Out-Null
+        Copy-Item $bigZip $case
+        $before = @(Get-ArchiveProcesses | Select-Object -ExpandProperty Id)
+        $p = Start-Process -FilePath $savedExe -ArgumentList @('x', '--notify=off', '--layout=direct', ('--output=' + (Join-Path $case 'out')), (Join-Path $case 'slow.zip')) -WorkingDirectory $case -PassThru
+        $child = $null
+        $deadline = (Get-Date).AddSeconds(8)
+        while ((Get-Date) -lt $deadline) {
+            $cand = @(Get-ArchiveProcesses | Where-Object { $_.Id -notin $before })
+            if ($cand.Count) { $child = $cand[0]; break }
+            if ($p.HasExited) { break }
+            Start-Sleep -Milliseconds 10
+        }
+        if ($child) {
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 2
+            $alive = @(Get-Process -Id $child.Id -ErrorAction SilentlyContinue)
+            if ($alive.Count) { Write-Host ("E2E-FAIL|forced-kill-cleanup|leftover=" + $child.Id); $e2eFail++ }
+            else { Write-Host 'E2E-PASS|forced-kill-cleanup|child brought down with parent' }
+        } else {
+            Write-Host ('E2E-SKIP|forced-kill-cleanup|child not observed (parentExited=' + $p.HasExited + ')')
+            if (-not $p.HasExited) { $p.Kill() }
+        }
+        Remove-Item $case -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $bigZip -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$totalFail = $scanFail + $sliceFail + $e2eFail
+Write-Host ('SUMMARY|scanFail=' + $scanFail + ' slices=' + $sliceCount + ' sliceFail=' + $sliceFail + ' e2e=' + $e2eCount + ' e2eFail=' + $e2eFail)
+if (-not $Keep) {
+    try { Remove-Item -LiteralPath $root -Recurse -Force } catch { Write-Host ('保留临时目录（删除失败）：' + $root) }
+} else {
+    Write-Host ('KEEP=' + $root)
+}
+if ($totalFail -ne 0) { exit 1 }
+exit 0

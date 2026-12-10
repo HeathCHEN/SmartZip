@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.9.0
-;@Ahk2Exe-SetProductVersion 4.12.9
+;@Ahk2Exe-SetFileVersion 4.12.10.0
+;@Ahk2Exe-SetProductVersion 4.12.10
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 41
-MainVersion := "4.12.9"
+buildVersion := 42
+MainVersion := "4.12.10-candidate"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 22:28:33"
+buileTime := "2026/12/11 12:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -19,6 +19,7 @@ app := "SmartZip"
 #Include NetworkCopy.ahk
 #Include PasswordVault.ahk
 #Include ProbeCache.ahk
+#Include EmbeddedArchive.ahk
 
 ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
@@ -464,6 +465,7 @@ class SmartZip
         this.lastErrorLine := ""
         this.exitCode := -1
         this.stageList := []
+        this.embeddedInfo := ""
         this.copySucceeded := false
         this.copyFailed := false
         this.copyWasCancelled := false
@@ -744,6 +746,8 @@ class SmartZip
             this.MarkStage("解压")
             aliasPath := ""
             extractedPassword := ""
+            this.embeddedInfo := ""
+            this.embeddedProbe := ""
             try
             {
                 if !loopPath && (asExt := this.commandOptions.values.Get("as-ext", ""))
@@ -751,6 +755,23 @@ class SmartZip
                     if part != -1
                         throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
                     aliasPath := this.CreateArchiveAlias(i, asExt)
+                }
+                else if !loopPath
+                {
+                    probe := this.ProbeEmbeddedArchive(i)
+                    if IsObject(probe)
+                    {
+                        if probe.found
+                        {
+                            this.embeddedInfo := probe
+                            ; 非零偏移、或 ZIP 的 EOCD 之后还跟着数据时，切出真实包区间；
+                            ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
+                            if (probe.offset > 0 || probe.end < FileGetSize(i))
+                                aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
+                        }
+                    }
+                    else
+                        this.ReportNativeArchiveOffset(i)
                 }
                 zipx(aliasPath ? aliasPath : i, i)
             }
@@ -765,6 +786,11 @@ class SmartZip
                 if this.addDir2Pass
                     this.password.Pop()
             }
+
+            ; 只有确实没有解出文件时才按内嵌失败归类。回退引擎成功时 failReason 可能残留，
+            ; 不能把成功任务误标成损坏。
+            if (!DirExist(tmpDir) || (this.failReason && this.FileCount(tmpDir) = 0))
+                this.ClassifyEmbeddedFailure()
 
             if !DirExist(tmpDir)	;密码错误以及未输入正确密码
             {
@@ -1669,6 +1695,95 @@ class SmartZip
             try DirDelete(folder)
             throw
         }
+    }
+
+    ; 内嵌/伪装压缩包探测：非压缩后缀都探测；.zip 额外在“尾部 64KB 找不到 EOCD”时探测，
+    ; 因为 EOCD 后还有大量数据时 7-Zip 会打不开。返回 "" 表示走原生 7-Zip 路径。
+    ProbeEmbeddedArchive(path)
+    {
+        if DirExist(path)
+            return ""
+        SplitPath(path, , , &ext)
+        ext := StrLower(ext)
+        shouldProbe := false
+        if !this.IsArchiveExt(ext)
+            shouldProbe := true
+        else if (ext = "zip" && !EmbeddedArchive.HasTailZipEocd(path))
+            shouldProbe := true
+        if !shouldProbe
+            return ""
+
+        result := EmbeddedArchive.Probe(path)
+        this.embeddedProbe := result
+        if result.found
+        {
+            this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
+                . "，有效候选 " result.candidates " 个，取文件顺序第一个）")
+            if this.currentLog
+                this.currentLog.embedded := { format: result.format, offset: result.offset, end: result.end
+                    , candidates: result.candidates, damaged: result.damaged, failure: result.failure }
+        }
+        else if (result.failure = "damaged")
+            this.AddStep("内嵌压缩包扫描: 结构损坏或截断（可疑候选 " result.format " 偏移 " result.offset "，0 起算）")
+        return result
+    }
+
+    ; 原生可读的压缩包也报告 0 起点；不做扫描、不切片，行为与旧版一致。
+    ReportNativeArchiveOffset(path)
+    {
+        SplitPath(path, , , &ext)
+        if (ext = "")
+            return
+        this.AddStep("压缩包: ." StrLower(ext) " 偏移 0（从 0 起算）")
+    }
+
+    ; 解压失败时补充分类：无候选 / 结构损坏或截断 / 缺密码。
+    ; 只有真正失败时才写入报告，避免“非压缩后缀但 7-Zip 仍能读”的成功任务被误标成失败。
+    ClassifyEmbeddedFailure()
+    {
+        if !this.HasOwnProp("embeddedProbe") || !IsObject(this.embeddedProbe)
+            return
+        probe := this.embeddedProbe
+        if probe.found
+        {
+            if RegExMatch(this.failReason, "密码|加密")
+            {
+                probe.failure := "no-password"
+                this.failReason := "内嵌压缩包已加密，但没有可用密码"
+            }
+            else
+            {
+                probe.failure := "damaged"
+                this.failReason := "内嵌压缩包结构损坏或截断（无法解压）"
+            }
+            if this.currentLog
+                this.currentLog.embedded.failure := probe.failure
+            this.AddStep("内嵌压缩包解压失败: " (probe.failure = "no-password" ? "缺少密码" : "结构损坏或截断"))
+            return
+        }
+
+        if (probe.failure != "damaged")
+            probe.failure := "no-candidate"
+        this.failReason := probe.failure = "damaged" ? "内嵌压缩包结构损坏或截断" : "未发现可用的内嵌压缩包（无候选）"
+        if (this.currentLog && probe.failure = "damaged")
+            this.currentLog.embedded := { format: probe.format, offset: probe.offset, end: 0
+                , candidates: 0, damaged: probe.damaged, failure: probe.failure }
+        this.AddStep("内嵌压缩包扫描: " (probe.failure = "damaged" ? "结构损坏或截断" : "无候选"))
+    }
+
+    ; 把内嵌区间切到临时目录，交给现有 zipx()/7-Zip 解压与密码流程。
+    CreateEmbeddedSlice(path, info, destDir)
+    {
+        folder := destDir "\embedded"
+        if !DirExist(folder)
+            DirCreate(folder)
+        ; 固定用 ASCII 文件名：输出名仍取原文件，切片名不需要保留原文件名，
+        ; 也能避免保留字、超长文件名等额外问题。
+        dest := folder "\slice." info.ext
+        if !EmbeddedArchive.Slice(path, info.offset, info.end, dest)
+            throw Error("无法写出内嵌压缩包切片：" dest)
+        this.AddStep("内嵌切片: " dest "（" (info.end - info.offset) " 字节）")
+        return dest
     }
 
     MojibakeExePath()
@@ -2956,6 +3071,8 @@ class SmartZip
             pid := 0
             try Run(QuoteArg(this.unrarExe) " x -o+ -y " QuoteArg("-p" found) " " QuoteArg(linkPath) " " QuoteArg(tmpDir), dir, "Hide", &pid)
             if pid
+                this.AssignPidToKillJob(pid)
+            if pid
             {
                 try ProcessWaitClose(pid, 1800)
                 if ProcessExist(pid)
@@ -3146,6 +3263,8 @@ class SmartZip
                     pid := 0
 
                 if pid
+                    this.AssignPidToKillJob(pid)
+                if pid
                 {
                     if isUnrar
                     {
@@ -3318,6 +3437,8 @@ class SmartZip
             Run(QuoteArg(this.bsdtarExe) " --passphrase " QuoteArg(found) " -xf " QuoteArg(path) " -C " QuoteArg(tmpDir), , "Hide", &pid)
         catch
             pid := 0
+        if pid
+            this.AssignPidToKillJob(pid)
         if !pid
         {
             try pg.Destroy()
@@ -4019,6 +4140,9 @@ class SmartZip
                 msg .= "  " f "`n"
             }
         }
+
+        if this.HasOwnProp("embeddedInfo") && this.embeddedInfo
+            msg .= "`n内嵌压缩包：" this.embeddedInfo.format "，偏移 " this.embeddedInfo.offset "（从 0 起算）`n"
 
         if this.resultPasswords.Count
         {
@@ -4804,9 +4928,18 @@ class SmartZip
     {
         static statusNames := Map("成功", "ok", "部分成功", "partial", "跳过", "skipped", "已取消", "cancelled")
         status := statusNames.Get(entry.result, "failed")
+        embedded := ""
+        if entry.HasOwnProp("embedded") && entry.embedded
+        {
+            info := entry.embedded
+            embedded := ',"embedded":{"format":' this.JsonString(info.format)
+                . ',"offset":' info.offset ',"offsetBase":0'
+                . ',"end":' info.end ',"candidates":' info.candidates
+                . ',"damaged":' info.damaged ',"failure":' this.JsonString(info.failure) '}'
+        }
         json := '{"status":' this.JsonString(status) ',"sources":' this.JsonArray(entry.sources, true)
             . ',"outputs":' this.JsonArray(entry.outputs, true) ',"localOutputs":' this.JsonArray(localOutputs, true)
-            . ',"copies":' this.JsonArray(copies) ',"errors":' this.JsonIssues(errors) ',"skips":' this.JsonIssues(skips) '}'
+            . ',"copies":' this.JsonArray(copies) ',"errors":' this.JsonIssues(errors) ',"skips":' this.JsonIssues(skips) embedded '}'
         return { status: status, json: json }
     }
 
@@ -5565,22 +5698,56 @@ class SmartZip
     {
         this.pid := ""
         this.cmdHide := false
-        if !is7z
+        ; 静默模式没有地方处理 7zG 的弹窗/密码框，统一改用 7z.exe 控制台版，
+        ; 避免 CLI/后台任务卡在 GUI 交互上。
+        silent := this.worker || this.commandReportPath || this.childReportPath
+            || this.commandOptions.values.Get("notify", "") = "off"
+        use7z := is7z || silent
+        if !use7z
             SetTimer(WinGetPID, 10)
         else if !this.guiShow
             this.cmdHide := true
         ;解压引擎直接写进 7zG 窗口标题，不再单独弹一个悬浮提示
-        if !is7z
+        if !use7z
             SetTimer(EngineTitle, 10)
-        try
-            this.exitCode := RunWait(QuoteArg(is7z ? this.7z : this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "")
-        finally
+        if use7z
         {
-            if !is7z
+            ; 静默模式自己启动 7z.exe 并立刻加入 job：即使刚启动就被外部强杀，
+            ; 也不会留下控制台版 7z 子进程。
+            pid := 0
+            try
+                Run(QuoteArg(this.7z) " " xa " " QuoteArg(path) " " args, , (hide || silent) ? "hide" : "", &pid)
+            catch
+                pid := 0
+            if pid
+            {
+                this.AssignPidToKillJob(pid)
+                h := this.OpenProcessForWait(pid)
+                ProcessWaitClose(pid)
+                this.exitCode := h ? this.ProcessExitCode(h) : 0
+                if h
+                    DllCall("CloseHandle", "Ptr", h)
+            }
+            else
+                this.exitCode := -1
+        }
+        else
+        {
+            jobTimer := ObjBindMethod(this, "AssignChildProcessesToKillJob")
+            SetTimer(jobTimer, 100)
+            try
+                this.exitCode := RunWait(QuoteArg(this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "")
+            finally
+            {
+                SetTimer(jobTimer, 0)
+                this.AssignChildProcessesToKillJob()
                 SetTimer(EngineTitle, 0)
+            }
         }
 
         SetTimer(WinGetPID, 0)
+        if !use7z
+            WinGetPID()
         if log
             this.Loging('[' this.exitCode '] ' (xa = 'x' ? "解压" : "压缩") " <--> " path, linenum)
 
@@ -5630,6 +5797,81 @@ class SmartZip
                 if !InStr(title, suffix)
                     WinSetTitle(title suffix, hwnd)
             }
+        }
+    }
+
+    ; 让解压子进程随 SmartZip 一起结束：Windows Job Object + KILL_ON_JOB_CLOSE。
+    ; 正常失败、外部强杀 SmartZip、UI 取消都不会把 7z/7zG/UnRAR 留在系统里。
+    EnsureKillJob()
+    {
+        static job := 0
+        if job
+            return job
+        job := DllCall("CreateJobObjectW", "Ptr", 0, "Ptr", 0, "Ptr")
+        if !job
+            return 0
+        ; JOBOBJECT_EXTENDED_LIMIT_INFORMATION：x64 144 字节 / x86 112 字节，
+        ; LimitFlags 在偏移 16（PerProcessUserTimeLimit + PerJobUserTimeLimit 之后）。
+        size := A_PtrSize = 8 ? 144 : 112
+        info := Buffer(size, 0)
+        NumPut("UInt", 0x2000, info, 16)   ; JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if !DllCall("SetInformationJobObject", "Ptr", job, "Int", 9, "Ptr", info.Ptr, "UInt", size)
+        {
+            DllCall("CloseHandle", "Ptr", job)
+            job := 0
+        }
+        return job
+    }
+
+    AssignPidToKillJob(pid)
+    {
+        if !pid
+            return false
+        job := this.EnsureKillJob()
+        if !job
+            return false
+        ; PROCESS_TERMINATE(0x0001) | PROCESS_SET_QUOTA(0x0100)
+        h := DllCall("OpenProcess", "UInt", 0x0001 | 0x0100, "Int", false, "UInt", pid, "Ptr")
+        if !h
+            return false
+        ok := DllCall("AssignProcessToJobObject", "Ptr", job, "Ptr", h)
+        DllCall("CloseHandle", "Ptr", h)
+        return ok
+    }
+
+    OpenProcessForWait(pid)
+    {
+        if !pid
+            return 0
+        ; SYNCHRONIZE(0x00100000) | PROCESS_QUERY_LIMITED_INFORMATION(0x1000)
+        return DllCall("OpenProcess", "UInt", 0x00100000 | 0x1000, "Int", false, "UInt", pid, "Ptr")
+    }
+
+    ProcessExitCode(h)
+    {
+        code := -1
+        if h && DllCall("GetExitCodeProcess", "Ptr", h, "UIntP", &code)
+            return code
+        return -1
+    }
+
+    ; 只认当前 SmartZip 进程的直接子进程，避免把系统里其它 7z 进程拉进 job。
+    AssignChildProcessesToKillJob()
+    {
+        static wmi := 0
+        static selfPid := 0
+        if !selfPid
+            selfPid := DllCall("GetCurrentProcessId", "UInt")
+        try
+        {
+            if !IsObject(wmi)
+                wmi := ComObjGet("winmgmts:")
+            for proc in wmi.ExecQuery("Select ProcessId,ParentProcessId from Win32_Process where Name='7z.exe' or Name='7zG.exe' or Name='UnRAR.exe' or Name='WinRAR.exe' or Name='tar.exe'")
+                if (proc.ParentProcessId = selfPid)
+                    this.AssignPidToKillJob(proc.ProcessId)
+        }
+        catch
+        {
         }
     }
 
@@ -5841,6 +6083,9 @@ class SmartZip
         , this.CMDPID := NumGet(PI, P8 ? 16 : 8, "UInt")
         , File := FileOpen(hPipeR, "h", Codepage)
         , LineNum := 1, sOutput := ""
+
+        if this.CMDPID
+            this.AssignPidToKillJob(this.CMDPID)
 
         While (this.CMDPID + DllCall("Sleep", "Int", 0)) && DllCall("PeekNamedPipe", "Ptr", hPipeR, "Ptr", 0, "Int", 0, "Ptr", 0, "Ptr", 0, "Ptr", 0)
             While this.CMDPID && !File.AtEOF

@@ -1,0 +1,812 @@
+; 内嵌/伪装压缩包探测：按块扫描任意偏移，识别并确认 ZIP / RAR4 / RAR5 / 7z。
+; 只依赖 AutoHotkey 内置能力，不读 ini、不调 UI，方便用 tools\test-embedded.ahk 单独测试。
+;
+; 设计要点：
+; - 按 1 MB 分块读取，块间留 15 字节重叠，所以任意偏移的签名都能扫到，且不会整文件读入内存。
+; - 字节搜索用 msvcrt 的 memchr，避免在 AHK 里逐字节循环拖慢大文件。
+; - 每个候选都做结构确认，而不是只看几个魔数字节：
+;     ZIP  = 本地文件头 + EOCD/中央目录交叉校验（含 ZIP64）；
+;     RAR4 = 标记 + 主头/文件头/END 头，逐个头校验 CRC16；
+;     RAR5 = 标记 + 块头 CRC32 + vint 长度链，直到 END 块；
+;     7z   = 32 字节起始头 CRC32 + 下一个头 CRC32。
+;   普通 MP4/PDF 里即使偶然出现签名字节，也会在结构确认时被排除。
+class EmbeddedArchive
+{
+    static ChunkSize := 1048576
+    static SignatureOverlap := 15
+    static MaxCandidates := 256
+    static MaxHeader := 4194304
+    static SliceChunk := 1048576
+
+    ; 返回对象（始终返回，便于报告失败分类）：
+    ; { found, format, offset, end, candidates, damaged, failure }
+    ;   found      = 是否找到结构确认通过的内嵌包；
+    ;   offset/end = 0 起算的绝对字节位置，end 不含在切片内；
+    ;   candidates = 结构确认通过的有效候选数（多个时取文件顺序第一个）；
+    ;   damaged    = 有可信文件头、但结构确认失败的候选数；
+    ;   failure    = "none" | "no-candidate" | "damaged"（缺密码在解压阶段补充）。
+    static Probe(path)
+    {
+        result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0, failure: "no-candidate" }
+        if !path || !FileExist(path) || DirExist(path)
+            return result
+        size := FileGetSize(path)
+        if (size < 24)
+            return result
+
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return result
+
+            candidates := []
+            base := 0
+            while (base < size)
+            {
+                want := Min(this.ChunkSize + this.SignatureOverlap, size - base)
+                if (want < 8)
+                    break
+                chunk := this.ReadAt(f, base, want)
+                if (chunk.len < 8)
+                    break
+                this.CollectCandidates(chunk.buf, chunk.len, base, candidates)
+                if (candidates.Length >= this.MaxCandidates)
+                    break
+                base += this.ChunkSize
+            }
+
+            if !candidates.Length
+                return result
+            this.SortCandidates(candidates)
+
+            firstValid := ""
+            firstDamaged := ""
+            validCount := 0
+            damagedCount := 0
+            lastOffset := -1
+            for item in candidates
+            {
+                if (item.offset = lastOffset)
+                    continue
+                lastOffset := item.offset
+                info := this.Confirm(f, size, item.offset, item.type)
+                if info
+                {
+                    validCount++
+                    if !firstValid
+                        firstValid := info
+                }
+                else if this.QuickCheck(f, size, item.offset, item.type)
+                {
+                    damagedCount++
+                    if !firstDamaged
+                        firstDamaged := { offset: item.offset, type: item.type }
+                }
+            }
+
+            if firstValid
+                return { found: true, format: firstValid.format, ext: firstValid.ext, offset: firstValid.offset
+                    , end: firstValid.end, candidates: validCount, damaged: damagedCount, failure: "none" }
+
+            result.damaged := damagedCount
+            if (damagedCount > 0 && firstDamaged)
+            {
+                result.failure := "damaged"
+                result.format := this.Label(firstDamaged.type)
+                result.offset := firstDamaged.offset
+            }
+            return result
+        }
+        catch
+            return result
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    ; 只判断“像不像该格式的文件头”，用于区分“结构损坏/截断”和“无候选”：
+    ; 通过这里但 Confirm 失败，就算一个可疑候选（damaged）。
+    static QuickCheck(f, size, offset, type)
+    {
+        switch type
+        {
+            case "zip": return this.ZipHeaderOk(f, size, offset)
+            case "rar4": return this.Rar4HeadOk(f, size, offset)
+            case "rar5": return this.Rar5HeadOk(f, size, offset)
+            case "7z": return this.SevenZipHeadOk(f, size, offset)
+        }
+        return false
+    }
+
+    static Label(type)
+    {
+        switch StrLower(type)
+        {
+            case "zip": return "ZIP"
+            case "rar4": return "RAR4"
+            case "rar5": return "RAR5"
+            case "7z": return "7z"
+        }
+        return ""
+    }
+
+    ; .zip 快速判断：尾部 64 KB 内是否有可用 EOCD。
+    ; 用于决定原生 .zip 是否需要进入内嵌扫描（EOCD 后还跟着大量数据时 7-Zip 会打不开）。
+    static HasTailZipEocd(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return false
+        size := FileGetSize(path)
+        tailLen := Min(size, 65557)
+        if (tailLen < 22)
+            return false
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            tailBase := size - tailLen
+            tail := this.ReadAt(f, tailBase, tailLen)
+            if (tail.len != tailLen)
+                return false
+            i := tailLen - 22
+            while (i >= 0)
+            {
+                if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+                {
+                    commentLen := NumGet(tail.buf, i + 20, "UShort")
+                    if (i + 22 + commentLen <= tailLen)
+                    {
+                        total := NumGet(tail.buf, i + 10, "UShort")
+                        cdSize := NumGet(tail.buf, i + 12, "UInt")
+                        cdOff := NumGet(tail.buf, i + 16, "UInt")
+                        if (total != 0)
+                        {
+                            if (total = 0xFFFF || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF)
+                            {
+                                if (this.LooksLikeZip64(f, size, tailBase + i))
+                                    return true
+                            }
+                            else
+                            {
+                                zipStart := (tailBase + i) - cdSize - cdOff
+                                if (zipStart >= 0 && this.ValidateZipEocd(f, size, zipStart, tailBase + i))
+                                    return true
+                            }
+                        }
+                    }
+                }
+                i--
+            }
+            return false
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    static LooksLikeZip64(f, size, eocdAbs)
+    {
+        locAbs := eocdAbs - 20
+        if (locAbs < 0)
+            return false
+        loc := this.ReadAt(f, locAbs, 20)
+        if (loc.len != 20 || NumGet(loc.buf, 0, "UInt") != 0x07064B50)
+            return false
+        z64Off := NumGet(loc.buf, 8, "UInt64")
+        if (z64Off <= 0 || z64Off > size)
+            return false
+        return true
+    }
+
+    ; 把 [offset, end) 复制到 dest，供现有 7-Zip 流程按普通压缩包读取。
+    static Slice(path, offset, end, dest)
+    {
+        try size := FileGetSize(path)
+        catch
+            return false
+        if (offset < 0 || end <= offset || end > size)
+            return false
+
+        src := 0
+        dst := 0
+        try
+        {
+            src := FileOpen(path, "r")
+            dst := FileOpen(dest, "w")
+            if (!src || !dst)
+                return false
+            src.Seek(offset)
+            remaining := end - offset
+            buf := Buffer(this.SliceChunk)
+            while (remaining > 0)
+            {
+                want := Min(this.SliceChunk, remaining)
+                got := src.RawRead(buf, want)
+                if (got < 1)
+                    return false
+                dst.RawWrite(buf, got)
+                remaining -= got
+            }
+            return true
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(src)
+                try src.Close()
+            if IsObject(dst)
+                try dst.Close()
+        }
+    }
+
+    ; ---------- 候选收集 ----------
+
+    static CollectCandidates(buf, len, base, list)
+    {
+        ; ZIP 本地文件头 50 4B 03 04
+        p := 0
+        while (p >= 0)
+        {
+            p := this.MemChr(buf, p, len, 0x50)
+            if (p < 0)
+                break
+            if (p + 4 <= len && p < this.ChunkSize && NumGet(buf, p, "UInt") = 0x04034B50)
+                list.Push({ offset: base + p, type: "zip" })
+            p++
+        }
+
+        ; RAR 标记 52 61 72 21 1A 07，第 7 字节区分 RAR4(00)/RAR5(01 00)
+        p := 0
+        while (p >= 0)
+        {
+            p := this.MemChr(buf, p, len, 0x52)
+            if (p < 0)
+                break
+            if (p + 8 <= len && p < this.ChunkSize
+                && NumGet(buf, p + 1, "UChar") = 0x61
+                && NumGet(buf, p + 2, "UChar") = 0x72
+                && NumGet(buf, p + 3, "UChar") = 0x21
+                && NumGet(buf, p + 4, "UChar") = 0x1A
+                && NumGet(buf, p + 5, "UChar") = 0x07)
+            {
+                if (NumGet(buf, p + 6, "UChar") = 0x00)
+                    list.Push({ offset: base + p, type: "rar4" })
+                else if (NumGet(buf, p + 6, "UChar") = 0x01 && NumGet(buf, p + 7, "UChar") = 0x00)
+                    list.Push({ offset: base + p, type: "rar5" })
+            }
+            p++
+        }
+
+        ; 7z 标记 37 7A BC AF 27 1C
+        p := 0
+        while (p >= 0)
+        {
+            p := this.MemChr(buf, p, len, 0x37)
+            if (p < 0)
+                break
+            if (p + 6 <= len && p < this.ChunkSize
+                && NumGet(buf, p + 1, "UChar") = 0x7A
+                && NumGet(buf, p + 2, "UChar") = 0xBC
+                && NumGet(buf, p + 3, "UChar") = 0xAF
+                && NumGet(buf, p + 4, "UChar") = 0x27
+                && NumGet(buf, p + 5, "UChar") = 0x1C)
+                list.Push({ offset: base + p, type: "7z" })
+            p++
+        }
+    }
+
+    static MemChr(buf, start, len, byte)
+    {
+        if (start < 0 || start >= len)
+            return -1
+        p := DllCall("msvcrt\memchr", "Ptr", buf.Ptr + start, "Int", byte, "UInt", len - start, "Ptr")
+        return p ? p - buf.Ptr : -1
+    }
+
+    static SortCandidates(list)
+    {
+        i := 2
+        while (i <= list.Length)
+        {
+            item := list[i]
+            j := i - 1
+            while (j >= 1 && list[j].offset > item.offset)
+            {
+                list[j + 1] := list[j]
+                j--
+            }
+            list[j + 1] := item
+            i++
+        }
+    }
+
+    ; ---------- 格式确认 ----------
+
+    static Confirm(f, size, offset, type)
+    {
+        switch type
+        {
+            case "zip": return this.ConfirmZip(f, size, offset)
+            case "rar4": return this.ConfirmRar4(f, size, offset)
+            case "rar5": return this.ConfirmRar5(f, size, offset)
+            case "7z": return this.Confirm7z(f, size, offset)
+        }
+        return ""
+    }
+
+    static ConfirmZip(f, size, offset)
+    {
+        if !this.ZipHeaderOk(f, size, offset)
+            return ""
+        eocd := this.FindZipEocd(f, size, offset)
+        if !eocd
+            return ""
+        return { format: "ZIP", ext: "zip", offset: offset, end: eocd.end }
+    }
+
+    static ZipHeaderOk(f, size, offset)
+    {
+        if (offset + 30 > size)
+            return false
+        h := this.ReadAt(f, offset, 30)
+        if (h.len != 30 || NumGet(h.buf, 0, "UInt") != 0x04034B50)
+            return false
+        version := NumGet(h.buf, 4, "UShort")
+        flags := NumGet(h.buf, 6, "UShort")
+        method := NumGet(h.buf, 8, "UShort")
+        nameLen := NumGet(h.buf, 26, "UShort")
+        extraLen := NumGet(h.buf, 28, "UShort")
+        ; 明显不合法的头直接排除，避免在普通文件里逐字节试探 EOCD。
+        if (version > 63 || (flags & 0xE000) || method > 99)
+            return false
+        if (nameLen < 1 || nameLen > 4096 || extraLen > 4096)
+            return false
+        if (offset + 30 + nameLen + extraLen > size)
+            return false
+        name := this.ReadAt(f, offset + 30, nameLen)
+        return name.len = nameLen && this.ValidZipName(name.buf, nameLen)
+    }
+
+    static ValidZipName(buf, len)
+    {
+        seen := 0
+        i := 0
+        while (i < len)
+        {
+            b := NumGet(buf, i, "UChar")
+            if (b = 0)
+                return false
+            if (b < 0x20 && b != 0x09)
+                return false
+            seen++
+            i++
+        }
+        return seen > 0
+    }
+
+    static FindZipEocd(f, size, start)
+    {
+        ; 常见情况：ZIP 追加在文件尾部，EOCD 就在最后 64 KB 内。
+        tailLen := Min(size, 65557)
+        if (tailLen >= 22)
+        {
+            tailBase := size - tailLen
+            tail := this.ReadAt(f, tailBase, tailLen)
+            if (tail.len = tailLen)
+            {
+                i := tailLen - 22
+                while (i >= 0)
+                {
+                    if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+                    {
+                        result := this.ValidateZipEocd(f, size, start, tailBase + i)
+                        if result
+                            return result
+                    }
+                    i--
+                }
+            }
+        }
+
+        ; ZIP 后面可能还有大量其它数据（例如视频），分块向后找 EOCD。
+        pos := start + 30
+        while (pos < size)
+        {
+            want := Min(this.ChunkSize + 3, size - pos)
+            if (want < 4)
+                break
+            chunk := this.ReadAt(f, pos, want)
+            if (chunk.len < 4)
+                break
+            p := 0
+            while (p >= 0)
+            {
+                p := this.MemChr(chunk.buf, p, chunk.len, 0x50)
+                if (p < 0)
+                    break
+                if (p + 4 <= chunk.len && NumGet(chunk.buf, p, "UInt") = 0x06054B50)
+                {
+                    result := this.ValidateZipEocd(f, size, start, pos + p)
+                    if result
+                        return result
+                }
+                p++
+            }
+            pos += this.ChunkSize
+        }
+        return ""
+    }
+
+    static ValidateZipEocd(f, size, start, eocdAbs)
+    {
+        if (eocdAbs < start || eocdAbs + 22 > size)
+            return ""
+        e := this.ReadAt(f, eocdAbs, 22)
+        if (e.len != 22 || NumGet(e.buf, 0, "UInt") != 0x06054B50)
+            return ""
+        commentLen := NumGet(e.buf, 20, "UShort")
+        if (eocdAbs + 22 + commentLen > size)
+            return ""
+        total := NumGet(e.buf, 10, "UShort")
+        cdSize := NumGet(e.buf, 12, "UInt")
+        cdOff := NumGet(e.buf, 16, "UInt")
+        if (total = 0)
+            return ""
+        if (total = 0xFFFF || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF)
+            return this.ValidateZip64(f, size, start, eocdAbs, commentLen)
+        if (cdSize < 46)
+            return ""
+        ; 中央目录紧挨 EOCD，且按 cdOff 反推出的起点必须正是候选偏移。
+        if (eocdAbs - cdSize - cdOff != start)
+            return ""
+        cdAbs := start + cdOff
+        if (cdAbs + 46 > eocdAbs)
+            return ""
+        h := this.ReadAt(f, cdAbs, 46)
+        if (h.len != 46 || NumGet(h.buf, 0, "UInt") != 0x02014B50)
+            return ""
+        nameLen := NumGet(h.buf, 28, "UShort")
+        extraLen := NumGet(h.buf, 30, "UShort")
+        fieldLen := NumGet(h.buf, 32, "UShort")
+        localOff := NumGet(h.buf, 42, "UInt")
+        if (46 + nameLen + extraLen + fieldLen > cdSize)
+            return ""
+        if (localOff >= cdOff)
+            return ""
+        lh := this.ReadAt(f, start + localOff, 4)
+        if (lh.len != 4 || NumGet(lh.buf, 0, "UInt") != 0x04034B50)
+            return ""
+        return { end: eocdAbs + 22 + commentLen }
+    }
+
+    static ValidateZip64(f, size, start, eocdAbs, commentLen)
+    {
+        locAbs := eocdAbs - 20
+        if (locAbs < start)
+            return ""
+        loc := this.ReadAt(f, locAbs, 20)
+        if (loc.len != 20 || NumGet(loc.buf, 0, "UInt") != 0x07064B50)
+            return ""
+        z64Off := NumGet(loc.buf, 8, "UInt64")
+        z64Abs := start + z64Off
+        if (z64Abs + 12 > locAbs)
+            return ""
+        z := this.ReadAt(f, z64Abs, 56)
+        if (z.len != 56 || NumGet(z.buf, 0, "UInt") != 0x06064B50)
+            return ""
+        recSize := NumGet(z.buf, 4, "UInt64")
+        if (z64Abs + 12 + recSize != locAbs)
+            return ""
+        total := NumGet(z.buf, 32, "UInt64")
+        cdSize := NumGet(z.buf, 40, "UInt64")
+        cdOff := NumGet(z.buf, 48, "UInt64")
+        if (total = 0 || cdSize < 46 || cdOff + cdSize != z64Off)
+            return ""
+        cdAbs := start + cdOff
+        if (cdAbs + 46 > z64Abs)
+            return ""
+        h := this.ReadAt(f, cdAbs, 46)
+        if (h.len != 46 || NumGet(h.buf, 0, "UInt") != 0x02014B50)
+            return ""
+        if (46 + NumGet(h.buf, 28, "UShort") + NumGet(h.buf, 30, "UShort") + NumGet(h.buf, 32, "UShort") > cdSize)
+            return ""
+        return { end: eocdAbs + 22 + commentLen }
+    }
+
+    static ConfirmRar4(f, size, offset)
+    {
+        if (offset + 8 > size)
+            return ""
+        marker := this.ReadAt(f, offset, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+            return ""
+
+        pos := offset + 7
+        sawMain := false
+        files := 0
+        loop
+        {
+            if (pos + 7 > size)
+                return ""
+            head := this.ReadAt(f, pos, 7)
+            if (head.len != 7)
+                return ""
+            crc16 := NumGet(head.buf, 0, "UShort")
+            type := NumGet(head.buf, 2, "UChar")
+            flags := NumGet(head.buf, 3, "UShort")
+            headSize := NumGet(head.buf, 5, "UShort")
+            if (headSize < 7 || headSize > this.MaxHeader || pos + headSize > size)
+                return ""
+            block := this.ReadAt(f, pos, headSize)
+            if (block.len != headSize)
+                return ""
+            ; RAR4 允许 HEAD_CRC=0 表示不校验（部分工具会省略）。
+            if (crc16 != 0 && (this.Crc32(block.buf, 2, headSize - 2) & 0xFFFF) != crc16)
+                return ""
+
+            dataSize := 0
+            if (type = 0x73)            ; 主头
+            {
+                if (headSize < 13)
+                    return ""
+                sawMain := true
+            }
+            else if (type = 0x74)       ; 文件头
+            {
+                if (headSize < 32)
+                    return ""
+                packSize := NumGet(block.buf, 7, "UInt")
+                nameLen := NumGet(block.buf, 26, "UShort")
+                if (nameLen < 1 || nameLen > 4096 || 32 + nameLen > headSize || packSize > size)
+                    return ""
+                files++
+                dataSize := packSize
+            }
+            else if (type = 0x7B)       ; END 头
+            {
+                if (!sawMain || files < 1)
+                    return ""
+                return { format: "RAR4", ext: "rar", offset: offset, end: pos + headSize }
+            }
+            else if (type = 0x72 || type = 0x75 || type = 0x76 || type = 0x77
+                || type = 0x78 || type = 0x79 || type = 0x7A)  ; 旧 AV/注释/子块/恢复记录/签名等
+            {
+                if (flags & 0x8000)     ; LONG_BLOCK：头后面跟着 ADD_SIZE 字节的数据
+                {
+                    if (headSize < 11)
+                        return ""
+                    dataSize := NumGet(block.buf, 7, "UInt")
+                }
+            }
+            else
+                return ""
+
+            if (dataSize > size)
+                return ""
+            pos += headSize + dataSize
+        }
+    }
+
+    static Rar4HeadOk(f, size, offset)
+    {
+        marker := this.ReadAt(f, offset, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+            return false
+        pos := offset + 7
+        if (pos + 13 > size)
+            return false
+        base := this.ReadAt(f, pos, 7)
+        if (base.len != 7)
+            return false
+        crc16 := NumGet(base.buf, 0, "UShort")
+        type := NumGet(base.buf, 2, "UChar")
+        headSize := NumGet(base.buf, 5, "UShort")
+        if (type != 0x73 || headSize < 13 || headSize > this.MaxHeader || pos + headSize > size)
+            return false
+        block := this.ReadAt(f, pos, headSize)
+        if (block.len != headSize)
+            return false
+        return crc16 = 0 || (this.Crc32(block.buf, 2, headSize - 2) & 0xFFFF) = crc16
+    }
+
+    static ConfirmRar5(f, size, offset)
+    {
+        if (offset + 8 > size)
+            return ""
+        marker := this.ReadAt(f, offset, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]))
+            return ""
+
+        pos := offset + 8
+        sawMain := false
+        files := 0
+        loop
+        {
+            if (pos + 6 > size)
+                return ""
+            prefix := this.ReadAt(f, pos, Min(16, size - pos))
+            if (prefix.len < 6)
+                return ""
+            crc := NumGet(prefix.buf, 0, "UInt")
+            headSize := this.ReadVint(prefix.buf, 4, prefix.len)
+            if !headSize
+                return ""
+            headerStart := pos + 4
+            headerEnd := headerStart + headSize.len + headSize.value
+            if (headSize.value < 3 || headSize.value > this.MaxHeader || headerEnd > size)
+                return ""
+            body := this.ReadAt(f, headerStart, headerEnd - headerStart)
+            if (body.len != headerEnd - headerStart)
+                return ""
+            ; RAR5 的 CRC32 覆盖“头长度字段起”的整个头，不含最前面的 CRC 字段。
+            if (this.Crc32(body.buf, 0, body.len) != crc)
+                return ""
+
+            cur := headSize.len
+            typeValue := this.ReadVint(body.buf, cur, body.len)
+            if !typeValue
+                return ""
+            type := typeValue.value
+            cur += typeValue.len
+            flagsValue := this.ReadVint(body.buf, cur, body.len)
+            if !flagsValue
+                return ""
+            flags := flagsValue.value
+            cur += flagsValue.len
+
+            dataSize := 0
+            if (flags & 0x0001)         ; 额外区长度
+            {
+                extra := this.ReadVint(body.buf, cur, body.len)
+                if !extra
+                    return ""
+                cur += extra.len
+            }
+            if (flags & 0x0002)         ; 数据区长度
+            {
+                data := this.ReadVint(body.buf, cur, body.len)
+                if !data
+                    return ""
+                dataSize := data.value
+                cur += data.len
+            }
+
+            if (type = 1)               ; 主头
+                sawMain := true
+            else if (type = 2)          ; 文件头（空文件同样计数，DataSize 可以为 0）
+                files++
+            else if (type = 5)          ; END 头
+            {
+                if (!sawMain || files < 1)
+                    return ""
+                return { format: "RAR5", ext: "rar", offset: offset, end: headerEnd }
+            }
+            else if (type != 3 && type != 4)  ; 3=服务头 4=加密头
+                return ""
+
+            if (dataSize > size)
+                return ""
+            pos := headerEnd + dataSize
+        }
+    }
+
+    static Rar5HeadOk(f, size, offset)
+    {
+        marker := this.ReadAt(f, offset, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]))
+            return false
+        pos := offset + 8
+        if (pos + 6 > size)
+            return false
+        prefix := this.ReadAt(f, pos, Min(16, size - pos))
+        if (prefix.len < 6)
+            return false
+        crc := NumGet(prefix.buf, 0, "UInt")
+        headSize := this.ReadVint(prefix.buf, 4, prefix.len)
+        if !headSize
+            return false
+        headerStart := pos + 4
+        headerEnd := headerStart + headSize.len + headSize.value
+        if (headSize.value < 3 || headSize.value > this.MaxHeader || headerEnd > size)
+            return false
+        body := this.ReadAt(f, headerStart, headerEnd - headerStart)
+        if (body.len != headerEnd - headerStart)
+            return false
+        return this.Crc32(body.buf, 0, body.len) = crc
+    }
+
+    static Confirm7z(f, size, offset)
+    {
+        if (offset + 32 > size)
+            return ""
+        h := this.ReadAt(f, offset, 32)
+        if (h.len != 32 || !this.Matches(h.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]))
+            return ""
+        if (NumGet(h.buf, 6, "UChar") != 0 || NumGet(h.buf, 7, "UChar") > 4)
+            return ""
+        startCrc := NumGet(h.buf, 8, "UInt")
+        if (this.Crc32(h.buf, 12, 20) != startCrc)
+            return ""
+        nextOff := NumGet(h.buf, 12, "UInt64")
+        nextSize := NumGet(h.buf, 20, "UInt64")
+        nextCrc := NumGet(h.buf, 28, "UInt")
+        if (nextSize < 1 || nextSize > 268435456)
+            return ""
+        if (nextOff > size || offset + 32 + nextOff + nextSize > size)
+            return ""
+        next := this.ReadAt(f, offset + 32 + nextOff, nextSize)
+        if (next.len != nextSize || this.Crc32(next.buf, 0, nextSize) != nextCrc)
+            return ""
+        id := NumGet(next.buf, 0, "UChar")
+        if !(id = 0 || id = 1 || id = 0x17)
+            return ""
+        return { format: "7z", ext: "7z", offset: offset, end: offset + 32 + nextOff + nextSize }
+    }
+
+    static SevenZipHeadOk(f, size, offset)
+    {
+        if (offset + 32 > size)
+            return false
+        h := this.ReadAt(f, offset, 32)
+        if (h.len != 32 || !this.Matches(h.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]))
+            return false
+        if (NumGet(h.buf, 6, "UChar") != 0 || NumGet(h.buf, 7, "UChar") > 4)
+            return false
+        return this.Crc32(h.buf, 12, 20) = NumGet(h.buf, 8, "UInt")
+    }
+
+    ; ---------- 基础工具 ----------
+
+    static ReadAt(f, pos, count)
+    {
+        if (count < 1)
+            return { buf: 0, len: 0 }
+        buf := Buffer(count)
+        f.Seek(pos)
+        return { buf: buf, len: f.RawRead(buf, count) }
+    }
+
+    static Matches(buf, off, bytes)
+    {
+        for i, b in bytes
+            if (NumGet(buf, off + i - 1, "UChar") != b)
+                return false
+        return true
+    }
+
+    static ReadVint(buf, start, len)
+    {
+        value := 0
+        shift := 0
+        i := 0
+        while (i < 10 && start + i < len)
+        {
+            b := NumGet(buf, start + i, "UChar")
+            value |= (b & 0x7F) << shift
+            i++
+            if !(b & 0x80)
+                return { value: value, len: i }
+            shift += 7
+        }
+        return ""
+    }
+
+    static Crc32(buf, start, len)
+    {
+        if (len < 1)
+            return 0
+        ; ntdll 的 RtlComputeCrc32(0, ...) 就是标准 CRC32，比在 AHK 里逐字节算快得多。
+        return DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Ptr", buf.Ptr + start, "UInt", len, "UInt")
+    }
+}

@@ -176,6 +176,30 @@ $combined = New-Object byte[] ($head.Length + $zipBytes.Length)
 [Array]::Copy($head, 0, $combined, 0, $head.Length)
 [Array]::Copy($zipBytes, 0, $combined, $head.Length, $zipBytes.Length)
 [IO.File]::WriteAllBytes("$arch\movie.mp4", $combined)
+# 大偏移内嵌 ZIP：2.5 MB 前缀 + 完整 ZIP + 200 KB 尾部数据，覆盖分块扫描和向后找 EOCD
+$embPrefix = New-Object byte[] 2500000
+(New-Object Random 11).NextBytes($embPrefix)
+$ftyp = [Text.Encoding]::ASCII.GetBytes('ftypisom')
+[Array]::Copy($ftyp, 0, $embPrefix, 4, $ftyp.Length)
+$embSuffix = New-Object byte[] 200000
+(New-Object Random 12).NextBytes($embSuffix)
+$emb = New-Object byte[] ($embPrefix.Length + $zipBytes.Length + $embSuffix.Length)
+[Array]::Copy($embPrefix, 0, $emb, 0, $embPrefix.Length)
+[Array]::Copy($zipBytes, 0, $emb, $embPrefix.Length, $zipBytes.Length)
+[Array]::Copy($embSuffix, 0, $emb, $embPrefix.Length + $zipBytes.Length, $embSuffix.Length)
+[IO.File]::WriteAllBytes("$arch\embedded_offset.zip.mp4", $emb)
+# ZIP 的 EOCD 后再接 10 MB 数据：旧版 7-Zip 打不开且可能留下 7zG，新实现要能切出真实 ZIP 区间
+$tail10 = New-Object byte[] (10 * 1024 * 1024)
+(New-Object Random 14).NextBytes($tail10)
+$zipTail10 = New-Object byte[] ($zipBytes.Length + $tail10.Length)
+[Array]::Copy($zipBytes, 0, $zipTail10, 0, $zipBytes.Length)
+[Array]::Copy($tail10, 0, $zipTail10, $zipBytes.Length, $tail10.Length)
+[IO.File]::WriteAllBytes("$arch\zip_tail10m.zip", $zipTail10)
+# 普通 MP4：只有 ftyp 和随机数据，不应被识别成压缩包
+$plainVideo = New-Object byte[] (2 * 1024 * 1024)
+(New-Object Random 13).NextBytes($plainVideo)
+[Array]::Copy($ftyp, 0, $plainVideo, 4, $ftyp.Length)
+[IO.File]::WriteAllBytes("$arch\plain_video.mp4", $plainVideo)
 # 损坏 zip：截掉尾部
 $zb = [IO.File]::ReadAllBytes("$arch\zip_folder.zip")
 $junk = [Text.Encoding]::ASCII.GetBytes('GARBAGE-DATA-NOT-A-ZIP-0123456789')
@@ -533,6 +557,14 @@ Run-Unzip 'C10_tar_gz' "$arch\t.tar.gz" @('tg\notes.txt', 'tg\more.txt')
 Run-Unzip 'C12_chinese_names' "$arch\chinese.zip" @('中文目录\中文文件.txt', '中文目录\第二个.txt')
 Run-Unzip 'C13_rename_ext_7zz' "$arch\game.7zz" @('sub\x.txt')
 Run-Unzip 'C14_mp4_zip_compound' "$arch\movie.mp4" @('movie.txt')
+Run-Unzip 'C14b_embedded_offset_zip' "$arch\embedded_offset.zip.mp4" @('movie.txt')
+$d = New-Case 'C14c_embedded_offset_log'
+Copy-Item "$arch\embedded_offset.zip.mp4" $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'embedded_offset.zip.mp4')) $d
+$offOk = [bool]($r.Log -match '内嵌压缩包: ZIP 偏移 2500000（从 0 起算')
+Add-Result 'C14c_embedded_offset_log' ($r.Exited -and $offOk -and (Test-Path "$d\movie.txt")) ('exit=' + $r.Code + ' offsetLog=' + $offOk)
+Run-Unzip 'C14e_zip_tail10m' "$arch\zip_tail10m.zip" @('movie.txt')
+Run-FailCase 'C14d_plain_mp4' "$arch\plain_video.mp4"
 Run-Unzip 'C15_exclude_ext' "$arch\excl.zip" @('excl\keep.txt') @('excl\skip.tmp')
 
 Set-AppIni 'extractToSameNameFolder' '1'
