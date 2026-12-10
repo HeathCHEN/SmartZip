@@ -195,8 +195,11 @@ class EmbeddedArchive
             info := ""
             if (NumGet(head.buf, 0, "UInt") = 0x04034B50)
             {
-                if this.HasTailZipEocd(path)
-                    info := this.ConfirmZip(f, size, 0, { positions: [], map: Map(), tailDone: false, forwardDone: false })
+                ; 直接做完整结构确认，不要再用“EOCD - 中央目录 - 偏移”推起点：
+                ; ZIP64 在中央目录和普通 EOCD 之间还有 56B ZIP64 EOCD + 20B 定位器，
+                ; 那个公式会得到错误的起点，把合法的大 ZIP 误送进全文件扫描。
+                ; ConfirmZip 的尾部 64 KB 快查本身就能处理 ZIP64。
+                info := this.ConfirmZip(f, size, 0, { positions: [], map: Map(), tailDone: false, forwardDone: false })
             }
             else if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00])
                 info := this.ConfirmRar4(f, size, 0)
@@ -253,80 +256,6 @@ class EmbeddedArchive
             if IsObject(f)
                 try f.Close()
         }
-    }
-
-    ; .zip 快速判断：尾部 64 KB 内是否有可用 EOCD。
-    ; 用于决定原生 .zip 是否需要进入内嵌扫描（EOCD 后还跟着大量数据时 7-Zip 会打不开）。
-    static HasTailZipEocd(path)
-    {
-        if !path || !FileExist(path) || DirExist(path)
-            return false
-        size := FileGetSize(path)
-        tailLen := Min(size, 65557)
-        if (tailLen < 22)
-            return false
-        f := 0
-        try
-        {
-            f := FileOpen(path, "r")
-            if !f
-                return false
-            tailBase := size - tailLen
-            tail := this.ReadAt(f, tailBase, tailLen)
-            if (tail.len != tailLen)
-                return false
-            i := tailLen - 22
-            while (i >= 0)
-            {
-                if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
-                {
-                    commentLen := NumGet(tail.buf, i + 20, "UShort")
-                    if (i + 22 + commentLen <= tailLen)
-                    {
-                        total := NumGet(tail.buf, i + 10, "UShort")
-                        cdSize := NumGet(tail.buf, i + 12, "UInt")
-                        cdOff := NumGet(tail.buf, i + 16, "UInt")
-                        if (total != 0)
-                        {
-                            if (total = 0xFFFF || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF)
-                            {
-                                if (this.LooksLikeZip64(f, size, tailBase + i))
-                                    return true
-                            }
-                            else
-                            {
-                                zipStart := (tailBase + i) - cdSize - cdOff
-                                if (zipStart >= 0 && this.ValidateZipEocd(f, size, zipStart, tailBase + i))
-                                    return true
-                            }
-                        }
-                    }
-                }
-                i--
-            }
-            return false
-        }
-        catch
-            return false
-        finally
-        {
-            if IsObject(f)
-                try f.Close()
-        }
-    }
-
-    static LooksLikeZip64(f, size, eocdAbs)
-    {
-        locAbs := eocdAbs - 20
-        if (locAbs < 0)
-            return false
-        loc := this.ReadAt(f, locAbs, 20)
-        if (loc.len != 20 || NumGet(loc.buf, 0, "UInt") != 0x07064B50)
-            return false
-        z64Off := NumGet(loc.buf, 8, "UInt64")
-        if (z64Off <= 0 || z64Off > size)
-            return false
-        return true
     }
 
     ; 把 [offset, end) 复制到 dest，供现有 7-Zip 流程按普通压缩包读取。

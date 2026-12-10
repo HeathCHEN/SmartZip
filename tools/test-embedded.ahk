@@ -123,6 +123,27 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
     }
 }
 
+; NativeAtZero 快路径：合法 ZIP（含 ZIP64 正常字段）必须命中，不能退化成整文件扫描。
+; 回归点：ZIP64 在中央目录和普通 EOCD 之间多了 56B EOCD + 20B 定位器，
+; 旧实现用 EOCD-cdSize-cdOff 推起点会误判，导致大 ZIP 走 40 秒以上的全文件 Probe。
+for nativeName in ["normal.zip", "zip64_normal_fields.zip"]
+{
+    nativePath := dir "\" nativeName
+    if !FileExist(nativePath)
+        continue
+    total++
+    started := A_TickCount
+    nativeInfo := EmbeddedArchive.NativeAtZero(nativePath)
+    nativeMs := A_TickCount - started
+    ok := IsObject(nativeInfo) && nativeInfo.offset = 0
+        && nativeInfo.end = FileGetSize(nativePath) && nativeMs <= 1000
+    FileAppend("CASE|__native_zero_" nativeName "|" (ok ? "PASS" : "FAIL") "|"
+        (IsObject(nativeInfo) ? nativeInfo.format " offset=" nativeInfo.offset " end=" nativeInfo.end : "none")
+        . " ms=" nativeMs "`n", "*", "UTF-8")
+    if !ok
+        fail++
+}
+
 ; 取消路径：回调立即返回 true 时，扫描和切片都必须马上退出，不能读完整个文件。
 cancelTarget := dir "\perf_fakeheads.bin"
 if FileExist(cancelTarget)

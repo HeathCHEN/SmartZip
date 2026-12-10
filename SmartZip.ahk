@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.12.0
 ;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 50
-MainVersion := "4.12.12-candidate4"
+buildVersion := 51
+MainVersion := "4.12.12-candidate5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 14:45:00"
+buileTime := "2026/12/11 15:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -68,6 +68,8 @@ class SmartZip
     checkResults := []
     checkCancelled := false
     testOutput := ""
+    prepGui := ""
+    prepText := ""
 
     __New(sevenZipDir)
     {
@@ -519,7 +521,10 @@ class SmartZip
             executionError := err.Message
         }
         finally
+        {
+            this.ClosePrepStatus()
             this.FinishTask()
+        }
         commandExit := reportsResult ? this.WriteCommandReport() : 0
         if this.to = "copy" && !this.commandReportPath && (!this.completedEntry || this.completedEntry.result != "成功")
             commandExit := 1
@@ -726,6 +731,13 @@ class SmartZip
 
             this.currentSize := FileGetSize(i)
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
+            ; 大文件在识别/预检/扫描阶段先给一个可见状态，避免几十秒看起来像没启动。
+            ; 只给 GUI 单文件入口显示，命令行/后台任务和小文件保持安静。
+            prepShown := !loopPath && !this.worker && !this.muilt && !this.cmdHide && !this.guiShow
+                && !(this.commandReportPath || this.childReportPath || this.commandOptions.values.Get("notify", "") = "off")
+                && !hideBool && this.to = "x" && this.currentSize >= 64 * 1024 * 1024
+            if prepShown
+                this.ShowPrepStatus("正在识别压缩包…")
 
             part := this.IsPart(i)
             if this.partSkip && !part
@@ -751,6 +763,8 @@ class SmartZip
 
             if !loopPath && this.extractPrecheck && this.currentSize >= 20 * 1024 * 1024
             {
+                if prepShown
+                    this.SetPrepStatus("正在预检压缩包（空间与同名项）…")
                 if !this.PrecheckExtraction(i)
                     continue
             }
@@ -782,6 +796,8 @@ class SmartZip
                 {
                     if this.embeddedAuto
                     {
+                        if prepShown
+                            this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
                         probe := this.ProbeEmbeddedArchive(i, part)
                         if IsObject(probe) && probe.cancelled
                             scanCancelled := true
@@ -5740,6 +5756,61 @@ class SmartZip
             this.AddFailure(path, "未能创建压缩包（7-Zip 退出码 " this.exitCode "）")
     }
 
+    ; 大文件识别/预检/扫描阶段的早期可见状态。NoActivate 避免抢焦点，
+    ; 扫描结束或进入 7zG 前由 ClosePrepStatus() 关闭。
+    ShowPrepStatus(text)
+    {
+        if this.prepGui
+        {
+            this.SetPrepStatus(text)
+            return
+        }
+        try
+        {
+            g := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", "SmartZip - 正在准备")
+            g.SetFont("s10")
+            this.prepText := g.AddText("w460", text)
+            this.prepGui := g
+            g.Show("AutoSize Center NoActivate")
+            Sleep(50)
+        }
+        catch
+        {
+            this.prepGui := ""
+            this.prepText := ""
+        }
+    }
+
+    SetPrepStatus(text)
+    {
+        if !this.prepGui
+            return
+        try
+        {
+            this.prepText.Value := text
+            Sleep(20)
+        }
+    }
+
+    ClosePrepStatus()
+    {
+        if !this.prepGui
+            return
+        try this.prepGui.Destroy()
+        this.prepGui := ""
+        this.prepText := ""
+    }
+
+    ; 7zG 的进度/密码窗口真正可见后再收起准备状态，避免中间出现一段空白。
+    ClosePrepWhen7zGVisible()
+    {
+        if !this.prepGui
+            return
+        hwnd := WinExist("ahk_exe 7zG.exe")
+        if hwnd && DllCall("IsWindowVisible", "Ptr", hwnd)
+            this.ClosePrepStatus()
+    }
+
     Gui()
     {
         this.guiShow := true
@@ -5987,14 +6058,18 @@ class SmartZip
         else
         {
             jobTimer := ObjBindMethod(this, "AssignChildProcessesToKillJob")
+            prepTimer := ObjBindMethod(this, "ClosePrepWhen7zGVisible")
             SetTimer(jobTimer, 100)
+            SetTimer(prepTimer, 100)
             try
                 this.exitCode := RunWait(QuoteArg(this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "")
             finally
             {
+                SetTimer(prepTimer, 0)
                 SetTimer(jobTimer, 0)
                 this.AssignChildProcessesToKillJob()
                 SetTimer(EngineTitle, 0)
+                this.ClosePrepStatus()
             }
         }
 

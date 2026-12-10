@@ -111,6 +111,16 @@ if ($SkipInstall) {
 Get-AppxPackage -Name 'SmartZip.Shell' -ErrorAction SilentlyContinue | Remove-AppxPackage
 Add-AppxPackage -Path $msix -ExternalLocation $appDir
 Set-Content -LiteralPath (Join-Path $appDir 'SmartZip.shell-installed') -Value '1' -Encoding ASCII
+# 静态文件子菜单隐藏：一级菜单包已经提供文件入口，留着会在“显示更多选项”里出现两份。
+# 目录项仍由静态 Directory\shell\SmartZip 提供。
+$fileRoot = 'HKCU:\Software\Classes\*\shell\SmartZip'
+if (Test-Path -LiteralPath $fileRoot) {
+    New-ItemProperty -LiteralPath $fileRoot -Name 'LegacyDisable' -Value '' -PropertyType String -Force | Out-Null
+    if (-not ('SmartZipShellNotify' -as [type])) {
+        Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class SmartZipShellNotify{[DllImport("shell32.dll")]public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);}'
+    }
+    [SmartZipShellNotify]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+}
 Write-Host "已安装 SmartZip.Shell（外部位置：$appDir）。"
 Write-Host '如果资源管理器里还没出现，请注销/重新登录，或运行本脚本时加 -RestartExplorer。'
 

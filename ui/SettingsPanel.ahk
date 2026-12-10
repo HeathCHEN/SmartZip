@@ -174,7 +174,7 @@ class SettingsPanel extends SmartZipWindowConnection
     menuVerbs := ["OpenZip", "UnZip", "AddZip", "UnZipCP", "Panel", "Preview", "CheckZip", "UnZipTo", "UnZipHere"]
     menuDefaults := ["用 7-Zip 打开", "智能解压", "创建压缩包", "指定文件名编码解压", "打开 SmartZip 设置", "解压前预览", "检查压缩包", "解压到…", "解压到当前位置"]
     ; 旧版平铺菜单项，应用新子菜单时清掉，避免同一功能出现两份
-    legacyMenuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere"]
+    legacyMenuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere", "AllFilesystemObjects\shell\SmartZip", "SystemFileAssociations\.zip\shell\SmartZip"]
     ; 把资源管理器切回经典右键菜单（Windows 11）用的 CLSID；新版系统需要第二个
     classicMenuClsid := ["{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "{51668040-5e31-4023-bbe3-149163bd80f1}"]
 
@@ -1126,24 +1126,50 @@ class SettingsPanel extends SmartZipWindowConnection
             return
         }
 
-        ; 升级时清掉旧版平铺菜单项，避免和新子菜单重复
-        for path in this.legacyMenuRegistry
-            try RegDeleteKey("HKCU\SOFTWARE\Classes\" path)
-
         fileRoot := "HKCU\SOFTWARE\Classes\*\shell\SmartZip"
         folderRoot := "HKCU\SOFTWARE\Classes\Directory\shell\SmartZip"
-        try RegDeleteKey(folderRoot)
-        try RegDeleteKey(fileRoot)
+
+        ; 改动前导出相关键，写一份可直接 reg import 的回滚脚本
+        backupDir := this.BackupMenuRegistry()
+
+        ; 升级时清掉旧版平铺菜单项；只删命令确实属于 SmartZip 的键，第三方同名项一律保留
+        removed := []
+        for path in this.legacyMenuRegistry
+        {
+            full := "HKCU\SOFTWARE\Classes\" path
+            if this.LegacyMenuKeyOwned(full)
+            {
+                try
+                {
+                    RegDeleteKey(full)
+                    removed.Push(path)
+                }
+            }
+        }
+
+        ; 只重建确认属于 SmartZip 的当前根键，避免误删第三方同名项
+        if this.SmartZipMenuRoot(fileRoot)
+            try RegDeleteKey(fileRoot)
+        if this.SmartZipMenuRoot(folderRoot)
+            try RegDeleteKey(folderRoot)
         ini.Write(1, "contextMenuApplied", "menu")
         if !any
         {
-            this.Send("notice", "已删除 SmartZip 右键子菜单")
+            msg := "已删除 SmartZip 静态右键子菜单。"
+            if this.ShellPackageInstalled()
+                msg .= "Windows 11 一级菜单包仍会在文件菜单提供 SmartZip 入口。"
+            if backupDir
+                msg .= "注册表备份：" backupDir
+            this.Send("notice", msg)
             return
         }
 
+        ; 装了 Windows 11 一级菜单包时，文件项由 MSIX 的 IExplorerCommand 提供；
+        ; 静态文件子菜单再用 LegacyDisable 隐藏，避免「显示更多选项」里出现两份。
+        packageInstalled := this.ShellPackageInstalled()
         icon := FileExist(candidate := RelativePath(ini.icon)) ? candidate : ""
-        this.WriteMenuRoot(fileRoot, icon)
-        this.WriteMenuRoot(folderRoot, icon)
+        this.WriteMenuRoot(fileRoot, icon, packageInstalled)
+        this.WriteMenuRoot(folderRoot, icon, false)
         for i, key in this.menuKeys
         {
             if i > selected.Length || !selected[i]
@@ -1162,18 +1188,150 @@ class SettingsPanel extends SmartZipWindowConnection
             if i = 1 || i = 3 || i = 5
                 this.WriteMenuItem(folderRoot, this.menuVerbs[i], label, icon, invoke)
         }
-        if FileExist(A_ScriptDir "\SmartZip.shell-installed")
-            this.Send("notice", "已更新 SmartZip 右键子菜单。Windows 11 一级菜单包已安装，子菜单会出现在一级菜单，「显示更多选项」里也会保留一份。")
+        if packageInstalled
+            msg := "已更新 SmartZip 右键设置。Windows 11 一级菜单包已安装：文件项由它提供，静态文件子菜单已隐藏；目录项保留静态 SmartZip 子菜单，「显示更多选项」里也只有一份。"
         else
-            this.Send("notice", "已更新 SmartZip 右键子菜单。Windows 10 直接显示在一级菜单；Windows 11 默认在「显示更多选项」里，可在上方启用经典菜单。")
+            msg := "已更新 SmartZip 右键子菜单。Windows 10 直接显示在一级菜单；Windows 11 默认在「显示更多选项」里，可在上方启用经典菜单。"
+        if backupDir
+            msg .= " 注册表备份：" backupDir
+        this.Send("notice", msg)
+        if removed.Length
+            this.Send("notice", "已清理旧版 SmartZip 菜单项：" this.JoinText(removed, "、"))
     }
 
-    WriteMenuRoot(root, icon)
+    ; 导出当前 SmartZip 菜单相关键，返回备份目录；即使原本没有键也会建目录并生成回滚脚本
+    BackupMenuRegistry()
+    {
+        keys := []
+        keys.Push("HKCU\SOFTWARE\Classes\*\shell\SmartZip")
+        keys.Push("HKCU\SOFTWARE\Classes\Directory\shell\SmartZip")
+        for path in this.legacyMenuRegistry
+            keys.Push("HKCU\SOFTWARE\Classes\" path)
+
+        existing := []
+        for key in keys
+            if this.RegKeyExists(key)
+                existing.Push(key)
+
+        stamp := FormatTime(A_Now, "yyyyMMdd-HHmmss")
+        dir := A_ScriptDir "\backup\menu-" stamp
+        try DirCreate(dir)
+        catch as err
+            throw Error("无法创建注册表备份目录：" err.Message)
+        restore := []
+        restore.Push("@echo off")
+        restore.Push("chcp 65001 >nul")
+        restore.Push("REM Restore SmartZip context menu registry keys captured before applying.")
+        ; reg import 只合并、不会删除后来新增的值（例如 LegacyDisable），
+        ; 回滚时先把这些已知键整个删掉，再导入当时存在的备份。
+        for key in keys
+            restore.Push('reg delete "' key '" /f >nul 2>&1')
+        for key in existing
+        {
+            name := RegExReplace(SubStr(key, InStr(key, "Classes\") + 8), '[\\*?/:"<>|]', "_")
+            file := dir "\" name ".reg"
+            if RunWait('reg.exe export "' key '" "' file '" /y', , "Hide") != 0
+                throw Error("注册表备份失败：" key)
+            restore.Push('reg import "' file '"')
+        }
+        FileAppend(this.JoinText(restore, "`r`n"), dir "\restore-menu.cmd", "UTF-8")
+        return dir
+    }
+
+    JoinText(items, sep := "、")
+    {
+        out := ""
+        for item in items
+            out .= (out ? sep : "") item
+        return out
+    }
+
+    RegKeyExists(key)
+    {
+        return RunWait('reg.exe query "' key '"', , "Hide") = 0
+    }
+
+    ; 当前级联根键：名字/图标/子命令任一能证明属于 SmartZip 才算
+    SmartZipMenuRoot(root)
+    {
+        if !this.RegKeyExists(root)
+            return false
+        try
+        {
+            if RegRead(root, "MUIVerb") = "SmartZip"
+                return true
+        }
+        try
+        {
+            if InStr(StrLower(RegRead(root, "Icon")), StrLower(A_ScriptDir))
+                return true
+        }
+        try
+        {
+            if InStr(StrLower(RegRead(root, "")), StrLower(A_ScriptDir))
+                return true
+        }
+        try
+        {
+            Loop Reg, root "\shell", "K"
+            {
+                cmd := ""
+                try cmd := RegRead(root "\shell\" A_LoopRegName "\command")
+                if cmd && InStr(StrLower(cmd), StrLower(A_ScriptDir))
+                    return true
+            }
+        }
+        return false
+    }
+
+    ; 旧版平铺键只按“命令指向 SmartZip/Contextmenu”判断归属，同名第三方键保留
+    LegacyMenuKeyOwned(root)
+    {
+        if !this.RegKeyExists(root)
+            return false
+        for sub in ["", "\command"]
+        {
+            try cmd := RegRead(root sub)
+            catch
+                continue
+            low := StrLower(cmd)
+            if InStr(low, StrLower(A_ScriptDir))
+                return true
+            if RegExMatch(cmd, 'i)([^\\/"]+\.exe)', &m)
+                if (m[1] = "Contextmenu.exe" || m[1] = "SmartZip.exe") && InStr(low, "smartzip")
+                    return true
+        }
+        return false
+    }
+
+    ; MSIX 一级菜单包是否已安装：marker 文件，或系统里有 SmartZip.Shell 包注册
+    ShellPackageInstalled()
+    {
+        if FileExist(A_ScriptDir "\SmartZip.shell-installed")
+            return true
+        for hive in ["HKCU", "HKLM"]
+        {
+            try
+            {
+                Loop Reg, hive "\Software\Classes\PackagedCom\Package", "K"
+                    if InStr(A_LoopRegName, "SmartZip.Shell_") = 1
+                        return true
+            }
+        }
+        return false
+    }
+
+    WriteMenuRoot(root, icon, hidden := false)
     {
         RegWrite("SmartZip", "REG_SZ", root, "MUIVerb")
         RegWrite("", "REG_SZ", root, "SubCommands")
         if icon
             RegWrite(icon, "REG_SZ", root, "Icon")
+        ; LegacyDisable 让这套静态级联在经典菜单里隐藏；文件项交给 MSIX 提供
+        if hidden
+            RegWrite("", "REG_SZ", root, "LegacyDisable")
+        else
+            try RegDelete(root, "LegacyDisable")
     }
 
     WriteMenuItem(root, verb, label, icon, invoke)
