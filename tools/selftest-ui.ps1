@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Workspace,
@@ -549,6 +549,14 @@ try {
         } finally {
             $field.GetCurrentPattern($valuePattern).SetValue($original)
         }
+    }
+    Test-Case 'U16_embedded_auto_toggle_persists' {
+        Select-Page $settings '常规' '解压设置'
+        $toggleField = Wait-Ui { Find-Element $settings '自动识别后缀伪装的压缩包' 'CheckBox' } '找不到「自动识别后缀伪装的压缩包」开关'
+        $toggleField.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=0\s*$' } '关闭自动识别未写入 ini'
+        $toggleField.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=1\s*$' } '重新开启自动识别未写入 ini'
     }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })

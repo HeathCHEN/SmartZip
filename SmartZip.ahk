@@ -4,11 +4,11 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.10.0
-;@Ahk2Exe-SetProductVersion 4.12.10
+;@Ahk2Exe-SetFileVersion 4.12.11.0
+;@Ahk2Exe-SetProductVersion 4.12.11
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 45
-MainVersion := "4.12.10-candidate3"
+buildVersion := 46
+MainVersion := "4.12.11-candidate"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/11 14:45:00"
 app := "SmartZip"
@@ -261,6 +261,10 @@ class SmartZip
         this.winrarDir := ""
         this.winrarExe := ""
         this.unrarExe := ""
+        ;开启时按文件内容识别伪装后缀的压缩包；关闭时不扫描内容，也不把普通文件交给解压器隐式嗅探。
+        this.embeddedAuto := 1
+        this.detectedArchiveFormat := ""
+        this.backendUnavailable := false
         this.bsdtarFallback := 1
         this.bsdtarExe := ""
         this.mojibakeFix := 1
@@ -721,11 +725,6 @@ class SmartZip
             count := 0
 
             this.currentSize := FileGetSize(i)
-            if !loopPath && this.extractPrecheck && this.currentSize >= 20 * 1024 * 1024
-            {
-                if !this.PrecheckExtraction(i)
-                    continue
-            }
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
 
             part := this.IsPart(i)
@@ -734,6 +733,26 @@ class SmartZip
                 this.AddSkip(i, "不是第一卷分卷，已跳过")
                 this.AddStep("跳过: 不是第一卷分卷")
                 continue
+            }
+
+            ; 关闭「自动识别后缀伪装的压缩包」时：不扫描内容，也不把非压缩后缀的普通文件
+            ; 交给解压器隐式嗅探；已知压缩后缀、分卷和 --as-ext 手动指定继续可用。
+            if !loopPath && !this.embeddedAuto && part = -1 && !DirExist(i)
+                && !this.commandOptions.values.Has("as-ext")
+            {
+                SplitPath(i, , , &inputExt)
+                if !this.IsArchiveExt(inputExt)
+                {
+                    this.AddFailure(i, "不是压缩包，或后缀不在压缩包扩展名列表里（「自动识别后缀伪装的压缩包」已关闭，可用 --as-ext 手动指定后缀）")
+                    this.AddStep("未识别为压缩包: 已关闭内容识别，后缀 " (inputExt ? "." inputExt : "（无）") " 不在压缩包扩展名列表")
+                    continue
+                }
+            }
+
+            if !loopPath && this.extractPrecheck && this.currentSize >= 20 * 1024 * 1024
+            {
+                if !this.PrecheckExtraction(i)
+                    continue
             }
 
             if this.muilt && !this.guiShow && !hideBool
@@ -748,6 +767,8 @@ class SmartZip
             extractedPassword := ""
             this.embeddedInfo := ""
             this.embeddedProbe := ""
+            this.detectedArchiveFormat := ""
+            this.backendUnavailable := false
             scanCancelled := false
             try
             {
@@ -759,23 +780,28 @@ class SmartZip
                 }
                 else if !loopPath
                 {
-                    probe := this.ProbeEmbeddedArchive(i)
-                    if IsObject(probe) && probe.cancelled
-                        scanCancelled := true
-                    else if IsObject(probe)
+                    if this.embeddedAuto
                     {
-                        if probe.found
+                        probe := this.ProbeEmbeddedArchive(i, part)
+                        if IsObject(probe) && probe.cancelled
+                            scanCancelled := true
+                        else if IsObject(probe)
                         {
-                            this.embeddedInfo := probe
-                            ; 非零偏移、或 ZIP 的 EOCD 之后还跟着数据时，切出真实包区间；
-                            ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
-                            ; endKnown=false（例如 RAR5 -hp）不切“假 end”，直接把原文件交给后端。
-                            endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
-                            if ((probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
-                                aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
-                            if (aliasPath = "" && this.wasCancelled)
-                                scanCancelled := true
+                            if probe.found
+                            {
+                                this.embeddedInfo := probe
+                                ; 非零偏移、或 ZIP 的 EOCD 之后还跟着数据时，切出真实包区间；
+                                ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
+                                ; endKnown=false（例如 RAR5 -hp）不切“假 end”，直接把原文件交给后端。
+                                endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
+                                if ((probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
+                                    aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
+                                if (aliasPath = "" && this.wasCancelled)
+                                    scanCancelled := true
+                            }
                         }
+                        else
+                            this.ReportNativeArchiveOffset(i)
                     }
                     else
                         this.ReportNativeArchiveOffset(i)
@@ -1712,23 +1738,47 @@ class SmartZip
         }
     }
 
-    ; 内嵌/伪装压缩包探测：非压缩后缀都探测；.zip 额外在“尾部 64KB 找不到 EOCD”时探测，
-    ; 因为 EOCD 后还有大量数据时 7-Zip 会打不开。返回 "" 表示走原生 7-Zip 路径。
-    ProbeEmbeddedArchive(path)
+    ; 内嵌/伪装压缩包探测（仅在「自动识别后缀伪装的压缩包」开启时进入）。
+    ; 不看后缀名单：先用 NativeAtZero 确认“整个文件就是压缩包”的 0 偏移快路径，
+    ; 其余（任意后缀、无后缀、非零偏移、尾部带数据、已知后缀但内容不同）都走内容扫描。
+    ; 返回 "" 表示走原生 7-Zip 路径。
+    ProbeEmbeddedArchive(path, part := -1)
     {
-        if DirExist(path)
+        if DirExist(path) || !this.embeddedAuto
+            return ""
+        ; 分卷包按原文件名交给 7-Zip 直读，扫描单卷拿不到完整结束位置。
+        if part != -1
             return ""
         SplitPath(path, , , &ext)
         ext := StrLower(ext)
-        shouldProbe := false
-        if !this.IsArchiveExt(ext)
-            shouldProbe := true
-        else if (ext = "zip" && !EmbeddedArchive.HasTailZipEocd(path))
-            shouldProbe := true
-        if !shouldProbe
-            return ""
 
-        result := EmbeddedArchive.Probe(path, ObjBindMethod(this, "EmbeddedScanCancelled"))
+        native := EmbeddedArchive.NativeAtZero(path)
+        if !native && this.IsArchiveExt(ext)
+        {
+            ; 压缩后缀、0 偏移就是该格式魔数，只是结构确认没通过（少见的合法变体）：
+            ; 沿用旧快路径直接交给 7-Zip，不给大文件平白加一次整文件扫描。
+            magic := EmbeddedArchive.NativeMagic(path)
+            if magic && magic != "ZIP"
+            {
+                this.detectedArchiveFormat := magic
+                return ""
+            }
+        }
+        if native
+        {
+            ; 记下真实格式，供首选后端失败后按格式切换 WinRAR/UnRAR。
+            this.detectedArchiveFormat := native.format
+            ; 压缩后缀的完整原生包沿用旧快路径，不写“内嵌”报告。
+            if this.IsArchiveExt(ext)
+                return ""
+            ; 非压缩后缀但整个文件就是包：仍按旧行为报告 0 偏移，不切片。
+            result := { found: true, format: native.format, ext: native.ext, offset: 0
+                , end: native.end, candidates: 1, damaged: 0, failure: "none", encrypted: false
+                , endKnown: true, cancelled: false }
+        }
+        else
+            result := EmbeddedArchive.Probe(path, ObjBindMethod(this, "EmbeddedScanCancelled"))
+
         if result.cancelled
         {
             this.wasCancelled := true
@@ -1744,6 +1794,7 @@ class SmartZip
         this.embeddedProbe := result
         if result.found
         {
+            this.detectedArchiveFormat := result.format
             endKnown := !result.HasOwnProp("endKnown") || result.endKnown
             if endKnown
                 this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
@@ -1764,6 +1815,18 @@ class SmartZip
         return result
     }
 
+    ; 首选后端失败、按内容识别确认过 RAR 时返回 "RAR4"/"RAR5"，否则返回 ""。
+    ; 只有结构确认通过的 RAR 才算，避免把普通文件误送给 WinRAR/UnRAR。
+    DetectedRarFormat()
+    {
+        if (this.HasOwnProp("detectedArchiveFormat") && this.detectedArchiveFormat ~= "^RAR")
+            return this.detectedArchiveFormat
+        if (this.HasOwnProp("embeddedInfo") && IsObject(this.embeddedInfo) && this.embeddedInfo
+            && this.embeddedInfo.HasOwnProp("format") && this.embeddedInfo.format ~= "^RAR")
+            return this.embeddedInfo.format
+        return ""
+    }
+
     EmbeddedScanCancelled()
     {
         return this.wasCancelled || this.checkCancelled
@@ -1782,6 +1845,10 @@ class SmartZip
     ; 只有真正失败时才写入报告，避免“非压缩后缀但 7-Zip 仍能读”的成功任务被误标成失败。
     ClassifyEmbeddedFailure()
     {
+        ; 已识别但备用后端（WinRAR/UnRAR）不可用时，失败原因必须保留，
+        ; 不能被改写成“结构损坏或截断”。
+        if this.HasOwnProp("backendUnavailable") && this.backendUnavailable
+            return
         if !this.HasOwnProp("embeddedProbe") || !IsObject(this.embeddedProbe)
             return
         ; 完整包解压成功后的权限/磁盘/移动/写入错误必须原样保留，不能被改写成探测失败。
@@ -1888,6 +1955,8 @@ class SmartZip
         this.nestingMuilt := ini.nestingMuilt
         this.extractToSameNameFolder := ini.extractToSameNameFolder = "1"
         this.extractPrecheck := ini.extractPrecheck = "" ? 1 : Integer(ini.extractPrecheck)
+        ; 旧配置没有这个字段时按开启处理（延续已交付的自动识别行为）。
+        this.embeddedAuto := ini.embeddedAuto = "" ? 1 : Integer(ini.embeddedAuto)
         this.succesSpercent := ini.successPercent
         this.autoRemovePass := ini.autoRemovePass
         this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
@@ -3069,7 +3138,9 @@ class SmartZip
         return result
     }
 
-    TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword)
+    ; headerEncrypted=true 用于已确认“头加密(-hp)”的 RAR：这种包在给密码之前
+    ; 连目录都列不出来，所以跳过 lb/lt，直接按候选密码解压到临时目录验证。
+    TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword, headerEncrypted := false)
     {
         SplitPath(path, &name, &dir, &ext, &nameNoExt)
         linkDir := A_Temp "\SmartZip_unrar_" A_TickCount "_" A_Index
@@ -3087,35 +3158,38 @@ class SmartZip
             }
         }
 
-        ;取第一个文件名，用 UnRAR p 只解出这一个文件验密码，避免每个密码都整包解压
-        lines := []
-        try this.RunCmd(QuoteArg(this.unrarExe) " lb " QuoteArg(linkPath), "CP0", (n, line) => lines.Push(line))
         first := ""
-        for line in lines
+        if !headerEncrypted
         {
-            if Trim(line)
+            ;取第一个文件名，用 UnRAR p 只解出这一个文件验密码，避免每个密码都整包解压
+            lines := []
+            try this.RunCmd(QuoteArg(this.unrarExe) " lb " QuoteArg(linkPath), "CP0", (n, line) => lines.Push(line))
+            for line in lines
             {
-                first := Trim(line)
-                break
+                if Trim(line)
+                {
+                    first := Trim(line)
+                    break
+                }
             }
-        }
-        if !first || SubStr(first, 1, 1) = "-"
-        {
-            try DirDelete(linkDir, 1)
-            return false
-        }
-
-        ;RAR 也可能带符号链接/硬链接；解压前先看 unrar lt 的 Type。
-        linkLines := []
-        try this.RunCmd(QuoteArg(this.unrarExe) " lt " QuoteArg(linkPath), "CP0", (n, line) => linkLines.Push(line))
-        for line in linkLines
-        {
-            if RegExMatch(line, "i)^\s*Type:\s*(?:Symbolic|Hard)\s+Link") || InStr(line, "Symbolic Link")
+            if !first || SubStr(first, 1, 1) = "-"
             {
-                this.unsafeArchive := true
-                this.failReason := "UnRAR 压缩包含链接条目，已跳过"
                 try DirDelete(linkDir, 1)
                 return false
+            }
+
+            ;RAR 也可能带符号链接/硬链接；解压前先看 unrar lt 的 Type。
+            linkLines := []
+            try this.RunCmd(QuoteArg(this.unrarExe) " lt " QuoteArg(linkPath), "CP0", (n, line) => linkLines.Push(line))
+            for line in linkLines
+            {
+                if RegExMatch(line, "i)^\s*Type:\s*(?:Symbolic|Hard)\s+Link") || InStr(line, "Symbolic Link")
+                {
+                    this.unsafeArchive := true
+                    this.failReason := "UnRAR 压缩包含链接条目，已跳过"
+                    try DirDelete(linkDir, 1)
+                    return false
+                }
             }
         }
 
@@ -3125,10 +3199,26 @@ class SmartZip
 
         found := ""
         pwdIdx := 0
+        if headerEncrypted
+            this.AddStep("UnRAR: 加密头无法列目录，按候选密码直接解压验证")
         for pwd in pwds
         {
             pwdIdx += 1
             this.PassGuiUpdate(pwdIdx, totalPwd, "UnRAR")
+            if headerEncrypted
+            {
+                try DirDelete(tmpDir, 1)
+                try DirCreate(tmpDir)
+                ; 密码来自不可信压缩包/密码库，不能拼进 cmd.exe；RunQuiet 直接 CreateProcess。
+                cmd := QuoteArg(this.unrarExe) " x -o+ -y " QuoteArg("-p" pwd) " " QuoteArg(linkPath) " " QuoteArg(tmpDir)
+                this.RunQuiet(cmd)
+                if this.DirSize(tmpDir) > 0
+                {
+                    found := pwd
+                    break
+                }
+                continue
+            }
             ; 条目名和密码都可能来自不可信压缩包/密码库，绝不能拼进 cmd.exe；直接启动 UnRAR。
             cmd := QuoteArg(this.unrarExe) " p -inul " QuoteArg("-p" pwd) " " QuoteArg(linkPath) " " QuoteArg(first)
             code := this.RunQuiet(cmd)
@@ -3145,17 +3235,20 @@ class SmartZip
             if found != passPwd
                 this.AddPass(found, false)
 
-            try DirDelete(tmpDir, 1)
-            try DirCreate(tmpDir)
-            pid := 0
-            try Run(QuoteArg(this.unrarExe) " x -o+ -y " QuoteArg("-p" found) " " QuoteArg(linkPath) " " QuoteArg(tmpDir), dir, "Hide", &pid)
-            if pid
-                this.AssignPidToKillJob(pid)
-            if pid
+            if !headerEncrypted
             {
-                try ProcessWaitClose(pid, 1800)
-                if ProcessExist(pid)
-                    try ProcessClose(pid)
+                try DirDelete(tmpDir, 1)
+                try DirCreate(tmpDir)
+                pid := 0
+                try Run(QuoteArg(this.unrarExe) " x -o+ -y " QuoteArg("-p" found) " " QuoteArg(linkPath) " " QuoteArg(tmpDir), dir, "Hide", &pid)
+                if pid
+                    this.AssignPidToKillJob(pid)
+                if pid
+                {
+                    try ProcessWaitClose(pid, 1800)
+                    if ProcessExist(pid)
+                        try ProcessClose(pid)
+                }
             }
             if DirExist(tmpDir)
             {
@@ -3173,7 +3266,7 @@ class SmartZip
             if this.DirSize(tmpDir) > 0
             {
                 extractedPassword := found
-                if this.resultNotify && !this.worker && this.needPass = 3
+                if this.resultNotify && !this.worker && this.needPass = 3 && first != ""
                 {
                     cmd := QuoteArg(this.unrarExe) " p -inul " QuoteArg("-p-") " " QuoteArg(linkPath) " " QuoteArg(first)
                     try
@@ -3199,26 +3292,43 @@ class SmartZip
         passPwd := knownPassword
         if passPwd = "" && RegExMatch(pass, '-p"((?:[^"\\]|\\.)*)"', &m)
             passPwd := m[1]
-        if this.TryBsdtar(path, tmpDir, pass, &extractedPassword, passPwd)
+        ; 内容识别已确认是 RAR 时，必须按 RAR 交给 WinRAR/UnRAR；
+        ; 不能再按源后缀/renameExt 选择目标，否则伪装后缀的 RAR 会被直接跳过。
+        detectedRar := this.DetectedRarFormat()
+        ; RAR（尤其 -hp 加密头）libarchive 无解，不能先让 bsdtar 白试一遍密码。
+        if !detectedRar && this.TryBsdtar(path, tmpDir, pass, &extractedPassword, passPwd)
             return true
+        if detectedRar
+            this.AddStep("已识别为 " detectedRar "，切换到 WinRAR/UnRAR 解压")
         ;bsdtar 已发现链接条目时不要再交给 WinRAR/UnRAR，避免换一个引擎写出临时目录。
         if this.HasOwnProp("unsafeArchive") && this.unsafeArchive
             return false
         if !this.winrarFallback
+        {
+            if detectedRar
+            {
+                this.backendUnavailable := true
+                this.failReason := (this.failReason ? this.failReason "；" : "") "已识别为 " detectedRar "，但「用 WinRAR 或 UnRAR 重试解压」未启用"
+            }
             return false
+        }
         if DirExist(path)
             return false
-        if this.IsMp4File(path) && !this.IsArchiveFile(path)
+        if !detectedRar && this.IsMp4File(path) && !this.IsArchiveFile(path)
             return false
         if !this.winrarExe && !this.unrarExe
         {
-            this.failReason := (this.failReason ? this.failReason "；" : "") "未找到 WinRAR/UnRAR，无法尝试 fallback"
+            if detectedRar
+                this.backendUnavailable := true
+            this.failReason := (this.failReason ? this.failReason "；" : "") (detectedRar ? "已识别为 " detectedRar "，但" : "") "未找到 WinRAR/UnRAR，无法尝试 fallback（可在「备用工具」页指定 WinRAR 安装位置）"
             return false
         }
 
         SplitPath(path, &name, &dir, &ext, &nameNoExt)
         targetExt := ""
-        if rule := this.FindExtensionRename(name, this.renameExtMap)
+        if detectedRar
+            targetExt := "rar"
+        else if rule := this.FindExtensionRename(name, this.renameExtMap)
         {
             targetExt := StrLower(rule.target)
             nameNoExt := SubStr(name, 1, -rule.length)
@@ -3237,18 +3347,19 @@ class SmartZip
 
         this.EnsureTaskPasswordLibrary()
         candidates := [targetExt]
-        for v in ["zip", "rar"]
-        {
-            if this.IsArchiveExt(v) && v != StrLower(ext)
+        if !detectedRar
+            for v in ["zip", "rar"]
             {
-                exists := false
-                for c in candidates
-                    if c = v
-                        exists := true
-                if !exists
-                    candidates.Push(v)
+                if this.IsArchiveExt(v) && v != StrLower(ext)
+                {
+                    exists := false
+                    for c in candidates
+                        if c = v
+                            exists := true
+                    if !exists
+                        candidates.Push(v)
+                }
             }
-        }
 
         pwds := []
         seen := Map()
@@ -3282,11 +3393,16 @@ class SmartZip
                 continue
             if candidate = "rar" && this.unrarExe
             {
-                if this.TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword)
+                ; -hp 加密头在给密码前无法列目录：交给不依赖列表的直接解压验证。
+                headerEncrypted := !!(this.HasOwnProp("embeddedInfo") && IsObject(this.embeddedInfo) && this.embeddedInfo
+                    && this.embeddedInfo.HasOwnProp("encrypted") && this.embeddedInfo.encrypted)
+                if this.TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword, headerEncrypted)
                     return true
                 tried .= (tried ? "/" : "") "rar(" pwds.Length ")"
                 try DirDelete(tmpDir, 1)
-                continue
+                ; UnRAR 失败时如果还有 WinRAR，继续用它试（WinRAR -p 能处理 -hp 加密头）。
+                if !this.winrarExe
+                    continue
             }
 
             linkDir := A_Temp "\SmartZip_winrar_" A_TickCount "_" A_Index
@@ -3307,17 +3423,13 @@ class SmartZip
                 }
             }
 
-            isUnrar := (candidate = "rar" && this.unrarExe)
-            baseCmd := ""
-            if isUnrar
-                baseCmd := '"' this.unrarExe '" x -o+ -y'
-            else if this.winrarExe
-                baseCmd := '"' this.winrarExe '" x -o+ -y'
-            else
+            ;上一个分支已单独试过 UnRAR；这里统一用 WinRAR.exe 解压。
+            if !this.winrarExe
             {
                 try DirDelete(linkDir, 1)
                 continue
             }
+            baseCmd := '"' this.winrarExe '" x -o+ -y'
 
             totalPwd := pwds.Length
             this.AddStep("WinRAR: 尝试 " totalPwd " 个候选密码（" candidate "）")
@@ -3345,24 +3457,6 @@ class SmartZip
                     this.AssignPidToKillJob(pid)
                 if pid
                 {
-                    if isUnrar
-                    {
-                        start := A_TickCount
-                        while (A_TickCount - start) < 10000
-                        {
-                            if this.DirSize(tmpDir) > 0
-                                break
-                            if !ProcessExist(pid)
-                                break
-                            Sleep(200)
-                        }
-                        if this.DirSize(tmpDir) = 0 && !ProcessExist(pid)
-                        {
-                            try DirDelete(tmpDir, 1)
-                            continue
-                        }
-                    }
-
                     try ProcessWaitClose(pid, 1800)
                     if ProcessExist(pid)
                         try ProcessClose(pid)
@@ -7160,6 +7254,8 @@ class ini
             delWhenHasPass: [0, "set"],
             successPercent: [90, "set"],
             extractPrecheck: [1, "set"],
+            ;开启时按文件内容识别伪装后缀的压缩包；旧配置缺字段按开启处理。
+            embeddedAuto: [1, "set"],
             logLevel: [0, "set"],
             nesting: [0, "set"],
             nestingMuilt: [0, "set"],
@@ -8257,6 +8353,7 @@ IniCreate()
         ini.setWrite("test", 0)
         ini.setWrite("successPercent", 90)
         ini.setWrite("extractPrecheck", 1)
+        ini.setWrite("embeddedAuto", 1)
         ini.setWrite("logLevel", 0)
         ini.setWrite("cmdLog", 0)
         ini.setWrite("hideRunSize", ini.map.hideRunSize[1])
@@ -8365,6 +8462,9 @@ IniCreate()
     {
         if ini.Read("resultNotify", , "set") = ""
             ini.setWrite("resultNotify", 1)
+        ; 4.12.11 起新增开关；老配置没有该字段时按开启迁移，延续旧版自动识别行为。
+        if ini.Read("embeddedAuto", , "set") = ""
+            ini.setWrite("embeddedAuto", 1)
         if ini.Read("successPercent", , "set") = ""
             ini.setWrite("successPercent", 90)
         if ini.Read("openFolderAfter", , "set") = ""

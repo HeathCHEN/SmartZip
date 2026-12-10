@@ -5,6 +5,8 @@ param(
     [string]$Rar = 'C:\Program Files\WinRAR\Rar.exe',
     # 传了 SmartZip.exe 就额外跑入口级端到端用例（使用 7-Zip 作为后端）
     [string]$SmartZipExe = '',
+    # 编译“受控失败 7-Zip”用的打包器；RAR 回退用例需要它和 WinRAR
+    [string]$Ahk2Exe = (Join-Path $PSScriptRoot 'Ahk2Exe.exe'),
     # Tester 的只读样例目录：传入后按 manifest.json 追加扫描器用例
     [string]$SamplesDir = '',
     # 额外做进程快照/强制结束清理用例（较慢，默认关闭）
@@ -529,6 +531,253 @@ if ($SmartZipExe) {
     if ($hasRar) { Test-Case 'e2e_hp_no_password' (Join-Path $fix 'rar5_hp.dat') '' '' 0 $false 'no-password' }
     if ($hasRar) { Test-Case 'e2e_embedded_hp_no_password' (Join-Path $fix 'embedded_rar5_hp.pdf') '' '' -1 $false 'no-password' }
     $exe = $savedExe
+
+    # ---------- 自动识别开关（embeddedAuto） + RAR 后端回退 ----------
+    $commonSet = @(
+        ('zipDir=' + (Split-Path $SevenZip -Parent)),
+        'winrarFallback=0', 'bsdtarFallback=0', 'resultNotify=0', 'extractPrecheck=0',
+        'nesting=0', 'nestingMuilt=0', 'partSkip=1', 'autoUpdate=0', 'mojibakeFix=0',
+        'hideRunSize=999999', 'logMax=100'
+    )
+    $passwordSection = @('[password]', '1=testpass')
+    function New-TestApp([string]$name, [string[]]$setLines) {
+        $dir = Join-Path $root $name
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Copy-Item (Join-Path $app 'SmartZip.exe') (Join-Path $dir 'SmartZip.exe') -Force
+        $lines = @('[set]') + $setLines + $passwordSection
+        [IO.File]::WriteAllLines((Join-Path $dir 'SmartZip.ini'), $lines, [Text.Encoding]::GetEncoding(936))
+        return $dir
+    }
+    function Invoke-TestApp([string]$appDir, [string]$caseDir, [string[]]$extra, [string[]]$paths, [bool]$defaultAction = $false) {
+        New-Item -ItemType Directory -Path $caseDir -Force | Out-Null
+        $report = Join-Path $caseDir 'result.json'
+        if (Test-Path $report) { Remove-Item $report -Force }
+        $base = @('--notify=off', ('--result=' + $report))
+        if (-not $defaultAction) { $base = @('x') + $base }
+        $argList = ($base + $extra + $paths) | ForEach-Object { Quote-Arg $_ }
+        $p = Start-Process -FilePath (Join-Path $appDir 'SmartZip.exe') -ArgumentList ($argList -join ' ') -WorkingDirectory $caseDir -PassThru
+        if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch {}; return @{ code = -1; json = '' } }
+        $json = ''
+        if (Test-Path $report) { $json = [IO.File]::ReadAllText($report) }
+        return @{ code = $p.ExitCode; json = $json }
+    }
+    function Add-Check([string]$name, [bool]$ok, [string]$detail) {
+        $script:e2eCount++
+        if ($ok) { Write-Host ('E2E-PASS|' + $name + '|' + $detail) }
+        else { Write-Host ('E2E-FAIL|' + $name + '|' + $detail); $script:e2eFail++ }
+    }
+    function Get-Sha256([string]$path) {
+        if (-not (Test-Path $path)) { return '' }
+        return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    }
+
+    # 新增输入变体：无后缀、自定义后缀、后缀与真实格式不符
+    Copy-Item (Join-Path $fix 'normal.zip') (Join-Path $fix 'archive_noext') -Force
+    Copy-Item (Join-Path $fix 'normal.7z') (Join-Path $fix 'archive_custom.zzz') -Force
+    if ($hasRar) {
+        Copy-Item (Join-Path $fix 'normal_rar5.rar') (Join-Path $fix 'rar_content_named.zip') -Force
+        Copy-Item (Join-Path $fix 'normal_rar5.rar') (Join-Path $fix 'rar5_payload.dat') -Force
+        Copy-Item $hpRar (Join-Path $fix 'rar5_hp_payload.custom') -Force
+    }
+    Copy-Item (Join-Path $fix 'normal.zip') (Join-Path $fix 'zip_content_named.rar') -Force
+    $payloadHash = Get-Sha256 (Join-Path $src 'payload.txt')
+
+    # 迁移与持久化：老 ini 没有 embeddedAuto -> 启动时写入 1；改成 0 后重启仍是 0；再改回 1 后恢复识别
+    $migDir = New-TestApp 'app_migrate' @(('zipDir=' + (Split-Path $SevenZip -Parent)), 'autoUpdate=0', 'resultNotify=0')
+    $migIni = Join-Path $migDir 'SmartZip.ini'
+    $null = Start-Process -FilePath (Join-Path $migDir 'SmartZip.exe') -ArgumentList 'x __nonexistent__' -PassThru -Wait
+    $migText = [IO.File]::ReadAllText($migIni)
+    Add-Check 'toggle_migrate_missing_field_to_on' ($migText -match '(?m)^embeddedAuto=1\s*$') ('ini=' + ($migText -split "`r?`n" | Where-Object { $_ -match '^embeddedAuto=' }))
+    [IO.File]::WriteAllText($migIni, ($migText -replace '(?m)^embeddedAuto=1\s*$', 'embeddedAuto=0'), [Text.Encoding]::GetEncoding(936))
+    $migCase1 = Join-Path $root 'case_mig_off'
+    New-Item -ItemType Directory $migCase1 -Force | Out-Null
+    Copy-Item (Join-Path $fix 'renamed.mp4') $migCase1 -Force
+    $r1 = Invoke-TestApp $migDir $migCase1 @() @((Join-Path $migCase1 'renamed.mp4'))
+    $stillOff = [IO.File]::ReadAllText($migIni) -match '(?m)^embeddedAuto=0\s*$'
+    Add-Check 'toggle_persist_off_readback' ($stillOff -and $r1.code -ne 0 -and -not (Test-Path (Join-Path $migCase1 'payload.txt'))) ('exit=' + $r1.code + ' iniStillOff=' + $stillOff)
+    $migText = [IO.File]::ReadAllText($migIni) -replace '(?m)^embeddedAuto=0\s*$', 'embeddedAuto=1'
+    [IO.File]::WriteAllText($migIni, $migText, [Text.Encoding]::GetEncoding(936))
+    $migCase2 = Join-Path $root 'case_mig_on'
+    New-Item -ItemType Directory $migCase2 -Force | Out-Null
+    Copy-Item (Join-Path $fix 'renamed.mp4') $migCase2 -Force
+    $r2 = Invoke-TestApp $migDir $migCase2 @() @((Join-Path $migCase2 'renamed.mp4'))
+    Add-Check 'toggle_persist_on_after_restart' ($r2.code -eq 0 -and (Test-Path (Join-Path $migCase2 'payload.txt'))) ('exit=' + $r2.code + ' sha=' + (Get-Sha256 (Join-Path $migCase2 'payload.txt')))
+
+    # 开启：无后缀 / 自定义后缀 / 已知压缩后缀但内容不符（双向）
+    $onDir = New-TestApp 'app_on' (@('embeddedAuto=1') + $commonSet)
+    $onCases = @(
+        @('on_noext_zip', 'archive_noext'),
+        @('on_custom_ext_7z', 'archive_custom.zzz'),
+        @('on_zip_named_7z', 'zip64_normal_fields.zip'),
+        @('on_zip_content_named_rar', 'zip_content_named.rar')
+    )
+    if ($hasRar) { $onCases += , @('on_rar_content_named_zip', 'rar_content_named.zip') }
+    foreach ($c in $onCases) {
+        $name = $c[0]; $file = $c[1]
+        $dir = Join-Path $root ('case_' + $name)
+        New-Item -ItemType Directory $dir -Force | Out-Null
+        Copy-Item (Join-Path $fix $file) $dir -Force
+        $r = Invoke-TestApp $onDir $dir @() @((Join-Path $dir $file))
+        $out = Join-Path $dir 'payload.txt'
+        $ok = $r.code -eq 0 -and (Test-Path $out) -and (Get-Sha256 $out) -eq $payloadHash
+        $fmt = ''
+        if ($r.json -match '"embedded":\{"format":"([^"]+)"') { $fmt = $matches[1] }
+        Add-Check $name $ok ('exit=' + $r.code + ' embeddedFormat=' + $fmt + ' sha=' + (Get-Sha256 $out))
+    }
+
+    # 关闭：普通文件（无后缀/任意后缀/伪装后缀）必须被明确挡住；已知压缩后缀与 --as-ext 继续可用
+    $offDir = New-TestApp 'app_off' (@('embeddedAuto=0') + $commonSet)
+    $blocked = @(
+        @('off_block_noext', 'archive_noext'),
+        @('off_block_custom_ext', 'archive_custom.zzz'),
+        @('off_block_renamed_mp4', 'renamed.mp4'),
+        @('off_block_plain_mp4', 'plain.mp4')
+    )
+    foreach ($c in $blocked) {
+        $name = $c[0]; $file = $c[1]
+        $dir = Join-Path $root ('case_' + $name)
+        New-Item -ItemType Directory $dir -Force | Out-Null
+        Copy-Item (Join-Path $fix $file) $dir -Force
+        $r = Invoke-TestApp $offDir $dir @() @((Join-Path $dir $file))
+        $blockedText = $r.json -match '已关闭|压缩包扩展名列表'
+        $ok = $r.code -ne 0 -and -not (Test-Path (Join-Path $dir 'payload.txt')) -and $blockedText
+        Add-Check $name $ok ('exit=' + $r.code + ' classified=' + $blockedText)
+    }
+    $offOk = @(
+        @('off_normal_zip', 'normal.zip'),
+        @('off_normal_7z', 'normal.7z')
+    )
+    if ($hasRar) { $offOk += , @('off_normal_rar5', 'normal_rar5.rar') }
+    foreach ($c in $offOk) {
+        $name = $c[0]; $file = $c[1]
+        $dir = Join-Path $root ('case_' + $name)
+        New-Item -ItemType Directory $dir -Force | Out-Null
+        Copy-Item (Join-Path $fix $file) $dir -Force
+        $r = Invoke-TestApp $offDir $dir @() @((Join-Path $dir $file))
+        $out = Join-Path $dir 'payload.txt'
+        $ok = $r.code -eq 0 -and (Test-Path $out) -and (Get-Sha256 $out) -eq $payloadHash
+        Add-Check $name $ok ('exit=' + $r.code + ' sha=' + (Get-Sha256 $out))
+    }
+    $dir = Join-Path $root 'case_off_as_ext'
+    New-Item -ItemType Directory $dir -Force | Out-Null
+    Copy-Item (Join-Path $fix 'archive_noext') $dir -Force
+    $r = Invoke-TestApp $offDir $dir @('--as-ext=zip') @((Join-Path $dir 'archive_noext'))
+    $ok = $r.code -eq 0 -and (Test-Path (Join-Path $dir 'payload.txt')) -and (Get-Sha256 (Join-Path $dir 'payload.txt')) -eq $payloadHash
+    Add-Check 'off_as_ext_manual_override' $ok ('exit=' + $r.code + ' sha=' + (Get-Sha256 (Join-Path $dir 'payload.txt')))
+
+    # 拖入入口：SettingsPanel 把拖进来的路径交给 zip.Init(paths).Exec()，不带动作参数（默认 x）
+    $dir = Join-Path $root 'case_on_drop_entry'
+    New-Item -ItemType Directory $dir -Force | Out-Null
+    Copy-Item (Join-Path $fix 'archive_custom.zzz') $dir -Force
+    $r = Invoke-TestApp $onDir $dir @() @((Join-Path $dir 'archive_custom.zzz')) $true
+    $ok = $r.code -eq 0 -and (Test-Path (Join-Path $dir 'payload.txt')) -and (Get-Sha256 (Join-Path $dir 'payload.txt')) -eq $payloadHash
+    Add-Check 'on_drop_entry_default_action' $ok ('exit=' + $r.code + ' sha=' + (Get-Sha256 (Join-Path $dir 'payload.txt')))
+    # 拖入入口 + 非零偏移（2.5 MB 前缀后的 ZIP）
+    $dir = Join-Path $root 'case_on_drop_entry_offset'
+    New-Item -ItemType Directory $dir -Force | Out-Null
+    Copy-Item (Join-Path $fix 'embedded_prefix.zip.mp4') $dir -Force
+    $r = Invoke-TestApp $onDir $dir @() @((Join-Path $dir 'embedded_prefix.zip.mp4')) $true
+    $offOk = $r.json -match ('"offset":' + $p1.Length + ',"offsetBase":0') -and $r.json -match '"format":"ZIP"'
+    $ok = $r.code -eq 0 -and (Test-Path (Join-Path $dir 'payload.txt')) -and (Get-Sha256 (Join-Path $dir 'payload.txt')) -eq $payloadHash -and $offOk
+    Add-Check 'on_drop_entry_offset' $ok ('exit=' + $r.code + ' offsetJson=' + $offOk + ' sha=' + (Get-Sha256 (Join-Path $dir 'payload.txt')))
+
+    # 关闭：加密包仍走原密码流程
+    $dir = Join-Path $root 'case_off_password_zip'
+    New-Item -ItemType Directory $dir -Force | Out-Null
+    Copy-Item (Join-Path $fix 'pw.zip') $dir -Force
+    $r = Invoke-TestApp $offDir $dir @() @((Join-Path $dir 'pw.zip'))
+    $ok = $r.code -eq 0 -and (Test-Path (Join-Path $dir 'secret.txt')) -and ([IO.File]::ReadAllText((Join-Path $dir 'secret.txt')) -eq 'embedded-secret-ok')
+    Add-Check 'off_password_zip' $ok ('exit=' + $r.code + ' sha=' + (Get-Sha256 (Join-Path $dir 'secret.txt')))
+
+    # RAR 回退：受控让首选 7-Zip 失败（只输出 Cannot open the file as archive），
+    # 由真实 WinRAR/UnRAR 解出。注意：这不是“兼容性”结论，只验证回退链路。
+    $winrarExe = 'C:\Program Files\WinRAR\WinRAR.exe'
+    $unrarExe = 'C:\Program Files\WinRAR\UnRAR.exe'
+    $hasWinRar = (Test-Path $winrarExe) -or (Test-Path $unrarExe)
+    if ($hasRar -and $hasWinRar -and (Test-Path $Ahk2Exe) -and (Test-Path $AutoHotkey)) {
+        $stubDir = Join-Path $root 'fake7z'
+        New-Item -ItemType Directory $stubDir -Force | Out-Null
+        $stubSrc = Join-Path $root 'fake7z.ahk'
+        [IO.File]::WriteAllText($stubSrc, "#Requires AutoHotkey v2.0`r`nFileAppend(`"Cannot open the file as archive``n`", `"*`")`r`nExitApp(2)`r`n", [Text.Encoding]::UTF8)
+        $stubOut = Join-Path $stubDir '7z.exe'
+        $stubArgs = @('/in', ('"' + $stubSrc + '"'), '/out', ('"' + $stubOut + '"'), '/base', ('"' + $AutoHotkey + '"'))
+        $stubProc = Start-Process -FilePath $Ahk2Exe -ArgumentList $stubArgs -Wait -PassThru -NoNewWindow
+        if ($stubProc.ExitCode -ne 0 -or -not (Test-Path $stubOut)) {
+            Add-Check 'rar_fallback_stub_7z' $false '无法编译受控失败的 7z.exe'
+        } else {
+            Copy-Item $stubOut (Join-Path $stubDir '7zG.exe') -Force
+            Copy-Item $stubOut (Join-Path $stubDir '7zFM.exe') -Force
+            Add-Check 'rar_fallback_stub_7z' $true ('stub=' + (Get-Sha256 $stubOut))
+
+            $fbSet = @('embeddedAuto=1', 'winrarFallback=1', 'winrarDir=', 'bsdtarFallback=0',
+                'resultNotify=0', 'extractPrecheck=0', 'nesting=0', 'nestingMuilt=0', 'partSkip=1',
+                'autoUpdate=0', 'mojibakeFix=0', 'hideRunSize=999999', 'logMax=100', ('zipDir=' + $stubDir))
+            $fbDir = New-TestApp 'app_rar_fallback' $fbSet
+
+            foreach ($c in @(@('rar_fallback_plain_fake_ext', 'rar5_payload.dat', 'payload.txt', $payloadHash),
+                    @('rar_fallback_hp_fake_ext', 'rar5_hp_payload.custom', 'secret.txt', 'embedded-secret-ok'))) {
+                $name = $c[0]; $file = $c[1]; $want = $c[2]; $wantHash = $c[3]
+                $dir = Join-Path $root ('case_' + $name)
+                New-Item -ItemType Directory $dir -Force | Out-Null
+                Copy-Item (Join-Path $fix $file) $dir -Force
+                $r = Invoke-TestApp $fbDir $dir @() @((Join-Path $dir $file))
+                $out = Join-Path $dir $want
+                $gotHash = Get-Sha256 $out
+                $logPath = Join-Path $fbDir 'SmartZip.log'
+                $log = (Test-Path $logPath) ? [IO.File]::ReadAllText($logPath) : ''
+                $usedWinrar = [bool]($log -match '（UnRAR）|（WinRAR）')
+                $detected = [bool]($log -match '已识别为 RAR[45]，切换到 WinRAR/UnRAR')
+                if ($wantHash -match '^[0-9a-f]{64}$') {
+                    $ok = $r.code -eq 0 -and (Test-Path $out) -and $gotHash -eq $wantHash
+                } else {
+                    $ok = $r.code -eq 0 -and (Test-Path $out) -and ([IO.File]::ReadAllText($out) -eq $wantHash)
+                }
+                $ok = $ok -and $usedWinrar -and $detected
+                $fmt = ''
+                if ($r.json -match '"embedded":\{"format":"([^"]+)"') { $fmt = $matches[1] }
+                Add-Check $name $ok ('exit=' + $r.code + ' embeddedFormat=' + $fmt + ' usedWinrar=' + $usedWinrar + ' sha=' + $gotHash)
+            }
+
+            # 只有 WinRAR.exe 可用（没有 UnRAR）时也要能走回退；用 -hp 加密头包验证密码流程
+            if (Test-Path $winrarExe) {
+                $wrOnly = Join-Path $root 'winrar_only'
+                New-Item -ItemType Directory $wrOnly -Force | Out-Null
+                Copy-Item $winrarExe (Join-Path $wrOnly 'WinRAR.exe') -Force
+                $fbSet2 = @('embeddedAuto=1', 'winrarFallback=1', ('winrarDir=' + $wrOnly), 'bsdtarFallback=0',
+                    'resultNotify=0', 'extractPrecheck=0', 'nesting=0', 'nestingMuilt=0', 'partSkip=1',
+                    'autoUpdate=0', 'mojibakeFix=0', 'hideRunSize=999999', 'logMax=100', ('zipDir=' + $stubDir))
+                $fbWinrarDir = New-TestApp 'app_rar_fallback_winrar' $fbSet2
+                $dir = Join-Path $root 'case_rar_fallback_winrar_hp'
+                New-Item -ItemType Directory $dir -Force | Out-Null
+                Copy-Item (Join-Path $fix 'rar5_hp_payload.custom') $dir -Force
+                $r = Invoke-TestApp $fbWinrarDir $dir @() @((Join-Path $dir 'rar5_hp_payload.custom'))
+                $out = Join-Path $dir 'secret.txt'
+                $log = (Test-Path (Join-Path $fbWinrarDir 'SmartZip.log')) ? [IO.File]::ReadAllText((Join-Path $fbWinrarDir 'SmartZip.log')) : ''
+                $ok = $r.code -eq 0 -and (Test-Path $out) -and ([IO.File]::ReadAllText($out) -eq 'embedded-secret-ok') -and
+                    ($log -match '（WinRAR）') -and ($log -match '已识别为 RAR5，切换到 WinRAR/UnRAR')
+                Add-Check 'rar_fallback_winrar_only_hp' $ok ('exit=' + $r.code + ' sha=' + (Get-Sha256 $out))
+            }
+
+            # 首选和后端都不可用（--fallback=none）：明确报“已识别为 RAR…未启用”，不静默
+            $dir = Join-Path $root 'case_rar_fallback_disabled'
+            New-Item -ItemType Directory $dir -Force | Out-Null
+            Copy-Item (Join-Path $fix 'rar5_hp_payload.custom') $dir -Force
+            $r = Invoke-TestApp $fbDir $dir @('--fallback=none') @((Join-Path $dir 'rar5_hp_payload.custom'))
+            $clear = $r.json -match '已识别为 RAR5' -and $r.json -match '未启用'
+            $endNull = $r.json -match '"end":null'
+            Add-Check 'rar_fallback_unavailable_message' ($r.code -ne 0 -and -not (Test-Path (Join-Path $dir 'secret.txt')) -and $clear -and $endNull) ('exit=' + $r.code + ' clear=' + $clear + ' endNull=' + $endNull)
+
+            # 普通文件不得误报为 RAR
+            $dir = Join-Path $root 'case_rar_fallback_normal_file'
+            New-Item -ItemType Directory $dir -Force | Out-Null
+            Copy-Item (Join-Path $fix 'plain.mp4') $dir -Force
+            $r = Invoke-TestApp $fbDir $dir @() @((Join-Path $dir 'plain.mp4'))
+            $misreported = $r.json -match '已识别为 RAR'
+            Add-Check 'rar_fallback_no_false_rar' ($r.code -ne 0 -and -not $misreported -and -not (Test-Path (Join-Path $dir 'payload.txt'))) ('exit=' + $r.code + ' misreported=' + $misreported)
+        }
+    } else {
+        Write-Host 'E2E-SKIP|rar_fallback|缺少 WinRAR 或 Ahk2Exe'
+    }
 
     # 所有解压相关用例结束后不能留下本次启动的 7z/7zG/UnRAR/WinRAR
     Start-Sleep -Seconds 1

@@ -51,6 +51,7 @@
 | watchRecursive | set | 4.10.31 | 1 | 同时检查监视文件夹的子文件夹 | SmartZip 自己解压出的文件夹会被排除，避免重复解压
 | watchInterval | set | 4.10.31 | 15 | 检查间隔（秒） | 3-3600
 | watchStable | set | 4.10.31 | 15 | 文件稳定多久才算下载完成（秒） | 3-3600；大小和修改时间持续不变超过此值才处理
+| embeddedAuto | set | 4.12.11 | 1 | 自动识别后缀伪装的压缩包 | 1 按内容识别 ZIP/RAR4/RAR5/7z，不看后缀；0 关闭内容扫描并明确拒绝无后缀/任意后缀的普通文件，已知压缩后缀、分卷和 --as-ext 仍可用；老配置缺字段按 1 处理
 | compressFormat | set | 4.12.0 | zip | 创建压缩包格式 | zip / 7z / tar
 | compressLevel | set | 4.12.0 | 5 | 压缩级别 | 0 只打包，9 压缩率最高
 | compressMethod | set | 4.12.0 | lzma2 | 7z 压缩方法 | lzma2 / zstd / brotli / lz4 / lz5；后几种由内置 7-Zip ZS 提供

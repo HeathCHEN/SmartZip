@@ -166,6 +166,95 @@ class EmbeddedArchive
         return ""
     }
 
+    ; 0 偏移“原生整包”快路径：整个文件就是某格式的完整压缩包时，直接交给 7-Zip，
+    ; 不做整文件签名扫描。判断仍是结构确认（不是看后缀），所以：
+    ; - 后缀与真实格式不一致也能识别（返回真实 format）；
+    ; - 尾部还有数据（end != size）或 RAR5 -hp（endKnown=false）时返回 ""，
+    ;   交给上层 Probe() 按“内嵌包”处理（切片或保留未知结束位置）；
+    ; - ZIP 仍要求尾部 64 KB 内有合法 EOCD（与旧快路径一致），这样 ZIP64 普通字段
+    ;   未置满、尾部带数据等情况继续走 Probe()，保持旧版的偏移报告语义。
+    ; 返回 Confirm* 的结果对象，非原生返回 ""。
+    static NativeAtZero(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return ""
+        try size := FileGetSize(path)
+        catch
+            return ""
+        if (size < 24)
+            return ""
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            head := this.ReadAt(f, 0, 8)
+            if (head.len < 8)
+                return ""
+            info := ""
+            if (NumGet(head.buf, 0, "UInt") = 0x04034B50)
+            {
+                if this.HasTailZipEocd(path)
+                    info := this.ConfirmZip(f, size, 0, { positions: [], map: Map(), tailDone: false, forwardDone: false })
+            }
+            else if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00])
+                info := this.ConfirmRar4(f, size, 0)
+            else if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01])
+                info := this.ConfirmRar5(f, size, 0)
+            else if this.Matches(head.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])
+                info := this.Confirm7z(f, size, 0)
+        }
+        catch
+            return ""
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+        if !info
+            return ""
+        if (info.end != size)
+            return ""
+        if (info.HasOwnProp("endKnown") && !info.endKnown)
+            return ""
+        return info
+    }
+
+    ; 只看 0 偏移的格式魔数（不做结构确认），用于“压缩后缀 + 0 偏移魔数”的
+    ; 旧快路径：确认函数对少见的合法变体过于严格时，仍直接交给 7-Zip，避免整文件扫描。
+    static NativeMagic(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return ""
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            head := this.ReadAt(f, 0, 8)
+            if (head.len < 8)
+                return ""
+            if (NumGet(head.buf, 0, "UInt") = 0x04034B50)
+                return "ZIP"
+            if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00])
+                return "RAR4"
+            if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01])
+                return "RAR5"
+            if this.Matches(head.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])
+                return "7z"
+            return ""
+        }
+        catch
+            return ""
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
     ; .zip 快速判断：尾部 64 KB 内是否有可用 EOCD。
     ; 用于决定原生 .zip 是否需要进入内嵌扫描（EOCD 后还跟着大量数据时 7-Zip 会打不开）。
     static HasTailZipEocd(path)
