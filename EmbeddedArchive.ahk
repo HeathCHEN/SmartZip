@@ -19,15 +19,18 @@ class EmbeddedArchive
     static SliceChunk := 1048576
 
     ; 返回对象（始终返回，便于报告失败分类）：
-    ; { found, format, offset, end, candidates, damaged, failure }
+    ; { found, format, offset, end, candidates, damaged, failure, encrypted, cancelled }
     ;   found      = 是否找到结构确认通过的内嵌包；
     ;   offset/end = 0 起算的绝对字节位置，end 不含在切片内；
     ;   candidates = 结构确认通过的有效候选数（多个时取文件顺序第一个）；
     ;   damaged    = 有可信文件头、但结构确认失败的候选数；
-    ;   failure    = "none" | "no-candidate" | "damaged"（缺密码在解压阶段补充）。
-    static Probe(path)
+    ;   failure    = "none" | "no-candidate" | "damaged" | "cancelled"（缺密码在解压阶段补充）；
+    ;   encrypted  = 是否识别到通过校验的 RAR5 加密头；
+    ;   cancelled  = 扫描/切片是否被取消回调中断。
+    static Probe(path, cancel := 0)
     {
-        result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0, failure: "no-candidate" }
+        result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0
+            , failure: "no-candidate", encrypted: false, cancelled: false }
         if !path || !FileExist(path) || DirExist(path)
             return result
         size := FileGetSize(path)
@@ -45,6 +48,12 @@ class EmbeddedArchive
             base := 0
             while (base < size)
             {
+                ; 每块检查一次取消，配合下层的分块读取保证大文件也能及时退出。
+                if IsObject(cancel) && cancel.Call()
+                {
+                    result.failure := "cancelled", result.cancelled := true
+                    return result
+                }
                 want := Min(this.ChunkSize + this.SignatureOverlap, size - base)
                 if (want < 8)
                     break
@@ -70,6 +79,11 @@ class EmbeddedArchive
             zipCache := { positions: [], map: Map(), tailDone: false, forwardDone: false }
             for item in candidates
             {
+                if IsObject(cancel) && cancel.Call()
+                {
+                    result.failure := "cancelled", result.cancelled := true
+                    return result
+                }
                 if (item.offset = lastOffset)
                     continue
                 lastOffset := item.offset
@@ -83,6 +97,8 @@ class EmbeddedArchive
                 else if this.QuickCheck(f, size, item.offset, item.type)
                 {
                     damagedCount++
+                    if (item.type = "rar5" && this.Rar5HeaderType(f, size, item.offset) = 4)
+                        result.encrypted := true
                     if !firstDamaged
                         firstDamaged := { offset: item.offset, type: item.type }
                 }
@@ -90,7 +106,8 @@ class EmbeddedArchive
 
             if firstValid
                 return { found: true, format: firstValid.format, ext: firstValid.ext, offset: firstValid.offset
-                    , end: firstValid.end, candidates: validCount, damaged: damagedCount, failure: "none" }
+                    , end: firstValid.end, candidates: validCount, damaged: damagedCount, failure: "none"
+                    , encrypted: firstValid.HasOwnProp("encrypted") ? firstValid.encrypted : false, cancelled: false }
 
             result.damaged := damagedCount
             if (damagedCount > 0 && firstDamaged)
@@ -211,7 +228,8 @@ class EmbeddedArchive
     }
 
     ; 把 [offset, end) 复制到 dest，供现有 7-Zip 流程按普通压缩包读取。
-    static Slice(path, offset, end, dest)
+    ; cancel 是可选的取消回调，每 1 MB 检查一次，取消时返回 false 且不留下半个切片。
+    static Slice(path, offset, end, dest, cancel := 0)
     {
         try size := FileGetSize(path)
         catch
@@ -232,6 +250,8 @@ class EmbeddedArchive
             buf := Buffer(this.SliceChunk)
             while (remaining > 0)
             {
+                if IsObject(cancel) && cancel.Call()
+                    return false
                 want := Min(this.SliceChunk, remaining)
                 got := src.RawRead(buf, want)
                 if (got < 1)
@@ -741,9 +761,12 @@ class EmbeddedArchive
             }
             else if (type = 4 && !sawMain)
             {
-                ; RAR5 头加密（-hp）：加密头本身就是可信结构，后面全是密文。
-                ; 结束位置无法从密文推算，切片到文件末尾，交给现有密码流程。
-                return { format: "RAR5", ext: "rar", offset: offset, end: size }
+                ; RAR5 头加密（-hp）：加密头本身通过 CRC 校验，但后面全是密文，
+                ; 无法从头部推算真实结束位置。offset=0 时整个文件就是入口，保留密码流程；
+                ; 内嵌偏移时宁可不切片（上层报 damaged/无法确认），也不猜一个错误边界。
+                if (offset = 0)
+                    return { format: "RAR5", ext: "rar", offset: offset, end: size, encrypted: true }
+                return ""
             }
             else if (type != 3 && type != 4)  ; 3=服务头 4=加密头
                 return ""
@@ -780,6 +803,30 @@ class EmbeddedArchive
         if (body.len != headerEnd - headerStart)
             return false
         return this.Crc32(body.buf, 0, body.len) = crc
+    }
+
+    ; 返回第一个通过 CRC 校验的 RAR5 头类型（4=加密头），用于区分 -hp 和普通损坏。
+    static Rar5HeaderType(f, size, offset)
+    {
+        pos := offset + 8
+        if (pos + 6 > size)
+            return -1
+        prefix := this.ReadAt(f, pos, Min(16, size - pos))
+        if (prefix.len < 6)
+            return -1
+        crc := NumGet(prefix.buf, 0, "UInt")
+        headSize := this.ReadVint(prefix.buf, 4, prefix.len)
+        if !headSize
+            return -1
+        headerStart := pos + 4
+        headerEnd := headerStart + headSize.len + headSize.value
+        if (headSize.value < 3 || headSize.value > this.MaxHeader || headerEnd > size)
+            return -1
+        body := this.ReadAt(f, headerStart, headerEnd - headerStart)
+        if (body.len != headerEnd - headerStart || this.Crc32(body.buf, 0, body.len) != crc)
+            return -1
+        tv := this.ReadVint(body.buf, headSize.len, body.len)
+        return tv ? tv.value : -1
     }
 
     static Confirm7z(f, size, offset)

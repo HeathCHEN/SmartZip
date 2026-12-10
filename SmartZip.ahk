@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.10.0
 ;@Ahk2Exe-SetProductVersion 4.12.10
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 43
-MainVersion := "4.12.10-candidate"
+buildVersion := 44
+MainVersion := "4.12.10-candidate2"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 13:30:00"
+buileTime := "2026/12/11 14:10:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -748,6 +748,7 @@ class SmartZip
             extractedPassword := ""
             this.embeddedInfo := ""
             this.embeddedProbe := ""
+            scanCancelled := false
             try
             {
                 if !loopPath && (asExt := this.commandOptions.values.Get("as-ext", ""))
@@ -759,7 +760,9 @@ class SmartZip
                 else if !loopPath
                 {
                     probe := this.ProbeEmbeddedArchive(i)
-                    if IsObject(probe)
+                    if IsObject(probe) && probe.cancelled
+                        scanCancelled := true
+                    else if IsObject(probe)
                     {
                         if probe.found
                         {
@@ -768,12 +771,15 @@ class SmartZip
                             ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
                             if (probe.offset > 0 || probe.end < FileGetSize(i))
                                 aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
+                            if (aliasPath = "" && this.wasCancelled)
+                                scanCancelled := true
                         }
                     }
                     else
                         this.ReportNativeArchiveOffset(i)
                 }
-                zipx(aliasPath ? aliasPath : i, i)
+                if !scanCancelled
+                    zipx(aliasPath ? aliasPath : i, i)
             }
             finally
             {
@@ -785,6 +791,13 @@ class SmartZip
                 }
                 if this.addDir2Pass
                     this.password.Pop()
+            }
+
+            ; 取消在扫描/切片阶段就中断，不再进入解压或失败分类。
+            if scanCancelled
+            {
+                this.AddSkip(i, "内嵌压缩包扫描已取消")
+                continue
             }
 
             ; 只有确实没有解出文件时才按内嵌失败归类。回退引擎成功时 failReason 可能残留，
@@ -1713,7 +1726,12 @@ class SmartZip
         if !shouldProbe
             return ""
 
-        result := EmbeddedArchive.Probe(path)
+        result := EmbeddedArchive.Probe(path, ObjBindMethod(this, "EmbeddedScanCancelled"))
+        if result.cancelled
+        {
+            this.wasCancelled := true
+            return { cancelled: true }
+        }
         this.embeddedProbe := result
         if result.found
         {
@@ -1724,8 +1742,18 @@ class SmartZip
                     , candidates: result.candidates, damaged: result.damaged, failure: result.failure }
         }
         else if (result.failure = "damaged")
-            this.AddStep("内嵌压缩包扫描: 结构损坏或截断（可疑候选 " result.format " 偏移 " result.offset "，0 起算）")
+        {
+            if (result.HasOwnProp("encrypted") && result.encrypted)
+                this.AddStep("内嵌 RAR5 加密头: 偏移 " result.offset "（0 起算），无法确认结束位置，不切片")
+            else
+                this.AddStep("内嵌压缩包扫描: 结构损坏或截断（可疑候选 " result.format " 偏移 " result.offset "，0 起算）")
+        }
         return result
+    }
+
+    EmbeddedScanCancelled()
+    {
+        return this.wasCancelled || this.checkCancelled
     }
 
     ; 原生可读的压缩包也报告 0 起点；不做扫描、不切片，行为与旧版一致。
@@ -1742,6 +1770,9 @@ class SmartZip
     ClassifyEmbeddedFailure()
     {
         if !this.HasOwnProp("embeddedProbe") || !IsObject(this.embeddedProbe)
+            return
+        ; 完整包解压成功后的权限/磁盘/移动/写入错误必须原样保留，不能被改写成探测失败。
+        if (this.failReason && this.LooksLikeBackendFailure(this.failReason))
             return
         probe := this.embeddedProbe
         if probe.found
@@ -1764,11 +1795,34 @@ class SmartZip
 
         if (probe.failure != "damaged")
             probe.failure := "no-candidate"
-        this.failReason := probe.failure = "damaged" ? "内嵌压缩包结构损坏或截断" : "未发现可用的内嵌压缩包（无候选）"
+        if (probe.HasOwnProp("encrypted") && probe.encrypted)
+        {
+            ; 内嵌偏移的 -hp 无法确认结束位置，所以不切片；但 7-Zip 仍可能直接读到包。
+            ; 只要后端明确是缺密码，就按“需要密码”归类，不要覆盖成结构损坏。
+            if RegExMatch(this.failReason, "密码|加密")
+            {
+                probe.failure := "no-password"
+                this.failReason := "内嵌压缩包已加密，但没有可用密码"
+                if this.currentLog
+                    this.currentLog.embedded := { format: probe.format, offset: probe.offset, end: 0
+                        , candidates: 0, damaged: probe.damaged, failure: probe.failure }
+                this.AddStep("内嵌 RAR5 加密头: 缺少密码")
+                return
+            }
+            this.failReason := "RAR5 加密头已识别，但无法确认结束位置（不切片）"
+        }
+        else
+            this.failReason := probe.failure = "damaged" ? "内嵌压缩包结构损坏或截断" : "未发现可用的内嵌压缩包（无候选）"
         if (this.currentLog && probe.failure = "damaged")
             this.currentLog.embedded := { format: probe.format, offset: probe.offset, end: 0
                 , candidates: 0, damaged: probe.damaged, failure: probe.failure }
         this.AddStep("内嵌压缩包扫描: " (probe.failure = "damaged" ? "结构损坏或截断" : "无候选"))
+    }
+
+    ; 这些是解压后端/文件系统的真实错误，优先于“内嵌探测失败”的通用文案。
+    LooksLikeBackendFailure(reason)
+    {
+        return reason ~= "i)拒绝访问|权限|访问被拒绝|磁盘|空间不足|空间不够|无法移动|移动失败|被占用|路径过长|写入失败|读取失败|无法创建|no space|access is denied|permission denied|disk full|not enough space|cannot create"
     }
 
     ; 把内嵌区间切到临时目录，交给现有 zipx()/7-Zip 解压与密码流程。
@@ -1780,8 +1834,16 @@ class SmartZip
         ; 固定用 ASCII 文件名：输出名仍取原文件，切片名不需要保留原文件名，
         ; 也能避免保留字、超长文件名等额外问题。
         dest := folder "\slice." info.ext
-        if !EmbeddedArchive.Slice(path, info.offset, info.end, dest)
+        if !EmbeddedArchive.Slice(path, info.offset, info.end, dest, ObjBindMethod(this, "EmbeddedScanCancelled"))
+        {
+            if this.EmbeddedScanCancelled()
+            {
+                this.wasCancelled := true
+                try FileDelete(dest)
+                return ""
+            }
             throw Error("无法写出内嵌压缩包切片：" dest)
+        }
         this.AddStep("内嵌切片: " dest "（" (info.end - info.offset) " 字节）")
         return dest
     }

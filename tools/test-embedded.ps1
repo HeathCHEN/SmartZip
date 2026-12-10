@@ -214,6 +214,9 @@ New-Malformed7z (Join-Path $fix 'malformed_7z.bin')
 $hpRar = Join-Path $fix 'rar5_hp.dat'
 if ($hasRar) {
     & $Rar a -ma5 -hptestpass -ep1 -r- $hpRar (Join-Path $src 'secret.txt') 2>&1 | Out-Null
+    $hpBytes = [IO.File]::ReadAllBytes($hpRar)
+    $p10 = New-Prefix 'pdf' 500000 502
+    New-Embedded (Join-Path $fix 'embedded_rar5_hp.pdf') 'pdf' $p10 $hpBytes 0 503
 }
 $perfLen = New-FakeHeadsWithZip (Join-Path $fix 'perf_fakeheads.bin') $zip
 $hpLen = $hasRar ? (Get-Item -LiteralPath $hpRar).Length : 0
@@ -315,6 +318,7 @@ Add-Case 'zip64_normal_fields.zip' 'ZIP' 0 $zip64.Length '' 1 5000
 Add-Case 'malformed_rar5.bin' '-' 0 -1 'no-candidate' -1 3000
 Add-Case 'malformed_7z.bin' '-' 0 -1 'damaged' -1 3000
 if ($hasRar) { Add-Case 'rar5_hp.dat' 'RAR5' 0 $hpLen '' 1 3000 }
+if ($hasRar) { Add-Case 'embedded_rar5_hp.pdf' '-' $p10.Length -1 'damaged' -1 3000 }
 Add-Case 'perf_fakeheads.bin' 'ZIP' $perfLen ($perfLen + $zip.Length) '' 1 5000
 Add-Case 'plain.mp4' '-' 0 -1 'no-candidate'
 Add-Case 'plain.pdf' '-' 0 -1 'no-candidate'
@@ -496,6 +500,7 @@ if ($SmartZipExe) {
     Test-Case 'e2e_embedded12_7z' (Join-Path $fix 'embedded12.7z.jpg') 'payload.txt' $payloadText $p9.Length $true
     Test-Case 'e2e_zip64_normal' (Join-Path $fix 'zip64_normal_fields.zip') 'payload.txt' $payloadText 0 $true
     if ($hasRar) { Test-Case 'e2e_rar5_hp' (Join-Path $fix 'rar5_hp.dat') 'secret.txt' 'embedded-secret-ok' 0 $true }
+    if ($hasRar) { Test-Case 'e2e_embedded_rar5_hp' (Join-Path $fix 'embedded_rar5_hp.pdf') 'secret.txt' 'embedded-secret-ok' -1 $true }
     Test-Case 'e2e_malformed_rar5' (Join-Path $fix 'malformed_rar5.bin') '' '' -1 $false 'no-candidate'
     Test-Case 'e2e_malformed_7z' (Join-Path $fix 'malformed_7z.bin') '' '' -1 $false 'damaged'
     Test-Case 'e2e_perf_fakeheads' (Join-Path $fix 'perf_fakeheads.bin') 'payload.txt' $payloadText $perfLen $true
@@ -521,6 +526,7 @@ if ($SmartZipExe) {
     $exe = Join-Path $appNoPw 'SmartZip.exe'
     Test-Case 'e2e_no_password' (Join-Path $fix 'embedded_pw.zip.pdf') '' '' $p6.Length $false 'no-password'
     if ($hasRar) { Test-Case 'e2e_hp_no_password' (Join-Path $fix 'rar5_hp.dat') '' '' 0 $false 'no-password' }
+    if ($hasRar) { Test-Case 'e2e_embedded_hp_no_password' (Join-Path $fix 'embedded_rar5_hp.pdf') '' '' -1 $false 'no-password' }
     $exe = $savedExe
 
     # 所有解压相关用例结束后不能留下本次启动的 7z/7zG/UnRAR/WinRAR

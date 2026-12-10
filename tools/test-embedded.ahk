@@ -121,5 +121,29 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
     }
 }
 
+; 取消路径：回调立即返回 true 时，扫描和切片都必须马上退出，不能读完整个文件。
+cancelTarget := dir "\perf_fakeheads.bin"
+if FileExist(cancelTarget)
+{
+    total++
+    cancelProbe := EmbeddedArchive.Probe(cancelTarget, (*) => true)
+    ok := cancelProbe.cancelled && !cancelProbe.found
+    FileAppend("CASE|__cancel_probe__|" (ok ? "PASS" : "FAIL") "|cancelled=" cancelProbe.cancelled "`n", "*", "UTF-8")
+    if !ok
+        fail++
+    if sliceDir
+    {
+        total++
+        cancelSlice := sliceDir "\cancel_slice.tmp"
+        try FileDelete(cancelSlice)
+        cancelSliceOk := EmbeddedArchive.Slice(cancelTarget, 0, 1048576, cancelSlice, (*) => true)
+        ok := !cancelSliceOk
+        try FileDelete(cancelSlice)
+        FileAppend("CASE|__cancel_slice__|" (ok ? "PASS" : "FAIL") "|sliceReturned=" cancelSliceOk "`n", "*", "UTF-8")
+        if !ok
+            fail++
+    }
+}
+
 FileAppend("SUMMARY|total=" total " fail=" fail "`n", "*", "UTF-8")
 ExitApp(fail ? 1 : 0)
