@@ -329,6 +329,8 @@ A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip �
 
 ## 打包与测试
 
+`SmartZip.ahk` 是编译入口，保留版本信息并组合各模块；启动和模式分派位于 `app/Startup.ahk`，分卷识别位于 `core/ArchiveVolumes.ahk`。新增模块时需确保源码运行和 Ahk2Exe 编译都能通过入口的 `#Include` 找到它。
+
 在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。准备分发的安装包可通过 `-IniSource` 指定一份干净的默认配置。
 
 ```powershell
