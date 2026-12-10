@@ -820,7 +820,8 @@ class ArchivePreview
         {
             id := String(++this.nodeSerial)
             this.more[id] := [items, parent, start + count]
-            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "")
+            ;条目字段固定为 7 项（id、类型、显示名、条目路径、所在压缩包、大小、时间），分页条也要补齐。
+            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "", "", "")
         }
         this.connection.Send(fields*)
     }
@@ -1495,6 +1496,8 @@ class ArchivePreview
     {
         if entry.anti
             return
+        ;实际结果缓存和 ZIP 尾部目录没有时间字段，缺失时按空时间处理。
+        entryTime := entry.HasOwnProp("time") ? entry.time : ""
         if !listing.HasOwnProp("entries")
             listing.entries := []
         listing.entries.Push(entry)
@@ -1515,12 +1518,12 @@ class ArchivePreview
                 folder.unknown := folder.unknown || entry.size < 0
                 if A_Index = parts.Length
                 {
-                    folder.items.Push({ name: part, folder: false, path: entry.path, bytes: Max(0, entry.size), encrypted: entry.encrypted, time: entry.time })
+                    folder.items.Push({ name: part, folder: false, path: entry.path, bytes: Max(0, entry.size), encrypted: entry.encrypted, time: entryTime })
                     break
                 }
             }
-            if entry.time != "" && (folder.time = "" || StrCompare(entry.time, folder.time) > 0)
-                folder.time := entry.time
+            if entryTime != "" && (folder.time = "" || StrCompare(entryTime, folder.time) > 0)
+                folder.time := entryTime
             if !folder.dirs.Has(part)
             {
                 child := this.NewFolder(part)

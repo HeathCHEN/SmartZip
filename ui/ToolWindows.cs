@@ -715,7 +715,11 @@ namespace SmartZip.Settings
                         destination.Text = fields[1];
                         fileStatus.Text = "单击文件后可单独解压或直接打开";
                         if (fields[2].Length != 0)
-                            tree.Items.Add(new TreeViewItem { Header = fields[2] });
+                        {
+                            var placeholder = new TreeViewItem { Header = fields[2] };
+                            AutomationProperties.SetName(placeholder, fields[2]);
+                            tree.Items.Add(placeholder);
+                        }
                         break;
                     case "items":
                         AppendNodes(fields);
@@ -789,6 +793,7 @@ namespace SmartZip.Settings
                     else
                         headerContent = new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center };
                     var item = new TreeViewItem { Header = headerContent, Tag = node };
+                    AutomationProperties.SetName(item, header);
                     nodes.Add(id, item);
                     items.Add(item);
                     if (first == null)
