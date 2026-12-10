@@ -165,6 +165,7 @@ namespace SmartZip.Settings
             AddNavigation(shell);
             AddTitleBar(shell);
             ConfigureAutoSave();
+            SettingsUiProbe.Start(this);
 
             windowOutline.Style = (Style)Application.Current.FindResource("WindowOutline");
             Grid.SetRowSpan(windowOutline, shell.RowDefinitions.Count);
