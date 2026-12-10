@@ -171,7 +171,12 @@ class SettingsPanel extends SmartZipWindowConnection
         "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1, "compressExclude", 1)
     menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName", "unZipToName", "unZipHereName"]
     menuCommands := ["o", "x", "a", "xc", "", "preview", "t", "xto", "xhere"]
-    menuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere"]
+    menuVerbs := ["OpenZip", "UnZip", "AddZip", "UnZipCP", "Panel", "Preview", "CheckZip", "UnZipTo", "UnZipHere"]
+    menuDefaults := ["用 7-Zip 打开", "智能解压", "创建压缩包", "指定文件名编码解压", "打开 SmartZip 设置", "解压前预览", "检查压缩包", "解压到…", "解压到当前位置"]
+    ; 旧版平铺菜单项，应用新子菜单时清掉，避免同一功能出现两份
+    legacyMenuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere"]
+    ; 把资源管理器切回经典右键菜单（Windows 11）用的 CLSID；新版系统需要第二个
+    classicMenuClsid := ["{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "{51668040-5e31-4023-bbe3-149163bd80f1}"]
 
     __New(zip, exe)
     {
@@ -229,6 +234,7 @@ class SettingsPanel extends SmartZipWindowConnection
             case "import": this.ImportPasswords(args[2])
             case "confirm-import": this.FinishImport(args.Has(2) ? args[2] : "skip")
             case "register": this.RegisterMenu(args)
+            case "classic-menu": this.ApplyClassicMenu(args.Has(2) && args[2] = "1")
             case "rollback-update": this.RollbackUpdate()
             case "watch-restart": this.RestartWatcher()
             case "watch-clear": this.ClearWatchState()
@@ -305,12 +311,13 @@ class SettingsPanel extends SmartZipWindowConnection
         this.Send("meta", MainVersion, buileTime, A_ScriptDir, !!FileExist(A_ScriptDir "\log.txt"), !!FileExist(A_ScriptDir "\cmdLog.txt"),
             A_IsCompiled ? A_ScriptFullPath : A_AhkPath, A_IsCompiled ? "" : A_ScriptFullPath)
         this.SendMenuLabels()
+        this.Send("classic-menu-status", this.ClassicMenuActive() ? "1" : "0")
         contexts := ["menu", "context"]
         shortcuts := ["menu", "sendto"]
         useContextDefaults := !ini.Read("contextMenuApplied", 0, "menu")
         for i, key in this.menuKeys
         {
-            registry := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i] "\command"
+            registry := "HKCU\SOFTWARE\Classes\*\shell\SmartZip\shell\" this.menuVerbs[i] "\command"
             target := this.menuCommands[i] = "" ? A_ScriptFullPath : A_ScriptDir "\Contextmenu"
             registered := !!InStr(RegRead(registry, , ""), target)
             contexts.Push(registered)
@@ -1091,54 +1098,125 @@ class SettingsPanel extends SmartZipWindowConnection
             else
                 menuPath := '"' menuPath '.exe" '
         }
+        selected := []
         any := false
-        useShell := !sendTo && FileExist(A_ScriptDir "\SmartZip.shell-installed")
         for i, key in this.menuKeys
         {
             if !args.Has(i + 2)
                 break
-            label := ini.%key%
-            command := this.menuCommands[i]
-            selected := args[i + 2] = "1"
-            any := any || selected
-            if sendTo
+            selected.Push(args[i + 2] = "1")
+            any := any || selected[i]
+        }
+        if sendTo
+        {
+            for i, key in this.menuKeys
             {
-                link := this.ShortcutPath(label)
-                if selected && !this.IsShortcutRegistered(link, command)
+                if i > selected.Length
+                    break
+                command := this.menuCommands[i]
+                link := this.ShortcutPath(ini.%key%)
+                if selected[i] && !this.IsShortcutRegistered(link, command)
                     FileCreateShortcut(A_ScriptFullPath, link, , command)
-                else if !selected
+                else if !selected[i]
                     try FileDelete(link)
             }
-            else
-            {
-                path := "HKCU\SOFTWARE\Classes\" this.menuRegistry[i]
-                if useShell
-                {
-                    try RegDeleteKey(path)
-                    continue
-                }
-                if selected
-                {
-                    if command && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
-                        throw Error("找不到右键菜单程序。")
-                    icon := FileExist(candidate := RelativePath(ini.icon)) ? candidate : ""
-                    RegWrite(icon, "REG_SZ", path, "Icon")
-                    RegWrite(label, "REG_SZ", path)
-                    invoke := command ? menuPath command : '"' A_ScriptFullPath '"'
-                    if command = "preview"
-                        invoke .= ' "%1"'
-                    RegWrite(invoke, "REG_SZ", path "\command")
-                }
-                else
-                    try RegDeleteKey(path)
-            }
+            this.Send("notice", (any ? "已注册" : "已删除") "发送到菜单")
+            return
         }
-        if !sendTo
-            ini.Write(1, "contextMenuApplied", "menu")
-        if useShell
-            this.Send("notice", "已移除经典右键菜单，请使用 Windows 11 的 SmartZip 子菜单")
+
+        ; 升级时清掉旧版平铺菜单项，避免和新子菜单重复
+        for path in this.legacyMenuRegistry
+            try RegDeleteKey("HKCU\SOFTWARE\Classes\" path)
+
+        fileRoot := "HKCU\SOFTWARE\Classes\*\shell\SmartZip"
+        folderRoot := "HKCU\SOFTWARE\Classes\Directory\shell\SmartZip"
+        try RegDeleteKey(folderRoot)
+        try RegDeleteKey(fileRoot)
+        ini.Write(1, "contextMenuApplied", "menu")
+        if !any
+        {
+            this.Send("notice", "已删除 SmartZip 右键子菜单")
+            return
+        }
+
+        icon := FileExist(candidate := RelativePath(ini.icon)) ? candidate : ""
+        this.WriteMenuRoot(fileRoot, icon)
+        this.WriteMenuRoot(folderRoot, icon)
+        for i, key in this.menuKeys
+        {
+            if i > selected.Length || !selected[i]
+                continue
+            command := this.menuCommands[i]
+            if command && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
+                throw Error("找不到右键菜单程序。")
+            label := ini.%key%
+            if label = ""
+                label := this.menuDefaults[i]
+            invoke := command ? menuPath command : '"' A_ScriptFullPath '"'
+            if command = "preview"
+                invoke .= ' "%1"'
+            this.WriteMenuItem(fileRoot, this.menuVerbs[i], label, icon, invoke)
+            ; 「用 7-Zip 打开」「创建压缩包」「打开设置」对文件夹同样适用
+            if i = 1 || i = 3 || i = 5
+                this.WriteMenuItem(folderRoot, this.menuVerbs[i], label, icon, invoke)
+        }
+        if FileExist(A_ScriptDir "\SmartZip.shell-installed")
+            this.Send("notice", "已更新 SmartZip 右键子菜单。Windows 11 一级菜单包已安装，子菜单会出现在一级菜单，「显示更多选项」里也会保留一份。")
         else
-            this.Send("notice", (any ? "已注册" : "已删除") (sendTo ? "发送到菜单" : "右键菜单"))
+            this.Send("notice", "已更新 SmartZip 右键子菜单。Windows 10 直接显示在一级菜单；Windows 11 默认在「显示更多选项」里，可在上方启用经典菜单。")
+    }
+
+    WriteMenuRoot(root, icon)
+    {
+        RegWrite("SmartZip", "REG_SZ", root, "MUIVerb")
+        RegWrite("", "REG_SZ", root, "SubCommands")
+        if icon
+            RegWrite(icon, "REG_SZ", root, "Icon")
+    }
+
+    WriteMenuItem(root, verb, label, icon, invoke)
+    {
+        path := root "\shell\" verb
+        RegWrite(label, "REG_SZ", path, "MUIVerb")
+        RegWrite(label, "REG_SZ", path)
+        if icon
+            RegWrite(icon, "REG_SZ", path, "Icon")
+        RegWrite(invoke, "REG_SZ", path "\command")
+    }
+
+    ClassicMenuActive()
+    {
+        try RegRead("HKCU\Software\Classes\CLSID\" this.classicMenuClsid[1] "\InprocServer32")
+        catch
+            return false
+        return true
+    }
+
+    ApplyClassicMenu(enable)
+    {
+        for id in this.classicMenuClsid
+        {
+            root := "HKCU\Software\Classes\CLSID\" id
+            if enable
+                RegWrite("", "REG_SZ", root "\InprocServer32")
+            else
+                try RegDeleteKey(root)
+        }
+        this.Send("classic-menu-status", enable ? "1" : "0")
+        try
+        {
+            DllCall("shell32\SHChangeNotify", "Int", 0x08000000, "UInt", 0, "Ptr", 0, "Ptr", 0)
+            ProcessClose("explorer.exe")
+            ProcessWaitClose("explorer.exe", 5)
+            Sleep(600)
+            Run("explorer.exe")
+        }
+        catch as err
+        {
+            this.Send("notice", "已保存经典菜单设置，但重启资源管理器失败：" err.Message)
+            return
+        }
+        this.Send("notice", enable ? "已切换为经典右键菜单，资源管理器已重启。" : "已恢复 Windows 11 默认右键菜单，资源管理器已重启。")
     }
 
     ShortcutPath(name) => A_StartMenu "\..\SendTo\" name ".lnk"

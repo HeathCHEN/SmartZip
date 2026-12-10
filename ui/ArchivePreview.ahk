@@ -657,7 +657,7 @@ class ArchivePreview
         return extracted
     }
 
-    IsRiskyExtension(ext) => ext != "" && RegExMatch(StrLower(ext), "i)^(exe|com|bat|cmd|ps1|vbs|js|jse|wsf|msi|scr|lnk|reg|hta|pif)$")
+    IsRiskyExtension(ext) => ext != "" && RegExMatch(StrLower(ext), "i)^(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|reg|hta|pif|url|scf|cpl|msc|jar|xll|diagcab|application|appref-ms|settingcontent-ms|search-ms|website|contact|library-ms)$")
 
     TrySend(action, message := "")
     {

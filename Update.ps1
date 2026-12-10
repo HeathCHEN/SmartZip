@@ -147,6 +147,30 @@ function Copy-PackageItem {
     }
 }
 
+#用临时目录整体替换，失败时恢复旧目录，避免留下半个 7-zip。
+function Restore-Directory {
+    param([string]$Source, [string]$Target)
+    $staged = $Target + '.restore_new'
+    $old = $Target + '.restore_old'
+    Remove-Item -LiteralPath $staged, $old -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -LiteralPath $Source -Destination $staged -Recurse -Force
+    if (Test-Path -LiteralPath $Target) {
+        Move-Item -LiteralPath $Target -Destination $old -Force
+    }
+    try {
+        Move-Item -LiteralPath $staged -Destination $Target -Force
+    } catch {
+        if (Test-Path -LiteralPath $old) {
+            try {
+                if (Test-Path -LiteralPath $Target) { Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue }
+                Move-Item -LiteralPath $old -Destination $Target -Force
+            } catch {}
+        }
+        throw
+    }
+    Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($Rollback) {
     $mutex = $null
     try {
@@ -194,7 +218,7 @@ if ($Rollback) {
 
         $pending = @()
         $pending += ,@($oldExe, $exePath)
-        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe')) {
+        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe', 'tar.exe')) {
             $source = Join-Path $BackupDir $name
             if (Test-Path -LiteralPath $source) {
                 $pending += ,@($source, (Join-Path $InstallDir $name))
@@ -216,6 +240,11 @@ if ($Rollback) {
                     Start-Sleep -Milliseconds 500
                 }
             }
+        }
+        $backup7 = Join-Path $BackupDir '7-zip'
+        if (Test-Path -LiteralPath $backup7) {
+            Restore-Directory -Source $backup7 -Target (Join-Path $InstallDir '7-zip')
+            Write-UpdateLog '已恢复 7-zip'
         }
         # 保留新版本的 Update.ps1，下一次仍可用它升级或再次回滚
         Remove-Item -LiteralPath (Join-Path $InstallDir '.smartzip_update_failed') -Force -ErrorAction SilentlyContinue
@@ -375,6 +404,7 @@ try {
             '-File', ('"' + $PSCommandPath + '"'),
             '-Url', ('"' + $Url + '"'),
             '-Version', ('"' + $Version + '"'),
+            '-Digest', ('"' + $Digest + '"'),
             '-InstallDir', ('"' + $InstallDir + '"'),
             '-WaitPid', '0'
         )
@@ -451,11 +481,15 @@ try {
 
     $backup = Join-Path $InstallDir ('backup_update_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
-    foreach ($n in @('SmartZip.exe', 'SmartZip.Settings.exe', 'Contextmenu.exe', 'Update.ps1')) {
+    foreach ($n in @('SmartZip.exe', 'SmartZip.Settings.exe', 'Contextmenu.exe', 'Update.ps1', 'tar.exe')) {
         $p = Join-Path $InstallDir $n
         if (Test-Path -LiteralPath $p) {
             Copy-Item -LiteralPath $p -Destination $backup -Force
         }
+    }
+    $installed7 = Join-Path $InstallDir '7-zip'
+    if (Test-Path -LiteralPath $installed7) {
+        Copy-Item -LiteralPath $installed7 -Destination (Join-Path $backup '7-zip') -Recurse -Force
     }
     try {
         Get-ChildItem -LiteralPath $InstallDir -Directory -Filter 'backup_update_*' |
@@ -551,7 +585,6 @@ try {
     if ($failedFile -and $Version) {
         try { Set-Content -LiteralPath $failedFile -Value $Version -Encoding UTF8 } catch {}
     }
-    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
     if ($temp -and (Test-Path -LiteralPath $temp)) {
         Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -560,13 +593,21 @@ try {
         try { Copy-Item -LiteralPath $oldExePath -Destination $exePath -Force } catch {}
     }
     if ($backup -and (Test-Path -LiteralPath $backup)) {
-        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe')) {
+        foreach ($name in @('SmartZip.Settings.exe', 'Contextmenu.exe', 'tar.exe')) {
             $src = Join-Path $backup $name
             if (Test-Path -LiteralPath $src) {
                 try { Copy-Item -LiteralPath $src -Destination (Join-Path $InstallDir $name) -Force } catch {}
             }
         }
+        $backup7 = Join-Path $backup '7-zip'
+        if (Test-Path -LiteralPath $backup7) {
+            try { Restore-Directory -Source $backup7 -Target (Join-Path $InstallDir '7-zip') } catch {
+                Write-UpdateLog ('恢复旧 7-zip 失败: ' + $_.Exception.Message)
+            }
+        }
     }
+    # 恢复旧文件完成后再放开更新锁，避免用户在这个窗口启动到半个新版本。
+    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 3
     Close-UpdateUi $ui
     if ($exePath -and (Test-Path -LiteralPath $exePath)) {

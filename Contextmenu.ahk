@@ -36,11 +36,12 @@ if !temp
 }
 args := action
 for i in StrSplit(temp, "`n", "`r")
-    if i
-    {
-        ;结尾反斜杠（例如盘符根目录 C:）会转义后面的引号，先加倍再包引号。
-        args .= ' "' RegExReplace(i, '\\+$', '$0$0') '"'
-    }
+{
+    if !i || SubStr(i, 1, 2) = "--" || !FileExist(i)
+        continue
+    ;结尾反斜杠（例如盘符根目录 C:）会转义后面的引号，先加倍再包引号。
+    args .= ' "' RegExReplace(i, '\\+$', '$0$0') '"'
+}
 
 GetSelectedPaths()
 {

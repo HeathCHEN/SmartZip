@@ -29,6 +29,8 @@ namespace SmartZip.Settings
         private readonly Dictionary<string, Control> fields = new Dictionary<string, Control>();
         private readonly Dictionary<string, RuleField> rules = new Dictionary<string, RuleField>();
         private readonly Dictionary<string, CheckBox[]> menus = new Dictionary<string, CheckBox[]>();
+        private CheckBox classicMenuCheck;
+        private Button classicMenuButton;
         private static readonly Tuple<string, string>[] MenuActions = {
             Tuple.Create("用 7-Zip 打开", "在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。"),
             Tuple.Create("智能解压", "按 SmartZip 当前设置解压选中的压缩包。"),
@@ -368,8 +370,9 @@ namespace SmartZip.Settings
             BuildCommandPage();
 
             AddPage("关联", "资源管理器", "\uE71B",
-                MenuSection("context", "右键菜单", "选择要显示在资源管理器右键菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应命令。安装 Windows 11 一级菜单后，应用时会自动移除这些经典菜单项，改用 SmartZip 子菜单。"),
-                MenuSection("sendto", "发送到菜单", "选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。"));
+                MenuSection("context", "右键菜单", "选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。"),
+                MenuSection("sendto", "发送到菜单", "选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。"),
+                ClassicMenuSection());
             AddPage("自定义", "资源管理器", "\uE70F",
                 Section("图标和参数",
                     PathField("icon", "右键菜单图标",
@@ -705,6 +708,48 @@ namespace SmartZip.Settings
                 .Concat(new[] { ButtonRow(register) }).ToArray());
         }
 
+        private FrameworkElement ClassicMenuSection()
+        {
+            classicMenuCheck = CreateToggle("使用 Windows 11 经典右键菜单（全局）",
+                "把整个资源管理器的右键菜单切换为 Windows 10 经典样式。");
+            classicMenuButton = Button("应用并重启资源管理器", ApplyClassicMenu);
+            var section = Section("Windows 11 经典菜单",
+                SettingDescription("Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的 SmartZip 子菜单默认在「显示更多选项」里。开启此项会把整个系统切回经典菜单，SmartZip 子菜单即可直接出现在一级菜单。\n\n这是系统级改动，影响所有程序和文件；Windows 更新后可能被重置，可随时在这里关闭恢复。"),
+                classicMenuCheck, ButtonRow(classicMenuButton));
+            if (WindowsBuild() < 22000)
+                section.Visibility = Visibility.Collapsed;
+            return section;
+        }
+
+        private void ApplyClassicMenu()
+        {
+            bool enable = classicMenuCheck.IsChecked == true;
+            string message = enable
+                ? "将把整个资源管理器的右键菜单切换为 Windows 10 经典样式，并重启资源管理器。\n\n此改动影响所有程序；Windows 更新后可能需要重新设置。\n\n继续吗？"
+                : "将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？";
+            if (MessageBox.Show(this, message, "经典右键菜单", MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+            classicMenuButton.IsEnabled = false;
+            Send("classic-menu", enable ? "1" : "0");
+        }
+
+        private static int WindowsBuild()
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    int build;
+                    return key != null && int.TryParse(Convert.ToString(key.GetValue("CurrentBuildNumber")), out build) ? build : 0;
+                }
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
         private FrameworkElement Check(string key, string label, string description)
         {
             var check = CreateToggle(label, description);
@@ -981,6 +1026,13 @@ namespace SmartZip.Settings
                     var menu = menus[data[1]];
                     for (int i = 0; i < menu.Length && i + 2 < data.Length; i++)
                         menu[i].IsChecked = data[i + 2] == "1";
+                    break;
+                case "classic-menu-status":
+                    if (classicMenuCheck != null)
+                    {
+                        classicMenuCheck.IsChecked = data[1] == "1";
+                        classicMenuButton.IsEnabled = true;
+                    }
                     break;
                 case "menu-labels":
                     foreach (var group in menus.Values)
