@@ -505,6 +505,20 @@ Run-Unzip 'C06_pw_zipcrypto' "$arch\pw_crypto.zip" @('secret.txt')
 Run-Unzip 'C07_pw_aes256' "$arch\pw_aes.zip" @('secret.txt')
 Run-Unzip 'C08_pw_second_in_list' "$arch\pw_second.zip" @('secret2.txt')
 
+# 未指定动作时默认解压；-- 后的文件名不能被当作选项。
+$d = New-Case 'C57_implicit_action_option_terminator'
+$implicitArchive = Join-Path $d '--legacy.zip'
+Copy-Item "$arch\zip_folder.zip" $implicitArchive -Force
+$r = Invoke-Sz @('--', '--legacy.zip') $d 40
+$implicitOutput = Join-Path $d 'pkg\a.txt'
+$implicitOk = $r.Exited -and $r.Code -eq 0 -and (Get-LogStatus $r.Log) -eq '成功' -and
+    (Test-Path -LiteralPath $implicitArchive) -and (Test-Path -LiteralPath $implicitOutput)
+if ($implicitOk) {
+    $implicitOk = (Get-FileHash -LiteralPath $implicitOutput -Algorithm SHA256).Hash -eq
+        (Get-FileHash -LiteralPath (Join-Path $src 'pkg\a.txt') -Algorithm SHA256).Hash
+}
+Add-Result 'C57_implicit_action_option_terminator' $implicitOk ('exit=' + $r.Code + ' log=' + (Get-LogStatus $r.Log))
+
 # C56 使用次数：命中密码库后，[passwordSort] 里的使用次数应增加
 $usesBefore = Get-PasswordUses 'testpass'
 Run-Unzip 'C56_password_usage_extract' "$arch\pw_crypto.zip" @('secret.txt')
@@ -1102,6 +1116,41 @@ if ($splitParts.Count -gt 0) {
     Add-Result 'N40_check_missing' ($r.Exited -and $missingOk -and $exactGap) ('parts=' + $splitParts.Count + ' msg=' + $message)
 } else {
     Add-Skip 'N40_check_missing' '缺少 split7z.7z 分卷素材'
+}
+
+# 检查其他分卷命名方式时，先报告中间缺卷；多选同一组只能产生一个错误。
+foreach ($volumeCase in @(
+    @{ Name = 'N44_check_rar_part_gap'; Files = @('资料.part01.rar', '资料.part03.rar'); Missing = '资料.part02.rar' },
+    @{ Name = 'N45_check_zip_split_gap'; Files = @('资料.zip', '资料.z01', '资料.z03'); Missing = '资料.z02' }
+)) {
+    $d = New-Case $volumeCase.Name
+    $inputs = @()
+    foreach ($name in $volumeCase.Files) {
+        $path = Join-Path $d $name
+        [IO.File]::WriteAllText($path, 'volume fixture', [Text.Encoding]::ASCII)
+        $inputs += $path
+    }
+    $checkReport = Join-Path $d 'check.json'
+    $r = Invoke-Sz (@('t', '--notify=off', ('--result=' + $checkReport), '--') + $inputs) $d 40
+    $message = ''
+    $reportOk = $false
+    if (Test-Path -LiteralPath $checkReport) {
+        $json = Get-Content -LiteralPath $checkReport -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (@($json.tasks).Count -eq 1 -and @($json.tasks[0].errors).Count -eq 1) {
+            $message = $json.tasks[0].errors[0].message
+            $reportOk = $json.version -eq 1 -and $json.command -eq 't' -and
+                $json.status -eq 'failed' -and $json.tasks[0].status -eq 'failed' -and
+                @($json.tasks[0].outputs).Count -eq 0 -and
+                $message.Contains($volumeCase.Missing)
+        }
+    }
+    $inputsKept = @($inputs | Where-Object {
+        -not (Test-Path -LiteralPath $_) -or [IO.File]::ReadAllText($_) -ne 'volume fixture'
+    }).Count -eq 0
+    $noExtract = @(Get-ChildItem -LiteralPath $d -Directory).Count -eq 0 -and
+        @(Get-ChildItem -LiteralPath $d -File).Count -eq ($inputs.Count + 1)
+    $ok = $r.Exited -and $r.Code -eq 1 -and $reportOk -and $inputsKept -and $noExtract
+    Add-Result $volumeCase.Name $ok ('exit=' + $r.Code + ' message=' + $message + ' inputsKept=' + $inputsKept + ' noExtract=' + $noExtract)
 }
 
 $d = New-Case 'N40_check_password'
