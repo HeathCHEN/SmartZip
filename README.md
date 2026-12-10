@@ -329,7 +329,7 @@ A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip �
 
 ## 打包与测试
 
-在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。分发包默认只带 `packaging\SmartZip-default.ini.template` 合成的最小模板（首次启动由程序补全），不会打包安装目录里的用户真实配置；如需自定义干净默认值，可用 `-IniSource` 指定，但部署目录里的 `SmartZip.ini` 会被拒绝。
+在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。发布目录和压缩包里的 `SmartZip.ini` 固定为 `packaging\SmartZip-default.ini.template` 合成的最小模板（首次启动由程序补全），不会打包用户真实配置；`-IniSource` 只用于 `-Test` 的隔离测试工作区副本，绝不会进入发布目录或压缩包。
 
 ```powershell
 # 默认静默回归：不弹进度窗、通知、失败框或设置窗口
