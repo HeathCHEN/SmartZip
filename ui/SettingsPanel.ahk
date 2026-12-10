@@ -1134,7 +1134,12 @@ class SettingsPanel extends SmartZipWindowConnection
         ; 改动前导出相关键，写一份可直接 reg import 的回滚脚本
         backupDir := this.BackupMenuRegistry()
 
-        ; 升级时清掉旧版平铺菜单项；只删命令确实属于 SmartZip 的键，第三方同名项一律保留
+        fileExists := this.RegKeyExists(fileRoot)
+        folderExists := this.RegKeyExists(folderRoot)
+        fileOwned := fileExists && this.SmartZipMenuRoot(fileRoot)
+        folderOwned := folderExists && this.SmartZipMenuRoot(folderRoot)
+
+        ; 升级时清掉旧版平铺菜单项；只删能确认属于 SmartZip 的键，第三方同名项一律保留
         removed := []
         for path in this.legacyMenuRegistry
         {
@@ -1149,10 +1154,10 @@ class SettingsPanel extends SmartZipWindowConnection
             }
         }
 
-        ; 只重建确认属于 SmartZip 的当前根键，避免误删第三方同名项
-        if this.SmartZipMenuRoot(fileRoot)
+        ; 只重建确认属于 SmartZip 的当前根键，避免误删/重写第三方同名项
+        if fileOwned
             try RegDeleteKey(fileRoot)
-        if this.SmartZipMenuRoot(folderRoot)
+        if folderOwned
             try RegDeleteKey(folderRoot)
         ini.Write(1, "contextMenuApplied", "menu")
         if !any
@@ -1166,12 +1171,29 @@ class SettingsPanel extends SmartZipWindowConnection
             return
         }
 
+        ; 同名根键存在但归属证据不足时，原样保留，不覆盖第三方级联。
+        conflicts := []
+        writeFile := true
+        writeFolder := true
+        if fileExists && !fileOwned
+        {
+            writeFile := false
+            conflicts.Push("*\shell\SmartZip")
+        }
+        if folderExists && !folderOwned
+        {
+            writeFolder := false
+            conflicts.Push("Directory\shell\SmartZip")
+        }
+
         ; 装了 Windows 11 一级菜单包时，文件项由 MSIX 的 IExplorerCommand 提供；
         ; 静态文件子菜单再用 LegacyDisable 隐藏，避免「显示更多选项」里出现两份。
         packageInstalled := this.ShellPackageInstalled()
         icon := FileExist(candidate := RelativePath(ini.icon)) ? candidate : ""
-        this.WriteMenuRoot(fileRoot, icon, packageInstalled)
-        this.WriteMenuRoot(folderRoot, icon, false)
+        if writeFile
+            this.WriteMenuRoot(fileRoot, icon, packageInstalled)
+        if writeFolder
+            this.WriteMenuRoot(folderRoot, icon, false)
         for i, key in this.menuKeys
         {
             if i > selected.Length || !selected[i]
@@ -1185,20 +1207,25 @@ class SettingsPanel extends SmartZipWindowConnection
             invoke := command ? menuPath command : '"' A_ScriptFullPath '"'
             if command = "preview"
                 invoke .= ' "%1"'
-            this.WriteMenuItem(fileRoot, this.menuVerbs[i], label, icon, invoke)
+            if writeFile
+                this.WriteMenuItem(fileRoot, this.menuVerbs[i], label, icon, invoke)
             ; 「用 7-Zip 打开」「创建压缩包」「打开设置」对文件夹同样适用
-            if i = 1 || i = 3 || i = 5
+            if writeFolder && (i = 1 || i = 3 || i = 5)
                 this.WriteMenuItem(folderRoot, this.menuVerbs[i], label, icon, invoke)
         }
-        if packageInstalled
+        if writeFile && packageInstalled
             msg := "已更新 SmartZip 右键设置。Windows 11 一级菜单包已安装：文件项由它提供，静态文件子菜单已隐藏；目录项保留静态 SmartZip 子菜单，「显示更多选项」里也只有一份。"
-        else
+        else if writeFile
             msg := "已更新 SmartZip 右键子菜单。Windows 10 直接显示在一级菜单；Windows 11 默认在「显示更多选项」里，可在上方启用经典菜单。"
+        else
+            msg := "文件级联未改写：同名 SmartZip 菜单键不属于本程序，已原样保留。"
         if backupDir
             msg .= " 注册表备份：" backupDir
         this.Send("notice", msg)
         if removed.Length
             this.Send("notice", "已清理旧版 SmartZip 菜单项：" this.JoinText(removed, "、"))
+        if conflicts.Length
+            this.Send("notice", "同名 SmartZip 右键键归属不明或属于其他程序，已保留未改写：" this.JoinText(conflicts, "、"))
     }
 
     ; 导出当前 SmartZip 菜单相关键，返回备份目录；即使原本没有键也会建目录并生成回滚脚本
@@ -1253,51 +1280,58 @@ class SettingsPanel extends SmartZipWindowConnection
         return RunWait('reg.exe query "' key '"', , "Hide") = 0
     }
 
-    ; 当前级联根键：历史键名本身不算，必须有 SmartZip/Contextmenu 的命令、图标或子命令结构佐证。
-    ; 这样旧安装路径（甚至 exe 已不存在）也能识别，但只写了显示名的第三方同名键不会被删。
+    ; 组合归属判定：历史键名只是候选，不能单独证明。
+    ; 还必须同时有产品路径/元数据（目录段含 SmartZip、或当前程序目录）和历史子命令结构。
     SmartZipMenuRoot(root)
     {
         if !this.RegKeyExists(root)
             return false
-        try
-        {
-            icon := RegRead(root, "Icon")
-            if icon && (InStr(StrLower(icon), StrLower(A_ScriptDir)) || InStr(StrLower(icon), "smartzip"))
-                return true
-        }
-        try
-        {
-            if InStr(StrLower(RegRead(root, "")), StrLower(A_ScriptDir))
-                return true
-        }
-        try
-        {
-            Loop Reg, root "\shell", "K"
-            {
-                cmd := ""
-                try cmd := RegRead(root "\shell\" A_LoopRegName "\command")
-                if this.CommandLooksLikeSmartZip(cmd)
-                    return true
-            }
-        }
-        return false
-    }
-
-    ; 命令/图标里的可迁移证据：本目录、smartzip 字样，或 SmartZip.exe/Contextmenu.exe 文件名。
-    ; 不要求文件仍然存在，旧安装路径也能清理。
-    CommandLooksLikeSmartZip(cmd)
-    {
-        if !cmd
+        ; 固定键名是已知注册标识之一
+        if !(root ~= "i)\\shell\\SmartZip$")
             return false
-        low := StrLower(cmd)
-        if InStr(low, StrLower(A_ScriptDir)) || InStr(low, "smartzip")
+        ; 历史子命令结构（已知 verb + command 有产品路径证据）
+        if !this.HistoricalMenuStructure(root)
+            return false
+        return true
+    }
+
+    ; 产品路径/元数据证据：只看命令里的可执行文件路径（第一个引号/空白前的 token），
+    ; 不看参数、%1、显示名或单独的 exe 文件名。旧安装目录同样适用。
+    ProductPathEvidence(text)
+    {
+        if !text
+            return false
+        path := text
+        if RegExMatch(text, '^\s*"([^"]+)"', &m)
+            path := m[1]
+        else if RegExMatch(text, '^\s*([^\s]+)', &m)
+            path := m[1]
+        low := StrLower(path)
+        if InStr(low, StrLower(A_ScriptDir "\"))
             return true
-        if RegExMatch(cmd, 'i)([^\\/"]+\.exe)', &m)
-            return m[1] = "Contextmenu.exe" || m[1] = "SmartZip.exe"
+        ; 路径中至少有一个目录段包含 smartzip，如 \SmartZip\、\LegacySmartZip\、\SmartZip_4.0\
+        if RegExMatch(low, 'i)(?:^|[\\/])[^\\/]*smartzip[^\\/]*[\\/]')
+            return true
         return false
     }
 
-    ; 旧版平铺键只按“命令/图标指向 SmartZip/Contextmenu”判断归属，同名第三方键保留
+    ; 历史子命令结构：至少一个已知 verb，且它的 command 有产品路径证据。
+    HistoricalMenuStructure(root)
+    {
+        for verb in this.menuVerbs
+        {
+            sub := root "\shell\" verb
+            if !this.RegKeyExists(sub)
+                continue
+            cmd := ""
+            try cmd := RegRead(sub "\command")
+            if this.ProductPathEvidence(cmd)
+                return true
+        }
+        return false
+    }
+
+    ; 旧版平铺键：已知键名 + 命令/图标里的产品路径证据，两者都满足才清理。
     LegacyMenuKeyOwned(root)
     {
         if !this.RegKeyExists(root)
@@ -1307,22 +1341,21 @@ class SettingsPanel extends SmartZipWindowConnection
             try cmd := RegRead(root sub)
             catch
                 continue
-            if this.CommandLooksLikeSmartZip(cmd)
+            if this.ProductPathEvidence(cmd)
                 return true
         }
         try
         {
-            if this.CommandLooksLikeSmartZip(RegRead(root, "Icon"))
+            if this.ProductPathEvidence(RegRead(root, "Icon"))
                 return true
         }
         return false
     }
 
-    ; MSIX 一级菜单包是否已安装：marker、包名，或包内 COM CLSID 任一存在
+    ; 只看活跃的包注册（Package/ClassIndex 里的 SmartZip.Shell_* 子键）；
+    ; marker 在 Windows 设置卸载后可能残留，不能作为“包仍存在”的依据。
     ShellPackageInstalled()
     {
-        if FileExist(A_ScriptDir "\SmartZip.shell-installed")
-            return true
         for hive in ["HKCU", "HKLM"]
         {
             classIndex := hive "\Software\Classes\PackagedCom\ClassIndex\" this.shellPackageClsid

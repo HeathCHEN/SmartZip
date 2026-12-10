@@ -83,7 +83,7 @@ SmartZip 是 Windows 上的绿色压缩和解压工具。它基于 7-Zip，支�
 
 > 装了 MSIX 包后，**文件**项只由一级菜单包提供：程序会自动给静态文件子菜单加 `LegacyDisable` 隐藏，避免同一个文件（包括 ZIP）在「显示更多选项」里出现两个 SmartZip。**目录**项仍由静态 `Directory\shell\SmartZip` 提供；包提供的文件子菜单固定包含全部命令，不跟随「关联」页的勾选。卸载包后 `tools/uninstall-shell.ps1` 会移除 `LegacyDisable`，静态文件子菜单恢复。
 >
-> 应用右键菜单设置前，程序会把相关注册表键导出到程序目录 `backup\menu-<时间>\`，并生成 `restore-menu.cmd`，需要回滚时运行它即可。清理旧版平铺菜单项时只删除命令/图标确实指向 SmartZip、Contextmenu 或包 CLSID 的键；旧安装路径、已不存在的 exe 也能识别，第三方同名菜单保留。
+> 应用右键菜单设置前，程序会把相关注册表键导出到程序目录 `backup\menu-<时间>\`，并生成 `restore-menu.cmd`，需要回滚时运行它即可。清理旧版菜单项使用组合判定：历史键名、产品目录路径（旧安装目录也算）和历史子命令结构至少两项互相印证；单独的 `Contextmenu.exe`/`SmartZip.exe`、通用动词、`%1` 或显示名不构成所有权证据，归属不明的同名第三方级联原样保留。MSIX 是否安装只看当前活跃的 Package/ClassIndex 注册，不依赖可能残留的 `SmartZip.shell-installed` marker。
 
 ### Windows 11 一级右键菜单包（可选）
 
