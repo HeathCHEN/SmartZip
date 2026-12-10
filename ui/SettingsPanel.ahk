@@ -177,6 +177,8 @@ class SettingsPanel extends SmartZipWindowConnection
     legacyMenuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere", "AllFilesystemObjects\shell\SmartZip", "SystemFileAssociations\.zip\shell\SmartZip"]
     ; 把资源管理器切回经典右键菜单（Windows 11）用的 CLSID；新版系统需要第二个
     classicMenuClsid := ["{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "{51668040-5e31-4023-bbe3-149163bd80f1}"]
+    ; SmartZip.Shell 的包内 COM 类；包名可能随版本变化，用 CLSID 判断更稳
+    shellPackageClsid := "{3F6B8BCA-6016-4335-B782-95770A6EB705}"
 
     __New(zip, exe)
     {
@@ -1251,19 +1253,16 @@ class SettingsPanel extends SmartZipWindowConnection
         return RunWait('reg.exe query "' key '"', , "Hide") = 0
     }
 
-    ; 当前级联根键：名字/图标/子命令任一能证明属于 SmartZip 才算
+    ; 当前级联根键：历史键名本身不算，必须有 SmartZip/Contextmenu 的命令、图标或子命令结构佐证。
+    ; 这样旧安装路径（甚至 exe 已不存在）也能识别，但只写了显示名的第三方同名键不会被删。
     SmartZipMenuRoot(root)
     {
         if !this.RegKeyExists(root)
             return false
         try
         {
-            if RegRead(root, "MUIVerb") = "SmartZip"
-                return true
-        }
-        try
-        {
-            if InStr(StrLower(RegRead(root, "Icon")), StrLower(A_ScriptDir))
+            icon := RegRead(root, "Icon")
+            if icon && (InStr(StrLower(icon), StrLower(A_ScriptDir)) || InStr(StrLower(icon), "smartzip"))
                 return true
         }
         try
@@ -1277,14 +1276,28 @@ class SettingsPanel extends SmartZipWindowConnection
             {
                 cmd := ""
                 try cmd := RegRead(root "\shell\" A_LoopRegName "\command")
-                if cmd && InStr(StrLower(cmd), StrLower(A_ScriptDir))
+                if this.CommandLooksLikeSmartZip(cmd)
                     return true
             }
         }
         return false
     }
 
-    ; 旧版平铺键只按“命令指向 SmartZip/Contextmenu”判断归属，同名第三方键保留
+    ; 命令/图标里的可迁移证据：本目录、smartzip 字样，或 SmartZip.exe/Contextmenu.exe 文件名。
+    ; 不要求文件仍然存在，旧安装路径也能清理。
+    CommandLooksLikeSmartZip(cmd)
+    {
+        if !cmd
+            return false
+        low := StrLower(cmd)
+        if InStr(low, StrLower(A_ScriptDir)) || InStr(low, "smartzip")
+            return true
+        if RegExMatch(cmd, 'i)([^\\/"]+\.exe)', &m)
+            return m[1] = "Contextmenu.exe" || m[1] = "SmartZip.exe"
+        return false
+    }
+
+    ; 旧版平铺键只按“命令/图标指向 SmartZip/Contextmenu”判断归属，同名第三方键保留
     LegacyMenuKeyOwned(root)
     {
         if !this.RegKeyExists(root)
@@ -1294,23 +1307,34 @@ class SettingsPanel extends SmartZipWindowConnection
             try cmd := RegRead(root sub)
             catch
                 continue
-            low := StrLower(cmd)
-            if InStr(low, StrLower(A_ScriptDir))
+            if this.CommandLooksLikeSmartZip(cmd)
                 return true
-            if RegExMatch(cmd, 'i)([^\\/"]+\.exe)', &m)
-                if (m[1] = "Contextmenu.exe" || m[1] = "SmartZip.exe") && InStr(low, "smartzip")
-                    return true
+        }
+        try
+        {
+            if this.CommandLooksLikeSmartZip(RegRead(root, "Icon"))
+                return true
         }
         return false
     }
 
-    ; MSIX 一级菜单包是否已安装：marker 文件，或系统里有 SmartZip.Shell 包注册
+    ; MSIX 一级菜单包是否已安装：marker、包名，或包内 COM CLSID 任一存在
     ShellPackageInstalled()
     {
         if FileExist(A_ScriptDir "\SmartZip.shell-installed")
             return true
         for hive in ["HKCU", "HKLM"]
         {
+            classIndex := hive "\Software\Classes\PackagedCom\ClassIndex\" this.shellPackageClsid
+            if this.RegKeyExists(classIndex)
+            {
+                try
+                {
+                    Loop Reg, classIndex, "K"
+                        if InStr(A_LoopRegName, "SmartZip.Shell_") = 1
+                            return true
+                }
+            }
             try
             {
                 Loop Reg, hive "\Software\Classes\PackagedCom\Package", "K"
