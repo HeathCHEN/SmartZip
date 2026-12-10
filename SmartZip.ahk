@@ -1827,6 +1827,17 @@ class SmartZip
         return ""
     }
 
+    ; 进入回退时判断是否加密头：内嵌探测结果优先，原生文件再直接看 RAR5 头。
+    ; 不能只依赖 embeddedInfo：原生 .rar 走 0 偏移快路径时不会生成 embeddedInfo，
+    ; 否则 -hp 包会在回退里先跑交互式目录探测而挂住。
+    ArchiveHeaderEncrypted(path)
+    {
+        if this.HasOwnProp("embeddedInfo") && IsObject(this.embeddedInfo) && this.embeddedInfo
+            && this.embeddedInfo.HasOwnProp("encrypted") && this.embeddedInfo.encrypted
+            return true
+        return EmbeddedArchive.Rar5HeaderEncrypted(path)
+    }
+
     EmbeddedScanCancelled()
     {
         return this.wasCancelled || this.checkCancelled
@@ -2788,6 +2799,43 @@ class SmartZip
         job.hProcess := 0, job.hThread := 0
     }
 
+    ; 非交互、有超时的进程输出采集：UnRAR 在加密头包上会等密码输入，
+    ; 列表探测必须加 -p- 并用超时兜底，绝不能无限等待 stdin。
+    RunBounded(cmdLine, timeoutMs)
+    {
+        out := A_Temp "\SmartZip-probe-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".txt"
+        text := "", code := -1, timedOut := false, job := 0
+        try
+        {
+            job := this.StartPasswordProbe(cmdLine, out)
+            job.out := out
+            start := A_TickCount
+            while !this.PasswordProbeFinished(job)
+            {
+                if (A_TickCount - start > timeoutMs)
+                {
+                    timedOut := true
+                    break
+                }
+                Sleep(10)
+            }
+            if !timedOut
+                code := job.code
+        }
+        catch
+            timedOut := false
+        finally
+        {
+            if IsObject(job) && job.hProcess
+                this.StopPasswordProbe(job)
+            try text := FileRead(out, "CP0")
+            catch
+                text := ""
+            try FileDelete(out)
+        }
+        return { text: text, code: code, timedOut: timedOut }
+    }
+
     ; 失败输出归类：优先判定密码错误，其次才是分卷缺失/包损坏。
     DescribePasswordProbe(text, result)
     {
@@ -3159,36 +3207,55 @@ class SmartZip
         }
 
         first := ""
-        if !headerEncrypted
+        directMode := headerEncrypted
+        if !directMode
         {
-            ;取第一个文件名，用 UnRAR p 只解出这一个文件验密码，避免每个密码都整包解压
-            lines := []
-            try this.RunCmd(QuoteArg(this.unrarExe) " lb " QuoteArg(linkPath), "CP0", (n, line) => lines.Push(line))
-            for line in lines
+            ;取第一个文件名，用 UnRAR p 只解出这一个文件验密码，避免每个密码都整包解压。
+            ;-p- 明确禁止 UnRAR 交互式询问密码，RunBounded 再给 15 秒兜底。
+            listing := this.RunBounded(QuoteArg(this.unrarExe) " lb -p- " QuoteArg(linkPath), 15000)
+            if listing.timedOut || listing.code != 0
             {
-                if Trim(line)
+                ; 加密头包（-hp）在给密码前无法列目录：不要就此放弃，改成按密码直接解压验证。
+                if listing.timedOut || InStr(listing.text, "password") || InStr(listing.text, "encrypted")
+                    directMode := true
+                if directMode
+                    this.AddStep("UnRAR: 无法非交互列目录" (listing.timedOut ? "（超时）" : "") "，改为按候选密码直接解压验证")
+                else
                 {
-                    first := Trim(line)
-                    break
-                }
-            }
-            if !first || SubStr(first, 1, 1) = "-"
-            {
-                try DirDelete(linkDir, 1)
-                return false
-            }
-
-            ;RAR 也可能带符号链接/硬链接；解压前先看 unrar lt 的 Type。
-            linkLines := []
-            try this.RunCmd(QuoteArg(this.unrarExe) " lt " QuoteArg(linkPath), "CP0", (n, line) => linkLines.Push(line))
-            for line in linkLines
-            {
-                if RegExMatch(line, "i)^\s*Type:\s*(?:Symbolic|Hard)\s+Link") || InStr(line, "Symbolic Link")
-                {
-                    this.unsafeArchive := true
-                    this.failReason := "UnRAR 压缩包含链接条目，已跳过"
                     try DirDelete(linkDir, 1)
                     return false
+                }
+            }
+            else
+            {
+                for line in StrSplit(listing.text, "`n", "`r")
+                {
+                    if Trim(line)
+                    {
+                        first := Trim(line)
+                        break
+                    }
+                }
+                if !first || SubStr(first, 1, 1) = "-"
+                {
+                    try DirDelete(linkDir, 1)
+                    return false
+                }
+            }
+
+            ;RAR 也可能带符号链接/硬链接；解压前先看 unrar lt 的 Type（同样非交互+超时）。
+            if !directMode
+            {
+                linkListing := this.RunBounded(QuoteArg(this.unrarExe) " lt -p- " QuoteArg(linkPath), 15000)
+                for line in StrSplit(linkListing.text, "`n", "`r")
+                {
+                    if RegExMatch(line, "i)^\s*Type:\s*(?:Symbolic|Hard)\s+Link") || InStr(line, "Symbolic Link")
+                    {
+                        this.unsafeArchive := true
+                        this.failReason := "UnRAR 压缩包含链接条目，已跳过"
+                        try DirDelete(linkDir, 1)
+                        return false
+                    }
                 }
             }
         }
@@ -3199,13 +3266,13 @@ class SmartZip
 
         found := ""
         pwdIdx := 0
-        if headerEncrypted
+        if directMode
             this.AddStep("UnRAR: 加密头无法列目录，按候选密码直接解压验证")
         for pwd in pwds
         {
             pwdIdx += 1
             this.PassGuiUpdate(pwdIdx, totalPwd, "UnRAR")
-            if headerEncrypted
+            if directMode
             {
                 try DirDelete(tmpDir, 1)
                 try DirCreate(tmpDir)
@@ -3235,7 +3302,7 @@ class SmartZip
             if found != passPwd
                 this.AddPass(found, false)
 
-            if !headerEncrypted
+            if !directMode
             {
                 try DirDelete(tmpDir, 1)
                 try DirCreate(tmpDir)
@@ -3295,6 +3362,9 @@ class SmartZip
         ; 内容识别已确认是 RAR 时，必须按 RAR 交给 WinRAR/UnRAR；
         ; 不能再按源后缀/renameExt 选择目标，否则伪装后缀的 RAR 会被直接跳过。
         detectedRar := this.DetectedRarFormat()
+        ; 加密头也按内容识别：原生 .rar 走 0 偏移快路径时没有内嵌探测结果，
+        ; 只依赖 embeddedInfo 会漏掉 -hp，随后在回退里跑交互式目录探测而挂住。
+        headerEncrypted := detectedRar != "" && this.ArchiveHeaderEncrypted(path)
         ; RAR（尤其 -hp 加密头）libarchive 无解，不能先让 bsdtar 白试一遍密码。
         if !detectedRar && this.TryBsdtar(path, tmpDir, pass, &extractedPassword, passPwd)
             return true
@@ -3378,7 +3448,12 @@ class SmartZip
         }
         if !pwds.Length
         {
-            this.failReason := (this.failReason ? this.failReason "；" : "") "没有可用密码"
+            ; 原生 .rar 头加密 RAR5 在快路径没有 embeddedInfo，上一级可能留下 7-Zip 的
+            ; “无法读取压缩包”通用文案；这里必须改成明确的“需要密码”，不能误导成损坏。
+            if headerEncrypted
+                this.failReason := "已识别为 " detectedRar " 加密头，但没有可用密码"
+            else
+                this.failReason := (this.failReason ? this.failReason "；" : "") "没有可用密码"
             return false
         }
 
@@ -3394,11 +3469,9 @@ class SmartZip
             if candidate = "rar" && this.unrarExe
             {
                 ; -hp 加密头在给密码前无法列目录：交给不依赖列表的直接解压验证。
-                headerEncrypted := !!(this.HasOwnProp("embeddedInfo") && IsObject(this.embeddedInfo) && this.embeddedInfo
-                    && this.embeddedInfo.HasOwnProp("encrypted") && this.embeddedInfo.encrypted)
                 if this.TryUnRAR(path, tmpDir, passPwd, pwds, &extractedPassword, headerEncrypted)
                     return true
-                tried .= (tried ? "/" : "") "rar(" pwds.Length ")"
+                tried .= (tried ? "/" : "") "UnRAR rar(" pwds.Length ")"
                 try DirDelete(tmpDir, 1)
                 ; UnRAR 失败时如果还有 WinRAR，继续用它试（WinRAR -p 能处理 -hp 加密头）。
                 if !this.winrarExe
@@ -3478,11 +3551,15 @@ class SmartZip
             this.PassGuiClose()
 
             try DirDelete(linkDir, 1)
-            tried .= (tried ? "/" : "") candidate "(" pwds.Length ")"
+            tried .= (tried ? "/" : "") "WinRAR " candidate "(" pwds.Length ")"
             try DirDelete(tmpDir, 1)
         }
 
-        this.failReason := (this.failReason ? this.failReason "；" : "") "已尝试 WinRAR 解压 " (tried ? tried : "（无可用目标后缀）") "，仍失败"
+        ; 加密头是内容识别确认过的事实：这里直接给准确结论，不保留 7-Zip 的通用失败前缀。
+        if headerEncrypted
+            this.failReason := "已识别为 " detectedRar " 加密头，密码错误或没有可用密码（已尝试 " pwds.Length " 个）"
+        else
+            this.failReason := (this.failReason ? this.failReason "；" : "") "已尝试 WinRAR 解压 " (tried ? tried : "（无可用目标后缀）") "，仍失败"
         return false
     }
 

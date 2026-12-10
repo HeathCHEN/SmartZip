@@ -954,6 +954,37 @@ class EmbeddedArchive
         return tv ? tv.value : -1
     }
 
+    ; 原生（0 偏移）RAR5 是否加密头（-hp）。回退到 WinRAR/UnRAR 前用它判断，
+    ; 不能依赖内嵌探测结果：原生 .rar 走 0 偏移快路径时不会生成 embeddedInfo。
+    static Rar5HeaderEncrypted(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return false
+        try size := FileGetSize(path)
+        catch
+            return false
+        if (size < 8)
+            return false
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            marker := this.ReadAt(f, 0, 8)
+            if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]))
+                return false
+            return this.Rar5HeaderType(f, size, 0) = 4
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
     static Confirm7z(f, size, offset)
     {
         if (offset + 32 > size)
