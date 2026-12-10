@@ -1295,8 +1295,11 @@ class SettingsPanel extends SmartZipWindowConnection
         return true
     }
 
-    ; 产品路径/元数据证据：只看命令里的可执行文件路径（第一个引号/空白前的 token），
-    ; 不看参数、%1、显示名或单独的 exe 文件名。旧安装目录同样适用。
+    ; 产品路径/元数据证据必须同时满足：
+    ;   1) 可执行文件名是已知本产品程序（SmartZip.exe / Contextmenu.exe / SmartZip.Settings.exe）；
+    ;   2) 路径目录符合 SmartZip 产品目录规则（当前程序目录、SmartZip、SmartZip_4.0、LegacySmartZip 等），
+    ;      不是“目录名里碰巧含 smartzip”就算（SmartZipViewer 判模糊）。
+    ; 参数、%1、显示名、图标文字、单独 exe 文件名都不参与判断；模糊或缺失即保留。
     ProductPathEvidence(text)
     {
         if !text
@@ -1306,11 +1309,39 @@ class SettingsPanel extends SmartZipWindowConnection
             path := m[1]
         else if RegExMatch(text, '^\s*([^\s]+)', &m)
             path := m[1]
-        low := StrLower(path)
-        if InStr(low, StrLower(A_ScriptDir "\"))
+        path := RegExReplace(path, ',\d+$', "")
+        SplitPath(path, &name, &dir)
+        if !this.IsKnownSmartZipExe(name)
+            return false
+
+        lowDir := StrLower(RTrim(dir, "\"))
+        appDir := StrLower(RTrim(A_ScriptDir, "\"))
+        appPrefix := appDir "\"
+        if (lowDir = appDir || InStr(lowDir, appPrefix) = 1)
             return true
-        ; 路径中至少有一个目录段包含 smartzip，如 \SmartZip\、\LegacySmartZip\、\SmartZip_4.0\
-        if RegExMatch(low, 'i)(?:^|[\\/])[^\\/]*smartzip[^\\/]*[\\/]')
+        for segment in StrSplit(lowDir, "\")
+            if this.IsSmartZipProductDir(segment)
+                return true
+        return false
+    }
+
+    IsKnownSmartZipExe(name)
+    {
+        low := StrLower(name)
+        return low = "smartzip.exe" || low = "contextmenu.exe" || low = "smartzip.settings.exe"
+    }
+
+    ; 合理的产品目录名：SmartZip、SmartZip_4.0、SmartZip-4.0、SmartZip 4.0、LegacySmartZip 等。
+    ; SmartZipViewer / SmartZipTools / SmartZip2 这类后面直接跟字母或数字的判模糊。
+    IsSmartZipProductDir(segment)
+    {
+        if (segment = "")
+            return false
+        if (segment = "%smartzipdir%")
+            return true
+        if RegExMatch(segment, 'i)^smartzip(?:$|[ _.\-])')
+            return true
+        if RegExMatch(segment, 'i)smartzip$')
             return true
         return false
     }
