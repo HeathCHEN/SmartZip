@@ -293,7 +293,7 @@ namespace SmartZip.Settings
                         "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
                     PathField("mojibakeExe", "文件名乱码修复工具位置",
                         "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
-            AddPage("压缩", "文件处理", "\uE7B8",
+            AddPage("压缩设置", "文件处理", "\uE7B8",
                 Section("默认压缩设置",
                     Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
                     Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
@@ -306,11 +306,11 @@ namespace SmartZip.Settings
                     Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
                 Section("压缩时排除",
                     RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
-                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"));
-            AddPage("压缩格式", "文件处理", "\uE7B8",
-                RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
-                RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
-                RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true));
+                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
+                RuleSection("压缩格式",
+                    RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
+                    RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
+                    RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true)));
             AddPage("缓存结构", "文件处理", "\uE81C",
                 Section("压缩包结构缓存",
                     Check("previewCache", "记住压缩包结构",
@@ -640,7 +640,7 @@ namespace SmartZip.Settings
                 Content = sections, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
-            AutomationProperties.SetName(scroll, title + "设置");
+            AutomationProperties.SetName(scroll, title.EndsWith("设置", StringComparison.Ordinal) ? title : title + "设置");
             return Page(title, scroll);
         }
 
@@ -1124,6 +1124,12 @@ namespace SmartZip.Settings
                     break;
                 case "password-error":
                     MessageBox.Show(this, data[1], "密码库", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    // 列表一直没送到时不能停在“正在读取密码库…”，提示重新进入本页再试。
+                    if (!passwordListLoaded && passwordViewUnlocked)
+                    {
+                        passwordListHint = PasswordListErrorHint;
+                        RefreshPasswordFilter();
+                    }
                     CompletePasswordWrite();
                     break;
                 case "config-imported":

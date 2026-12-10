@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.8.0
-;@Ahk2Exe-SetProductVersion 4.12.8
+;@Ahk2Exe-SetFileVersion 4.12.9.0
+;@Ahk2Exe-SetProductVersion 4.12.9
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 41
-MainVersion := "4.12.8"
+MainVersion := "4.12.9"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/10 20:56:00"
+buileTime := "2026/12/10 22:28:33"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -7356,11 +7356,12 @@ PasswordIsSane(p)
 }
 
 ; 分类通过同一份 INI 中的密码编号关联，读取后按密码值关联，便于重新排序。
-ReadPasswordSection(path, credential := 0)
+; 外部密码库可能在网络盘上，调用方已经读过文本时可以直接传入，避免再读一遍文件。
+ReadPasswordSection(path, credential := 0, text := unset)
 {
     if PasswordVault.IsExternal()
-        return ReadExternalPasswordLibrary(credential)
-    return ParsePasswordLibrary(ReadTextFileAuto(path), credential)
+        return ReadExternalPasswordLibrary(credential, text?)
+    return ParsePasswordLibrary(IsSet(text) ? text : ReadTextFileAuto(path), credential)
 }
 
 ; 读取任意一个密码库文件：明文行、普通密码库 INI 或加密块都可以。
@@ -7478,12 +7479,13 @@ ReadExternalPasswordMetadata()
     return res
 }
 
-ReadExternalPasswordLibrary(credential := 0)
+ReadExternalPasswordLibrary(credential := 0, text := unset)
 {
     path := PasswordVault.ExternalPath()
     if !FileExist(path)
         return ParsePasswordLines("")
-    text := ReadTextFileAuto(path)
+    if !IsSet(text)
+        text := ReadTextFileAuto(path)
     ; 兼容把完整 SmartZip 密码库或加密块直接放到外部位置。
     if PasswordLibraryLooksLikeIni(text)
         return ParsePasswordLibrary(text, credential)

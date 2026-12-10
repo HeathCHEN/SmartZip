@@ -660,7 +660,9 @@ class SettingsPanel extends SmartZipWindowConnection
 
     SendPasswordList(changed := false)
     {
-        vault := PasswordVault.Read()
+        ; 外部密码库可能在网络盘上，状态检查和列表共用同一次读取，避免打开密码库时卡两遍。
+        sourceText := PasswordVault.SourceText()
+        vault := PasswordVault.Parse(sourceText)
         if vault && !PasswordVault.Matches(vault, this.passwordGrant)
             this.passwordGrant := PasswordVault.Remembered(vault)
         if vault && !this.passwordGrant
@@ -672,7 +674,7 @@ class SettingsPanel extends SmartZipWindowConnection
         }
         if PasswordVault.IsExternal() && !FileExist(PasswordVault.ExternalPath())
             this.Send("status", "密码库文件不存在：" PasswordVault.ExternalPath())
-        try info := ReadPasswordSection(ini.path, this.passwordGrant)
+        try info := ReadPasswordSection(ini.path, this.passwordGrant, sourceText)
         catch
         {
             if vault

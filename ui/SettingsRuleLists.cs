@@ -97,6 +97,8 @@ namespace SmartZip.Settings
             var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
             var heading = Text(title, 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);
+            heading.Tag = "section";
+            AutomationProperties.SetName(heading, title);
             stack.Children.Add(heading);
             foreach (var card in cards)
                 stack.Children.Add(card);

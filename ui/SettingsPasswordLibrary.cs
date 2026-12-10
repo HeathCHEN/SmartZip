@@ -21,6 +21,8 @@ namespace SmartZip.Settings
         private const double PasswordListRowHeight = 45.5;
         private const double PasswordListChromeFallbackHeight = 110;
         private const double PasswordListHeightSafety = 4;
+        private const string PasswordListLoadingHint = "正在读取密码库…";
+        private const string PasswordListErrorHint = "读取密码库失败";
         private static readonly PasswordCategory AllPasswordCategories = new PasswordCategory("*", "全部");
         private static readonly PasswordCategory UncategorizedPasswords = new PasswordCategory("", "未分类");
         private List<PasswordEntry> passwordEntries = new List<PasswordEntry>();
@@ -28,7 +30,7 @@ namespace SmartZip.Settings
         private readonly ListBox passwordList = new ListBox();
         private readonly ComboBox passwordCategoryFilter = PasswordCategorySelector("密码分类筛选");
         private readonly TextBlock passwordCount = Hint("");
-        private readonly TextBlock emptyPasswordList = Hint("还没有保存的密码");
+        private readonly TextBlock emptyPasswordList = Hint(PasswordListLoadingHint);
         private Button passwordExportButton;
         private Button renamePasswordCategory;
         private Button deletePasswordCategory;
@@ -47,7 +49,11 @@ namespace SmartZip.Settings
         private Button unlockPasswordLibrary;
         private string passwordProtectionMode = "";
         private bool passwordViewReady;
-        private bool passwordViewUnlocked;
+        // 还不知道真实状态时先当作已解锁：列表区显示“正在读取密码库…”，
+        // 而不是先闪一下空白或“还没有保存的密码”。
+        private bool passwordViewUnlocked = true;
+        private bool passwordListLoaded;
+        private string passwordListHint = PasswordListLoadingHint;
         private bool passwordWritePending;
         private bool passwordReloadAfterWrite;
 
@@ -161,11 +167,9 @@ namespace SmartZip.Settings
             var vaultPathField = (TextBox)fields["vaultPath"];
             vaultPathField.TextChanged += (sender, args) => UpdatePasswordProtectionControls();
 
-            // List first, settings below: the list is what people open this page for, and
-            // putting the tall settings card on top used to push most of it below the fold.
             var page = new StackPanel { Height = PasswordPageMinimumContentHeight };
             passwordPageBody = page;
-            passwordOptions.Margin = new Thickness(0, 16, 0, 13);
+            passwordOptions.Margin = new Thickness(0, 0, 0, 16);
             unlockPasswordLibrary = Button("解锁密码库", UnlockPasswordLibrary);
             unlockPasswordLibrary.Style = (Style)Application.Current.FindResource("PrimaryButton");
             var locked = new DockPanel { Margin = new Thickness(13) };
@@ -178,8 +182,8 @@ namespace SmartZip.Settings
             passwordListArea = listArea;
             listArea.Children.Add(passwordListCard);
             listArea.Children.Add(passwordLockedCard);
-            page.Children.Add(listArea);
             page.Children.Add(passwordOptions);
+            page.Children.Add(listArea);
             UpdatePasswordProtectionControls();
 
             var pageScroll = new ScrollViewer {
@@ -242,6 +246,7 @@ namespace SmartZip.Settings
             bool protectedLibrary = passwordProtectionMode.Length != 0;
             bool available = passwordViewReady && !passwordWritePending;
             bool externalVault = PasswordLibraryUsesExternalFile();
+            bool locked = !passwordViewUnlocked;
             passwordProtectionToggle.IsChecked = protectedLibrary;
             passwordProtectionToggle.IsEnabled = available && !externalVault;
             SetToggleLabel(passwordProtectionToggle, "密码库保护",
@@ -250,9 +255,11 @@ namespace SmartZip.Settings
             passwordUnlockModeRow.Visibility = protectedLibrary ? Visibility.Visible : Visibility.Collapsed;
             passwordUnlockMode.SelectedIndex = passwordProtectionMode == "restart" ? 1 : 0;
             passwordUnlockMode.IsEnabled = available && passwordViewUnlocked;
-            passwordListCard.Visibility = passwordViewReady && passwordViewUnlocked ? Visibility.Visible : Visibility.Collapsed;
-            passwordListCard.IsEnabled = available;
-            passwordLockedCard.Visibility = passwordViewReady && !passwordViewUnlocked ? Visibility.Visible : Visibility.Collapsed;
+            // 列表在读取期间也保持显示，Content 换成“正在读取密码库…”，
+            // 只有确认锁定后才换成锁定卡片。
+            passwordListCard.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+            passwordListCard.IsEnabled = available && passwordListLoaded;
+            passwordLockedCard.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
             unlockPasswordLibrary.IsEnabled = available;
             SchedulePasswordPageHeightUpdate();
         }
@@ -263,8 +270,24 @@ namespace SmartZip.Settings
             passwordViewReady = true;
             passwordViewUnlocked = unlocked;
             if (!unlocked)
-                LoadPasswordList(new[] { "passwords", "0" });
+                ResetPasswordList(PasswordListLoadingHint);
             UpdatePasswordProtectionControls();
+        }
+
+        private void ResetPasswordList(string hint)
+        {
+            passwordEntries = new List<PasswordEntry>();
+            passwordCategories = new List<PasswordCategory>();
+            passwordListLoaded = false;
+            passwordListHint = hint;
+            passwordCount.Text = "";
+            passwordList.ItemsSource = null;
+            passwordExportButton.IsEnabled = false;
+            emptyPasswordList.Text = hint;
+            emptyPasswordList.Visibility = Visibility.Visible;
+            renamePasswordCategory.IsEnabled = false;
+            deletePasswordCategory.IsEnabled = false;
+            SchedulePasswordPageHeightUpdate();
         }
 
         private bool PasswordLibraryUsesExternalFile()
@@ -280,16 +303,19 @@ namespace SmartZip.Settings
         {
             Send("password-leave");
             passwordReloadAfterWrite = passwordWritePending;
-            if (passwordProtectionMode.Length == 0 && !passwordWritePending)
+            if (passwordProtectionMode.Length == 0)
                 return;
             SetPasswordProtection(passwordProtectionMode, false);
         }
 
         private void EnterPasswordLibrary()
         {
-            passwordViewReady = false;
+            // 每次都重新读取：外部密码库可能被其他软件追加了密码。读取期间保留上次的
+            // 列表或“正在读取密码库…”，不再把列表区清空，否则看起来像密码库丢了。
+            passwordListHint = PasswordListLoadingHint;
+            if (!passwordListLoaded)
+                RefreshPasswordFilter();
             UpdatePasswordProtectionControls();
-            // Always start at the list; it is the first thing on the page now.
             if (passwordPageScroll != null)
                 passwordPageScroll.ScrollToTop();
             if (!passwordWritePending)
@@ -375,11 +401,14 @@ namespace SmartZip.Settings
 
             passwordEntries = entries;
             passwordCategories = categories;
+            passwordListLoaded = true;
+            passwordListHint = PasswordListLoadingHint;
             passwordExportButton.IsEnabled = entries.Count != 0;
             passwordCategoryFilter.ItemsSource = new[] { AllPasswordCategories, UncategorizedPasswords }.Concat(categories).ToArray();
             PasswordCategory restored;
             passwordCategoryFilter.SelectedItem = byId.TryGetValue(selected.Id, out restored) ? restored : AllPasswordCategories;
             RefreshPasswordFilter();
+            UpdatePasswordProtectionControls();
             if (scroll != null && offset > 0 && SelectedPasswordCategory.Id == selected.Id)
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                 {
@@ -393,9 +422,19 @@ namespace SmartZip.Settings
             var category = SelectedPasswordCategory;
             var visible = category == AllPasswordCategories ? passwordEntries : passwordEntries.Where(row => row.Category == category).ToList();
             passwordList.ItemsSource = visible;
-            passwordCount.Text = string.Format("{0} 条密码", visible.Count);
-            emptyPasswordList.Text = category == AllPasswordCategories ? "还没有保存的密码" : "此分类没有密码";
-            emptyPasswordList.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (passwordListLoaded)
+            {
+                passwordCount.Text = string.Format("{0} 条密码", visible.Count);
+                emptyPasswordList.Text = category == AllPasswordCategories ? "还没有保存的密码" : "此分类没有密码";
+                emptyPasswordList.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            else
+            {
+                // 列表还没送到时不要先显示「还没有保存的密码」，否则看起来像密码库被清空了。
+                passwordCount.Text = "";
+                emptyPasswordList.Text = passwordListHint;
+                emptyPasswordList.Visibility = Visibility.Visible;
+            }
             bool custom = category != AllPasswordCategories && category != UncategorizedPasswords;
             renamePasswordCategory.IsEnabled = custom;
             deletePasswordCategory.IsEnabled = custom && visible.Count == 0;
@@ -413,8 +452,8 @@ namespace SmartZip.Settings
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdatePasswordPageHeight));
         }
 
-        // The password page lives in its own scroll viewer. The list card gets a fixed
-        // height for 5 to 10 rows; the settings card follows below it.
+        // The password page has its own scroll viewer. The list card below the settings
+        // keeps a bounded viewport for 5 to 10 rows.
         private void UpdatePasswordPageHeight()
         {
             var page = passwordPageBody;
@@ -422,7 +461,7 @@ namespace SmartZip.Settings
                 return;
             double optionsHeight = passwordOptions == null
                 ? 0 : passwordOptions.ActualHeight + passwordOptions.Margin.Top + passwordOptions.Margin.Bottom;
-            int rows = passwordViewReady && passwordViewUnlocked && passwordListCard.Visibility == Visibility.Visible
+            int rows = passwordListCard.Visibility == Visibility.Visible
                 ? Math.Min(Math.Max(passwordList.Items.Count, PasswordListMinimumVisibleRows), PasswordListMaximumVisibleRows)
                 : 1;
             if (rows < 1)
