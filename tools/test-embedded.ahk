@@ -48,16 +48,27 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
     wantEnd := fields[4] = "-" ? -1 : Integer(fields[4])
     wantFailure := fields.Length >= 5 ? fields[5] : ""
     wantCandidates := fields.Length >= 6 ? Integer(fields[6]) : -1
+    maxMs := fields.Length >= 7 ? Integer(fields[7]) : 10000
     path := IsAbsolutePath(name) ? name : dir "\" name
     total++
 
+    started := A_TickCount
     probe := EmbeddedArchive.Probe(path)
+    elapsed := A_TickCount - started
     ok := false
     detail := ""
+    if (maxMs > 0 && elapsed > maxMs)
+    {
+        ok := false
+        detail := "耗时 " elapsed "ms 超过上限 " maxMs "ms"
+        FileAppend("CASE|" name "|FAIL|" detail "`n", "*", "UTF-8")
+        fail++
+        continue
+    }
     if (wantFormat = "-")
     {
         ok := !probe.found
-        detail := "未识别 failure=" probe.failure " offset=" probe.offset
+        detail := "未识别 failure=" probe.failure " offset=" probe.offset " ms=" elapsed
         if (wantFailure != "" && probe.failure != wantFailure)
         {
             ok := false
@@ -77,7 +88,7 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
         if (wantCandidates >= 0 && probe.candidates != wantCandidates)
             ok := false
         detail := probe.format " offset=" probe.offset " end=" probe.end
-            . " candidates=" probe.candidates " damaged=" probe.damaged
+            . " candidates=" probe.candidates " damaged=" probe.damaged " ms=" elapsed
         if !ok
             detail .= "（期望 " wantFormat " offset=" wantOffset
                 . (wantEnd >= 0 ? " end=" wantEnd : "")
@@ -85,7 +96,7 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
     }
     else
     {
-        detail := "未识别 failure=" probe.failure " offset=" probe.offset
+        detail := "未识别 failure=" probe.failure " offset=" probe.offset " ms=" elapsed
             . "（期望 " wantFormat " offset=" wantOffset "）"
     }
 
@@ -101,7 +112,7 @@ for line in StrSplit(FileRead(manifest, "UTF-8"), "`n", "`r")
         slicePath := sliceDir "\" sliceName
         if EmbeddedArchive.Slice(path, probe.offset, probe.end, slicePath)
             FileAppend("SLICE|" slicePath "|" probe.format "|" probe.offset "|" probe.end "|"
-                (InStr(name, "embedded_pw") || InStr(name, "enc") ? "pw" : InStr(name, "embedded_empty") ? "empty" : "plain") "`n", "*", "UTF-8")
+                (InStr(name, "embedded_pw") || InStr(name, "enc") || InStr(name, "_hp") ? "pw" : InStr(name, "embedded_empty") ? "empty" : "plain") "`n", "*", "UTF-8")
         else
         {
             FileAppend("CASE|" name "|FAIL|切片失败`n", "*", "UTF-8")

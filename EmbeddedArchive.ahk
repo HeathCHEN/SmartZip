@@ -14,7 +14,7 @@ class EmbeddedArchive
 {
     static ChunkSize := 1048576
     static SignatureOverlap := 15
-    static MaxCandidates := 256
+    static MaxCandidates := 20000
     static MaxHeader := 4194304
     static SliceChunk := 1048576
 
@@ -66,12 +66,14 @@ class EmbeddedArchive
             validCount := 0
             damagedCount := 0
             lastOffset := -1
+            ; ZIP 的 EOCD 位置只缓存一次，避免每个伪候选都把文件从头扫到尾。
+            zipCache := { positions: [], map: Map(), tailDone: false, forwardDone: false }
             for item in candidates
             {
                 if (item.offset = lastOffset)
                     continue
                 lastOffset := item.offset
-                info := this.Confirm(f, size, item.offset, item.type)
+                info := this.Confirm(f, size, item.offset, item.type, zipCache)
                 if info
                 {
                     validCount++
@@ -333,11 +335,11 @@ class EmbeddedArchive
 
     ; ---------- 格式确认 ----------
 
-    static Confirm(f, size, offset, type)
+    static Confirm(f, size, offset, type, zipCache := "")
     {
         switch type
         {
-            case "zip": return this.ConfirmZip(f, size, offset)
+            case "zip": return this.ConfirmZip(f, size, offset, zipCache)
             case "rar4": return this.ConfirmRar4(f, size, offset)
             case "rar5": return this.ConfirmRar5(f, size, offset)
             case "7z": return this.Confirm7z(f, size, offset)
@@ -345,11 +347,11 @@ class EmbeddedArchive
         return ""
     }
 
-    static ConfirmZip(f, size, offset)
+    static ConfirmZip(f, size, offset, zipCache := "")
     {
         if !this.ZipHeaderOk(f, size, offset)
             return ""
-        eocd := this.FindZipEocd(f, size, offset)
+        eocd := this.FindZipEocd(f, size, offset, zipCache)
         if !eocd
             return ""
         return { format: "ZIP", ext: "zip", offset: offset, end: eocd.end }
@@ -395,55 +397,83 @@ class EmbeddedArchive
         return seen > 0
     }
 
-    static FindZipEocd(f, size, start)
+    ; EOCD 位置按文件缓存一次：先看尾部 64 KB；不匹配时只做一次全文件分块补齐，
+    ; 之后所有 ZIP 候选都复用同一份位置表，不会为每个伪候选重复顺序读整个文件。
+    static FindZipEocd(f, size, start, cache := "")
     {
-        ; 常见情况：ZIP 追加在文件尾部，EOCD 就在最后 64 KB 内。
-        tailLen := Min(size, 65557)
-        if (tailLen >= 22)
+        if !IsObject(cache)
+            cache := { positions: [], map: Map(), tailDone: false, forwardDone: false }
+
+        if !cache.tailDone
         {
-            tailBase := size - tailLen
-            tail := this.ReadAt(f, tailBase, tailLen)
-            if (tail.len = tailLen)
+            cache.tailDone := true
+            tailLen := Min(size, 65557)
+            if (tailLen >= 22)
             {
-                i := tailLen - 22
-                while (i >= 0)
+                tailBase := size - tailLen
+                tail := this.ReadAt(f, tailBase, tailLen)
+                if (tail.len = tailLen)
                 {
-                    if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+                    i := tailLen - 22
+                    while (i >= 0)
                     {
-                        result := this.ValidateZipEocd(f, size, start, tailBase + i)
-                        if result
-                            return result
+                        if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+                            this.AddZipEocdPosition(cache, tailBase + i)
+                        i--
                     }
-                    i--
                 }
             }
         }
 
-        ; ZIP 后面可能还有大量其它数据（例如视频），分块向后找 EOCD。
-        pos := start + 30
-        while (pos < size)
+        result := this.ValidateCachedZipEocds(f, size, start, cache)
+        if result
+            return result
+
+        if !cache.forwardDone
         {
-            want := Min(this.ChunkSize + 3, size - pos)
-            if (want < 4)
-                break
-            chunk := this.ReadAt(f, pos, want)
-            if (chunk.len < 4)
-                break
-            p := 0
-            while (p >= 0)
+            cache.forwardDone := true
+            pos := 0
+            while (pos < size)
             {
-                p := this.MemChr(chunk.buf, p, chunk.len, 0x50)
-                if (p < 0)
+                want := Min(this.ChunkSize + 3, size - pos)
+                if (want < 4)
                     break
-                if (p + 4 <= chunk.len && NumGet(chunk.buf, p, "UInt") = 0x06054B50)
+                chunk := this.ReadAt(f, pos, want)
+                if (chunk.len < 4)
+                    break
+                p := 0
+                while (p >= 0)
                 {
-                    result := this.ValidateZipEocd(f, size, start, pos + p)
-                    if result
-                        return result
+                    p := this.MemChr(chunk.buf, p, chunk.len, 0x50)
+                    if (p < 0)
+                        break
+                    if (p + 4 <= chunk.len && NumGet(chunk.buf, p, "UInt") = 0x06054B50)
+                        this.AddZipEocdPosition(cache, pos + p)
+                    p++
                 }
-                p++
+                pos += this.ChunkSize
             }
-            pos += this.ChunkSize
+            return this.ValidateCachedZipEocds(f, size, start, cache)
+        }
+        return ""
+    }
+
+    static AddZipEocdPosition(cache, pos)
+    {
+        if cache.map.Has(pos)
+            return
+        cache.map[pos] := true
+        if (cache.positions.Length < 20000)
+            cache.positions.Push(pos)
+    }
+
+    static ValidateCachedZipEocds(f, size, start, cache)
+    {
+        for eocdAbs in cache.positions
+        {
+            result := this.ValidateZipEocd(f, size, start, eocdAbs)
+            if result
+                return result
         }
         return ""
     }
@@ -458,6 +488,11 @@ class EmbeddedArchive
         commentLen := NumGet(e.buf, 20, "UShort")
         if (eocdAbs + 22 + commentLen > size)
             return ""
+        ; 先尝试 ZIP64 定位器：合法 ZIP64 的普通 EOCD 字段可能没有置满，
+        ; 只按“是否 0xFFFF/0xFFFFFFFF”判断会漏掉这类包。
+        zip64 := this.ValidateZip64(f, size, start, eocdAbs, commentLen)
+        if zip64
+            return zip64
         total := NumGet(e.buf, 10, "UShort")
         cdSize := NumGet(e.buf, 12, "UInt")
         cdOff := NumGet(e.buf, 16, "UInt")
@@ -499,22 +534,26 @@ class EmbeddedArchive
         if (loc.len != 20 || NumGet(loc.buf, 0, "UInt") != 0x07064B50)
             return ""
         z64Off := NumGet(loc.buf, 8, "UInt64")
+        if (z64Off < 0 || z64Off > size)
+            return ""
         z64Abs := start + z64Off
-        if (z64Abs + 12 > locAbs)
+        if (z64Abs < start || z64Abs + 12 > locAbs || z64Abs + 56 > size)
             return ""
         z := this.ReadAt(f, z64Abs, 56)
         if (z.len != 56 || NumGet(z.buf, 0, "UInt") != 0x06064B50)
             return ""
         recSize := NumGet(z.buf, 4, "UInt64")
-        if (z64Abs + 12 + recSize != locAbs)
+        if (recSize < 44 || recSize > size || z64Abs + 12 + recSize != locAbs)
             return ""
         total := NumGet(z.buf, 32, "UInt64")
         cdSize := NumGet(z.buf, 40, "UInt64")
         cdOff := NumGet(z.buf, 48, "UInt64")
-        if (total = 0 || cdSize < 46 || cdOff + cdSize != z64Off)
+        if (total < 0 || cdSize < 0 || cdOff < 0)
+            return ""
+        if (total = 0 || cdSize < 46 || cdOff > size || cdSize > size || cdOff + cdSize != z64Off)
             return ""
         cdAbs := start + cdOff
-        if (cdAbs + 46 > z64Abs)
+        if (cdAbs < start || cdAbs + 46 > z64Abs)
             return ""
         h := this.ReadAt(f, cdAbs, 46)
         if (h.len != 46 || NumGet(h.buf, 0, "UInt") != 0x02014B50)
@@ -594,7 +633,10 @@ class EmbeddedArchive
 
             if (dataSize > size)
                 return ""
-            pos += headSize + dataSize
+            nextPos := pos + headSize + dataSize
+            if (nextPos <= pos || nextPos > size)
+                return ""
+            pos := nextPos
         }
     }
 
@@ -631,8 +673,13 @@ class EmbeddedArchive
         pos := offset + 8
         sawMain := false
         files := 0
+        steps := 0
         loop
         {
+            ; 防止畸形头把位置链卡在原地或倒退；同时给一个远高于正常包的上限。
+            steps++
+            if (steps > 2000000)
+                return ""
             if (pos + 6 > size)
                 return ""
             prefix := this.ReadAt(f, pos, Min(16, size - pos))
@@ -692,12 +739,21 @@ class EmbeddedArchive
                     return ""
                 return { format: "RAR5", ext: "rar", offset: offset, end: headerEnd }
             }
+            else if (type = 4 && !sawMain)
+            {
+                ; RAR5 头加密（-hp）：加密头本身就是可信结构，后面全是密文。
+                ; 结束位置无法从密文推算，切片到文件末尾，交给现有密码流程。
+                return { format: "RAR5", ext: "rar", offset: offset, end: size }
+            }
             else if (type != 3 && type != 4)  ; 3=服务头 4=加密头
                 return ""
 
-            if (dataSize > size)
+            if (dataSize < 0 || dataSize > size)
                 return ""
-            pos := headerEnd + dataSize
+            nextPos := headerEnd + dataSize
+            if (nextPos <= pos || nextPos > size)
+                return ""
+            pos := nextPos
         }
     }
 
@@ -741,17 +797,30 @@ class EmbeddedArchive
         nextOff := NumGet(h.buf, 12, "UInt64")
         nextSize := NumGet(h.buf, 20, "UInt64")
         nextCrc := NumGet(h.buf, 28, "UInt")
+        ; 先用文件实际范围校验偏移/长度（UInt64 超范围在 AHK 里会变成负数），
+        ; 全部通过后才分配 nextSize 大小的缓冲区。
+        if (nextOff < 0 || nextSize < 0)
+            return ""
         if (nextSize < 1 || nextSize > 268435456)
             return ""
-        if (nextOff > size || offset + 32 + nextOff + nextSize > size)
+        base := offset + 32
+        if (nextOff > size - base)
             return ""
-        next := this.ReadAt(f, offset + 32 + nextOff, nextSize)
+        nextPos := base + nextOff
+        if (nextPos < base || nextPos > size)
+            return ""
+        if (nextSize > size - nextPos)
+            return ""
+        endPos := nextPos + nextSize
+        if (endPos <= offset || endPos > size)
+            return ""
+        next := this.ReadAt(f, nextPos, nextSize)
         if (next.len != nextSize || this.Crc32(next.buf, 0, nextSize) != nextCrc)
             return ""
         id := NumGet(next.buf, 0, "UChar")
         if !(id = 0 || id = 1 || id = 0x17)
             return ""
-        return { format: "7z", ext: "7z", offset: offset, end: offset + 32 + nextOff + nextSize }
+        return { format: "7z", ext: "7z", offset: offset, end: endPos }
     }
 
     static SevenZipHeadOk(f, size, offset)
@@ -793,7 +862,12 @@ class EmbeddedArchive
         while (i < 10 && start + i < len)
         {
             b := NumGet(buf, start + i, "UChar")
+            ; 64 位 vint 最多 10 字节，第 10 字节只允许最低 1 位，其余位会让结果溢出/变负。
+            if (i = 9 && (b & 0xFE))
+                return ""
             value |= (b & 0x7F) << shift
+            if (value < 0)
+                return ""
             i++
             if !(b & 0x80)
                 return { value: value, len: i }

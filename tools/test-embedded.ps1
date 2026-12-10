@@ -24,10 +24,11 @@ function Quote-Arg([string]$value) {
     if ($value -match '[\s"]') { return '"' + ($value -replace '"', '\"') + '"' }
     return $value
 }
-function Add-Case([string]$name, [string]$format, [long]$offset, [long]$end, [string]$failure = '', [int]$candidates = -1) {
+function Add-Case([string]$name, [string]$format, [long]$offset, [long]$end, [string]$failure = '', [int]$candidates = -1, [int]$maxMs = 10000) {
     $line = ($name + "`t" + $format + "`t" + $offset + "`t" + $end)
-    if ($failure -or $candidates -ge 0) { $line += "`t" + $failure }
-    if ($candidates -ge 0) { $line += "`t" + $candidates }
+    if ($failure -or $candidates -ge 0 -or $maxMs -ne 10000) { $line += "`t" + $failure }
+    if ($candidates -ge 0 -or $maxMs -ne 10000) { $line += "`t" + $candidates }
+    if ($maxMs -ne 10000) { $line += "`t" + $maxMs }
     $script:manifest.Add($line)
 }
 function Get-Crc32([byte[]]$data, [int]$start = 0, [int]$count = -1) {
@@ -42,7 +43,73 @@ function Get-Crc32([byte[]]$data, [int]$start = 0, [int]$count = -1) {
     }
     return [uint32]($crc -bxor [uint32]::MaxValue)
 }
-# 构造一个最小可解压的 RAR4（store），用于覆盖 7-Zip 无法生成 RAR4 的场景。
+# 构造一个合法 ZIP64：普通 EOCD 字段保持正常值（不置 0xFFFF/0xFFFFFFFF），
+# 前面额外放 ZIP64 EOCD + 定位器，用于覆盖“普通字段没置满的合法 ZIP64”。
+function New-Zip64Normal([string]$sourceZip, [string]$dest) {
+    $b = [IO.File]::ReadAllBytes($sourceZip)
+    $eocd = $b.Length - 22
+    if ([BitConverter]::ToUInt32($b, $eocd) -ne 0x06054B50) { throw 'source zip has no EOCD' }
+    $total = [BitConverter]::ToUInt16($b, $eocd + 10)
+    $cdSize = [BitConverter]::ToUInt32($b, $eocd + 12)
+    $cdOff = [BitConverter]::ToUInt32($b, $eocd + 16)
+    $commentLen = [BitConverter]::ToUInt16($b, $eocd + 20)
+
+    $z64 = New-Object byte[] 56
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0x06064B50), 0, $z64, 0, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]44), 0, $z64, 4, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]45), 0, $z64, 12, 2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]45), 0, $z64, 14, 2)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0), 0, $z64, 16, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0), 0, $z64, 20, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]$total), 0, $z64, 24, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]$total), 0, $z64, 32, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]$cdSize), 0, $z64, 40, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]$cdOff), 0, $z64, 48, 8)
+
+    $loc = New-Object byte[] 20
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0x07064B50), 0, $loc, 0, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0), 0, $loc, 4, 4)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]($cdOff + $cdSize)), 0, $loc, 8, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]1), 0, $loc, 16, 4)
+
+    $tail = New-Object byte[] (22 + $commentLen)
+    [Array]::Copy($b, $eocd, $tail, 0, $tail.Length)
+    $out = New-Object byte[] ($eocd + $z64.Length + $loc.Length + $tail.Length)
+    [Array]::Copy($b, 0, $out, 0, $eocd)
+    [Array]::Copy($z64, 0, $out, $eocd, $z64.Length)
+    [Array]::Copy($loc, 0, $out, $eocd + $z64.Length, $loc.Length)
+    [Array]::Copy($tail, 0, $out, $eocd + $z64.Length + $loc.Length, $tail.Length)
+    [IO.File]::WriteAllBytes($dest, $out)
+}
+# 合法 7z 起始头 CRC + 越界/变负的 nextOff/nextSize，用于确认先校验再分配内存。
+function New-Malformed7z([string]$dest) {
+    $h = New-Object byte[] 32
+    [Array]::Copy([byte[]](0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4), 0, $h, 0, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]::MaxValue), 0, $h, 12, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint64]::MaxValue), 0, $h, 20, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]0), 0, $h, 28, 4)
+    $crc = Get-Crc32 $h 12 20
+    [Array]::Copy([BitConverter]::GetBytes([uint32]$crc), 0, $h, 8, 4)
+    [IO.File]::WriteAllBytes($dest, $h)
+}
+# 32 MB 里每 8 KB 放一个可信的 ZIP 本地头，末尾再放真 ZIP：用于验证不会为每个伪候选重复扫全文件。
+function New-FakeHeadsWithZip([string]$dest, [byte[]]$archive, [int]$count = 4096, [int]$stride = 8192) {
+    $prefix = New-Object byte[] ($count * $stride)
+    $name = [Text.Encoding]::ASCII.GetBytes('f.txt')
+    for ($i = 0; $i -lt $count; $i++) {
+        $off = $i * $stride
+        [Array]::Copy([byte[]](0x50, 0x4B, 0x03, 0x04), 0, $prefix, $off, 4)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]20), 0, $prefix, $off + 4, 2)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]$name.Length), 0, $prefix, $off + 26, 2)
+        [Array]::Copy($name, 0, $prefix, $off + 30, $name.Length)
+    }
+    $out = New-Object byte[] ($prefix.Length + $archive.Length)
+    [Array]::Copy($prefix, 0, $out, 0, $prefix.Length)
+    [Array]::Copy($archive, 0, $out, $prefix.Length, $archive.Length)
+    [IO.File]::WriteAllBytes($dest, $out)
+    return $prefix.Length
+}
+
 function New-Rar4([string]$path, [string]$name, [byte[]]$content) {
     $nameBytes = [Text.Encoding]::ASCII.GetBytes($name)
     $fileCrc = Get-Crc32 $content 0 $content.Length
@@ -132,6 +199,24 @@ $rar4 = [IO.File]::ReadAllBytes((Join-Path $fix 'normal_rar4.rar'))
 $rar5 = $hasRar ? [IO.File]::ReadAllBytes((Join-Path $fix 'normal_rar5.rar')) : $null
 $emptyRar5 = $hasRar ? [IO.File]::ReadAllBytes((Join-Path $fix 'emptyfile.rar')) : $null
 $pwzip = [IO.File]::ReadAllBytes((Join-Path $fix 'pw.zip'))
+
+# ZIP64 正常字段、畸形 RAR5/7z、RAR5 头加密、大量伪头大文件
+New-Zip64Normal (Join-Path $fix 'normal.zip') (Join-Path $fix 'zip64_normal_fields.zip')
+$zip64 = [IO.File]::ReadAllBytes((Join-Path $fix 'zip64_normal_fields.zip'))
+
+$malRar5 = New-Object byte[] (8 + 10 + 2048)
+[Array]::Copy([byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00), 0, $malRar5, 0, 8)
+for ($i = 0; $i -lt 10; $i++) { $malRar5[8 + $i] = 0xFF }
+[Array]::Copy((New-RandomBytes 2048 501), 0, $malRar5, 18, 2048)
+[IO.File]::WriteAllBytes((Join-Path $fix 'malformed_rar5.bin'), $malRar5)
+New-Malformed7z (Join-Path $fix 'malformed_7z.bin')
+
+$hpRar = Join-Path $fix 'rar5_hp.dat'
+if ($hasRar) {
+    & $Rar a -ma5 -hptestpass -ep1 -r- $hpRar (Join-Path $src 'secret.txt') 2>&1 | Out-Null
+}
+$perfLen = New-FakeHeadsWithZip (Join-Path $fix 'perf_fakeheads.bin') $zip
+$hpLen = $hasRar ? (Get-Item -LiteralPath $hpRar).Length : 0
 
 # 伪装后缀：整体是压缩包，偏移 0
 Copy-Item (Join-Path $fix 'normal.zip') (Join-Path $fix 'renamed.mp4') -Force
@@ -226,6 +311,11 @@ Add-Case '内嵌 测试.mp4' 'ZIP' $p2.Length ($p2.Length + $zip.Length) '' 1
 if ($hasRar) { Add-Case 'embedded_empty.rar5.pdf' 'RAR5' $p7.Length ($p7.Length + $emptyRar5.Length) '' 1 }
 if ($hasRar) { Add-Case 'embedded12.rar5.pdf' 'RAR5' $p9.Length ($p9.Length + $rar5.Length) '' 1 }
 Add-Case 'embedded12.7z.jpg' '7z' $p9.Length ($p9.Length + $seven.Length) '' 1
+Add-Case 'zip64_normal_fields.zip' 'ZIP' 0 $zip64.Length '' 1 5000
+Add-Case 'malformed_rar5.bin' '-' 0 -1 'no-candidate' -1 3000
+Add-Case 'malformed_7z.bin' '-' 0 -1 'damaged' -1 3000
+if ($hasRar) { Add-Case 'rar5_hp.dat' 'RAR5' 0 $hpLen '' 1 3000 }
+Add-Case 'perf_fakeheads.bin' 'ZIP' $perfLen ($perfLen + $zip.Length) '' 1 5000
 Add-Case 'plain.mp4' '-' 0 -1 'no-candidate'
 Add-Case 'plain.pdf' '-' 0 -1 'no-candidate'
 Add-Case 'empty.zip' '-' 0 -1 'no-candidate'
@@ -332,7 +422,11 @@ if ($SmartZipExe) {
     function Invoke-Sz([string]$dir, [string]$file, [string]$report) {
         if (Test-Path $report) { Remove-Item $report -Force }
         $argLine = (@('x', '--notify=off', ('--result=' + $report), $file) | ForEach-Object { Quote-Arg $_ }) -join ' '
-        $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $dir -PassThru -Wait
+        $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $dir -PassThru
+        if (-not $p.WaitForExit(30000)) {
+            try { $p.Kill() } catch {}
+            return -1
+        }
         return $p.ExitCode
     }
     function Get-ArchiveProcesses {
@@ -400,6 +494,11 @@ if ($SmartZipExe) {
     Test-Case 'e2e_embedded_tail10m' (Join-Path $fix 'embedded_tail10m.mp4') 'payload.txt' $payloadText $p8.Length $true
     if ($hasRar) { Test-Case 'e2e_embedded12_rar5' (Join-Path $fix 'embedded12.rar5.pdf') 'payload.txt' $payloadText $p9.Length $true }
     Test-Case 'e2e_embedded12_7z' (Join-Path $fix 'embedded12.7z.jpg') 'payload.txt' $payloadText $p9.Length $true
+    Test-Case 'e2e_zip64_normal' (Join-Path $fix 'zip64_normal_fields.zip') 'payload.txt' $payloadText 0 $true
+    if ($hasRar) { Test-Case 'e2e_rar5_hp' (Join-Path $fix 'rar5_hp.dat') 'secret.txt' 'embedded-secret-ok' 0 $true }
+    Test-Case 'e2e_malformed_rar5' (Join-Path $fix 'malformed_rar5.bin') '' '' -1 $false 'no-candidate'
+    Test-Case 'e2e_malformed_7z' (Join-Path $fix 'malformed_7z.bin') '' '' -1 $false 'damaged'
+    Test-Case 'e2e_perf_fakeheads' (Join-Path $fix 'perf_fakeheads.bin') 'payload.txt' $payloadText $perfLen $true
     if ($hasRar) { Test-Case 'e2e_embedded_rar5' (Join-Path $fix 'embedded.rar5.pdf') 'payload.txt' $payloadText $p3.Length $true }
     if ($hasRar) { Test-Case 'e2e_embedded_empty_rar5' (Join-Path $fix 'embedded_empty.rar5.pdf') 'empty.txt' '' $p7.Length $true }
     Test-Case 'e2e_embedded_7z' (Join-Path $fix 'embedded.7z.jpg') 'payload.txt' $payloadText $p4.Length $true
@@ -421,6 +520,7 @@ if ($SmartZipExe) {
     $savedExe = $exe
     $exe = Join-Path $appNoPw 'SmartZip.exe'
     Test-Case 'e2e_no_password' (Join-Path $fix 'embedded_pw.zip.pdf') '' '' $p6.Length $false 'no-password'
+    if ($hasRar) { Test-Case 'e2e_hp_no_password' (Join-Path $fix 'rar5_hp.dat') '' '' 0 $false 'no-password' }
     $exe = $savedExe
 
     # 所有解压相关用例结束后不能留下本次启动的 7z/7zG/UnRAR/WinRAR
