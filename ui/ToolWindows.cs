@@ -323,6 +323,7 @@ namespace SmartZip.Settings
                 var title = ToolText("解压前预览", 24);
                 title.FontWeight = FontWeights.SemiBold;
                 header.Children.Add(title);
+                summary.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
                 archive.ItemsSource = archives.ToArray();
                 archive.SelectedIndex = 0;
                 archive.Margin = new Thickness(0, 8, 0, 8);
@@ -330,7 +331,7 @@ namespace SmartZip.Settings
                 header.Children.Add(archive);
                 header.Children.Add(summary);
                 detail.Margin = new Thickness(0, 4, 0, 10);
-                detail.Foreground = ToolBrush("Muted");
+                detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 header.Children.Add(detail);
 
                 view.ItemsSource = new[] { "预计解压结构", "包内目录", "上次实际结果" };
@@ -362,6 +363,9 @@ namespace SmartZip.Settings
                 clearChecked = ToolButton("清除选择", () => SetAllChecks(false));
                 extractChecked = ToolButton("解压选中", ExtractChecked, true);
                 extractChecked.IsEnabled = false;
+                selectAll.Margin = new Thickness(0);
+                clearChecked.Margin = new Thickness(6, 0, 0, 0);
+                extractChecked.Margin = new Thickness(6, 0, 0, 0);
                 var batchBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
                 batchBar.Children.Add(selectAll);
                 batchBar.Children.Add(clearChecked);
@@ -385,10 +389,13 @@ namespace SmartZip.Settings
                 previewInner = ToolButton("预览内层", () => SendExpand(selectedNode));
                 openFile = ToolButton("直接打开", () => SendFile("open-file", selectedNode));
                 extractFile.IsEnabled = previewInner.IsEnabled = openFile.IsEnabled = false;
+                extractFile.SetResourceReference(Control.ForegroundProperty, "Ink");
+                previewInner.SetResourceReference(Control.ForegroundProperty, "Ink");
+                openFile.SetResourceReference(Control.ForegroundProperty, "Ink");
                 var actions = ToolActions(extract, ToolButton("关闭", Window.Close));
                 var fileActions = ToolActions(extractFile, previewInner, openFile);
                 var fileBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-                fileStatus.Foreground = ToolBrush("Muted");
+                fileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 fileStatus.VerticalAlignment = VerticalAlignment.Center;
                 fileStatus.Text = "单击文件后可单独解压或直接打开";
                 DockPanel.SetDock(fileActions, Dock.Right);
@@ -396,7 +403,7 @@ namespace SmartZip.Settings
                 fileBar.Children.Add(fileStatus);
                 DockPanel.SetDock(fileBar, Dock.Top);
                 var probeRow = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-                probeText.Foreground = ToolBrush("Muted");
+                probeText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 AutomationProperties.SetAutomationId(probeText, "PreviewProbeStatus");
                 probeBar.Foreground = ToolBrush("Accent");
                 probeBar.Background = ToolBrush("Line");
@@ -405,7 +412,7 @@ namespace SmartZip.Settings
                 probeRow.Children.Add(probeBar);
                 DockPanel.SetDock(probeRow, Dock.Top);
                 var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-                hint.Foreground = ToolBrush("Muted");
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 hint.Margin = new Thickness(0, 0, 0, 8);
                 DockPanel.SetDock(hint, Dock.Top);
                 footer.Children.Add(hint);
@@ -419,6 +426,7 @@ namespace SmartZip.Settings
 
                 tree.Background = ToolBrush("Surface");
                 tree.BorderBrush = ToolBrush("Line");
+                tree.SetResourceReference(Control.ForegroundProperty, "Ink");
                 AutomationProperties.SetName(tree, "压缩包目录");
                 layout.Children.Add(tree);
                 Window.Content = layout;

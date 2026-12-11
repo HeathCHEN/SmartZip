@@ -45,6 +45,7 @@ class ArchivePreview
             this.deferred := []
             this.probeSerial := 0
             this.probeActive := false
+            this.userChoseView := false
             this.Load()
             this.StartProbe()
             loop
@@ -96,6 +97,7 @@ class ArchivePreview
                 this.StartProbe()
             case "view":
                 this.viewMode := Integer(args[2])
+                this.userChoseView := true
                 this.AbortProbe()
                 this.deferred := []
                 this.ShowTree()
@@ -175,6 +177,14 @@ class ArchivePreview
             this.fileHash := PreviewFileHash(this.path)
             this.lastResult := this.ReadActualResult(this.fileHash)
         }
+        ; 有上次实际结果时默认打开该视图；用户手动切换后同一窗口内不再拉回。
+        if !this.userChoseView
+        {
+            if this.lastResult
+                this.viewMode := 3
+            else if this.viewMode = 3
+                this.viewMode := 1
+        }
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -243,7 +253,7 @@ class ArchivePreview
             }
             if this.polyglot
                 this.hint := "这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。" (this.hint ? " " this.hint : "")
-            if !this.output
+            if !this.output && this.viewMode != 3
                 this.viewMode := 2
             this.ShowTree()
             this.canView := true
@@ -253,7 +263,8 @@ class ArchivePreview
             if this.source
             {
                 this.hint := "无法计算预计解压结构：" err.Message
-                this.viewMode := 2
+                if this.viewMode != 3
+                    this.viewMode := 2
                 this.canView := true
                 this.ShowTree()
             }
@@ -264,8 +275,13 @@ class ArchivePreview
             }
         }
         finally
-            this.connection.Send("state", this.summary, this.detail, this.hint,
-                this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        {
+            ; 默认打开「上次实际结果」时，ShowTree() 已发送结果视图的 state；
+            ; 不能再用预计结构的 hint 覆盖它。
+            if !(this.viewMode = 3 && this.canView)
+                this.connection.Send("state", this.summary, this.detail, this.hint,
+                    this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        }
     }
 
     Extract()
