@@ -7,7 +7,7 @@ class ArchivePreview
     maxProbeTotal := 80
     maxNested := 30
     maxEmbeddedProbes := 12
-    maxProbeBytes := 209715200
+    maxProbeBytes := 10737418240
 
     __New(zip)
     {
@@ -41,6 +41,12 @@ class ArchivePreview
         this.historyEvidenceTime := ""
         this.historyEvidenceStale := false
         this.historyEvidenceNote := ""
+        ; 内藏候选未检查的具体对象与原因；状态栏据此写出文件名/体积，不只给计数。
+        this.embeddedSkipDetails := []
+        this.probeProgressLabel := ""
+        this.probeProgressTick := 0
+        this.probeActivityTick := 0
+        this.probeDiskSkipped := 0
     }
 
     Show()
@@ -195,6 +201,11 @@ class ArchivePreview
         this.historyEvidenceTime := ""
         this.historyEvidenceStale := false
         this.historyEvidenceNote := ""
+        this.embeddedSkipDetails := []
+        this.probeProgressLabel := ""
+        this.probeProgressTick := 0
+        this.probeActivityTick := 0
+        this.probeDiskSkipped := 0
         this.fileHash := ""
         this.lastResult := ""
         this.polyglot := false
@@ -437,6 +448,11 @@ class ArchivePreview
         this.historyEvidenceTime := ""
         this.historyEvidenceStale := false
         this.historyEvidenceNote := ""
+        this.embeddedSkipDetails := []
+        this.probeProgressLabel := ""
+        this.probeProgressTick := 0
+        this.probeActivityTick := 0
+        this.probeDiskSkipped := 0
         this.nestedCount := 0
         ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
         ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
@@ -466,6 +482,21 @@ class ArchivePreview
         }
         if candidates.Length >= this.maxProbeCandidates
             this.probeTruncated := true
+        ; 目录能读但条目本身加密时，也要给密码入口；否则这些候选只会被静默跳过。
+        for node in candidates
+        {
+            if this.IsEmbeddedShape(node) && node.HasOwnProp("encrypted") && node.encrypted
+            {
+                this.canUnlock := true
+                break
+            }
+        }
+        if this.canUnlock && !this.statusOnly
+        {
+            if !InStr(this.hint, "密码")
+                this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
+            try this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        }
         this.stage1 := [], this.stage2Initial := []
         for node in candidates
         {
@@ -500,6 +531,68 @@ class ArchivePreview
         }
         this.ProbeLog("embedded " state " " text)
         this.TrySend("embedded", state, text)
+    }
+
+    ; 记录本次内藏探测里「哪个候选因为什么没检查」；同名同原因只记一次。
+    NoteEmbeddedSkip(kind, node, detail := "")
+    {
+        name := node.HasOwnProp("name") ? node.name : ""
+        if name = ""
+            name := "候选"
+        for item in this.embeddedSkipDetails
+            if item.kind = kind && item.name = name
+                return
+        this.embeddedSkipDetails.Push({ kind: kind, name: name
+            , size: node.HasOwnProp("bytes") ? node.bytes : 0, detail: detail })
+    }
+
+    HasEncryptedSkip()
+    {
+        for item in this.embeddedSkipDetails
+            if item.kind = "encrypted" || item.kind = "locked"
+                return true
+        return false
+    }
+
+    EmbeddedSkipReason(item)
+    {
+        switch item.kind
+        {
+            case "size":
+                return "超过 " this.zip.SizeText(this.ProbeByteLimit()) " 探测上限，未检查"
+            case "encrypted":
+                return "已加密，未检查"
+            case "locked":
+                return "内藏包需要密码，未检查"
+            case "budget":
+                return "超出本次检查预算（最多 " this.maxEmbeddedProbes " 个），未检查"
+            case "limit":
+                return "达到嵌套上限（" this.maxNested " 个），未检查"
+            case "damaged":
+                return "结构损坏，未确认是否含内藏"
+            case "unreadable":
+                return "无法解出或读取，未能确认"
+            case "disk":
+                return item.detail != "" ? item.detail : "临时盘空间不足，未检查"
+        }
+        return item.detail != "" ? item.detail "，未检查" : "未检查"
+    }
+
+    ; 状态栏的「原因 + 对象」文字：最多列 3 个具体候选，其余只给数量，避免状态栏无限变长。
+    EmbeddedSkipText()
+    {
+        text := ""
+        for index, item in this.embeddedSkipDetails
+        {
+            if index > 3
+            {
+                text .= "；另有 " (this.embeddedSkipDetails.Length - 3) " 个候选未检查"
+                break
+            }
+            size := item.size > 0 ? " " this.zip.SizeText(item.size) : ""
+            text .= (text ? "；" : "") item.name size "，" this.EmbeddedSkipReason(item)
+        }
+        return text
     }
 
     EmbeddedDisabledText()
@@ -539,7 +632,7 @@ class ArchivePreview
         incomplete := false
         if this.probeEmbeddedSizeSkipped
         {
-            caveats.Push(this.probeEmbeddedSizeSkipped " 个候选因超过 " this.zip.SizeText(this.maxProbeBytes) " 大小限制未检查")
+            caveats.Push(this.probeEmbeddedSizeSkipped " 个候选因超过 " this.zip.SizeText(this.ProbeByteLimit()) " 大小限制未检查")
             incomplete := true
         }
         if this.probeEmbeddedBudgetSkipped
@@ -579,6 +672,16 @@ class ArchivePreview
         }
         ; 大体积载体当前无法低成本重新列目录，但指纹匹配的上次实际结果已确认内藏层级：
         ; 树里补了来自历史结果的目录骨架，状态必须说明来源和本次没做的原因。
+        if this.probeEmbeddedFound > 0
+            state := "found"
+        else
+            state := "none"
+        if this.HasEncryptedSkip()
+        {
+            this.canUnlock := true
+            if !InStr(this.hint, "密码")
+                this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
+        }
         if this.historyEvidenceUsed
         {
             text := this.HistoryEvidenceText()
@@ -587,22 +690,31 @@ class ArchivePreview
             this.EmbeddedStatus("history", text)
             return
         }
+        ; 优先用「对象 + 原因」；只有拿不到具体候选时才退回计数文案。
+        skipText := this.EmbeddedSkipText()
+        if skipText = "" && caveats.Length
+        {
+            detail := ""
+            for i, item in caveats
+                detail .= (i > 1 ? "；" : "") item
+            skipText := detail
+        }
         if this.probeEmbeddedFound > 0
         {
-            state := "found"
             text := "发现 " this.probeEmbeddedFound " 个内藏压缩包"
+            if skipText != ""
+                text .= "；另有 " skipText
         }
+        else if skipText != ""
+            text := "本次未发现可展开的内藏压缩包；" skipText
         else
+            text := "未发现内藏压缩包"
+        if this.HasEncryptedSkip()
         {
-            state := "none"
-            text := incomplete ? "本次未发现可展开的内藏压缩包" : "未发现内藏压缩包"
+            if this.probeEmbeddedFound = 0
+                text .= "；输入密码后可探测"
         }
-        detail := ""
-        for i, item in caveats
-            detail .= (i > 1 ? "；" : "") item
-        if detail != ""
-            text .= "；另有 " detail
-        if this.probeEmbeddedFound = 0 && incomplete
+        else if this.probeEmbeddedFound = 0 && skipText != ""
             text .= "，无法确认是否含内藏"
         this.EmbeddedStatus(state, text)
     }
@@ -642,8 +754,8 @@ class ArchivePreview
         this.historyEvidenceCarrier := node.name
         this.historyEvidenceSizeText := node.HasOwnProp("bytes") ? this.zip.SizeText(node.bytes) : ""
         this.historyEvidenceReason := reason != "" ? reason
-            : (node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
-                ? this.historyEvidenceSizeText " 超过 " this.zip.SizeText(this.maxProbeBytes) " 预览上限" : "")
+            : (node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
+                ? this.historyEvidenceSizeText " 超过 " this.zip.SizeText(this.ProbeByteLimit()) " 预览上限" : "")
         this.historyEvidenceTime := this.lastResult.time
         this.historyEvidenceStale := this.lastResult.stale
         this.historyEvidenceNote := "树中 " node.name " 的内藏层级来自 " this.lastResult.time
@@ -679,7 +791,7 @@ class ArchivePreview
         {
             if node.folder
                 continue
-            if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes && this.IsEmbeddedShape(node)
+            if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit() && this.IsEmbeddedShape(node)
                 carriers.Push(node)
         }
         for node in carriers
@@ -734,6 +846,36 @@ class ArchivePreview
         this.ProbeLog("progress sent")
     }
 
+    ; 大文件探测的真实进度：有总量时报已处理字节，没有总量时只报活动状态。
+    SetProbePhase(label, node)
+    {
+        this.probeProgressLabel := label "：" (node.HasOwnProp("name") ? node.name : "候选")
+        this.probeProgressTick := 0
+        this.probeActivityTick := 0
+    }
+
+    ProbeBytes(done, total)
+    {
+        label := this.probeProgressLabel
+        if label = ""
+            return
+        now := A_TickCount
+        if total > 0
+        {
+            if done < total && now - this.probeProgressTick < 120
+                return
+            this.probeProgressTick := now
+            try this.connection.Send("progress", label, String(Min(done, total)), String(total), "0", "bytes")
+        }
+        else
+        {
+            if now - this.probeActivityTick < 400
+                return
+            this.probeActivityTick := now
+            try this.connection.Send("progress", label, "0", "0", "0", "activity")
+        }
+    }
+
     ProbeLog(text)
     {
         if EnvGet("SMARTZIP_PREVIEW_DEBUG") != "1"
@@ -774,6 +916,7 @@ class ArchivePreview
             : this.IsArchiveNode(node) ? "正在展开嵌套压缩包"
             : this.IsEmbeddedCandidate(node) ? "正在识别内藏压缩包" : "正在检查候选文件"
         this.SendProgress(label "：" node.name, this.probeIndex - 1, this.probeNodes.Length, false)
+        this.SetProbePhase(label, node)
         ; 测试用慢速档：只由环境变量启用，方便截取阶段提示；生产默认不等待。
         delay := EnvGet("SMARTZIP_PREVIEW_STEP_DELAY")
         if (delay != "" && Integer(delay) > 0)
@@ -784,6 +927,9 @@ class ArchivePreview
         if depth > 4 || this.nestedCount >= this.maxNested
         {
             this.probeLimit++
+            ; 无论候选是内藏形状还是普通嵌套包，只要因上限没检查就写明对象。
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("limit", node)
             ; 只有本来会走内藏检查的候选才计入内藏未检查，避免把后缀/嵌套阶段的上限算进来。
             if this.embeddedAuto && !isSuffix && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
                 this.probeEmbeddedLimitSkipped++
@@ -798,7 +944,10 @@ class ArchivePreview
         else if this.IsEmbeddedCandidate(node)
             expanded := this.TryEmbeddedExpand(node)
         else if this.embeddedAuto && this.IsEmbeddedShape(node)
+        {
             this.probeEmbeddedBudgetSkipped++
+            this.NoteEmbeddedSkip("budget", node)
+        }
         if this.probeAbort || this.probeSerial != this.probeStepSerial
         {
             this.DiscardProbeTempDirs(tempStart)
@@ -868,6 +1017,8 @@ class ArchivePreview
             parts.Push(this.probeDamaged " 个候选结构损坏")
         if this.probeLimit
             parts.Push("达到嵌套上限 " this.maxNested " 个")
+        if this.probeDiskSkipped
+            parts.Push("临时盘空间不足，跳过 " this.probeDiskSkipped " 个")
         if this.probeTruncated
             parts.Push("仅检查前 " this.maxProbeCandidates " 个候选")
         detail := parts.Length ? parts[1] : "未发现可继续展开的嵌套或内藏压缩包"
@@ -985,9 +1136,42 @@ class ArchivePreview
         return alias
     }
 
-    MaterializeProbeEntry(srcArchive, entryPath)
+    ; 解出候选还要在 TEMP 写一份临时文件；按候选大小加 256 MB 余量核对磁盘预算。
+    ProbeExtractBudgetBytes(node)
+    {
+        if !node.HasOwnProp("bytes") || node.bytes <= 0
+            return 0
+        return node.bytes + 268435456
+    }
+
+    ; 只按 1 MB 分块读写，内存占用不随文件增大；但解出/切片会写入 TEMP，
+    ; 空间不足时直接停下并在状态里写明对象、体积和剩余空间，避免写满磁盘。
+    ProbeDiskBudget(bytes, node, label)
+    {
+        if bytes <= 0
+            return true
+        try freeMB := DriveGetSpaceFree(A_Temp)
+        catch
+            return true
+        ; 测试用：用环境变量模拟小容量临时盘，验证空间不足时的状态文案。
+        overrideMB := EnvGet("SMARTZIP_PREVIEW_DISK_FREE_MB")
+        if (overrideMB != "")
+            freeMB := Integer(overrideMB)
+        neededMB := Ceil(bytes / 1048576) + 256
+        if freeMB >= neededMB
+            return true
+        this.probeDiskSkipped++
+        if IsObject(node) && this.embeddedAuto && this.IsEmbeddedShape(node)
+            this.NoteEmbeddedSkip("disk", node, label "需要约 " this.zip.SizeText(bytes)
+                " 临时空间，临时盘只剩 " this.zip.SizeText(freeMB * 1048576))
+        return false
+    }
+
+    MaterializeProbeEntry(srcArchive, entryPath, timeout := 15, budgetBytes := 0, node := "")
     {
         if entryPath = ""
+            return ""
+        if budgetBytes > 0 && !this.ProbeDiskBudget(budgetBytes, node, "解出候选")
             return ""
         meta := this.PolyglotEntry(srcArchive, entryPath)
         if meta && (meta.encrypted || meta.method != 0) && this.password = ""
@@ -995,7 +1179,8 @@ class ArchivePreview
             this.NotePassword()
             return ""
         }
-        try return this.ExtractNestedArchive(srcArchive, entryPath, 15, ObjBindMethod(this, "ProbeCancelled"))
+        try return this.ExtractNestedArchive(srcArchive, entryPath, timeout, ObjBindMethod(this, "ProbeCancelled"),
+            ObjBindMethod(this, "ProbeBytes"))
         catch
             return ""
     }
@@ -1005,14 +1190,18 @@ class ArchivePreview
         rule := this.SuffixRuleFor(node)
         if !rule
             return ""
-        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
         {
             this.probeSkipBig++
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("size", node)
             return ""
         }
         if this.nestedCount >= this.maxNested
         {
             this.probeLimit++
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("limit", node)
             return ""
         }
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
@@ -1020,12 +1209,14 @@ class ArchivePreview
         {
             this.nestedCount++
             this.ProbeLog("suffix materialize " node.path)
-            materialized := this.MaterializeProbeEntry(srcArchive, node.path)
+            this.SetProbePhase("正在解出嵌套候选", node)
+            materialized := this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
             this.ProbeLog("suffix materialized " materialized)
             if !materialized || this.ProbeCancelled()
                 return ""
             alias := this.CreateProbeAlias(materialized, rule.target)
             this.ProbeLog("suffix alias " alias)
+            this.SetProbePhase("正在读取内层目录", node)
             listing := this.ReadListingFor(alias, this.password, "", false, ObjBindMethod(this, "ProbeCancelled"))
             this.ProbeLog("suffix listed readable=" (listing ? listing.readable : "none"))
             if this.ProbeCancelled()
@@ -1056,25 +1247,36 @@ class ArchivePreview
         if this.nestedCount >= this.maxNested
         {
             this.probeLimit++
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("limit", node)
             return ""
         }
-        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
         {
             this.probeSkipBig++
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("size", node)
             return ""
         }
         if node.HasOwnProp("encrypted") && node.encrypted && this.password = ""
         {
             this.NotePassword()
+            if this.embeddedAuto && this.IsEmbeddedShape(node)
+                this.NoteEmbeddedSkip("encrypted", node)
             return ""
         }
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        if !this.ProbeDiskBudget(this.ProbeExtractBudgetBytes(node), node, "解出嵌套候选")
+            return ""
         this.nestedCount++
         try
         {
-            inner := this.ExtractNestedArchive(srcArchive, node.path, 15, ObjBindMethod(this, "ProbeCancelled"))
+            this.SetProbePhase("正在解出嵌套压缩包", node)
+            inner := this.ExtractNestedArchive(srcArchive, node.path, this.ProbeExtractTimeout(node), ObjBindMethod(this, "ProbeCancelled"),
+                ObjBindMethod(this, "ProbeBytes"))
             if this.ProbeCancelled()
                 return ""
+            this.SetProbePhase("正在读取内层目录", node)
             listing := this.ReadListingFor(inner, this.password, "", false, ObjBindMethod(this, "ProbeCancelled"))
             if this.ProbeCancelled()
                 return ""
@@ -1103,12 +1305,14 @@ class ArchivePreview
         {
             this.probeLimit++
             this.probeEmbeddedLimitSkipped++
+            this.NoteEmbeddedSkip("limit", node)
             return ""
         }
-        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
         {
             this.probeSkipBig++
             this.probeEmbeddedSizeSkipped++
+            this.NoteEmbeddedSkip("size", node)
             ; 体积限制阻止重新解出时，若指纹匹配的上次实际结果已确认内藏层级，补目录骨架。
             evidence := this.HistoryEvidenceFor(node)
             if evidence
@@ -1119,6 +1323,7 @@ class ArchivePreview
         {
             this.NotePassword()
             this.probeEmbeddedPasswordSkipped++
+            this.NoteEmbeddedSkip("encrypted", node)
             evidence := this.HistoryEvidenceFor(node, "候选加密未检查")
             if evidence
                 return evidence
@@ -1127,23 +1332,35 @@ class ArchivePreview
         this.embeddedProbes++
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
         cancel := ObjBindMethod(this, "ProbeCancelled")
+        progress := ObjBindMethod(this, "ProbeBytes")
         try
         {
             this.nestedCount++
             beforeBlocked := this.probePasswordBlocked
-            materialized := this.MaterializeProbeEntry(srcArchive, node.path)
+            beforeDisk := this.probeDiskSkipped
+            this.SetProbePhase("正在解出内藏候选", node)
+            materialized := this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
             if !materialized || this.ProbeCancelled()
             {
                 if !this.ProbeCancelled()
                 {
+                    if this.probeDiskSkipped > beforeDisk
+                        return ""
                     if this.probePasswordBlocked > beforeBlocked
+                    {
                         this.probeEmbeddedPasswordSkipped++
+                        this.NoteEmbeddedSkip("encrypted", node)
+                    }
                     else
+                    {
                         this.probeEmbeddedUnreadable++
+                        this.NoteEmbeddedSkip("unreadable", node)
+                    }
                 }
                 return ""
             }
-            probe := EmbeddedArchive.Probe(materialized, cancel)
+            this.SetProbePhase("正在扫描内藏签名", node)
+            probe := EmbeddedArchive.Probe(materialized, cancel, progress)
             if this.ProbeCancelled() || (probe.HasOwnProp("cancelled") && probe.cancelled)
                 return ""
             if !probe.found
@@ -1152,9 +1369,13 @@ class ArchivePreview
                 {
                     this.probeDamaged++
                     this.probeEmbeddedDamagedSkipped++
+                    this.NoteEmbeddedSkip("damaged", node)
                 }
                 else if probe.failure = "error"
+                {
                     this.probeEmbeddedUnreadable++
+                    this.NoteEmbeddedSkip("unreadable", node)
+                }
                 return ""
             }
             ; 命中数按实际探测结果统计，包含随后因密码/结构无法展开的包。
@@ -1163,34 +1384,47 @@ class ArchivePreview
             if !endKnown
             {
                 this.NotePassword("内藏压缩包使用了加密头，预览无法确认结束位置。")
+                this.NoteEmbeddedSkip("locked", node, "内藏包使用了加密头")
                 return ""
             }
             scanPath := materialized
             size := FileGetSize(materialized)
             if probe.offset > 0 || probe.end < size
             {
+                if !this.ProbeDiskBudget(probe.end - probe.offset + 268435456, node, "复制内藏切片")
+                    return ""
                 dir := this.NewProbeTempDir("embedded")
                 scanPath := RTrim(dir, "\") "\slice." probe.ext
-                if !EmbeddedArchive.Slice(materialized, probe.offset, probe.end, scanPath, cancel)
+                this.SetProbePhase("正在复制内藏切片", node)
+                if !EmbeddedArchive.Slice(materialized, probe.offset, probe.end, scanPath, cancel, progress)
                 {
                     try FileDelete(scanPath)
                     if this.ProbeCancelled()
                         return ""
                     this.probeDamaged++
                     this.probeEmbeddedDamagedSkipped++
+                    this.NoteEmbeddedSkip("damaged", node)
                     return ""
                 }
             }
             ext := RegExMatch(scanPath, "\.([^./\\]+)$", &m) ? StrLower(m[1]) : ""
             if probe.ext != "" && ext != StrLower(probe.ext)
                 scanPath := this.CreateProbeAlias(scanPath, probe.ext)
+            this.SetProbePhase("正在读取内藏目录", node)
             listing := this.ReadListingFor(scanPath, this.password, "", false, cancel)
             if this.ProbeCancelled()
                 return ""
             if listing && listing.HasOwnProp("locked") && listing.locked
+            {
                 this.NotePassword()
+                this.NoteEmbeddedSkip("locked", node)
+            }
             if !listing || !listing.readable || listing.locked
+            {
+                if !(listing && listing.HasOwnProp("locked") && listing.locked)
+                    this.NoteEmbeddedSkip("unreadable", node)
                 return ""
+            }
             expanded := this.BuildExpandedNode(node, listing, scanPath, cancel)
             if expanded
                 this.probeEmbeddedOK++
@@ -1505,6 +1739,13 @@ class ArchivePreview
         return this.zip.IsArchiveExt(ext)
     }
 
+    ; 测试用：允许用环境变量模拟更小的探测上限，验证超限文案；生产不设置时用 10 GB。
+    ProbeByteLimit()
+    {
+        override := EnvGet("SMARTZIP_PREVIEW_MAX_PROBE_BYTES")
+        return (override != "") ? Integer(override) : this.maxProbeBytes
+    }
+
     ; 内藏探测需要先把条目解到临时目录，代价高；只对不像纯文本、体积够大、
     ; 且总量受控的候选尝试，避免普通压缩包里的每个小文件都被扫描。
     IsEmbeddedCandidate(node)
@@ -1542,7 +1783,7 @@ class ArchivePreview
             . (this.renames.Length > 3 ? "；等 " this.renames.Length " 项" : "")
     }
 
-    Run7zWithTimeout(cmd, seconds, cancel := 0)
+    Run7zWithTimeout(cmd, seconds, cancel := 0, progress := 0)
     {
         pid := 0
         try Run(cmd, , "Hide", &pid)
@@ -1558,6 +1799,9 @@ class ArchivePreview
                 try ProcessClose(pid)
                 throw Error("预览已取消。")
             }
+            ; 7-Zip 不提供总字节进度；这里只报活动状态，不伪造百分比。
+            if IsObject(progress)
+                progress.Call(0, 0)
             if A_TickCount > deadline
             {
                 try ProcessClose(pid)
@@ -1567,7 +1811,17 @@ class ArchivePreview
         }
     }
 
-    ExtractNestedArchive(archivePath, entryPath, timeout := 15, cancel := 0)
+    ; 10 GB 上限下，解出/解密大候选需要的时间远超原来的 15 秒；按体积放宽，
+    ; 但仍保留上限，避免异常候选无限占用预览进程。
+    ProbeExtractTimeout(node)
+    {
+        size := node.HasOwnProp("bytes") ? node.bytes : 0
+        if size <= 0
+            return 15
+        return Max(15, Min(900, Ceil(size / (64 * 1048576))))
+    }
+
+    ExtractNestedArchive(archivePath, entryPath, timeout := 15, cancel := 0, progress := 0)
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
@@ -1575,14 +1829,14 @@ class ArchivePreview
         this.previewTempDirs.Push(tempDir)
         meta := this.PolyglotEntry(archivePath, entryPath)
         if meta
-            return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta, cancel)
+            return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta, cancel, progress)
         cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(tempDir)
         if this.zip.codePage
             cmd .= this.zip.codePage
         if this.password != ""
             cmd .= " -p" this.QuoteArg(this.password)
         cmd .= " -- " this.QuoteArg(archivePath) " " this.QuoteArg(entryPath)
-        this.Run7zWithTimeout(cmd, timeout, cancel)
+        this.Run7zWithTimeout(cmd, timeout, cancel, progress)
         nested := RTrim(tempDir, "\") "\" entryName
         if !FileExist(nested)
             throw Error("未能解出嵌套压缩包（可能不是压缩包或文件过大）。")
@@ -2201,15 +2455,15 @@ class ArchivePreview
         return entries.Has(entryPath) ? entries[entryPath] : ""
     }
 
-    ExtractPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0)
+    ExtractPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0, progress := 0)
     {
         this.EnsureDir(outDir, "临时文件夹")
         if meta.encrypted || meta.method != 0
-            return this.ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel)
-        return this.CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel)
+            return this.ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel, progress)
+        return this.CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel, progress)
     }
 
-    CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0)
+    CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0, progress := 0)
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         if !entryName
@@ -2242,6 +2496,8 @@ class ArchivePreview
                 output.RawWrite(buf, read)
                 crc := DllCall("ntdll\RtlComputeCrc32", "UInt", crc, "Ptr", buf, "UInt", read, "UInt")
                 remaining -= read
+                if IsObject(progress)
+                    progress.Call(meta.compressed - remaining, meta.compressed)
             }
         }
         finally
@@ -2259,7 +2515,7 @@ class ArchivePreview
         return target
     }
 
-    ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel := 0)
+    ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel := 0, progress := 0)
     {
         if !this.zip.winrarExe
             throw Error("这个复合压缩包需要 WinRAR 才能取出文件；请改用「智能解压」。")
@@ -2283,6 +2539,8 @@ class ArchivePreview
                 try ProcessClose(pid)
                 throw Error("预览已取消。")
             }
+            if IsObject(progress)
+                progress.Call(0, 0)
             if A_TickCount > deadline
             {
                 try ProcessClose(pid)

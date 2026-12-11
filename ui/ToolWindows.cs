@@ -379,7 +379,7 @@ namespace SmartZip.Settings
 
                 unlock = ToolButton("输入密码预览", () =>
                 {
-                    string password = ShowPasswordPrompt("SmartZip - 输入密码", "请输入压缩包密码以查看目录。", Window);
+                    string password = ShowPasswordPrompt("SmartZip - 输入密码", "请输入压缩包密码以查看目录；输入后会重新探测内藏压缩包。", Window);
                     if (password != null)
                     {
                         StartLoading();
@@ -621,6 +621,40 @@ namespace SmartZip.Settings
                 send(new[] { "extract" });
             }
 
+            private static string FormatBytes(long bytes)
+            {
+                if (bytes >= 1073741824L)
+                    return (bytes / 1073741824.0).ToString("0.0") + " GB";
+                if (bytes >= 1048576L)
+                    return (bytes / 1048576.0).ToString("0.0") + " MB";
+                if (bytes >= 1024L)
+                    return (bytes / 1024.0).ToString("0.0") + " KB";
+                return bytes + " 字节";
+            }
+
+            // 只显示探测自己报告的真实字节/处理量；没有总量时只写活动状态，不伪造百分比。
+            private void ShowProbeProgress(string[] fields)
+            {
+                if (fields.Length < 6)
+                    return;
+                long done, total;
+                long.TryParse(fields[2], out done);
+                long.TryParse(fields[3], out total);
+                string text;
+                if (fields[5] == "bytes" && total > 0)
+                {
+                    long current = Math.Max(0, Math.Min(done, total));
+                    int percent = (int)(current * 100 / total);
+                    text = fields[1] + "：" + FormatBytes(current) + " / " + FormatBytes(total) + "（" + percent + "%）";
+                }
+                else if (fields[5] == "activity")
+                    text = fields[1] + "…（进行中）";
+                else
+                    return;
+                embeddedStatus.Text = text;
+                embeddedStatus.ToolTip = text;
+            }
+
             internal void Receive(string[] fields)
             {
                 switch (fields[0])
@@ -662,6 +696,9 @@ namespace SmartZip.Settings
                             embeddedStatus.Text = fields[2];
                             embeddedStatus.ToolTip = fields[2];
                         }
+                        break;
+                    case "progress":
+                        ShowProbeProgress(fields);
                         break;
                     case "status":
                         if (loading)

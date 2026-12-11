@@ -28,7 +28,9 @@ class EmbeddedArchive
     ;   failure    = "none" | "no-candidate" | "damaged" | "cancelled"（缺密码在解压阶段补充）；
     ;   encrypted  = 是否识别到通过校验的 RAR5 加密头；
     ;   cancelled  = 扫描/切片是否被取消回调中断。
-    static Probe(path, cancel := 0)
+    ; progress 为可选回调 progress(doneBytes, totalBytes)，每个扫描块报告一次真实已读字节；
+    ; 不传时行为与旧版完全一致。
+    static Probe(path, cancel := 0, progress := 0)
     {
         result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0
             , failure: "no-candidate", encrypted: false, cancelled: false, endKnown: true, error: "" }
@@ -70,6 +72,8 @@ class EmbeddedArchive
                 if (chunk.len < 8)
                     break
                 this.CollectCandidates(chunk.buf, chunk.len, base, candidates)
+                if IsObject(progress)
+                    progress.Call(Min(base + chunk.len, size), size)
                 if (candidates.Length >= this.MaxCandidates)
                     break
                 base += this.ChunkSize
@@ -260,7 +264,8 @@ class EmbeddedArchive
 
     ; 把 [offset, end) 复制到 dest，供现有 7-Zip 流程按普通压缩包读取。
     ; cancel 是可选的取消回调，每 1 MB 检查一次，取消时返回 false 且不留下半个切片。
-    static Slice(path, offset, end, dest, cancel := 0)
+    ; progress 为可选回调 progress(doneBytes, totalBytes)，用于显示真实复制字节。
+    static Slice(path, offset, end, dest, cancel := 0, progress := 0)
     {
         this.LastSliceError := ""
         try size := FileGetSize(path)
@@ -310,6 +315,8 @@ class EmbeddedArchive
                 }
                 dst.RawWrite(buf, got)
                 remaining -= got
+                if IsObject(progress)
+                    progress.Call(end - offset - remaining, end - offset)
             }
             return true
         }
