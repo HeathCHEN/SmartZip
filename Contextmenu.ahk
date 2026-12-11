@@ -42,6 +42,12 @@ for i in StrSplit(temp, "`n", "`r")
     ;结尾反斜杠（例如盘符根目录 C:）会转义后面的引号，先加倍再包引号。
     args .= ' "' RegExReplace(i, '\\+$', '$0$0') '"'
 }
+; 把单调时钟起点交给 SmartZip 子进程，任务日志可显示“启动与交接”耗时；
+; QPC 在同一台机器本次启动内跨进程有效，旧版 SmartZip 不认识 --sz- 前缀会拒绝，
+; 但发布包始终同版本复制，不会出现新旧混用。
+DllCall("QueryPerformanceCounter", "Int64*", &startTicks := 0)
+if startTicks
+    args .= " --sz-start=" startTicks
 
 GetSelectedPaths()
 {

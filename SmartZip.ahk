@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.12.0
 ;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 54
-MainVersion := "4.12.12-candidate8"
+buildVersion := 55
+MainVersion := "4.12.12-candidate9"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 18:00:00"
+buileTime := "2026/12/11 12:16:52"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -121,6 +121,8 @@ class SmartZip
         this.childReportPath := ""
         this.defaultDirOverride := ""
         this.queuedTaskId := ""
+        ;右键菜单/父进程传进来的单调时钟起点（QPC），只在同一台机器本次启动内有效
+        this.handoffStart := 0
         i := argsArr.Length
         while i >= 1
         {
@@ -135,6 +137,8 @@ class SmartZip
                 this.defaultDirOverride := SubStr(v, 18), argsArr.RemoveAt(i)
             else if v ~= "^--sz-task=[0-9A-Fa-f-]{36}$"
                 this.queuedTaskId := SubStr(v, 11), argsArr.RemoveAt(i)
+            else if RegExMatch(v, "^--sz-start=(\d{1,19})$", &handoff)
+                this.handoffStart := Integer(handoff[1]), argsArr.RemoveAt(i)
             else if RegExMatch(v, "^--sz-code-page=(\d+)$", &page)
                 this.codePage := " -mcp=" page[1], argsArr.RemoveAt(i)
             i--
@@ -225,6 +229,10 @@ class SmartZip
         this.archiveCopyDecision := ""
         this.logMax := Max(1, Integer(ini.logMax || 100))
         this.exitCode := -1
+        this.timeline := []
+        this.stageStack := []
+        this.stageSeq := 0
+        this.taskFinishing := false
 
         this.settingsLoaded := false
         this.outputs := []
@@ -765,7 +773,10 @@ class SmartZip
             {
                 if prepShown
                     this.SetPrepStatus("正在预检压缩包（空间与同名项）…")
-                if !this.PrecheckExtraction(i)
+                precheckStage := this.StageBegin("预检")
+                precheckOK := this.PrecheckExtraction(i)
+                this.StageEnd(precheckStage, precheckOK ? "ok" : (this.wasCancelled ? "cancel" : "fail"))
+                if !precheckOK
                     continue
             }
 
@@ -798,6 +809,7 @@ class SmartZip
                     {
                         if prepShown
                             this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
+                        scanStage := this.StageBegin("格式识别与内嵌扫描")
                         probe := this.ProbeEmbeddedArchive(i, part)
                         if IsObject(probe) && probe.cancelled
                             scanCancelled := true
@@ -818,9 +830,15 @@ class SmartZip
                         }
                         else
                             this.ReportNativeArchiveOffset(i)
+                        scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
+                        this.StageEnd(scanStage, scanCancelled ? "cancel" : "ok", scanDetail)
                     }
                     else
+                    {
+                        scanStage := this.StageBegin("格式识别与内嵌扫描")
                         this.ReportNativeArchiveOffset(i)
+                        this.StageEnd(scanStage, "ok", "内容识别已关闭，按后缀识别")
+                    }
                 }
                 if !scanCancelled
                     zipx(aliasPath ? aliasPath : i, i)
@@ -858,6 +876,8 @@ class SmartZip
                 continue
             }
 
+            outputStage := this.StageBegin("输出整理")
+            failBefore := this.failures.Length
             loop files tmpDir "\*.*", "RDF"
                 AfterUnzip(A_LoopFileFullPath)
 
@@ -873,6 +893,7 @@ class SmartZip
             {
                 this.AddFailure(i, this.failReason ? this.failReason : "解压完成但没有得到任何文件")
                 this.RecycleItem(tmpDir, A_LineNumber, true)
+                this.StageEnd(outputStage, "fail", "没有可整理的产物")
                 continue
             }
 
@@ -881,6 +902,7 @@ class SmartZip
             if !loopPath && this.outputLayout = "direct"
             {
                 MoveDirectOutputs(i, tmpDir)
+                this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok", "直接解压到目标位置")
                 this.CopyOutputs()
                 continue
             }
@@ -901,6 +923,7 @@ class SmartZip
                 if !archiveFolder
                 {
                     this.AddFailure(i, "无法创建同名文件夹：" A_WorkingDir)
+                    this.StageEnd(outputStage, "fail", "无法创建同名文件夹")
                     continue
                 }
             }
@@ -930,6 +953,7 @@ class SmartZip
                     try DirDelete(archiveFolder)
                 this.exitCode := -1
                 this.AddFailure(i, "无法把解压结果移动到目标文件夹（可能权限不足、路径过长或目标被占用）")
+                this.StageEnd(outputStage, "fail", "移动产物失败")
                 continue
             }
 
@@ -946,6 +970,8 @@ class SmartZip
             }
             if singleItem
                 this.RecycleItem(tmpDir, A_LineNumber, true)
+            this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok",
+                "产物: " this.BaseName(archiveFolder ? archiveFolder : outFile))
 
             if !isDir
             {
@@ -1050,7 +1076,9 @@ class SmartZip
                     cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg(path)
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmdArgs '`n'
+                    listStage := this.StageBegin("列目录与加密检测")
                     this.RunCmd(cmdArgs, , CheckEncrypted)
+                    this.StageEnd(listStage, "ok", this.needPass = 0 ? "未加密" : (this.needPass = 3 ? "无法读取" : "需要密码"))
 
                     switch this.needPass
                     {
@@ -1067,34 +1095,41 @@ class SmartZip
                                     total += 1
                             this.PassGuiShow("7-Zip", total)
                             idx := 0
-                            for n in this.password
+                            autoStage := this.StageBegin("自动尝试密码")
+                            try
                             {
-                                if n
+                                for n in this.password
                                 {
-                                    idx += 1
-                                    this.PassGuiUpdate(idx, total, "7-Zip")
-                                    this.isFile := this.isCmdReturn := false
-                                    this.needPass := 5
-                                    cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
-                                    this.RunCmd(cmdArgs, , CheckEncrypted)
-                                    if this.cmdLog
-                                        this.testLog .= '`n#####`n' cmdArgs '`n'
-                                    if this.needPass = 1
+                                    if n
                                     {
-                                        this.error := 0
-                                        matchedPassword := this.AddPass(n, loopPath != "")
-                                        this.taskPassword := matchedPassword
-                                        pass := " " QuoteArg("-p" matchedPassword)
-                                        this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
-                                        this.PassGuiClose()
-                                        break 2
+                                        idx += 1
+                                        this.PassGuiUpdate(idx, total, "7-Zip")
+                                        this.isFile := this.isCmdReturn := false
+                                        this.needPass := 5
+                                        cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
+                                        this.RunCmd(cmdArgs, , CheckEncrypted)
+                                        if this.cmdLog
+                                            this.testLog .= '`n#####`n' cmdArgs '`n'
+                                        if this.needPass = 1
+                                        {
+                                            this.error := 0
+                                            matchedPassword := this.AddPass(n, loopPath != "")
+                                            this.taskPassword := matchedPassword
+                                            pass := " " QuoteArg("-p" matchedPassword)
+                                            this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
+                                            this.PassGuiClose()
+                                            break 2
+                                        }
                                     }
                                 }
                             }
+                            finally
+                                this.StageEnd(autoStage, matchedPassword != "" ? "ok" : "fail",
+                                    "尝试 " idx " / " total " 个密码")
                             this.PassGuiClose()
                         }
                         case 3:
-                            if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                            if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
                             {
                                 FallbackSuccess()
                                 return
@@ -1111,12 +1146,15 @@ class SmartZip
                 }
 
                 ;并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+                probeStage := this.StageBegin("自动尝试密码")
                 probe := this.FindPasswordParallel(path, this.password)
+                this.StageEnd(probeStage, probe.password ? "ok" : (probe.continue ? "fail" : "fail"),
+                    probe.password ? "找到可用密码" : (probe.reason ? probe.reason : "没有可用密码"))
 
                 if probe.continue
                 {
                     this.continue := true
-                    if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                    if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
                     {
                         FallbackSuccess()
                         return
@@ -1158,7 +1196,7 @@ class SmartZip
                     else
                         this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
                 }
-                else if this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                else if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
                 {
                     FallbackSuccess()
                     return
@@ -1176,10 +1214,15 @@ class SmartZip
                 }
                 this.tryPasssword := ""
                 if this.autoAddPass || (this.resultNotify && !this.worker)
-                    SetTimer(TrackPass, 10)
+                    SetTimer(TrackPass, 50)
+                this.manualPasswordPending := true
                 try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
                 finally
+                {
                     SetTimer(TrackPass, 0), ToolTip()
+                    this.FinishManualPasswordStages()
+                    try this.DeleteProp("manualPasswordPending")
+                }
 
                 if this.autoAddPass && this.tryPasssword && this.exitCode != 255
                 {
@@ -1206,7 +1249,7 @@ class SmartZip
                     else if this.delSource || this.delWhenHasPass
                         this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
                 }
-                else if !success && this.TryWinRAR(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                else if !success && this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
                 {
                     FallbackSuccess()
                     return
@@ -1229,29 +1272,19 @@ class SmartZip
 
             TrackPass()
             {
-                title := "ahk_pid " this.pid
-                if WinExist(title) && WinActive(title)
+                ; 7zG 的密码框是独立窗口（与进度窗同进程、不同 HWND），不能只看标题；
+                ; 这里按“窗口里有没有密码输入框”判断，避免依赖界面语言。
+                prompt := this.PasswordPromptWindow(this.Manual7zGPid())
+                this.TrackManualPasswordStage(prompt ? true : false)
+                if !prompt
                 {
-                    try
-                        if InStr(ControlGetText("Button1", title), "&S")
-                        {
-                            if !ControlGetChecked("Button1", title)
-                                return (this.tryPasssword := "", ToolTip())
-                        } else if !ControlGetText("Static14", title)
-                            return (SetTimer(TrackPass, 0), ToolTip())
-
-                    try
-                        if (str := ControlGetText("Edit1", title))
-                            this.tryPasssword := str
-
-                    try
-                        if ControlGetText("Static14", title)
-                            this.tryPasssword := ""
-
-                    if this.autoAddPass && this.tryPasssword && !this.vaultProtected
-                        ToolTip "当前密码 : " this.tryPasssword
-                } else
                     ToolTip()
+                    return
+                }
+                try
+                    this.tryPasssword := ControlGetText("Edit1", prompt)
+                if this.autoAddPass && this.tryPasssword && !this.vaultProtected
+                    ToolTip "当前密码 : " this.tryPasssword
             }
 
             CheckEncrypted(LineNum, Line)
@@ -1343,10 +1376,13 @@ class SmartZip
             this.MarkStage("嵌套解压")
             this.AddStep("嵌套: " path)
 
+            nestingStage := this.StageBegin("嵌套解压", "group")
             timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
             this.exitCode := -1
             this.Unzip(path)
             this.Loging("解压嵌套 <--> " path, A_LineNumber)
+            this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
+                this.BaseName(path))
 
             if !this.exitCode && part = -1 && FileExist(path) && FileGetTime(path) = timeSave && FileGetSize(path) = sizeSave	;!exitCode &&
                 this.RecycleItem(path, A_LineNumber)
@@ -1421,7 +1457,9 @@ class SmartZip
                 }
                 this.CheckProgressNext(index, targets.Length, item.path)
                 this.AddStep("检查: " item.path)
+                checkStage := this.StageBegin("检查: " this.BaseName(item.path), "group")
                 result := this.CheckArchiveItem(item)
+                this.StageEnd(checkStage, result.ok ? "ok" : (this.checkCancelled ? "cancel" : "fail"), result.reason)
                 if this.checkCancelled
                 {
                     this.wasCancelled := true
@@ -1479,6 +1517,7 @@ class SmartZip
             return result
         }
 
+        infoStage := this.StageBegin("读取目录与校验")
         info := this.RunArchiveTest(vol.first, "")
         if !info.ok && info.encrypted && !this.checkCancelled
         {
@@ -1498,6 +1537,8 @@ class SmartZip
                     break
             }
         }
+        this.StageEnd(infoStage, info.ok ? "ok" : (this.checkCancelled ? "cancel" : "fail"),
+            info.ok ? "校验通过" : (info.encrypted ? "加密包无可用密码" : "校验未通过"))
 
         if this.checkCancelled
         {
@@ -1972,6 +2013,7 @@ class SmartZip
 
     LoadUnzipSettings()
     {
+        settingsStage := this.StageBegin("读取配置")
         this.autoAddPass := ini.autoAddPass
         this.dynamicPassSort := ini.dynamicPassSort
         this.test := ini.test
@@ -2091,6 +2133,7 @@ class SmartZip
         this.fileSystemObject := ComObject("Scripting.FileSystemObject")
         this.FindWinRAR()
         this.settingsLoaded := true
+        this.StageEnd(settingsStage, "ok")
     }
 
     LoadTaskPasswords(info)
@@ -3368,6 +3411,23 @@ class SmartZip
         try DirDelete(linkDir, 1)
         try DirDelete(tmpDir, 1)
         return false
+    }
+
+    ; 备用工具（WinRAR/UnRAR/bsdtar）统一记一个阶段，成功/失败都带真实结束时间
+    TryFallback(path, tmpDir, pass, &extractedPassword, knownPassword := "")
+    {
+        stage := this.StageBegin("备用工具回退")
+        try
+        {
+            ok := this.TryWinRAR(path, tmpDir, pass, &extractedPassword, knownPassword)
+            this.StageEnd(stage, ok ? "ok" : "fail", ok ? "备用工具解出文件" : "备用工具未能解出")
+            return ok
+        }
+        catch as err
+        {
+            this.StageEnd(stage, "fail", err.Message)
+            throw
+        }
     }
 
     TryWinRAR(path, tmpDir, pass, &extractedPassword, knownPassword := "")
@@ -4724,6 +4784,7 @@ class SmartZip
 
         this.AddStep("开始复制: " destRoot "（" totalFiles " 个文件 / " this.SizeText(totalBytes) "）")
 
+        copyStage := this.StageBegin("复制到目标", "group")
         this.copyCancelled := false
         ui := this.CopyGuiShow(destRoot, totalFiles, totalBytes)
         startTick := A_TickCount
@@ -4892,6 +4953,8 @@ class SmartZip
                     this.deletedAfterCopy[src] := info
             }
         }
+        this.StageEnd(copyStage, cancelled || this.copyWasCancelled ? "cancel" : (failCount || this.copyFailed ? "fail" : "ok"),
+            stat.files " / " totalFiles " 个文件")
     }
 
     CopyCommand()
@@ -6020,6 +6083,12 @@ class SmartZip
 
     Run7z(is7z := false, xa := "x", path := "", args := "", hide := false, log := true, linenum := "")
     {
+        runStage := this.StageBegin(xa = "x" ? "实际解压" : "压缩", "group")
+        if this.HasOwnProp("manualPasswordPending") && this.manualPasswordPending
+        {
+            this.DeleteProp("manualPasswordPending")
+            this.BeginManualPasswordStages()
+        }
         this.pid := ""
         this.cmdHide := false
         ; 静默模式没有地方处理 7zG 的弹窗/密码框，统一改用 7z.exe 控制台版，
@@ -6047,7 +6116,8 @@ class SmartZip
             {
                 this.AssignPidToKillJob(pid)
                 h := this.OpenProcessForWait(pid)
-                ProcessWaitClose(pid)
+                while ProcessExist(pid)
+                    Sleep(30)
                 this.exitCode := h ? this.ProcessExitCode(h) : 0
                 if h
                     DllCall("CloseHandle", "Ptr", h)
@@ -6061,16 +6131,32 @@ class SmartZip
             prepTimer := ObjBindMethod(this, "ClosePrepWhen7zGVisible")
             SetTimer(jobTimer, 100)
             SetTimer(prepTimer, 100)
+            pid := 0
             try
-                this.exitCode := RunWait(QuoteArg(this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "")
-            finally
+                Run(QuoteArg(this.7zG) " " xa " " QuoteArg(path) " " args, , hide ? "hide" : "", &pid)
+            catch
+                pid := 0
+            ; 记下 7zG 的 PID：密码框检测靠它，不再用 WMI 猜进程
+            this.pid := pid
+            if pid
             {
-                SetTimer(prepTimer, 0)
-                SetTimer(jobTimer, 0)
-                this.AssignChildProcessesToKillJob()
-                SetTimer(EngineTitle, 0)
-                this.ClosePrepStatus()
+                this.AssignPidToKillJob(pid)
+                h := this.OpenProcessForWait(pid)
+                while ProcessExist(pid)
+                    Sleep(30)
+                this.exitCode := h ? this.ProcessExitCode(h) : 0
+                if h
+                    DllCall("CloseHandle", "Ptr", h)
             }
+            else
+                this.exitCode := -1
+            ; 7zG 一退出就结束“继续解压”的计时，后续清理不再算进解压耗时
+            this.FinishManualPasswordStages()
+            SetTimer(prepTimer, 0)
+            SetTimer(jobTimer, 0)
+            this.AssignChildProcessesToKillJob()
+            SetTimer(EngineTitle, 0)
+            this.ClosePrepStatus()
         }
 
         SetTimer(WinGetPID, 0)
@@ -6078,29 +6164,34 @@ class SmartZip
             WinGetPID()
         if log
             this.Loging('[' this.exitCode '] ' (xa = 'x' ? "解压" : "压缩") " <--> " path, linenum)
+        this.StageEnd(runStage, this.exitCode = 0 ? "ok" : (this.wasCancelled ? "cancel" : "fail"), "退出码 " this.exitCode)
 
         WinGetPID()
         {
-            DetectHiddenWindows(1)
-            static winmgmts := ComObjGet("winmgmts:")
-
-            WinWait("ahk_exe 7zG.exe", , 3)
-            winmgmts.ExecQuery('Select * from Win32_Process where Name="7zG.exe" and CommandLine like "%' StrReplace(path, "\", "\\") '%"')._NewEnum()(&proc)
-            if (this.pid := IsSet(proc) ? proc.ProcessID : "")
+            ; 只认当前进程的直接子 7zG：不用 WMI + WinWait，避免 7zG 退出后每个计时器
+            ; 空等 3 秒，把 RunWait 返回和任务总耗时拖长几十秒。
+            static tries := 0
+            pids := this.ChildProcessIds("7zG.exe")
+            if !pids.Length
             {
-                if this.to = "x" && this.excludeArgs
-                {
-
-                    while (!GetSize())
-                    {
-                        if A_TickCount - this.now > 1000
-                            break
-                    }
-                    if RegExMatch(GetSize(), "(.+) MB$", &size)
-                        this.currentSize := size[1] * 1024 * 1024
-                }
-                SetTimer(WinGetPID, 0)
+                if ++tries > 300
+                    SetTimer(WinGetPID, 0)
+                return
             }
+            tries := 0
+            DetectHiddenWindows(1)
+            this.pid := pids[1]
+            if this.to = "x" && this.excludeArgs
+            {
+                while (!GetSize())
+                {
+                    if A_TickCount - this.now > 1000
+                        break
+                }
+                if RegExMatch(GetSize(), "(.+) MB$", &size)
+                    this.currentSize := size[1] * 1024 * 1024
+            }
+            SetTimer(WinGetPID, 0)
 
             GetSize()
             {
@@ -6186,21 +6277,10 @@ class SmartZip
     ; 只认当前 SmartZip 进程的直接子进程，避免把系统里其它 7z 进程拉进 job。
     AssignChildProcessesToKillJob()
     {
-        static wmi := 0
-        static selfPid := 0
-        if !selfPid
-            selfPid := DllCall("GetCurrentProcessId", "UInt")
-        try
-        {
-            if !IsObject(wmi)
-                wmi := ComObjGet("winmgmts:")
-            for proc in wmi.ExecQuery("Select ProcessId,ParentProcessId from Win32_Process where Name='7z.exe' or Name='7zG.exe' or Name='UnRAR.exe' or Name='WinRAR.exe' or Name='tar.exe'")
-                if (proc.ParentProcessId = selfPid)
-                    this.AssignPidToKillJob(proc.ProcessId)
-        }
-        catch
-        {
-        }
+        ; 用 ToolHelp 直接枚子进程，不再走 WMI：WMI 偶尔会阻塞数秒，拖长任务结束时间。
+        for name in ["7z.exe", "7zG.exe", "UnRAR.exe", "WinRAR.exe", "tar.exe"]
+            for pid in this.ChildProcessIds(name)
+                this.AssignPidToKillJob(pid)
     }
 
     RecycleItem(souce, lineNum, delete := false)
@@ -6535,7 +6615,8 @@ class SmartZip
         return { id: SubStr(StrGet(id, "UTF-16"), 2, 36), owner: pid, token: this.TaskProcessToken(pid),
             time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: sources[1], action: action, controllable: this.queuedTaskId != "",
             codePage: SubStr(this.codePage, 7), options: this.commandOptions.args, sources: sources, outputs: [], result: result,
-            order: order, files: 0, size: 0, steps: [], passwordUsed: false, password: "", passwordMode: "" }
+            order: order, files: 0, size: 0, steps: [], passwordUsed: false, password: "", passwordMode: "",
+            start: this.ClockNow(), totalMs: 0, stages: [] }
     }
 
     TaskProcessToken(pid)
@@ -6558,6 +6639,223 @@ class SmartZip
     }
 
     TaskPath(id) => A_ScriptDir "\SmartZip.task." id
+
+    ; ===== 阶段计时（QueryPerformanceCounter 单调时钟）=====
+    ClockFreq()
+    {
+        static freq := 0
+        if !freq
+            DllCall("QueryPerformanceFrequency", "Int64*", &freq := 0)
+        return freq
+    }
+
+    ClockNow()
+    {
+        DllCall("QueryPerformanceCounter", "Int64*", &now := 0)
+        return now
+    }
+
+    ClockMs(ticks)
+    {
+        freq := this.ClockFreq()
+        return freq ? Round(ticks * 1000 / freq) : 0
+    }
+
+    TaskElapsed(entry := "")
+    {
+        if !IsObject(entry)
+            entry := this.currentLog
+        if !entry || !entry.HasProp("start") || !entry.start
+            return 0
+        now := this.ClockNow()
+        return now > entry.start ? this.ClockMs(now - entry.start) : 0
+    }
+
+    StageBegin(name, kind := "normal", startTicks := 0)
+    {
+        if !this.currentLog || !this.HasOwnProp("timeline")
+            return 0
+        stage := { id: ++this.stageSeq, parent: this.stageStack.Length ? this.stageStack[this.stageStack.Length].id : 0,
+            name: name, kind: kind, start: startTicks ? startTicks : this.ClockNow(), end: 0, status: "run", detail: "" }
+        this.timeline.Push(stage)
+        this.stageStack.Push(stage)
+        this.SaveTaskProgress()
+        return stage.id
+    }
+
+    StageEnd(id, status := "ok", detail := "")
+    {
+        if !id || !this.HasOwnProp("timeline")
+            return
+        stage := 0
+        for item in this.timeline
+            if item.id = id
+            {
+                stage := item
+                break
+            }
+        if !stage || stage.end
+            return
+        stage.end := this.ClockNow()
+        if stage.end < stage.start
+            stage.end := stage.start
+        stage.status := status
+        stage.detail := StrReplace(StrReplace(detail, "`r", " "), "`n", " ")
+        while this.stageStack.Length
+        {
+            last := this.stageStack.Pop()
+            if last.id = id
+                break
+        }
+        this.SaveTaskProgress()
+    }
+
+    ; 失败/取消时优先用真实结束状态，别把半途中断标成成功
+    StageResultStatus(ok := true)
+    {
+        if this.wasCancelled || this.copyWasCancelled
+            return "cancel"
+        if !ok || this.failReason || this.failures.Length || this.copyFailed
+            return "fail"
+        return "ok"
+    }
+
+    ; 运行中的任务：阶段开始/结束就刷新 live 文件，任务列表每秒轮询能看到实时进度
+    SaveTaskProgress()
+    {
+        entry := this.currentLog
+        if !entry || (this.HasOwnProp("taskFinishing") && this.taskFinishing)
+            return
+        try this.WriteLiveTask(entry)
+    }
+
+    StageOffsetMs(entry, ticks)
+    {
+        if !ticks || !entry.HasProp("start") || !entry.start || ticks <= entry.start
+            return 0
+        return this.ClockMs(ticks - entry.start)
+    }
+
+    ; 手动密码框：7zG 弹出密码框时暂停“解压”计时，改记“等待输入密码”
+    ; 7zG 的密码框是独立顶层窗口；用“有密码输入框”来识别，不依赖界面语言
+    PasswordPromptWindow(pid)
+    {
+        if !pid
+            return 0
+        for hwnd in WinGetList("ahk_pid " pid)
+        {
+            if WinGetClass(hwnd) != "#32770"
+                continue
+            try
+            {
+                ControlGetHwnd("Edit1", hwnd)
+                return hwnd
+            }
+        }
+        return 0
+    }
+
+    ; 用 ToolHelp 快照按父进程找本次任务的 7zG：比 WMI 便宜，也不受 WMI 偶发阻塞影响
+    ChildProcessIds(name)
+    {
+        me := DllCall("GetCurrentProcessId", "UInt")
+        result := []
+        ; PROCESSENTRY32W 的字段偏移随位数变化
+        size := A_PtrSize = 8 ? 568 : 556
+        parentOffset := A_PtrSize = 8 ? 32 : 24
+        exeOffset := A_PtrSize = 8 ? 44 : 36
+        snapshot := DllCall("CreateToolhelp32Snapshot", "UInt", 0x2, "UInt", 0, "Ptr")
+        if snapshot = -1
+            return result
+        entry := Buffer(size, 0)
+        NumPut("UInt", size, entry, 0)
+        try
+        {
+            if DllCall("Process32FirstW", "Ptr", snapshot, "Ptr", entry)
+            {
+                loop
+                {
+                    pid := NumGet(entry, 8, "UInt")
+                    parent := NumGet(entry, parentOffset, "UInt")
+                    exe := StrGet(entry.Ptr + exeOffset, 260, "UTF-16")
+                    if parent = me && StrLower(exe) = StrLower(name)
+                        result.Push(pid)
+                    if !DllCall("Process32NextW", "Ptr", snapshot, "Ptr", entry)
+                        break
+                }
+            }
+        }
+        finally
+            DllCall("CloseHandle", "Ptr", snapshot)
+        return result
+    }
+
+    ; RunWait 期间 this.pid 未必已有值；按父进程找到本次任务的 7zG，找到后缓存
+    Manual7zGPid()
+    {
+        if this.pid && ProcessExist(this.pid)
+            return this.pid
+        if this.HasOwnProp("manualGpid") && this.manualGpid
+        {
+            if ProcessExist(this.manualGpid)
+                return this.manualGpid
+            this.DeleteProp("manualGpid")
+        }
+        if this.HasOwnProp("manualGpidTick") && A_TickCount - this.manualGpidTick < 200
+            return 0
+        this.manualGpidTick := A_TickCount
+        for pid in this.ChildProcessIds("7zG.exe")
+        {
+            this.manualGpid := pid
+            return pid
+        }
+        return 0
+    }
+
+    BeginManualPasswordStages()
+    {
+        this.manualTask := true
+        this.manualRunStage := this.StageBegin("启动 7-Zip")
+        this.manualWaitStage := 0
+    }
+
+    TrackManualPasswordStage(prompt)
+    {
+        if !this.HasOwnProp("manualTask") || !this.manualTask
+            return
+        if prompt
+        {
+            if this.manualRunStage
+            {
+                this.StageEnd(this.manualRunStage, "ok", "弹出密码框，暂停解压计时")
+                this.manualRunStage := 0
+            }
+            if !this.manualWaitStage
+                this.manualWaitStage := this.StageBegin("等待输入密码", "wait")
+        }
+        else if this.manualWaitStage
+        {
+            this.StageEnd(this.manualWaitStage, "ok", "密码已提交")
+            this.manualWaitStage := 0
+            this.manualRunStage := this.StageBegin("继续解压")
+        }
+    }
+
+    FinishManualPasswordStages()
+    {
+        if !this.HasOwnProp("manualTask") || !this.manualTask
+            return
+        status := this.exitCode = 255 || this.wasCancelled ? "cancel" : (this.exitCode = 0 ? "ok" : "fail")
+        if this.manualWaitStage
+            this.StageEnd(this.manualWaitStage, status)
+        if this.manualRunStage
+            this.StageEnd(this.manualRunStage, status, "退出码 " this.exitCode)
+        this.manualWaitStage := 0
+        this.manualRunStage := 0
+        this.DeleteProp("manualTask")
+        if this.HasOwnProp("manualGpid")
+            this.DeleteProp("manualGpid")
+    }
 
     TaskPaths(paths)
     {
@@ -6584,8 +6882,31 @@ class SmartZip
     BeginLog()
     {
         entry := this.NewTask(this.to, this.arr, "进行中")
-        try this.WithTaskLogLock(() => this.ClaimTask(entry))
+        this.timeline := []
+        this.stageStack := []
+        this.stageSeq := 0
+        this.taskFinishing := false
+        entry.stages := this.timeline
         this.currentLog := entry
+        try this.WithTaskLogLock(() => this.ClaimTask(entry))
+        now := this.ClockNow()
+        if entry.HasProp("queueStart") && entry.queueStart && now > entry.queueStart
+        {
+            stage := this.StageBegin("队列等待", "wait", entry.queueStart)
+            this.StageEnd(stage, "ok")
+        }
+        else if this.handoffStart && now > this.handoffStart
+        {
+            ; 只接受同一台机器本次启动内的 QPC，跨重启的旧起点不可信
+            if this.ClockMs(now - this.handoffStart) < 120000
+            {
+                entry.start := this.handoffStart
+                stage := this.StageBegin("启动与交接", "normal", this.handoffStart)
+                this.StageEnd(stage, "ok", "从右键菜单交给 SmartZip")
+            }
+        }
+        this.taskOrigin := entry.start
+        this.SaveTaskProgress()
         if !this.HasOwnProp("taskExit")
         {
             this.taskExit := ObjBindMethod(this, "TaskOnExit")
@@ -6599,7 +6920,12 @@ class SmartZip
         {
             previous := this.ReadLiveTask(this.TaskPath(this.queuedTaskId))
             if previous && previous.result = "排队中" && previous.file = entry.file
+            {
                 entry.id := previous.id, entry.time := previous.time
+                ; 父进程排队时刻的单调时钟起点，用于显示队列等待
+                if previous.HasProp("start") && previous.start
+                    entry.start := previous.start, entry.queueStart := previous.start
+            }
         }
         this.WriteLiveTask(entry)
     }
@@ -6793,6 +7119,25 @@ class SmartZip
         else
             entry.result := "成功"
 
+        ; 任务实际墙钟（含等待/队列），不是各阶段相加
+        this.taskFinishing := true
+        entry.totalMs := this.TaskElapsed(entry)
+        ; 强杀、异常退出等路径下仍打开的阶段：用真实结束时间收尾，不虚构成功
+        finalStatus := this.StageResultStatus(entry.result = "成功" || entry.result = "部分成功" || entry.result = "跳过")
+        while this.stageStack.Length
+        {
+            stage := this.stageStack.Pop()
+            if !stage.end
+            {
+                stage.end := this.ClockNow()
+                if stage.end < stage.start
+                    stage.end := stage.start
+                stage.status := finalStatus
+                if !stage.detail
+                    stage.detail := "任务结束时收尾"
+            }
+        }
+
         this.RecordTaskPassword(entry)
         this.RecordTaskResult(entry)
         this.currentLog := ""
@@ -6909,6 +7254,10 @@ class SmartZip
             {
                 entry.result := "已中断"
                 entry.steps.Push("任务进程已退出。")
+                ; 进程被强杀时阶段来不及正常收尾：标成已取消并保留最后一次记录到的耗时
+                for stage in entry.stages
+                    if stage.status = "run"
+                        stage.status := "cancel"
                 this.StoreTask(entry)
                 history.Push(entry)
             }
@@ -6916,6 +7265,15 @@ class SmartZip
             {
                 this.liveOwners[entry.owner] := entry.token
                 entry.live := true
+                ; 运行中的任务不用等下一次写盘：按 QPC 当前时间实时推算总耗时和进行中阶段
+                liveMs := this.TaskElapsed(entry)
+                if liveMs > 0
+                {
+                    entry.totalMs := liveMs
+                    for stage in entry.stages
+                        if stage.status = "run"
+                            stage.durMs := Max(0, liveMs - stage.startMs)
+                }
                 key := (entry.result = "排队中" ? "1" : "0") "|" entry.order "|" entry.id
                 order .= key "`n"
                 live[key] := entry
@@ -6953,6 +7311,9 @@ class SmartZip
         if !this.settingsPanel
             return
         changed := this.GetTaskStamp() != this.logStamp
+        ; 运行中的任务每秒都刷新一次，前端据此用 QPC 当前时间推算进行中阶段
+        if !changed && this.liveOwners.Count
+            changed := true
         if !changed
             for pid, token in this.liveOwners
                 if this.TaskProcessToken(pid) != token
@@ -7124,9 +7485,45 @@ class SmartZip
 
     IsTaskPath(path) => path ~= 'i)^(?:[a-z]:\\|\\\\)[^"`r`n]*$'
 
+    ; 设置窗口瀑布图数据：统一成活记录 id/parent/name/startMs/durMs/status/kind
+    TaskTimeline(entry)
+    {
+        stages := []
+        if entry.HasProp("stages") && entry.stages.Length
+        {
+            for stage in entry.stages
+            {
+                if stage.HasProp("startMs")
+                    stages.Push(stage)
+                else
+                    stages.Push({ id: stage.id, parent: stage.parent, name: stage.name,
+                        startMs: this.StageOffsetMs(entry, stage.start),
+                        durMs: Max(0, this.ClockMs((stage.end ? stage.end : this.ClockNow()) - stage.start)),
+                        status: stage.status, kind: stage.kind })
+            }
+            return stages
+        }
+        ; 旧日志没有阶段计时：只回放已有步骤文字，明确标成未测量
+        SplitPath(entry.file, , &baseDir)
+        steps := entry.steps.Length ? this.FormatTaskSteps(entry, baseDir) : []
+        id := 0
+        for text in steps
+            stages.Push({ id: ++id, parent: 0, name: text, startMs: 0, durMs: 0, status: "unknown", kind: "normal" })
+        return stages
+    }
+
+    TaskTimelineTotal(entry)
+    {
+        if entry.HasProp("totalMs") && entry.totalMs
+            return entry.totalMs
+        return (entry.result = "进行中" || entry.result = "排队中") ? this.TaskElapsed(entry) : 0
+    }
+
     FormatLogDetail(entry)
     {
         s := "时间: " entry.time "`n操作: " this.TaskAction(entry) "`n状态: " (entry.result ? entry.result : "成功")
+        if entry.HasProp("totalMs") && entry.totalMs
+            s .= "`n总耗时: " this.FormatDuration(entry.totalMs)
         if (entry.password || entry.passwordUsed)
             s .= "`n密码: ***"
         for option in entry.options
@@ -7137,6 +7534,28 @@ class SmartZip
             s .= "`n产物: " path
         if entry.files
             s .= "`n输出: " entry.files " 个文件 / " this.FormatSize(entry.size) "（" entry.size " 字节）"
+        if entry.HasProp("stages") && entry.stages.Length
+        {
+            s .= "`n`n耗时分解（共 " entry.stages.Length " 项" (entry.HasProp("totalMs") && entry.totalMs ? "，任务总耗时 " this.FormatDuration(entry.totalMs) : "") "）"
+            depths := Map()
+            for stage in entry.stages
+                depths[stage.id] := (stage.parent && depths.Has(stage.parent)) ? depths[stage.parent] + 1 : 0
+            for stage in entry.stages
+            {
+                depth := depths.Has(stage.id) ? depths[stage.id] : 0
+                pad := ""
+                loop depth
+                    pad .= "    "
+                if stage.HasProp("durMs")
+                    measure := stage.status = "unknown" ? "未测量" : this.FormatDuration(stage.durMs)
+                else
+                {
+                    endTicks := stage.end ? stage.end : this.ClockNow()
+                    measure := this.FormatDuration(Max(0, this.ClockMs(endTicks - stage.start)))
+                }
+                s .= "`n" pad "- " stage.name " · " measure " · " this.StageStatusText(stage)
+            }
+        }
         if entry.steps.Length
         {
             SplitPath(entry.file, , &baseDir)
@@ -7237,6 +7656,31 @@ class SmartZip
         return Format("{:.2f}", n) " TB"
     }
 
+    FormatDuration(ms)
+    {
+        if ms < 0
+            ms := 0
+        if ms < 1000
+            return ms " 毫秒"
+        seconds := ms / 1000
+        if seconds < 60
+            return Format("{:.2f}", seconds) " 秒"
+        minutes := Floor(seconds / 60)
+        return minutes " 分 " Format("{:.1f}", seconds - minutes * 60) " 秒"
+    }
+
+    StageStatusText(stage)
+    {
+        switch stage.status
+        {
+            case "ok": return "成功"
+            case "fail": return "失败"
+            case "cancel": return "已取消"
+            case "run": return stage.kind = "wait" ? "等待输入" : "进行中"
+            default: return "未测量"
+        }
+    }
+
     ; 反复出现的长路径缩成 …\  / <tmp>\，只留文件名，便于阅读
     ShortenStep(text, base)
     {
@@ -7268,6 +7712,31 @@ class SmartZip
         if entry.id
         {
             text .= "  任务: " entry.id " " entry.action "`n"
+            if entry.HasProp("start") && entry.start
+                text .= "  开始: " entry.start "`n"
+            totalMs := entry.HasProp("totalMs") ? entry.totalMs : 0
+            if !totalMs && (entry.result = "进行中" || entry.result = "排队中")
+                totalMs := this.TaskElapsed(entry)
+            if totalMs
+                text .= "  总耗时: " totalMs "`n"
+            if entry.HasProp("stages") && entry.stages.Length
+                for stage in entry.stages
+                {
+                    ; 解析出来的记录是 startMs/durMs；本进程内的阶段记录是 QPC 的 start/end
+                    if stage.HasProp("startMs")
+                    {
+                        startMs := stage.startMs
+                        durMs := stage.durMs
+                    }
+                    else
+                    {
+                        startMs := this.StageOffsetMs(entry, stage.start)
+                        endTicks := stage.end ? stage.end : this.ClockNow()
+                        durMs := Max(0, this.ClockMs(endTicks - stage.start))
+                    }
+                    text .= "  阶段: " stage.id " " stage.parent " " startMs " " durMs " "
+                        . stage.status " " stage.kind " " StrReplace(StrReplace(stage.name, "`r", " "), "`n", " ") "`n"
+                }
             if entry.result = "进行中" || entry.result = "排队中"
                 text .= "  进程: " entry.owner " " entry.token "`n  顺序: " entry.order "`n"
             if entry.controllable
@@ -7302,7 +7771,7 @@ class SmartZip
         lines := StrSplit(block, "`n", "`r")
         entry := { time: "-", file: "（无法解析的记录）", result: "", action: "", id: "", key: "",
             codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [],
-            controllable: false,
+            controllable: false, start: 0, totalMs: 0, stages: [],
             passwordUsed: false, password: "", passwordMode: "" }
         if RegExMatch(lines[1], "^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*(.*)$", &m)
         {
@@ -7329,6 +7798,13 @@ class SmartZip
                     entry.controllable := true
                 else if entry.id && RegExMatch(line, "^  代码页: (\d+)$", &field)
                     entry.codePage := field[1]
+                else if entry.id && RegExMatch(line, "^  开始: (\d+)$", &field)
+                    entry.start := Integer(field[1])
+                else if entry.id && RegExMatch(line, "^  总耗时: (\d+)$", &field)
+                    entry.totalMs := Integer(field[1])
+                else if entry.id && RegExMatch(line, "^  阶段: (\d+) (\d+) (\d+) (\d+) (ok|fail|cancel|run|unknown) ([a-z]+) (.+)$", &field)
+                    entry.stages.Push({ id: Integer(field[1]), parent: Integer(field[2]), startMs: Integer(field[3]),
+                        durMs: Integer(field[4]), status: field[5], kind: field[6], name: field[7] })
                 else if entry.id && RegExMatch(line, '^  参数: (--[a-z-]+=[^"\x00-\x1F]+)$', &field)
                     entry.options.Push(field[1])
                 else if entry.id && RegExMatch(line, "^  (输入|产物): (.*)$", &field) && this.IsTaskPath(field[2])

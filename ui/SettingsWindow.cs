@@ -65,6 +65,12 @@ namespace SmartZip.Settings
         private readonly DataGrid logTable = new DataGrid();
         private readonly RichTextBox logDetail = new RichTextBox();
         private readonly Run taskDetailText = new Run();
+        private readonly TaskTimelineView timelineView = new TaskTimelineView();
+        private readonly TextBlock taskTotal = Text("", 13, FontWeights.SemiBold);
+        private ToggleButton waterfallTab;
+        private ToggleButton textTab;
+        private bool detailTextMode;
+        private bool detailSwitchUpdating;
         private readonly Grid logPane = new Grid();
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
@@ -598,7 +604,10 @@ namespace SmartZip.Settings
             logDetail.Padding = new Thickness(0);
             logDetail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             logDetail.BorderThickness = new Thickness(0);
-            AutomationProperties.SetName(logDetail, "任务明细");
+            AutomationProperties.SetName(logDetail, "任务文字详情");
+            AutomationProperties.SetName(timelineView, "任务耗时瀑布图");
+            timelineView.Margin = new Thickness(0, 0, 0, 2);
+            timelineView.StageActivated += stage => ShowDetailMode(true);
             showPassword = Button("显示密码", ShowTaskPassword,
                 "输入密码库解锁密码后显示此任务使用的密码");
             showPassword.Visibility = Visibility.Collapsed;
@@ -618,32 +627,116 @@ namespace SmartZip.Settings
                 if (row != null)
                     Send("copy-task-path", row.Key);
             }, "有产物时复制产物路径，否则复制源路径");
-            var actions = new StackPanel {
+            var actions = new WrapPanel {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 0, SystemParameters.VerticalScrollBarWidth, 0)
+                VerticalAlignment = VerticalAlignment.Center
             };
             foreach (var button in new[] { showPassword, retryTask, pauseTask, cancelTask, openOutput, copyTaskPath })
             {
                 button.MinHeight = 28;
                 button.FontSize = 13;
                 button.Padding = new Thickness(9, 3, 9, 3);
+                button.Margin = new Thickness(4, 0, 0, 0);
                 actions.Children.Add(button);
             }
             var details = new Paragraph(taskDetailText);
             logDetail.Document = new FlowDocument(details);
-            // Buttons float over the top-right corner instead of taking a column of their own;
-            // the detail text uses the full width (the header lines are short, so they stay clear).
+
+            var views = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+            views.Children.Add(timelineView);
+            views.Children.Add(logDetail);
+
+            var header = new Grid { Margin = new Thickness(2, 0, 2, 0) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.Children.Add(DetailViewSwitch());
+            taskTotal.Margin = new Thickness(10, 0, 10, 0);
+            taskTotal.VerticalAlignment = VerticalAlignment.Center;
+            taskTotal.TextTrimming = TextTrimming.CharacterEllipsis;
+            taskTotal.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            Grid.SetColumn(taskTotal, 1);
+            header.Children.Add(taskTotal);
+            Grid.SetColumn(actions, 2);
+            header.Children.Add(actions);
+
             var detailContent = new Grid();
-            detailContent.Children.Add(logDetail);
-            detailContent.Children.Add(actions);
+            detailContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            detailContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            detailContent.Children.Add(header);
+            Grid.SetRow(views, 1);
+            detailContent.Children.Add(views);
             detailCard = Card(detailContent, "Surface");
-            detailCard.Padding = new Thickness(5, 4, 5, 2);
+            detailCard.Padding = new Thickness(6, 5, 6, 2);
             detailCard.Margin = new Thickness(0, 10, 0, 0);
             Grid.SetRow(detailCard, 2);
             logPane.Children.Add(detailCard);
+            ShowDetailMode(false);
             SelectLog();
             return logPane;
+        }
+
+        private FrameworkElement DetailViewSwitch()
+        {
+            var frame = new Border {
+                CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
+                Padding = new Thickness(1), Margin = new Thickness(0, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            frame.SetResourceReference(Border.BorderBrushProperty, "ControlStroke");
+            frame.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+            AutomationProperties.SetName(frame, "任务明细视图");
+            var grid = new Grid();
+            waterfallTab = DetailViewTab("瀑布图");
+            textTab = DetailViewTab("文字详情");
+            waterfallTab.IsChecked = true;
+            waterfallTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(false); };
+            textTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(true); };
+            waterfallTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode); };
+            textTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode); };
+            Grid.SetColumn(waterfallTab, 0);
+            grid.Children.Add(waterfallTab);
+            Grid.SetColumn(textTab, 1);
+            grid.Children.Add(textTab);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            frame.Child = grid;
+            return frame;
+        }
+
+        private static ToggleButton DetailViewTab(string label)
+        {
+            var button = new ToggleButton {
+                Content = label, MinWidth = 54, Height = 24, Padding = new Thickness(8, 0, 8, 0),
+                FontSize = 12, FontWeight = FontWeights.Medium, IsTabStop = true, Focusable = true,
+                Cursor = Cursors.Hand
+            };
+            button.Style = (Style)Application.Current.FindResource("AppearanceSegment");
+            AutomationProperties.SetName(button, "显示" + label);
+            button.ToolTip = label == "瀑布图"
+                ? "按真实时间轴显示各步骤的耗时位置、长度和状态"
+                : "查看原有的任务文字明细和完整步骤";
+            return button;
+        }
+
+        private void ShowDetailMode(bool text)
+        {
+            detailTextMode = text;
+            if (waterfallTab != null && textTab != null)
+            {
+                detailSwitchUpdating = true;
+                try
+                {
+                    waterfallTab.IsChecked = !text;
+                    textTab.IsChecked = text;
+                }
+                finally
+                {
+                    detailSwitchUpdating = false;
+                }
+            }
+            timelineView.Visibility = text ? Visibility.Collapsed : Visibility.Visible;
+            logDetail.Visibility = text ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void AddPage(string title, string group, string glyph, params FrameworkElement[] content)
@@ -1107,6 +1200,9 @@ namespace SmartZip.Settings
                         openOutput.IsEnabled = taskOutputs.Length > 0;
                     }
                     break;
+                case "timeline":
+                    LoadTimeline(data);
+                    break;
                 case "task-password":
                     MessageBox.Show(this, "此任务使用的密码：\n\n" + data[1], "任务密码",
                         MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1265,6 +1361,38 @@ namespace SmartZip.Settings
             SelectLog();
         }
 
+        private void LoadTimeline(string[] data)
+        {
+            var row = logTable.SelectedItem as LogRow;
+            if (row == null || data.Length < 5 || data[1] != logGeneration || data[2] != row.Key)
+                return;
+            long total;
+            long.TryParse(data[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out total);
+            bool measured = data[4] == "1";
+            var stages = new List<TaskStage>();
+            for (int i = 5; i + 6 < data.Length; i += 7)
+            {
+                int id, parent;
+                long startMs, durMs;
+                if (!int.TryParse(data[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out id))
+                    continue;
+                if (!int.TryParse(data[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out parent))
+                    continue;
+                if (!long.TryParse(data[i + 3], NumberStyles.Integer, CultureInfo.InvariantCulture, out startMs))
+                    continue;
+                if (!long.TryParse(data[i + 4], NumberStyles.Integer, CultureInfo.InvariantCulture, out durMs))
+                    continue;
+                stages.Add(new TaskStage {
+                    Id = id, Parent = parent, Name = data[i + 2], StartMs = startMs,
+                    DurMs = durMs, Status = data[i + 5], Kind = data[i + 6]
+                });
+            }
+            timelineView.Show(stages, total, measured);
+            taskTotal.Text = measured
+                ? "总耗时 " + TaskTimelineView.FormatDuration(total) + "（任务实际墙钟）"
+                : "总耗时 未测量（旧日志或没有计时字段）";
+        }
+
         private void UpdateTaskEmpty()
         {
             taskEmpty.Text = searchTerms.Length > 0 ? "没有匹配的任务" : "暂无任务";
@@ -1289,6 +1417,8 @@ namespace SmartZip.Settings
             {
                 detailKey = key;
                 taskDetailText.Text = "";
+                timelineView.Clear();
+                taskTotal.Text = "";
                 logDetail.ScrollToHome();
                 taskOutputs = new string[0];
                 taskHasPassword = false;

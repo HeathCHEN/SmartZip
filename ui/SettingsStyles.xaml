@@ -47,6 +47,14 @@
     <SolidColorBrush x:Key="GridRowFocus" Color="#E2EFF8"/>
     <SolidColorBrush x:Key="GridMarker" Color="#78A4BD"/>
     <SolidColorBrush x:Key="StatusOk" Color="#24634A"/>
+    <!-- 任务耗时瀑布图：阶段条形、并行/等待/失败与最耗时标记 -->
+    <SolidColorBrush x:Key="StageTrack" Color="#EEF2F4"/>
+    <SolidColorBrush x:Key="StageOk" Color="#2C7DA0"/>
+    <SolidColorBrush x:Key="StageGroup" Color="#9DBECC"/>
+    <SolidColorBrush x:Key="StageLongest" Color="#C46A0A"/>
+    <SolidColorBrush x:Key="StageCancel" Color="#8C9199"/>
+    <SolidColorBrush x:Key="StageWait" Color="#B47100"/>
+    <SolidColorBrush x:Key="StageUnknown" Color="#A0A4A8"/>
     <Style x:Key="FramedControl" TargetType="Control">
         <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>

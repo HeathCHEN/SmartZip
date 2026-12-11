@@ -250,6 +250,7 @@ class SettingsPanel extends SmartZipWindowConnection
                     message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), entry.password ? "1" : "0"]
                     message.Push(entry.outputs*)
                     this.Send(message*)
+                    this.SendTimeline(args[2], args[3], entry)
                 }
             case "show-task-password":
                 if this.logRows.Has(args[2])
@@ -1555,6 +1556,16 @@ class SettingsPanel extends SmartZipWindowConnection
                 entry.sources.Length, this.zip.CanRetryTask(entry),
                 this.zip.CanControlTask(entry) ? 1 : 0, entry.id && this.zip.pausedTasks.Has(entry.id) ? 1 : 0)
         }
+        this.Send(message*)
+    }
+
+    SendTimeline(generation, key, entry)
+    {
+        stages := this.zip.TaskTimeline(entry)
+        total := this.zip.TaskTimelineTotal(entry)
+        message := ["timeline", generation, key, total, total ? 1 : 0]
+        for stage in stages
+            message.Push(stage.id, stage.parent, stage.name, stage.startMs, stage.durMs, stage.status, stage.kind)
         this.Send(message*)
     }
 

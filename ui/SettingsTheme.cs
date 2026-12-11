@@ -85,7 +85,14 @@ namespace SmartZip.Settings
             new Entry("GridRowSelected", "#ECF3F8", "#2C3B47"),
             new Entry("GridRowFocus", "#E2EFF8", "#33495C"),
             new Entry("GridMarker", "#78A4BD", "#5A87A0"),
-            new Entry("StatusOk", "#24634A", "#6CCB7A")
+            new Entry("StatusOk", "#24634A", "#6CCB7A"),
+            new Entry("StageTrack", "#EEF2F4", "#2F2F2F"),
+            new Entry("StageOk", "#2C7DA0", "#56A7CE"),
+            new Entry("StageGroup", "#9DBECC", "#3E6172"),
+            new Entry("StageLongest", "#C46A0A", "#F0A33C"),
+            new Entry("StageCancel", "#8C9199", "#9A9A9A"),
+            new Entry("StageWait", "#B47100", "#E0A24A"),
+            new Entry("StageUnknown", "#A0A4A8", "#7C7C7C")
         };
 
         private static readonly string ClockFile = Environment.GetEnvironmentVariable("SMARTZIP_CLOCK_FILE");
