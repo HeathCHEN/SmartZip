@@ -71,6 +71,7 @@ namespace SmartZip.Settings
         private ToggleButton textTab;
         private bool detailTextMode;
         private bool detailSwitchUpdating;
+        private bool detailUserChoice;
         private readonly Grid logPane = new Grid();
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
@@ -607,7 +608,7 @@ namespace SmartZip.Settings
             AutomationProperties.SetName(logDetail, "任务文字详情");
             AutomationProperties.SetName(timelineView, "任务耗时瀑布图");
             timelineView.Margin = new Thickness(0, 0, 0, 2);
-            timelineView.StageActivated += stage => ShowDetailMode(true);
+            timelineView.StageActivated += stage => ShowDetailMode(true, true);
             showPassword = Button("显示密码", ShowTaskPassword,
                 "输入密码库解锁密码后显示此任务使用的密码");
             showPassword.Visibility = Visibility.Collapsed;
@@ -690,10 +691,10 @@ namespace SmartZip.Settings
             waterfallTab = DetailViewTab("瀑布图");
             textTab = DetailViewTab("文字详情");
             waterfallTab.IsChecked = true;
-            waterfallTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(false); };
-            textTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(true); };
-            waterfallTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode); };
-            textTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode); };
+            waterfallTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(false, true); };
+            textTab.Checked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(true, true); };
+            waterfallTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode, true); };
+            textTab.Unchecked += (sender, args) => { if (!detailSwitchUpdating) ShowDetailMode(detailTextMode, true); };
             Grid.SetColumn(waterfallTab, 0);
             grid.Children.Add(waterfallTab);
             Grid.SetColumn(textTab, 1);
@@ -719,8 +720,10 @@ namespace SmartZip.Settings
             return button;
         }
 
-        private void ShowDetailMode(bool text)
+        private void ShowDetailMode(bool text, bool userInitiated = false)
         {
+            if (userInitiated)
+                detailUserChoice = true;
             detailTextMode = text;
             if (waterfallTab != null && textTab != null)
             {
@@ -1364,13 +1367,18 @@ namespace SmartZip.Settings
         private void LoadTimeline(string[] data)
         {
             var row = logTable.SelectedItem as LogRow;
-            if (row == null || data.Length < 5 || data[1] != logGeneration || data[2] != row.Key)
+            if (row == null || data.Length < 6 || data[1] != logGeneration || data[2] != row.Key)
                 return;
             long total;
             long.TryParse(data[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out total);
             bool measured = data[4] == "1";
+            bool hasTiming = data[5] == "1";
+            int batchCount = 1;
+            int.TryParse(data.Length > 6 ? data[6] : "1", NumberStyles.Integer, CultureInfo.InvariantCulture, out batchCount);
+            bool pauseNote = data.Length > 7 && data[7] == "1";
+            bool endUnknown = data.Length > 8 && data[8] == "1";
             var stages = new List<TaskStage>();
-            for (int i = 5; i + 6 < data.Length; i += 7)
+            for (int i = 9; i + 6 < data.Length; i += 7)
             {
                 int id, parent;
                 long startMs, durMs;
@@ -1387,10 +1395,36 @@ namespace SmartZip.Settings
                     DurMs = durMs, Status = data[i + 5], Kind = data[i + 6]
                 });
             }
+            if (!hasTiming)
+            {
+                timelineView.Show(new List<TaskStage>(), 0, false,
+                    "无分步计时数据（旧任务）；已显示原文字详情");
+                taskTotal.Text = "无分步计时数据（旧任务）";
+                // 旧任务没有新结构：默认切到原文字详情；用户手动选过视图就不再改动。
+                if (!detailUserChoice && !detailTextMode)
+                    ShowDetailMode(true);
+                return;
+            }
             timelineView.Show(stages, total, measured);
-            taskTotal.Text = measured
-                ? "总耗时 " + TaskTimelineView.FormatDuration(total) + "（任务实际墙钟）"
-                : "总耗时 未测量（旧日志或没有计时字段）";
+            string suffix = "";
+            if (batchCount > 1)
+                suffix += " · 同批次 " + batchCount.ToString(CultureInfo.InvariantCulture) + " 个任务共用时间轴";
+            if (pauseNote)
+                suffix += " · 含暂停（未单独剔除）";
+            if (endUnknown)
+            {
+                taskTotal.Text = (total > 0
+                    ? "总耗时 ≥ " + TaskTimelineView.FormatDuration(total)
+                    : "总耗时未知") + "（终止时间未知；条形只画到最后记录事件）" + suffix;
+            }
+            else
+            {
+                taskTotal.Text = (measured
+                    ? "总耗时 " + TaskTimelineView.FormatDuration(total) + "（任务实际墙钟）"
+                    : "总耗时 未测量") + suffix;
+            }
+            if (!detailUserChoice && detailTextMode)
+                ShowDetailMode(false);
         }
 
         private void UpdateTaskEmpty()
@@ -1419,6 +1453,8 @@ namespace SmartZip.Settings
                 taskDetailText.Text = "";
                 timelineView.Clear();
                 taskTotal.Text = "";
+                ShowDetailMode(false);
+                detailUserChoice = false;
                 logDetail.ScrollToHome();
                 taskOutputs = new string[0];
                 taskHasPassword = false;

@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.12.0
 ;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 55
-MainVersion := "4.12.12-candidate9"
+buildVersion := 56
+MainVersion := "4.12.12-candidate10"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 12:16:52"
+buileTime := "2026/12/11 12:38:45"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -123,6 +123,8 @@ class SmartZip
         this.queuedTaskId := ""
         ;右键菜单/父进程传进来的单调时钟起点（QPC），只在同一台机器本次启动内有效
         this.handoffStart := 0
+        ;同一次显式多选/拖入/多路径提交的批次编号，由父进程生成
+        this.batchId := ""
         i := argsArr.Length
         while i >= 1
         {
@@ -139,6 +141,8 @@ class SmartZip
                 this.queuedTaskId := SubStr(v, 11), argsArr.RemoveAt(i)
             else if RegExMatch(v, "^--sz-start=(\d{1,19})$", &handoff)
                 this.handoffStart := Integer(handoff[1]), argsArr.RemoveAt(i)
+            else if RegExMatch(v, "^--sz-batch=([0-9A-Fa-f-]{36})$", &batch)
+                this.batchId := batch[1], argsArr.RemoveAt(i)
             else if RegExMatch(v, "^--sz-code-page=(\d+)$", &page)
                 this.codePage := " -mcp=" page[1], argsArr.RemoveAt(i)
             i--
@@ -5310,10 +5314,18 @@ class SmartZip
 
         this.multiSpawned := true
         jobs := [], reportedJobs := []
+        ; 同一次提交（显式多选/拖入/多路径）共用一个批次和同一个时间轴起点；
+        ; 由入口（Contextmenu）传进来的批次优先，没有则在本进程生成。不靠进程 ID
+        ; 或时间接近去猜：只有 batch 字段相同的任务才会画在同一条时间轴上。
+        batch := this.batchId ? this.batchId : this.NewGuid()
+        batchStart := this.TaskSubmitted()
         for file in this.arr
         {
             job := this.NewTask("x", [file], "排队中")
             job.controllable := true
+            job.batch := batch
+            job.start := batchStart
+            job.submitted := batchStart
             work := { entry: job, pid: 0, report: "" }
             if this.commandReportPath
             {
@@ -6602,21 +6614,40 @@ class SmartZip
     }
 
     ; ===== 任务记录 =====
-    NewTask(action, sources, result)
+    NewGuid()
     {
         guid := Buffer(16)
         if DllCall("ole32\CoCreateGuid", "Ptr", guid, "Int")
             throw Error("无法生成任务编号")
         id := Buffer(78)
         DllCall("ole32\StringFromGUID2", "Ptr", guid, "Ptr", id, "Int", 39)
+        return SubStr(StrGet(id, "UTF-16"), 2, 36)
+    }
 
+    ; 时间轴起点：优先用右键/MSIX 交过来的 QPC；只接受本次启动内 2 分钟内的起点
+    TaskSubmitted()
+    {
+        if this.handoffStart
+        {
+            now := this.ClockNow()
+            if this.handoffStart <= now && this.ClockMs(now - this.handoffStart) < 120000
+                return this.handoffStart
+        }
+        return this.ClockNow()
+    }
+
+    NewTask(action, sources, result)
+    {
         pid := DllCall("GetCurrentProcessId", "UInt")
         DllCall("GetSystemTimePreciseAsFileTime", "Int64*", &order := 0)
-        return { id: SubStr(StrGet(id, "UTF-16"), 2, 36), owner: pid, token: this.TaskProcessToken(pid),
+        submitted := this.TaskSubmitted()
+        id := this.NewGuid()
+        return { id: id, owner: pid, token: this.TaskProcessToken(pid),
             time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), file: sources[1], action: action, controllable: this.queuedTaskId != "",
             codePage: SubStr(this.codePage, 7), options: this.commandOptions.args, sources: sources, outputs: [], result: result,
             order: order, files: 0, size: 0, steps: [], passwordUsed: false, password: "", passwordMode: "",
-            start: this.ClockNow(), totalMs: 0, stages: [] }
+            submitted: submitted, start: submitted, started: 0, finished: 0, totalMs: 0, stages: [],
+            batch: this.batchId, timing: true, pauseNote: false, endUnknown: false }
     }
 
     TaskProcessToken(pid)
@@ -6639,6 +6670,9 @@ class SmartZip
     }
 
     TaskPath(id) => A_ScriptDir "\SmartZip.task." id
+
+    ; 暂停标记由设置窗口写入，任务进程收尾时读取后删除；只用于提示“耗时含暂停”
+    PauseMarkerPath(id) => A_ScriptDir "\SmartZip.task." id ".paused"
 
     ; ===== 阶段计时（QueryPerformanceCounter 单调时钟）=====
     ClockFreq()
@@ -6871,6 +6905,9 @@ class SmartZip
         args := entry.action (entry.options.Length ? this.TaskPaths(entry.options) " --" : "") this.TaskPaths(entry.sources)
         if entry.codePage
             args := "--sz-code-page=" entry.codePage " " args
+        ; 只有排队子进程才带批次；重试历史任务不从旧批次继承
+        if queuedId && entry.HasProp("batch") && entry.batch
+            args := "--sz-batch=" entry.batch " " args
         if queuedId
             args := "--sz-task=" queuedId " " args
         if childReport
@@ -6890,22 +6927,18 @@ class SmartZip
         this.currentLog := entry
         try this.WithTaskLogLock(() => this.ClaimTask(entry))
         now := this.ClockNow()
+        entry.started := now
         if entry.HasProp("queueStart") && entry.queueStart && now > entry.queueStart
         {
-            stage := this.StageBegin("队列等待", "wait", entry.queueStart)
+            stage := this.StageBegin("排队等待（不计入解压步骤）", "queue", entry.queueStart)
             this.StageEnd(stage, "ok")
         }
-        else if this.handoffStart && now > this.handoffStart
+        else if this.handoffStart && entry.start = this.handoffStart && now > entry.start
         {
-            ; 只接受同一台机器本次启动内的 QPC，跨重启的旧起点不可信
-            if this.ClockMs(now - this.handoffStart) < 120000
-            {
-                entry.start := this.handoffStart
-                stage := this.StageBegin("启动与交接", "normal", this.handoffStart)
-                this.StageEnd(stage, "ok", "从右键菜单交给 SmartZip")
-            }
+            ; 右键/MSIX 交接：从收到启动命令到脚本接手；点击到首次打点之前的时间未计入
+            stage := this.StageBegin("启动与交接", "meta", entry.start)
+            this.StageEnd(stage, "ok", "收到启动命令后开始计时；点击到首次打点之前未计入")
         }
-        this.taskOrigin := entry.start
         this.SaveTaskProgress()
         if !this.HasOwnProp("taskExit")
         {
@@ -6922,9 +6955,15 @@ class SmartZip
             if previous && previous.result = "排队中" && previous.file = entry.file
             {
                 entry.id := previous.id, entry.time := previous.time
-                ; 父进程排队时刻的单调时钟起点，用于显示队列等待
+                ; 父进程排队时刻的单调时钟起点（同批次任务共用），用于显示队列等待
                 if previous.HasProp("start") && previous.start
-                    entry.start := previous.start, entry.queueStart := previous.start
+                {
+                    entry.start := previous.start
+                    entry.submitted := previous.start
+                    entry.queueStart := previous.start
+                }
+                if previous.HasProp("batch") && previous.batch
+                    entry.batch := previous.batch
             }
         }
         this.WriteLiveTask(entry)
@@ -7119,9 +7158,17 @@ class SmartZip
         else
             entry.result := "成功"
 
-        ; 任务实际墙钟（含等待/队列），不是各阶段相加
+        ; 任务实际墙钟 = 时间轴首尾差（含交接/排队，不是各阶段相加）
         this.taskFinishing := true
-        entry.totalMs := this.TaskElapsed(entry)
+        entry.finished := this.ClockNow()
+        entry.endUnknown := false
+        entry.totalMs := Max(0, this.ClockMs(entry.finished - entry.start))
+        marker := this.PauseMarkerPath(entry.id)
+        if FileExist(marker)
+        {
+            entry.pauseNote := true
+            try FileDelete(marker)
+        }
         ; 强杀、异常退出等路径下仍打开的阶段：用真实结束时间收尾，不虚构成功
         finalStatus := this.StageResultStatus(entry.result = "成功" || entry.result = "部分成功" || entry.result = "跳过")
         while this.stageStack.Length
@@ -7129,7 +7176,7 @@ class SmartZip
             stage := this.stageStack.Pop()
             if !stage.end
             {
-                stage.end := this.ClockNow()
+                stage.end := entry.finished
                 if stage.end < stage.start
                     stage.end := stage.start
                 stage.status := finalStatus
@@ -7208,6 +7255,7 @@ class SmartZip
         else
             FileAppend(block divider, path, "UTF-8")
         try FileDelete(this.TaskPath(entry.id))
+        try FileDelete(this.PauseMarkerPath(entry.id))
     }
 
     RecoverTask(id, expectedOwner)
@@ -7216,6 +7264,8 @@ class SmartZip
         if entry && entry.owner = expectedOwner && entry.result = "排队中"
         {
             entry.result := "已中断"
+            entry.endUnknown := true
+            entry.finished := 0
             entry.steps.Push("启动进程在接手任务前退出。")
             this.StoreTask(entry)
         }
@@ -7249,11 +7299,23 @@ class SmartZip
             if completed.Has(entry.id)
             {
                 try FileDelete(A_LoopFileFullPath)
+                try FileDelete(this.PauseMarkerPath(entry.id))
             }
             else if owners[entry.owner] != entry.token
             {
                 entry.result := "已中断"
+                entry.endUnknown := true
+                entry.finished := 0
+                ; 终止时间未知：总耗时只保留到最后一次写盘时记录到的事件位置（下界），
+                ; 不把轮询发现进程退出的时刻当成精确终点。
+                last := entry.HasProp("totalMs") ? entry.totalMs : 0
+                for stage in entry.stages
+                    if stage.HasProp("startMs")
+                        last := Max(last, stage.startMs + stage.durMs)
+                entry.totalMs := last
                 entry.steps.Push("任务进程已退出。")
+                if FileExist(this.PauseMarkerPath(entry.id))
+                    entry.pauseNote := true
                 ; 进程被强杀时阶段来不及正常收尾：标成已取消并保留最后一次记录到的耗时
                 for stage in entry.stages
                     if stage.status = "run"
@@ -7456,6 +7518,8 @@ class SmartZip
         }
         this.SuspendTaskTree(this.TaskTreeIds(pids), true)
         this.pausedTasks[entry.id] := true
+        ; 暂停期间没有精确的起止事件，只做标记，收尾时提示“耗时含暂停”
+        try FileAppend("1", this.PauseMarkerPath(entry.id), "UTF-8")
         try this.settingsPanel.Send("status", "已暂停任务；点「继续」恢复。")
         try this.settingsPanel.RenderLog()
     }
@@ -7501,21 +7565,45 @@ class SmartZip
                         durMs: Max(0, this.ClockMs((stage.end ? stage.end : this.ClockNow()) - stage.start)),
                         status: stage.status, kind: stage.kind })
             }
-            return stages
         }
-        ; 旧日志没有阶段计时：只回放已有步骤文字，明确标成未测量
-        SplitPath(entry.file, , &baseDir)
-        steps := entry.steps.Length ? this.FormatTaskSteps(entry, baseDir) : []
-        id := 0
-        for text in steps
-            stages.Push({ id: ++id, parent: 0, name: text, startMs: 0, durMs: 0, status: "unknown", kind: "normal" })
+        ; 旧任务没有结构化阶段：不回放/解析旧文本，由界面提示“无分步计时数据”
         return stages
+    }
+
+    ; 只有本版写入“计时: 1”的任务才算有分步计时。旧日志里的 阶段/总耗时 文本
+    ; 属于旧结构，不再解析成新时间轴，界面按“旧任务”显示原文和提示。
+    EntryHasTiming(entry)
+    {
+        return entry.HasProp("timing") && entry.timing
+    }
+
+    EntryTimingStatus(entry)
+    {
+        switch entry.result
+        {
+            case "成功", "部分成功", "跳过": return "ok"
+            case "失败": return "fail"
+            case "已取消", "已中断": return "cancel"
+            default: return "run"
+        }
     }
 
     TaskTimelineTotal(entry)
     {
-        if entry.HasProp("totalMs") && entry.totalMs
-            return entry.totalMs
+        total := entry.HasProp("totalMs") ? entry.totalMs : 0
+        ; 强杀/异常退出：终止时间未知，总耗时只能给到下界——取已记录事件的最大结束位置，
+        ; 不把轮询发现进程退出的时刻当成精确终点。
+        if entry.HasProp("endUnknown") && entry.endUnknown
+        {
+            last := 0
+            if entry.HasProp("stages")
+                for stage in entry.stages
+                    if stage.HasProp("startMs")
+                        last := Max(last, stage.startMs + stage.durMs)
+            return Max(total, last)
+        }
+        if total
+            return total
         return (entry.result = "进行中" || entry.result = "排队中") ? this.TaskElapsed(entry) : 0
     }
 
@@ -7524,6 +7612,18 @@ class SmartZip
         s := "时间: " entry.time "`n操作: " this.TaskAction(entry) "`n状态: " (entry.result ? entry.result : "成功")
         if entry.HasProp("totalMs") && entry.totalMs
             s .= "`n总耗时: " this.FormatDuration(entry.totalMs)
+        if !this.EntryHasTiming(entry)
+            s .= "`n无分步计时数据（旧任务）"
+        else
+        {
+            s .= "`n计时起点: 收到启动命令后开始（点击到首次打点之前未计入；MSIX 入口时间不纳入）"
+            if entry.HasProp("batch") && entry.batch
+                s .= "`n批次: " entry.batch
+            if entry.HasProp("pauseNote") && entry.pauseNote
+                s .= "`n计时说明: 暂停期间未单独剔除，阶段耗时含暂停"
+            if entry.HasProp("endUnknown") && entry.endUnknown
+                s .= "`n结束时间未知: 进程被强制结束，阶段的结束时间只到最后一次记录到的事件"
+        }
         if (entry.password || entry.passwordUsed)
             s .= "`n密码: ***"
         for option in entry.options
@@ -7671,6 +7771,8 @@ class SmartZip
 
     StageStatusText(stage)
     {
+        if stage.HasProp("kind") && stage.kind = "queue"
+            return stage.status = "run" ? "排队中" : "排队等待"
         switch stage.status
         {
             case "ok": return "成功"
@@ -7712,13 +7814,28 @@ class SmartZip
         if entry.id
         {
             text .= "  任务: " entry.id " " entry.action "`n"
-            if entry.HasProp("start") && entry.start
-                text .= "  开始: " entry.start "`n"
+            if entry.HasProp("timing") && entry.timing
+                text .= "  计时: 1`n"
+            if entry.HasProp("batch") && entry.batch
+                text .= "  批次: " entry.batch "`n"
+            submitted := entry.HasProp("submitted") ? entry.submitted : 0
+            started := entry.HasProp("started") ? entry.started : 0
+            finished := entry.HasProp("finished") ? entry.finished : 0
+            if submitted
+                text .= "  提交: " submitted "`n"
+            if started
+                text .= "  开始: " started "`n"
+            if finished
+                text .= "  结束: " finished "`n"
             totalMs := entry.HasProp("totalMs") ? entry.totalMs : 0
             if !totalMs && (entry.result = "进行中" || entry.result = "排队中")
                 totalMs := this.TaskElapsed(entry)
             if totalMs
                 text .= "  总耗时: " totalMs "`n"
+            if entry.HasProp("pauseNote") && entry.pauseNote
+                text .= "  暂停未剔除: 1`n"
+            if entry.HasProp("endUnknown") && entry.endUnknown
+                text .= "  终止未知: 1`n"
             if entry.HasProp("stages") && entry.stages.Length
                 for stage in entry.stages
                 {
@@ -7772,6 +7889,7 @@ class SmartZip
         entry := { time: "-", file: "（无法解析的记录）", result: "", action: "", id: "", key: "",
             codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [],
             controllable: false, start: 0, totalMs: 0, stages: [],
+            submitted: 0, started: 0, finished: 0, batch: "", timing: false, pauseNote: false, endUnknown: false,
             passwordUsed: false, password: "", passwordMode: "" }
         if RegExMatch(lines[1], "^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*(.*)$", &m)
         {
@@ -7798,8 +7916,20 @@ class SmartZip
                     entry.controllable := true
                 else if entry.id && RegExMatch(line, "^  代码页: (\d+)$", &field)
                     entry.codePage := field[1]
+                else if entry.id && RegExMatch(line, "^  计时: 1$")
+                    entry.timing := true
+                else if entry.id && RegExMatch(line, "^  批次: ([0-9A-Fa-f-]{36})$", &field)
+                    entry.batch := field[1]
+                else if entry.id && RegExMatch(line, "^  提交: (\d+)$", &field)
+                    entry.submitted := Integer(field[1])
                 else if entry.id && RegExMatch(line, "^  开始: (\d+)$", &field)
-                    entry.start := Integer(field[1])
+                    entry.started := Integer(field[1])
+                else if entry.id && RegExMatch(line, "^  结束: (\d+)$", &field)
+                    entry.finished := Integer(field[1])
+                else if entry.id && RegExMatch(line, "^  暂停未剔除: 1$")
+                    entry.pauseNote := true
+                else if entry.id && RegExMatch(line, "^  终止未知: 1$")
+                    entry.endUnknown := true
                 else if entry.id && RegExMatch(line, "^  总耗时: (\d+)$", &field)
                     entry.totalMs := Integer(field[1])
                 else if entry.id && RegExMatch(line, "^  阶段: (\d+) (\d+) (\d+) (\d+) (ok|fail|cancel|run|unknown) ([a-z]+) (.+)$", &field)
@@ -7818,6 +7948,8 @@ class SmartZip
                 else if Trim(line)
                     entry.steps.Push(Trim(line))
             }
+            ; 时间轴起点统一成“提交（收到启动命令）”；没有提交字段的旧记录退回“开始”
+            entry.start := entry.submitted ? entry.submitted : entry.started
             if !entry.id && this.IsTaskPath(entry.file)
                 this.ReadLegacyTask(entry)
         }

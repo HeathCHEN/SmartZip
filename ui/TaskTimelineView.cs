@@ -64,7 +64,7 @@ namespace SmartZip.Settings
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var note = new TextBlock {
-                Text = "条形位置 = 相对任务开始，长度 = 真实持续时间；点步骤可看文字详情",
+                Text = "条形位置 = 相对收到启动命令的时间，长度 = 真实持续时间；点击到首次打点之前、MSIX 入口时间未计入；点步骤可看文字详情",
                 FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
             };
             note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
@@ -73,6 +73,7 @@ namespace SmartZip.Settings
             AddLegend(legend, "成功", "StageOk");
             AddLegend(legend, "最耗时", "StageLongest");
             AddLegend(legend, "失败", "Validation");
+            AddLegend(legend, "排队", "StageGroup");
             AddLegend(legend, "等待输入", "StageWait");
             AddLegend(legend, "进行中", "IconAccent");
             AddLegend(legend, "未测量", "StageUnknown");
@@ -174,14 +175,14 @@ namespace SmartZip.Settings
             axisStart.Text = axisMid.Text = axisEnd.Text = "";
         }
 
-        internal void Show(IList<TaskStage> list, long total, bool totalMeasured)
+        internal void Show(IList<TaskStage> list, long total, bool totalMeasured, string emptyHint = null)
         {
             Clear();
             totalMs = Math.Max(0, total);
             measured = totalMeasured && totalMs > 0;
             if (list == null || list.Count == 0)
             {
-                hint.Text = "这条任务没有可显示的步骤。";
+                hint.Text = emptyHint ?? "这条任务没有可显示的步骤。";
                 return;
             }
 
@@ -202,12 +203,16 @@ namespace SmartZip.Settings
                 return;
             }
 
-            // 最耗时阶段按叶子阶段比较；父阶段会包含子阶段，单独标出来意义不大。
+            // 最耗时优先指向有实测的具体子步骤：先找叶子普通步骤，再退到叶子分组/其他
+            // 实测步骤（例如没有子步骤的“实际解压”）；父分组、排队、交接和未测量一律不选。
             long longest = -1;
+            List<int> kids;
             foreach (var id in order)
             {
                 TaskStage stage = stages[id];
-                if (stage.Kind == "group" || stage.Status == "unknown" || stage.DurMs <= 0)
+                if (stage.Kind != "normal" || stage.Status == "unknown" || stage.DurMs <= 0)
+                    continue;
+                if (children.TryGetValue(id, out kids) && kids.Count > 0)
                     continue;
                 if (stage.DurMs > longest)
                 {
@@ -215,11 +220,15 @@ namespace SmartZip.Settings
                     longestId = id;
                 }
             }
-            if (longest < 0)
+            if (longestId == 0)
                 foreach (var id in order)
                 {
                     TaskStage stage = stages[id];
-                    if (stage.Status != "unknown" && stage.DurMs > longest)
+                    if (!IsConcreteTimedStage(stage))
+                        continue;
+                    if (children.TryGetValue(id, out kids) && kids.Count > 0)
+                        continue;
+                    if (stage.DurMs > longest)
                     {
                         longest = stage.DurMs;
                         longestId = id;
@@ -234,9 +243,9 @@ namespace SmartZip.Settings
                 if (!seen.Add(id))
                     return;
                 ordered.Add(id);
-                List<int> kids;
-                if (children.TryGetValue(id, out kids))
-                    foreach (int child in kids)
+                List<int> childIds;
+                if (children.TryGetValue(id, out childIds))
+                    foreach (int child in childIds)
                         visit(child);
             };
             foreach (var id in order)
@@ -445,6 +454,13 @@ namespace SmartZip.Settings
             }
         }
 
+        private static bool IsConcreteTimedStage(TaskStage stage)
+        {
+            // 排队/交接只是辅助说明，未测量没有真实耗时；都不参与“最耗时”。
+            return stage.Status != "unknown" && stage.DurMs > 0
+                && stage.Kind != "wait" && stage.Kind != "queue" && stage.Kind != "meta";
+        }
+
         private static string BarBrush(TaskStage stage, bool longest)
         {
             if (longest)
@@ -457,6 +473,8 @@ namespace SmartZip.Settings
                 case "ok":
                     if (stage.Kind == "wait")
                         return "StageWait";
+                    if (stage.Kind == "queue")
+                        return "StageGroup";
                     return stage.Kind == "group" ? "StageGroup" : "StageOk";
                 default: return "StageUnknown";
             }
@@ -478,6 +496,8 @@ namespace SmartZip.Settings
 
         internal static string StatusText(TaskStage stage)
         {
+            if (stage.Kind == "queue")
+                return "排队";
             switch (stage.Status)
             {
                 case "ok": return "成功";

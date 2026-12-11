@@ -11,7 +11,16 @@
 #NoTrayIcon
 SetWorkingDir(A_ScriptDir)
 
+; 入口起点：程序收到右键启动命令之后立即取单调时钟。用户点击到本程序启动之间的
+; 间隔无法准确测得，任务明细统一标注“点击到首次打点之前未计入”。
+DllCall("QueryPerformanceCounter", "Int64*", &entryTicks := 0)
 action := A_Args.Length ? A_Args[1] : "x"
+; 外层（如未来的 MSIX 中转）可能再传一个更晚的起点；只接受不早于本程序启动的时刻，
+; 更早的值（例如 MSIX 入口时间）一律不纳入计时。
+forwardStart := 0
+for arg in A_Args
+    if RegExMatch(arg, "^--sz-start=(\d{1,19})$", &forwarded)
+        forwardStart := Integer(forwarded[1])
 temp := GetSelectedPaths()
 if action = "preview" && A_Args.Has(2) && FileExist(A_Args[2])
 {
@@ -34,20 +43,40 @@ if !temp
     Sleep(1500)
     ExitApp
 }
-args := action
+args := action, pathCount := 0
 for i in StrSplit(temp, "`n", "`r")
 {
     if !i || SubStr(i, 1, 2) = "--" || !FileExist(i)
         continue
     ;结尾反斜杠（例如盘符根目录 C:）会转义后面的引号，先加倍再包引号。
     args .= ' "' RegExReplace(i, '\\+$', '$0$0') '"'
+    pathCount++
 }
-; 把单调时钟起点交给 SmartZip 子进程，任务日志可显示“启动与交接”耗时；
-; QPC 在同一台机器本次启动内跨进程有效，旧版 SmartZip 不认识 --sz- 前缀会拒绝，
-; 但发布包始终同版本复制，不会出现新旧混用。
-DllCall("QueryPerformanceCounter", "Int64*", &startTicks := 0)
+; 同一次显式多选/拖入/多路径只生成一个批次号；只有同批次任务才共用时间轴，
+; 不靠进程 ID 或时间接近去猜。单个路径不需要批次。
+if pathCount > 1
+{
+    batch := NewGuid()
+    if batch
+        args .= " --sz-batch=" batch
+}
+; 把单调时钟起点交给 SmartZip 子进程，任务日志可显示交接/启动耗时；
+; QPC 在同一台机器本次启动内跨进程有效。更晚的外层起点优先，但绝不取更早的值。
+startTicks := entryTicks
+if forwardStart > startTicks
+    startTicks := forwardStart
 if startTicks
     args .= " --sz-start=" startTicks
+
+NewGuid()
+{
+    guid := Buffer(16)
+    if DllCall("ole32\CoCreateGuid", "Ptr", guid, "Int")
+        return ""
+    text := Buffer(78)
+    DllCall("ole32\StringFromGUID2", "Ptr", guid, "Ptr", text, "Int", 39)
+    return SubStr(StrGet(text, "UTF-16"), 2, 36)
+}
 
 GetSelectedPaths()
 {

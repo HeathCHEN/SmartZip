@@ -1563,10 +1563,107 @@ class SettingsPanel extends SmartZipWindowConnection
     {
         stages := this.zip.TaskTimeline(entry)
         total := this.zip.TaskTimelineTotal(entry)
-        message := ["timeline", generation, key, total, total ? 1 : 0]
+        hasTiming := this.zip.EntryHasTiming(entry) ? 1 : 0
+        batchCount := 1
+        ; 只有本版计时结构、且真的带批次号的任务才合并时间轴；旧任务不参与。
+        if hasTiming && entry.HasProp("batch") && entry.batch
+        {
+            siblings := this.BatchSiblings(entry)
+            if siblings.Length > 1
+            {
+                batchCount := siblings.Length
+                stages := this.BatchStages(siblings, key)
+                total := 0
+                for sibling in siblings
+                    total := Max(total, this.zip.TaskTimelineTotal(sibling))
+            }
+        }
+        message := ["timeline", generation, key, total, total ? 1 : 0, hasTiming, batchCount,
+            entry.HasProp("pauseNote") && entry.pauseNote ? 1 : 0,
+            entry.HasProp("endUnknown") && entry.endUnknown ? 1 : 0]
         for stage in stages
             message.Push(stage.id, stage.parent, stage.name, stage.startMs, stage.durMs, stage.status, stage.kind)
         this.Send(message*)
+    }
+
+    BatchSiblings(entry)
+    {
+        siblings := []
+        for k, other in this.logRows
+        {
+            if !this.zip.EntryHasTiming(other)
+                continue
+            if !other.HasProp("batch") || !other.batch || other.batch != entry.batch
+                continue
+            siblings.Push(other)
+        }
+        ; 按提交时刻（同一批次的共享起点）排序；没有提交字段时退回排队顺序，保持稳定。
+        loop siblings.Length - 1
+        {
+            i := A_Index
+            while i >= 1 && this.BatchBefore(siblings[i + 1], siblings[i])
+            {
+                temp := siblings[i], siblings[i] := siblings[i + 1], siblings[i + 1] := temp
+                i--
+            }
+        }
+        return siblings
+    }
+
+    BatchBefore(a, b)
+    {
+        sa := a.HasProp("submitted") ? a.submitted : 0
+        sb := b.HasProp("submitted") ? b.submitted : 0
+        if sa != sb
+            return sa < sb
+        return a.order < b.order
+    }
+
+    ; 同批次任务共用一条时间轴：每个任务一个顶层分组，原阶段 id 重映射后挂到分组下
+    BatchStages(siblings, currentKey)
+    {
+        nextId := 0
+        for sibling in siblings
+        {
+            stageList := this.zip.TaskTimeline(sibling)
+            for stage in stageList
+            {
+                if (stage.id > nextId)
+                    nextId := stage.id
+            }
+        }
+        merged := []
+        index := 0
+        for sibling in siblings
+        {
+            index += 1
+            nextId += 1
+            groupId := nextId
+            label := "任务 " index "：" this.zip.BaseName(sibling.file)
+            if (sibling.key = currentKey)
+                label .= "（当前查看）"
+            resultText := sibling.result ? sibling.result : "成功"
+            label .= "（" resultText "）"
+            merged.Push({ id: groupId, parent: 0, name: label,
+                startMs: 0, durMs: this.zip.TaskTimelineTotal(sibling),
+                status: this.zip.EntryTimingStatus(sibling), kind: "group" })
+            stageList := this.zip.TaskTimeline(sibling)
+            idMap := Map()
+            for stage in stageList
+            {
+                nextId += 1
+                idMap[stage.id] := nextId
+            }
+            for stage in stageList
+            {
+                parentId := groupId
+                if (stage.parent && idMap.Has(stage.parent))
+                    parentId := idMap[stage.parent]
+                merged.Push({ id: idMap[stage.id], parent: parentId, name: stage.name,
+                    startMs: stage.startMs, durMs: stage.durMs, status: stage.status, kind: stage.kind })
+            }
+        }
+        return merged
     }
 
     HandleTaskAction(action, entry, value)
