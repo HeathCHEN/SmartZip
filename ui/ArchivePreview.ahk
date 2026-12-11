@@ -33,6 +33,14 @@ class ArchivePreview
         this.embeddedLastText := ""
         this.embeddedScanDone := false
         this.statusOnly := false
+        ; 大体积载体无法低成本解出时，用指纹匹配的上次实际结果补内藏层级（只补已核对目录骨架）。
+        this.historyEvidenceUsed := 0
+        this.historyEvidenceCarrier := ""
+        this.historyEvidenceSizeText := ""
+        this.historyEvidenceReason := ""
+        this.historyEvidenceTime := ""
+        this.historyEvidenceStale := false
+        this.historyEvidenceNote := ""
     }
 
     Show()
@@ -180,6 +188,13 @@ class ArchivePreview
         this.embeddedLastText := ""
         this.embeddedScanDone := false
         this.statusOnly := false
+        this.historyEvidenceUsed := 0
+        this.historyEvidenceCarrier := ""
+        this.historyEvidenceSizeText := ""
+        this.historyEvidenceReason := ""
+        this.historyEvidenceTime := ""
+        this.historyEvidenceStale := false
+        this.historyEvidenceNote := ""
         this.fileHash := ""
         this.lastResult := ""
         this.polyglot := false
@@ -415,7 +430,29 @@ class ArchivePreview
         this.probeEmbeddedPasswordSkipped := 0
         this.probeEmbeddedDamagedSkipped := 0
         this.probeEmbeddedUnreadable := 0
+        this.historyEvidenceUsed := 0
+        this.historyEvidenceCarrier := ""
+        this.historyEvidenceSizeText := ""
+        this.historyEvidenceReason := ""
+        this.historyEvidenceTime := ""
+        this.historyEvidenceStale := false
+        this.historyEvidenceNote := ""
         this.nestedCount := 0
+        ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
+        ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
+        if this.embeddedScanDone && this.embeddedLastState = "history"
+        {
+            this.ApplyHistoryEvidenceForModel(model)
+            if this.historyEvidenceUsed
+            {
+                if !InStr(this.hint, "内藏层级来自")
+                    this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
+                this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+            }
+            this.EmbeddedStatus("history", this.embeddedLastText)
+            this.SendProbeDone("内藏层级来自上次实际结果")
+            return
+        }
         candidates := []
         this.CollectProbeCandidates(items, 0, candidates)
         if !candidates.Length
@@ -455,7 +492,7 @@ class ArchivePreview
     {
         this.embeddedState := state
         this.embeddedStatusText := text
-        if state = "found" || state = "none"
+        if state = "found" || state = "none" || state = "history"
         {
             this.embeddedLastState := state
             this.embeddedLastText := text
@@ -540,6 +577,16 @@ class ArchivePreview
             caveats.Push("本次只检查了前 " this.maxProbeCandidates " 个候选")
             incomplete := true
         }
+        ; 大体积载体当前无法低成本重新列目录，但指纹匹配的上次实际结果已确认内藏层级：
+        ; 树里补了来自历史结果的目录骨架，状态必须说明来源和本次没做的原因。
+        if this.historyEvidenceUsed
+        {
+            text := this.HistoryEvidenceText()
+            if this.probeEmbeddedFound > 0
+                text := "发现 " this.probeEmbeddedFound " 个内藏压缩包；另有 " text
+            this.EmbeddedStatus("history", text)
+            return
+        }
         if this.probeEmbeddedFound > 0
         {
             state := "found"
@@ -548,7 +595,7 @@ class ArchivePreview
         else
         {
             state := "none"
-            text := "未发现内藏压缩包"
+            text := incomplete ? "本次未发现可展开的内藏压缩包" : "未发现内藏压缩包"
         }
         detail := ""
         for i, item in caveats
@@ -558,6 +605,89 @@ class ArchivePreview
         if this.probeEmbeddedFound = 0 && incomplete
             text .= "，无法确认是否含内藏"
         this.EmbeddedStatus(state, text)
+    }
+
+    ; 历史证据的状态文案：只说明已核对的来源、本次没重新解出的真实限制。
+    HistoryEvidenceText()
+    {
+        carrier := this.historyEvidenceUsed > 1 ? this.historyEvidenceUsed " 个载体"
+            : this.historyEvidenceCarrier != "" ? this.historyEvidenceCarrier : "载体"
+        text := "已确认 " carrier " 的内藏层级（来自 " this.historyEvidenceTime " 实际结果，源包指纹匹配）；本次未重新解出"
+        if this.historyEvidenceReason != ""
+            text .= "：" this.historyEvidenceReason
+        return text
+    }
+
+    ; 只在「单一顶层文件夹名 = 载体文件名去扩展名」时，把历史结果视为该载体的内藏层级证据。
+    ; 只取目录骨架（默认两层），不复制文件列表，避免把历史树整棵搬进当前预览。
+    HistoryEvidenceFor(node, reason := "")
+    {
+        if !IsObject(this.lastResult) || !IsObject(this.lastResult.root)
+            return ""
+        if !this.lastResult.root.items.Length || this.lastResult.root.items.Length != 1
+            return ""
+        top := this.lastResult.root.items[1]
+        if !top.folder
+            return ""
+        if this.nodeDepth.Has(node) && this.nodeDepth[node] != 0
+            return ""
+        name := node.HasOwnProp("name") ? node.name : ""
+        if name = ""
+            return ""
+        SplitPath(name, , , , &stem)
+        if stem = "" || StrLower(top.name) != StrLower(stem)
+            return ""
+        skeleton := this.HistoryEvidenceSkeleton(top, 2)
+        this.historyEvidenceUsed++
+        this.historyEvidenceCarrier := node.name
+        this.historyEvidenceSizeText := node.HasOwnProp("bytes") ? this.zip.SizeText(node.bytes) : ""
+        this.historyEvidenceReason := reason != "" ? reason
+            : (node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+                ? this.historyEvidenceSizeText " 超过 " this.zip.SizeText(this.maxProbeBytes) " 预览上限" : "")
+        this.historyEvidenceTime := this.lastResult.time
+        this.historyEvidenceStale := this.lastResult.stale
+        this.historyEvidenceNote := "树中 " node.name " 的内藏层级来自 " this.lastResult.time
+            . " 实际结果（" (this.lastResult.task != "" ? "任务 " this.lastResult.task "，" : "")
+            . "源包指纹匹配，共 " this.lastResult.root.files " 个文件 / "
+            . this.zip.SizeText(this.lastResult.root.bytes) "）；本次未重新解出"
+        if this.historyEvidenceReason != ""
+            this.historyEvidenceNote .= "：" this.historyEvidenceReason
+        if this.lastResult.stale
+            this.historyEvidenceNote .= "；当前改名/排除规则与上次不同，仅供参考"
+        ; 保留载体文件名作为父节点，下面才是历史已确认的内藏目录层级。
+        return { name: node.name, folder: true, items: [skeleton] }
+    }
+
+    HistoryEvidenceSkeleton(folder, depth)
+    {
+        node := { name: folder.name, folder: true, items: [] }
+        if depth <= 1
+            return node
+        for child in folder.items
+            if child.folder
+                node.items.Push(this.HistoryEvidenceSkeleton(child, depth - 1))
+        return node
+    }
+
+    ; 视图切换复用历史证据：只找顶层、因体积上限没检查的内藏形状载体。
+    ApplyHistoryEvidenceForModel(model)
+    {
+        if !IsObject(model) || !this.embeddedAuto
+            return
+        carriers := []
+        for node in model.items
+        {
+            if node.folder
+                continue
+            if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes && this.IsEmbeddedShape(node)
+                carriers.Push(node)
+        }
+        for node in carriers
+        {
+            evidence := this.HistoryEvidenceFor(node)
+            if evidence
+                this.ApplyExpandedNode(node, evidence)
+        }
     }
 
     CollectProbeCandidates(items, depth, out)
@@ -749,7 +879,11 @@ class ArchivePreview
         ; 只刷新提示区，不重建树，避免抢走用户选中、展开和滚动位置。
         ; 历史视图的 summary/detail/hint 属于上次实际结果，不能被探测摘要覆盖。
         if !this.statusOnly
+        {
+            if this.historyEvidenceUsed && !InStr(this.hint, "内藏层级来自")
+                this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
             this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        }
     }
 
     AddDeeperCandidates(node, expanded, depth)
@@ -975,6 +1109,19 @@ class ArchivePreview
         {
             this.probeSkipBig++
             this.probeEmbeddedSizeSkipped++
+            ; 体积限制阻止重新解出时，若指纹匹配的上次实际结果已确认内藏层级，补目录骨架。
+            evidence := this.HistoryEvidenceFor(node)
+            if evidence
+                return evidence
+            return ""
+        }
+        if node.HasOwnProp("encrypted") && node.encrypted && this.password = ""
+        {
+            this.NotePassword()
+            this.probeEmbeddedPasswordSkipped++
+            evidence := this.HistoryEvidenceFor(node, "候选加密未检查")
+            if evidence
+                return evidence
             return ""
         }
         this.embeddedProbes++
