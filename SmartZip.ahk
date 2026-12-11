@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.12.0
 ;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 57
-MainVersion := "4.12.12-candidate11"
+buildVersion := 58
+MainVersion := "4.12.12-candidate12"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 20:07:54"
+buileTime := "2026/12/11 20:36:41"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -7270,7 +7270,7 @@ class SmartZip
         else
             entry.result := "成功"
 
-        ; 任务实际墙钟 = 时间轴首尾差（含交接/排队，不是各阶段相加）
+        ; 任务总耗时 = 时间轴首尾差（含交接/排队，不是各阶段相加）
         this.taskFinishing := true
         entry.finished := this.ClockNow()
         entry.endUnknown := false

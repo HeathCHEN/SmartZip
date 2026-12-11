@@ -7,7 +7,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace SmartZip.Settings
@@ -15,7 +17,12 @@ namespace SmartZip.Settings
     internal sealed partial class SettingsWindow
     {
         private const int PathCheckDelayMilliseconds = 450;
+        // Keep the spinner visible long enough that a fast local check cannot flash the
+        // red exclamation before the user has seen the loading state.
+        private const int PathCheckMinimumSpinnerMilliseconds = 600;
         private readonly List<PathFieldState> pathChecks = new List<PathFieldState>();
+
+        private static readonly DoubleAnimation PathSpinnerAnimation = CreatePathSpinnerAnimation();
 
         private enum PathCheckKind
         {
@@ -44,9 +51,13 @@ namespace SmartZip.Settings
             internal string Label;
             internal TextBox Input;
             internal TextBlock Indicator;
+            internal Button Host;
             internal DispatcherTimer Timer;
             internal int Version;
             internal PathCheckKind Kind;
+            internal bool InFlight;
+            internal string InFlightText;
+            internal int StartedAt;
         }
 
         private sealed class PathCheckResult
@@ -68,9 +79,34 @@ namespace SmartZip.Settings
             return new PathCheckResult { State = PathCheckState.Invalid, Message = message };
         }
 
+        private static DoubleAnimation CreatePathSpinnerAnimation()
+        {
+            var animation = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))
+            {
+                RepeatBehavior = RepeatBehavior.Forever
+            };
+            animation.Freeze();
+            return animation;
+        }
+
+        private static ControlTemplate PathStatusTemplate()
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            template.VisualTree = border;
+            return template;
+        }
+
         /// <summary>
-        /// Adds the read-state marker shown right after a path box. The marker is checked again
-        /// after every edit (and after a path is picked) so it always describes the current text.
+        /// Adds the read-state marker shown right after a path box. The marker is a real
+        /// button so the user can retry a check with a click; while a check is running it
+        /// rotates a spinner and never flashes the previous failure state.
         /// </summary>
         private FrameworkElement PathStatus(string key, string label, TextBox input)
         {
@@ -78,12 +114,24 @@ namespace SmartZip.Settings
                 Width = 20, FontSize = 14, TextAlignment = TextAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                Margin = new Thickness(8, 0, 0, 0)
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(0)
             };
+            var host = new Button {
+                Width = 22, Height = 24, Padding = new Thickness(0), Margin = new Thickness(8, 0, 0, 0),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Focusable = false, IsTabStop = false, Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = indicator, HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Template = PathStatusTemplate(), ToolTip = label + "的路径状态"
+            };
+            AutomationProperties.SetName(host, label + "的路径状态");
             var state = new PathFieldState {
-                Label = label, Input = input, Indicator = indicator, Kind = PathKindFor(key),
+                Label = label, Input = input, Indicator = indicator, Host = host, Kind = PathKindFor(key),
                 Timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PathCheckDelayMilliseconds) }
             };
+            host.Click += (sender, args) => BeginPathCheck(state);
             state.Timer.Tick += (sender, args) =>
             {
                 state.Timer.Stop();
@@ -93,6 +141,8 @@ namespace SmartZip.Settings
             {
                 state.Timer.Stop();
                 state.Version++;
+                state.InFlight = false;
+                state.InFlightText = null;
                 if (input.Text.Trim().Length == 0)
                 {
                     ShowPathCheck(state, PathCheckResult.Hidden);
@@ -109,7 +159,7 @@ namespace SmartZip.Settings
                 BeginPathCheck(state);
             };
             pathChecks.Add(state);
-            return indicator;
+            return host;
         }
 
         private static PathCheckKind PathKindFor(string key)
@@ -139,15 +189,28 @@ namespace SmartZip.Settings
 
         private void BeginPathCheck(PathFieldState state)
         {
-            state.Version++;
-            int version = state.Version;
             string text = state.Input.Text;
             if (text.Trim().Length == 0)
             {
+                state.Version++;
+                state.InFlight = false;
+                state.InFlightText = null;
                 ShowPathCheck(state, PathCheckResult.Hidden);
                 return;
             }
+            // A click during a running check just re-shows the spinner; it must not stack
+            // another task or restart the timer for the same text.
+            if (state.InFlight && state.InFlightText == text)
+            {
+                ShowPathCheck(state, PathCheckResult.Checking);
+                return;
+            }
 
+            state.Version++;
+            int version = state.Version;
+            state.InFlight = true;
+            state.InFlightText = text;
+            state.StartedAt = Environment.TickCount;
             ShowPathCheck(state, PathCheckResult.Checking);
             PathCheckKind kind = state.Kind;
             string root = parentFolder ?? "";
@@ -163,12 +226,19 @@ namespace SmartZip.Settings
                 {
                     result = Invalid("检测路径时出错。");
                 }
+                int wait = PathCheckMinimumSpinnerMilliseconds - (Environment.TickCount - state.StartedAt);
+                if (wait > 0)
+                    Thread.Sleep(wait);
                 try
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         if (state.Version == version && string.Equals(state.Input.Text, text, StringComparison.Ordinal))
+                        {
+                            state.InFlight = false;
+                            state.InFlightText = null;
                             ShowPathCheck(state, result);
+                        }
                     }));
                 }
                 catch (InvalidOperationException)
@@ -178,6 +248,15 @@ namespace SmartZip.Settings
             }, TaskScheduler.Default);
         }
 
+        private static void StopPathSpinner(TextBlock indicator)
+        {
+            var rotate = indicator.RenderTransform as RotateTransform;
+            if (rotate == null)
+                return;
+            rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            rotate.Angle = 0;
+        }
+
         private static void ShowPathCheck(PathFieldState state, PathCheckResult result)
         {
             TextBlock indicator = state.Indicator;
@@ -185,21 +264,34 @@ namespace SmartZip.Settings
             {
                 case PathCheckState.Checking:
                     indicator.Text = "\uE895";
-                    indicator.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                    indicator.SetResourceReference(TextBlock.ForegroundProperty, "IconAccent");
+                    var rotate = indicator.RenderTransform as RotateTransform;
+                    if (rotate != null)
+                        rotate.BeginAnimation(RotateTransform.AngleProperty, PathSpinnerAnimation);
                     break;
                 case PathCheckState.Valid:
                     indicator.Text = "\uE73E";
                     indicator.SetResourceReference(TextBlock.ForegroundProperty, "PathValid");
+                    StopPathSpinner(indicator);
                     break;
                 case PathCheckState.Invalid:
                     indicator.Text = "\uE7BA";
                     indicator.SetResourceReference(TextBlock.ForegroundProperty, "Validation");
+                    StopPathSpinner(indicator);
                     break;
                 default:
                     indicator.Text = "";
+                    StopPathSpinner(indicator);
                     break;
             }
             indicator.ToolTip = result.Message;
+            if (state.Host != null)
+            {
+                state.Host.ToolTip = result.Message;
+                AutomationProperties.SetName(state.Host,
+                    result.Message == null ? state.Label + "的路径状态" : state.Label + "：" + result.Message);
+                AutomationProperties.SetHelpText(state.Host, result.Message ?? "");
+            }
             AutomationProperties.SetName(indicator,
                 result.Message == null ? state.Label + "的路径状态" : state.Label + "：" + result.Message);
             AutomationProperties.SetItemStatus(state.Input, result.Message ?? "");

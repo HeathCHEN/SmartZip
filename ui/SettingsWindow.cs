@@ -1420,7 +1420,7 @@ namespace SmartZip.Settings
             else
             {
                 taskTotal.Text = (measured
-                    ? "总耗时 " + TaskTimelineView.FormatDuration(total) + "（任务实际墙钟）"
+                    ? "总耗时 " + TaskTimelineView.FormatDuration(total)
                     : "总耗时 未测量") + suffix;
             }
             if (!detailUserChoice && detailTextMode)
