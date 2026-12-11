@@ -20,6 +20,11 @@ namespace SmartZip.Settings
         // Keep the spinner visible long enough that a fast local check cannot flash the
         // red exclamation before the user has seen the loading state.
         private const int PathCheckMinimumSpinnerMilliseconds = 600;
+        // Directory/File probes on a dead UNC share can block on the SMB stack for minutes.
+        // Match the existing 2.5 s-level NAS probe convention: after a few seconds report a
+        // failure with the reason instead of spinning forever; the abandoned probe thread
+        // finishes on its own and its late result is ignored.
+        private const int PathCheckTimeoutMilliseconds = 4000;
         private readonly List<PathFieldState> pathChecks = new List<PathFieldState>();
 
         private static readonly DoubleAnimation PathSpinnerAnimation = CreatePathSpinnerAnimation();
@@ -131,6 +136,10 @@ namespace SmartZip.Settings
                 Label = label, Input = input, Indicator = indicator, Host = host, Kind = PathKindFor(key),
                 Timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PathCheckDelayMilliseconds) }
             };
+            // Switch to the loading state on pointer-down, one input event earlier than Click
+            // (mouse-up), so a click on a settled failure marker never leaves the red
+            // exclamation on screen while the user is pressing the button.
+            host.PreviewMouseLeftButtonDown += (sender, args) => BeginPathCheck(state);
             host.Click += (sender, args) => BeginPathCheck(state);
             state.Timer.Tick += (sender, args) =>
             {
@@ -214,17 +223,34 @@ namespace SmartZip.Settings
             ShowPathCheck(state, PathCheckResult.Checking);
             PathCheckKind kind = state.Kind;
             string root = parentFolder ?? "";
-            Task.Factory.StartNew(() => EvaluatePathCheck(kind, text, root),
-                CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default).ContinueWith(task =>
+            Task<PathCheckResult> evaluation = Task.Factory.StartNew(() => EvaluatePathCheck(kind, text, root),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Task.Factory.StartNew(() =>
             {
                 PathCheckResult result;
+                bool finished;
                 try
                 {
-                    result = task.Result;
+                    finished = evaluation.Wait(PathCheckTimeoutMilliseconds);
                 }
                 catch (Exception)
                 {
-                    result = Invalid("检测路径时出错。");
+                    finished = true;
+                }
+                if (!finished)
+                {
+                    result = Invalid("路径检查超时，网络位置可能不可达或响应太慢。");
+                }
+                else
+                {
+                    try
+                    {
+                        result = evaluation.Result;
+                    }
+                    catch (Exception)
+                    {
+                        result = Invalid("检测路径时出错。");
+                    }
                 }
                 int wait = PathCheckMinimumSpinnerMilliseconds - (Environment.TickCount - state.StartedAt);
                 if (wait > 0)
@@ -245,7 +271,7 @@ namespace SmartZip.Settings
                 {
                     // The settings window is closing; the result is no longer needed.
                 }
-            }, TaskScheduler.Default);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
         private static void StopPathSpinner(TextBlock indicator)
@@ -266,7 +292,10 @@ namespace SmartZip.Settings
                     indicator.Text = "\uE895";
                     indicator.SetResourceReference(TextBlock.ForegroundProperty, "IconAccent");
                     var rotate = indicator.RenderTransform as RotateTransform;
-                    if (rotate != null)
+                    // A second click or a refresh during the same check must not restart the
+                    // animation clock: that would make the spinner jump back to 0° and read
+                    // as a flicker. Only kick the rotation off when it is not already running.
+                    if (rotate != null && !rotate.HasAnimatedProperties)
                         rotate.BeginAnimation(RotateTransform.AngleProperty, PathSpinnerAnimation);
                     break;
                 case PathCheckState.Valid:
