@@ -235,4 +235,91 @@ class PasswordVault
         finally
             DllCall("advapi32\RegCloseKey", "Ptr", handle)
     }
+
+    ; 外部密码库可读性探测：返回 { status, text, attempts }。
+    ; status = ok / empty / missing / unreadable / timeout。
+    ; 网络路径走限时子进程，本地路径直接读并重试一次。
+    static ExternalProbe(path)
+    {
+        if !path
+            return { status: "missing", text: "", attempts: 0 }
+        if !this.IsNetworkPath(path)
+        {
+            loop 2
+            {
+                if FileExist(path)
+                {
+                    text := ReadTextFileAuto(path)
+                    if Trim(text, " `t`r`n") != ""
+                        return { status: "ok", text: text, attempts: A_Index }
+                    if text != "" || FileGetSize(path) = 0
+                        return { status: "empty", text: "", attempts: A_Index }
+                }
+                Sleep(120)
+            }
+            return { status: FileExist(path) ? "unreadable" : "missing", text: "", attempts: 2 }
+        }
+        last := "unreadable"
+        loop 2
+        {
+            last := this.ProbeNetwork(path, 2500)
+            if last = "empty"
+                return { status: "empty", text: "", attempts: A_Index }
+            if last = "ok"
+            {
+                text := ReadTextFileAuto(path)
+                if Trim(text, " `t`r`n") != ""
+                    return { status: "ok", text: text, attempts: A_Index }
+                last := (text != "" || FileGetSize(path) = 0) ? "empty" : "unreadable"
+                if last = "empty"
+                    return { status: "empty", text: "", attempts: A_Index }
+            }
+            Sleep(120)
+        }
+        return { status: last, text: "", attempts: 2 }
+    }
+
+    static IsNetworkPath(path)
+    {
+        if SubStr(path, 1, 2) = "\\"
+            return true
+        if RegExMatch(path, "i)^[a-z]:[\\/]")
+            return DllCall("GetDriveTypeW", "Str", SubStr(path, 1, 1) ":\", "UInt") = 4
+        return false
+    }
+
+    ; 子进程只回写状态，父进程最多等 timeoutMs；超时就结束子进程。
+    static ProbeNetwork(path, timeoutMs)
+    {
+        out := A_Temp "\SmartZip-vault-probe-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".txt"
+        try FileDelete(out)
+        exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+        cmd := exe " --sz-vault-probe --sz-vault-path=" QuoteArg(path) " --sz-vault-probe-out=" QuoteArg(out)
+        pid := 0
+        try Run(cmd, A_ScriptDir, "Hide", &pid)
+        catch
+            return "unreadable"
+        if !pid
+            return "unreadable"
+        if !ProcessWaitClose(pid, timeoutMs / 1000)
+        {
+            ; 子进程可能已经写完状态但恰好在这一刻退出，ProcessWaitClose 仍可能
+            ; 返回 0；先读状态文件，只有确实没有结果才按超时处理。
+            early := ""
+            try early := Trim(FileRead(out, "UTF-8"))
+            if early
+            {
+                try FileDelete(out)
+                return early
+            }
+            try ProcessClose(pid)
+            try ProcessWaitClose(pid, 1)
+            try FileDelete(out)
+            return "timeout"
+        }
+        status := ""
+        try status := Trim(FileRead(out, "UTF-8"))
+        try FileDelete(out)
+        return status ? status : "unreadable"
+    }
 }

@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.12.0
 ;@Ahk2Exe-SetProductVersion 4.12.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 56
-MainVersion := "4.12.12-candidate10"
+buildVersion := 57
+MainVersion := "4.12.12-candidate11"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/11 12:38:45"
+buileTime := "2026/12/11 20:07:54"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -20,6 +20,40 @@ app := "SmartZip"
 #Include PasswordVault.ahk
 #Include ProbeCache.ahk
 #Include EmbeddedArchive.ahk
+
+; 外部密码库可能在 UNC/映射网络盘上。父进程没法给 FileRead 加超时，这里提供一个
+; 只读探测子进程：父进程限时等待，超时就结束子进程，避免界面卡在 SMB 超时。
+; 子进程只把“可读/不存在/为空/读取失败”写到临时状态文件，不传回任何密码内容。
+if A_Args.Length && A_Args[1] = "--sz-vault-probe"
+{
+    probePath := "", probeOut := ""
+    for arg in A_Args
+    {
+        if SubStr(arg, 1, 16) = "--sz-vault-path="
+            probePath := SubStr(arg, 17)
+        else if SubStr(arg, 1, 21) = "--sz-vault-probe-out="
+            probeOut := SubStr(arg, 22)
+    }
+    probeStatus := "unreadable"
+    try
+    {
+        if !probePath || !FileExist(probePath)
+            probeStatus := "missing"
+        else
+        {
+            probeText := ReadTextFileAuto(probePath)
+            if Trim(probeText, " `t`r`n") != ""
+                probeStatus := "ok"
+            else if probeText != "" || FileGetSize(probePath) = 0
+                probeStatus := "empty"
+            else
+                probeStatus := "unreadable"
+        }
+    }
+    if probeOut
+        try FileAppend(probeStatus, probeOut, "UTF-8")
+    ExitApp(probeStatus = "ok" ? 0 : 1)
+}
 
 ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
@@ -290,6 +324,12 @@ class SmartZip
         this.renameExtMap := Map()
 
         ini.ReadLoop("ext", this.ext, true)
+        ; 旧配置的 [ext] 可能只有早期默认项；运行时按内置已知扩展名补全，保证
+        ; 关闭「自动识别后缀伪装」后仍处理 tgz/tbz2/jar 等历史格式。只影响本次
+        ; 运行，不改用户 ini，也不做内容嗅探。
+        for builtinExt in BuiltinArchiveExtensions()
+            if !this.ext.Has(builtinExt)
+                this.ext[builtinExt] := true
         ini.ReadLoop("extExp", this.extExp)
         ini.ReadLoop("renameExt", this.renameExtMap, , true)
 
@@ -1082,6 +1122,11 @@ class SmartZip
                         this.testLog .= '`n#####`n' cmdArgs '`n'
                     listStage := this.StageBegin("列目录与加密检测")
                     this.RunCmd(cmdArgs, , CheckEncrypted)
+                    ; gzip/bzip2/xz/tar 等单流格式没有逐条目 Encrypted 标记；列表正常
+                    ; 结束时 needPass 仍为 4 说明没看到任何加密信号，按未加密处理，
+                    ; 否则会把 tgz 误当加密包去试密码并报“密码错误或压缩包已损坏”。
+                    if this.needPass = 4
+                        this.needPass := 0
                     this.StageEnd(listStage, "ok", this.needPass = 0 ? "未加密" : (this.needPass = 3 ? "无法读取" : "需要密码"))
 
                     switch this.needPass
@@ -1149,7 +1194,10 @@ class SmartZip
                         break
                 }
 
-                ;并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+                ; 并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+                candidates := this.PasswordCandidateCount()
+                candidateNote := this.externalVaultIssue ? "（外部密码库候选缺失）" : ""
+                this.AddStep("密码候选: " candidates " 个" candidateNote)
                 probeStage := this.StageBegin("自动尝试密码")
                 probe := this.FindPasswordParallel(path, this.password)
                 this.StageEnd(probeStage, probe.password ? "ok" : (probe.continue ? "fail" : "fail"),
@@ -1179,12 +1227,19 @@ class SmartZip
                     this.AddStep("密码匹配: 7-Zip")
                 }
                 else if probe.reason
-                    this.SetFail(probe.reason)
+                    this.SetFail(this.externalVaultIssue
+                        ? "外部密码库读取失败；" probe.reason
+                        : probe.reason)
                 break
             }
 
             if this.error && !this.failReason
-                this.failReason := (this.needPass = 2) ? "压缩包已加密，但没有可用密码" : "密码错误或压缩包已损坏"
+            {
+                if this.externalVaultIssue
+                    this.failReason := "压缩包已加密，但外部密码库读取失败，密码库候选没有参与尝试"
+                else
+                    this.failReason := (this.needPass = 2) ? "压缩包已加密，但没有可用密码" : "密码错误或压缩包已损坏"
+            }
 
             if !this.needPass || !this.error	;密码正确或无需密码
             {
@@ -1213,7 +1268,9 @@ class SmartZip
                 if silentMode
                 {
                     if !this.failReason
-                        this.failReason := "压缩包已加密，密码库中没有可用密码"
+                        this.failReason := this.externalVaultIssue
+                            ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
+                            : "压缩包已加密，密码库中没有可用密码"
                     return
                 }
                 this.tryPasssword := ""
@@ -2121,6 +2178,9 @@ class SmartZip
         if PasswordVault.HasSection(PasswordVault.SourceText())
             this.vaultProtected := true, this.cmdLog := false
         this.password := ["", "", this.FormatPassword(A_Clipboard)]
+        ; 外部密码库诊断：每个任务只提示一次，避免每个文件/回退引擎重复刷屏。
+        this.externalVaultNoted := false
+        this.externalVaultIssue := false
 
         this.excludeArgs := this.ExcludeArguments(useRules, options.excludes)
 
@@ -2153,6 +2213,57 @@ class SmartZip
                 this.dynamicPassArr.Push([password, info.counts[i]])
             }
         }
+        this.NotePasswordLibrary(info)
+    }
+
+    ; 外部密码库读不到时，不能静默退化成“只有上次密码/剪贴板”。这里把状态写进
+    ; 任务日志；交互模式再给一个非阻塞提示（设置窗口走 notice，否则 4 秒 ToolTip）。
+    NotePasswordLibrary(info)
+    {
+        if !info || !info.HasProp("status") || info.status = "not-configured"
+            return
+        if this.externalVaultNoted
+            return
+        ; 多文件父进程没有自己的任务记录，通知留给各子任务，避免重复提示。
+        if (!this.currentLog && this.to = "x" && this.muilt && !this.worker)
+            return
+        this.externalVaultNoted := true
+        if info.status = "ok" && info.values.Length > 0
+        {
+            this.AddStep("密码库: 读取成功，候选 " info.values.Length " 条（第 " info.attempts " 次尝试）")
+            return
+        }
+        this.externalVaultIssue := true
+        if info.status = "ok"
+            msg := "密码库可读但没有有效密码行，本次候选仅上次密码与剪贴板"
+        else if info.status = "empty"
+            msg := "密码库为空（文件存在但没有密码行），本次候选仅上次密码与剪贴板"
+        else if info.status = "timeout"
+            msg := "密码库读取超时（网络共享无响应），已跳过一次尝试；本次候选仅上次密码与剪贴板"
+        else if info.status = "missing"
+            msg := "密码库读取失败（文件不存在或网络共享不可达），已跳过一次尝试；本次候选仅上次密码与剪贴板"
+        else
+            msg := "密码库读取失败（文件无法读取），已跳过一次尝试；本次候选仅上次密码与剪贴板"
+        this.AddStep(msg)
+        if this.settingsPanel
+        {
+            try this.settingsPanel.Send("notice", msg)
+        }
+        else if (!this.worker && !this.commandReportPath && !this.childReportPath
+            && this.commandOptions.values.Get("notify", "") != "off")
+        {
+            ToolTip(msg)
+            SetTimer(() => ToolTip(), -4000)
+        }
+    }
+
+    PasswordCandidateCount()
+    {
+        seen := Map(), n := 0
+        for p in this.password
+            if p && !seen.Has(p)
+                seen[p] := true, n++
+        return n
     }
 
     EnsureTaskPasswordLibrary()
@@ -2190,6 +2301,7 @@ class SmartZip
     RefreshExternalPasswords()
     {
         info := ReadExternalPasswordLibrary()
+        this.NotePasswordLibrary(info)
         seen := Map()
         for value in this.password
             if value
@@ -2591,10 +2703,10 @@ class SmartZip
         ext := StrLower(ext)
         if this.ext.Has(ext)
             return true
-        ;rar/zip/7z 等是 7-Zip 的标准格式；zst/br/lz4 等来自 7-Zip ZS 分支，
-        ;不能只靠 ini 里的 [ext] 规则，否则监视和嵌套会把它们当普通文件。
-        for k in ["rar", "zip", "7z", "tar", "gz", "bz2", "xz", "cab", "iso",
-            "zst", "tzst", "tzstd", "zstd", "br", "brotli", "lz4", "tlz4", "lz5", "tlz5", "liz", "tliz"]
+        ;rar/zip/7z 等是 7-Zip 的标准格式；tgz/tbz2/jar 等历史格式和 zst/br/lz4
+        ;等 7-Zip ZS 格式不能只靠 ini 里的 [ext] 规则，否则旧配置关闭内容识别后
+        ;会把它们当普通文件。
+        for k in BuiltinArchiveExtensions()
             if ext = k
                 return true
         return false
@@ -8185,6 +8297,17 @@ QuoteArg(value)
     return '"' RegExReplace(RegExReplace(value, '(\\*)"', '$1$1\"'), '\\+$', '$0$0') '"'
 }
 
+; 历史支持的内置压缩/容器扩展名。旧配置的 [ext] 可能只有早期默认项，关闭
+; 「自动识别后缀伪装的压缩包」时仍应按这份列表识别 tgz/jar 等格式。
+BuiltinArchiveExtensions()
+{
+    static list := ["001", "7z", "apk", "br", "brotli", "bz2", "bzip2", "cab", "ear",
+        "gz", "gzip", "iso", "jar", "liz", "lz4", "lz5", "lzma", "rar", "tar",
+        "tb2", "tbz", "tbz2", "tgz", "tliz", "tlz4", "tlz5", "txz", "tz2",
+        "tzst", "tzstd", "war", "wim", "xz", "zip", "zst", "zstd"]
+    return list
+}
+
 ;日志脱敏：命令行日志和“匹配: 密码”不能把明文密码写进文件。
 RedactSecrets(text)
 {
@@ -8666,16 +8789,35 @@ ReadExternalPasswordMetadata()
 
 ReadExternalPasswordLibrary(credential := 0, text := unset)
 {
+    static cacheInfo := 0, cachePath := "", cacheAt := 0, cacheAge := 0
     path := PasswordVault.ExternalPath()
-    if !FileExist(path)
-        return ParsePasswordLines("")
-    if !IsSet(text)
-        text := ReadTextFileAuto(path)
-    ; 兼容把完整 SmartZip 密码库或加密块直接放到外部位置。
-    if PasswordLibraryLooksLikeIni(text)
-        return ParsePasswordLibrary(text, credential)
-
-    info := ParsePasswordLines(text)
+    if !path
+    {
+        info := ParsePasswordLines("")
+        info.status := "not-configured", info.attempts := 0
+        return info
+    }
+    ; 明文外部库通常很小；短缓存避免同一次任务里反复探测网络路径，又不会错过
+    ; 其他软件刚追加的密码（读取成功 1 秒内复用，失败 3 秒内复用）。
+    if !IsSet(text) && cacheInfo && cachePath = path && (A_TickCount - cacheAt) < cacheAge
+        return cacheInfo
+    probe := { status: "ok", text: "", attempts: 0 }
+    if IsSet(text)
+        probe.text := text
+    else
+        probe := PasswordVault.ExternalProbe(path)
+    if probe.status = "ok"
+    {
+        ; 兼容把完整 SmartZip 密码库或加密块直接放到外部位置。
+        if PasswordLibraryLooksLikeIni(probe.text)
+            info := ParsePasswordLibrary(probe.text, credential)
+        else
+            info := ParsePasswordLines(probe.text)
+    }
+    else
+        info := ParsePasswordLines("")
+    ; 分类、使用次数和最近使用的密码仍保存在本机 ini；即使外部库读取失败，
+    ; 也保留 lastPass 作为最后一个候选，而不是静默只剩它却不说明原因。
     meta := ReadExternalPasswordMetadata()
     info.categories := meta.categories
     info.lastCategoryId := meta.lastCategoryId
@@ -8687,6 +8829,13 @@ ReadExternalPasswordLibrary(credential := 0, text := unset)
         categoryId := meta.categoryIds.Get(key, 0)
         if categoryId && info.categories.Has(categoryId)
             info.memberships[value] := categoryId
+    }
+    info.status := probe.status
+    info.attempts := probe.attempts
+    if !IsSet(text)
+    {
+        cacheInfo := info, cachePath := path, cacheAt := A_TickCount
+        cacheAge := probe.status = "ok" ? 1000 : 3000
     }
     return info
 }
@@ -10024,9 +10173,9 @@ class WatchService
                 break
             extSet[StrLower(value)] := true
         }
-        ; 7-Zip ZS 等分支的格式即使 ini 没列也要识别（与 IsArchiveExt 的内置列表一致）
-        for k in ["rar", "zip", "7z", "tar", "gz", "bz2", "xz", "cab", "iso",
-            "zst", "tzst", "tzstd", "zstd", "br", "brotli", "lz4", "tlz4", "lz5", "tlz5", "liz", "tliz"]
+        ; 7-Zip ZS 等分支的格式、以及旧配置没列出的 tgz/jar 等历史格式，
+        ; 即使 ini 没列也要识别（与 IsArchiveExt 的内置列表一致）。
+        for k in BuiltinArchiveExtensions()
             extSet[k] := true
         this.cache := { stamp: stamp, ext: extSet, extExp: extExp }
         return this.cache
