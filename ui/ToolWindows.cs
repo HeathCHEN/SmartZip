@@ -653,7 +653,7 @@ namespace SmartZip.Settings
                         probeBar.IsIndeterminate = false;
                         if (fields[2].Length != 0)
                         {
-                            var placeholder = new TreeViewItem { Header = fields[2] };
+                            var placeholder = new TreeViewItem { Header = TreeText(fields[2]) };
                             AutomationProperties.SetName(placeholder, fields[2]);
                             tree.Items.Add(placeholder);
                         }
@@ -722,6 +722,15 @@ namespace SmartZip.Settings
                 return int.TryParse(value, out count) && count > 0 ? count : 0;
             }
 
+            private static TextBlock TreeText(string value)
+            {
+                var text = new TextBlock { Text = value, VerticalAlignment = VerticalAlignment.Center };
+                // 树节点默认沿用系统主题的黑色字，夜间主题下要显式换成主题浅色；白天保持系统默认，样式不变。
+                if (SettingsTheme.EffectiveDark)
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                return text;
+            }
+
             private void AppendNodes(string[] fields, bool background = false)
             {
                 TreeViewItem parent;
@@ -766,14 +775,15 @@ namespace SmartZip.Settings
                         };
                         check.Checked += (sender, args) => ToggleNode(node, true);
                         check.Unchecked += (sender, args) => ToggleNode(node, false);
+                        var label = TreeText(header);
                         node.Check = check;
                         var panel = new StackPanel { Orientation = Orientation.Horizontal };
                         panel.Children.Add(check);
-                        panel.Children.Add(new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center });
+                        panel.Children.Add(label);
                         headerContent = panel;
                     }
                     else
-                        headerContent = new TextBlock { Text = header, VerticalAlignment = VerticalAlignment.Center };
+                        headerContent = TreeText(header);
                     var item = new TreeViewItem { Header = headerContent, Tag = node };
                     AutomationProperties.SetName(item, header);
                     nodes.Add(id, item);
