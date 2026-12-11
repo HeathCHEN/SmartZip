@@ -117,6 +117,14 @@ namespace SmartZip.Settings
             window.Resources.MergedDictionaries.Add(CreatePalette(EffectiveDark));
         }
 
+        // 预览等工具窗口在构造前直接覆盖应用级画刷，保证代码里 ToolBrush() 取到当前主题。
+        internal static void Apply(Application app, bool dark)
+        {
+            ResourceDictionary palette = CreatePalette(dark);
+            foreach (object key in palette.Keys)
+                app.Resources[key] = palette[key];
+        }
+
         internal static bool EffectiveDark
         {
             get { return ShouldUseDark(Mode, Now()); }

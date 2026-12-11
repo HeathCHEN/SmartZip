@@ -53,7 +53,7 @@ class SmartZipWindowConnection
         return exe
     }
 
-    __New(exe, windowType := "settings")
+    __New(exe, windowType := "settings", appearance := "")
     {
         hostPid := DllCall("GetCurrentProcessId", "UInt")
         name := "SmartZip.Settings." hostPid "." Random(1, 0x7FFFFFFF)
@@ -66,6 +66,8 @@ class SmartZipWindowConnection
         try
         {
             args := windowType = "settings" ? "" : " " windowType
+            if appearance != ""
+                args .= " " appearance
             Run('"' exe '" ' name ' ' hostPid args, A_ScriptDir, , &pid)
             this.pid := pid
             deadline := A_TickCount + 5000

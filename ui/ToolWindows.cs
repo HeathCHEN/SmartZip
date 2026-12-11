@@ -20,7 +20,7 @@ namespace SmartZip.Settings
         [DllImport("kernel32.dll")]
         private static extern bool IsValidCodePage(uint codePage);
 
-        private static void RunToolWindow(Application app, NamedPipeClientStream pipe, string mode)
+        private static void RunToolWindow(Application app, NamedPipeClientStream pipe, string mode, string appearance = "")
         {
             var encoding = new UnicodeEncoding(false, false);
             using (var reader = new StreamReader(pipe, encoding, false, 4096, true))
@@ -31,6 +31,9 @@ namespace SmartZip.Settings
                     return;
                 if (mode == "preview")
                 {
+                    // 预览窗口跟随设置里的外观；在构造控件前覆盖画刷，避免先用浅色再切换。
+                    SettingsTheme.SetMode(SettingsTheme.ParseMode(appearance));
+                    SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
                     var preview = new PreviewWindow(initial.Skip(1), values =>
                     {
                         try { writer.WriteLine(Encode(values)); }
@@ -290,6 +293,11 @@ namespace SmartZip.Settings
             private readonly Button previewInner;
             private readonly Button openFile;
             private readonly TextBlock fileStatus = ToolText("", 13);
+            private readonly TextBlock probeText = ToolText("", 13);
+            private readonly ProgressBar probeBar = new ProgressBar {
+                Height = 4, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 4, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+            };
             private bool loadingSelection;
             private bool loading;
             private bool fileActionPending;
@@ -387,6 +395,15 @@ namespace SmartZip.Settings
                 fileBar.Children.Add(fileActions);
                 fileBar.Children.Add(fileStatus);
                 DockPanel.SetDock(fileBar, Dock.Top);
+                var probeRow = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+                probeText.Foreground = ToolBrush("Muted");
+                AutomationProperties.SetAutomationId(probeText, "PreviewProbeStatus");
+                probeBar.Foreground = ToolBrush("Accent");
+                probeBar.Background = ToolBrush("Line");
+                AutomationProperties.SetAutomationId(probeBar, "PreviewProbeProgress");
+                probeRow.Children.Add(probeText);
+                probeRow.Children.Add(probeBar);
+                DockPanel.SetDock(probeRow, Dock.Top);
                 var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
                 hint.Foreground = ToolBrush("Muted");
                 hint.Margin = new Thickness(0, 0, 0, 8);
@@ -398,6 +415,7 @@ namespace SmartZip.Settings
                 DockPanel.SetDock(footer, Dock.Bottom);
                 layout.Children.Add(footer);
                 layout.Children.Add(fileBar);
+                layout.Children.Add(probeRow);
 
                 tree.Background = ToolBrush("Surface");
                 tree.BorderBrush = ToolBrush("Line");
@@ -431,6 +449,9 @@ namespace SmartZip.Settings
                 summary.Text = "正在读取压缩包目录…";
                 detail.Text = hint.Text = destination.Text = "";
                 fileStatus.Text = "正在读取压缩包目录…";
+                probeText.Text = "";
+                probeBar.Visibility = Visibility.Collapsed;
+                probeBar.IsIndeterminate = false;
                 ClearTree();
             }
 
@@ -619,6 +640,9 @@ namespace SmartZip.Settings
                         ClearTree();
                         destination.Text = fields[1];
                         fileStatus.Text = "单击文件后可单独解压或直接打开";
+                        probeText.Text = "";
+                        probeBar.Visibility = Visibility.Collapsed;
+                        probeBar.IsIndeterminate = false;
                         if (fields[2].Length != 0)
                         {
                             var placeholder = new TreeViewItem { Header = fields[2] };
@@ -628,6 +652,12 @@ namespace SmartZip.Settings
                         break;
                     case "items":
                         AppendNodes(fields);
+                        break;
+                    case "update":
+                        AppendNodes(fields, true);
+                        break;
+                    case "progress":
+                        ShowProbeProgress(fields);
                         break;
                     case "status":
                         if (loading)
@@ -649,12 +679,51 @@ namespace SmartZip.Settings
                 }
             }
 
-            private void AppendNodes(string[] fields)
+            private void ShowProbeProgress(string[] fields)
+            {
+                string stage = fields.Length > 1 ? fields[1] : "";
+                int done = fields.Length > 2 ? ParseCount(fields[2]) : 0;
+                int total = fields.Length > 3 ? ParseCount(fields[3]) : 0;
+                bool finished = fields.Length > 4 && fields[4] == "1";
+                string detail = fields.Length > 5 ? fields[5] : "";
+                if (finished)
+                {
+                    probeBar.Visibility = Visibility.Collapsed;
+                    probeBar.IsIndeterminate = false;
+                    probeText.Text = detail.Length > 0 ? detail : stage;
+                    return;
+                }
+                probeBar.Visibility = Visibility.Visible;
+                if (total > 0)
+                {
+                    probeBar.IsIndeterminate = false;
+                    probeBar.Maximum = total;
+                    probeBar.Value = Math.Min(done, total);
+                    probeText.Text = stage + " · " + done + "/" + total + (detail.Length > 0 ? " · " + detail : "");
+                }
+                else
+                {
+                    probeBar.IsIndeterminate = true;
+                    probeText.Text = stage + (detail.Length > 0 ? " · " + detail : "");
+                }
+            }
+
+            private static int ParseCount(string value)
+            {
+                int count;
+                return int.TryParse(value, out count) && count > 0 ? count : 0;
+            }
+
+            private void AppendNodes(string[] fields, bool background = false)
             {
                 TreeViewItem parent;
                 var items = nodes.TryGetValue(fields[1], out parent) ? parent.Items : tree.Items;
                 TreeViewItem previous;
                 bool replacing = nodes.TryGetValue(fields[2], out previous);
+                bool wasSelected = replacing && previous.IsSelected;
+                int replaceIndex = replacing ? items.IndexOf(previous) : -1;
+                if (background && !replacing)
+                    return; // 后台更新必须替换已知节点，避免把占位子项当成整页清空。
                 if (replacing)
                 {
                     items.Remove(previous);
@@ -700,7 +769,10 @@ namespace SmartZip.Settings
                     var item = new TreeViewItem { Header = headerContent, Tag = node };
                     AutomationProperties.SetName(item, header);
                     nodes.Add(id, item);
-                    items.Add(item);
+                    if (background && replaceIndex >= 0)
+                        items.Insert(Math.Min(replaceIndex, items.Count), item);
+                    else
+                        items.Add(item);
                     if (first == null)
                         first = item;
                     if (type == "folder")
@@ -754,14 +826,21 @@ namespace SmartZip.Settings
                         };
                     }
                 }
-                if (replacing && first != null)
+                if (background)
+                {
+                    // 原地替换，不选中、不滚动、不抢焦点；原本选中的节点尽量保持选中。
+                    if (wasSelected && first != null)
+                        first.IsSelected = true;
+                }
+                else if (replacing && first != null)
                 {
                     first.IsSelected = true;
                     first.BringIntoView();
                 }
                 else if (parent == null && tree.Items.Count == 1 && first != null && first.HasItems)
                     first.IsExpanded = true;
-                SortItems(items);
+                if (!background)
+                    SortItems(items);
                 ApplyFilter();
             }
         }

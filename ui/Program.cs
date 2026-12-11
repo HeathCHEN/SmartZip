@@ -21,7 +21,7 @@ namespace SmartZip.Settings
         private static void Main(string[] args)
         {
             uint hostId;
-            if ((args.Length != 2 && args.Length != 3) || !uint.TryParse(args[1], out hostId))
+            if ((args.Length < 2 || args.Length > 4) || !uint.TryParse(args[1], out hostId))
             {
                 MessageBox.Show("请运行 SmartZip.exe 打开设置。", "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -40,7 +40,7 @@ namespace SmartZip.Settings
                     if (args.Length == 2)
                         RunWindow(app, pipe);
                     else
-                        RunToolWindow(app, pipe, args[2]);
+                        RunToolWindow(app, pipe, args[2], args.Length > 3 ? args[3] : "");
                 }
             }
             catch (Exception error)

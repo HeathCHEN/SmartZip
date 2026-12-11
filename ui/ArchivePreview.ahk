@@ -2,6 +2,12 @@ class ArchivePreview
 {
     process := 0
     pageSize := 250
+    ; 预览后台探测上限：候选数、展开数、单个候选解出/扫描的大小上限。
+    maxProbeCandidates := 60
+    maxProbeTotal := 80
+    maxNested := 30
+    maxEmbeddedProbes := 12
+    maxProbeBytes := 209715200
 
     __New(zip)
     {
@@ -16,11 +22,15 @@ class ArchivePreview
         this.polyglot := false
         this.polyglotParsed := false
         this.polyglotEntries := Map()
+        this.deferred := []
+        this.probeSerial := 0
+        this.probeActive := false
+        this.probeNodes := []
     }
 
     Show()
     {
-        this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview")
+        this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview", ini.appearance)
         try
         {
             choices := []
@@ -32,65 +42,39 @@ class ArchivePreview
             this.connection.Send("archives", choices*)
             this.selected := this.viewMode := 1
             this.nodeSerial := 0
+            this.deferred := []
+            this.probeSerial := 0
+            this.probeActive := false
             this.Load()
+            this.StartProbe()
             loop
             {
+                ; 阻塞的探测步骤期间收到的界面消息先缓存，回到主循环后按顺序处理。
+                if this.deferred.Length
+                {
+                    if this.Dispatch(this.deferred.RemoveAt(1))
+                        return
+                    continue
+                }
                 state := this.connection.Receive(&args)
                 if state = -1
                     return
                 if state = 0
                 {
-                    Sleep(25)
+                    if this.probeActive
+                        this.ProbeStep()
+                    else
+                        Sleep(20)
                     continue
                 }
-                switch args[1]
-                {
-                    case "select":
-                        this.selected := Integer(args[2])
-                        this.Load()
-                    case "view":
-                        this.viewMode := Integer(args[2])
-                        this.ShowTree()
-                    case "unlock": this.Load(args[2])
-                    case "expand":
-                        if this.pending.Has(args[2])
-                            this.RenderPage(this.pending.Delete(args[2]), args[2], 1)
-                    case "more":
-                        if this.more.Has(args[2])
-                        {
-                            data := this.more.Delete(args[2])
-                            this.RenderPage(data[1], data[2], data[3], args[2])
-                        }
-                    case "extract":
-                        if this.Extract()
-                            return
-                    case "expand-node":
-                        if this.nodeRefs.Has(args[2])
-                        {
-                            ref := this.nodeRefs[args[2]]
-                            expanded := this.ExpandFileNode(ref.node, 1, true)
-                            if expanded
-                            {
-                                ref.items[ref.index] := expanded
-                                this.TrySend("status", "已展开内层压缩包。")
-                                this.ShowTree()
-                            }
-                            else
-                                this.TrySend("status", "未能展开内层压缩包。")
-                        }
-                        else
-                            this.TrySend("status", "预览已刷新，请重新选择文件。")
-                    case "extract-file":
-                        this.ExtractFile(args[2], args[3], args[4])
-                    case "extract-many":
-                        this.ExtractFiles(args)
-                    case "open-file":
-                        this.OpenFile(args[2], args[3], args[4])
-                }
+                if this.Dispatch(args)
+                    return
             }
         }
         finally
         {
+            this.probeActive := false
+            this.probeSerial++
             this.connection.Stop()
             for dir in this.openTempDirs
                 try DirDelete(dir, 1)
@@ -99,9 +83,72 @@ class ArchivePreview
         }
     }
 
+    Dispatch(args)
+    {
+        this.ProbeLog("dispatch " args[1] " " (args.Length > 2 ? args[2] : ""))
+        switch args[1]
+        {
+            case "select":
+                this.selected := Integer(args[2])
+                this.AbortProbe()
+                this.deferred := []
+                this.Load()
+                this.StartProbe()
+            case "view":
+                this.viewMode := Integer(args[2])
+                this.AbortProbe()
+                this.deferred := []
+                this.ShowTree()
+                this.StartProbe()
+            case "unlock":
+                this.AbortProbe()
+                this.deferred := []
+                this.Load(args[2])
+                this.StartProbe()
+            case "expand":
+                if this.pending.Has(args[2])
+                    this.RenderPage(this.pending.Delete(args[2]), args[2], 1)
+            case "more":
+                if this.more.Has(args[2])
+                {
+                    data := this.more.Delete(args[2])
+                    this.RenderPage(data[1], data[2], data[3], args[2])
+                }
+            case "extract":
+                if this.Extract()
+                    return true
+            case "expand-node":
+                if this.nodeRefs.Has(args[2])
+                {
+                    ref := this.nodeRefs[args[2]]
+                    expanded := this.ExpandFileNode(ref.node, 1, true)
+                    if expanded
+                    {
+                        this.ApplyExpandedNode(ref.node, expanded)
+                        this.TrySend("status", "已展开内层压缩包。")
+                    }
+                    else
+                        this.TrySend("status", "未能展开内层压缩包。")
+                }
+                else
+                    this.TrySend("status", "预览已刷新，请重新选择文件。")
+            case "extract-file":
+                this.ExtractFile(args[2], args[3], args[4])
+            case "extract-many":
+                this.ExtractFiles(args)
+            case "open-file":
+                this.OpenFile(args[2], args[3], args[4])
+        }
+        return false
+    }
+
     Load(password := "")
     {
         this.path := this.zip.arr[this.selected]
+        this.AbortProbe()
+        this.probed := Map()
+        this.probeNote := ""
+        this.nodeIds := Map(), this.nodeParents := Map()
         this.password := password
         this.encrypted := false
         this.target := ""
@@ -117,6 +164,7 @@ class ArchivePreview
         this.nestedCount := 0
         this.nesting := ini.nesting = "1"
         this.nestingMuilt := ini.nestingMuilt = "1"
+        this.embeddedAuto := ini.embeddedAuto = "" ? 1 : Integer(ini.embeddedAuto)
         this.fileHash := ""
         this.lastResult := ""
         this.polyglot := false
@@ -170,7 +218,7 @@ class ArchivePreview
             top := listing.root.items.Length
             this.detail := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
             this.canExtract := true
-            this.hint := "预计结构按当前解压设置计算；已按设置展开嵌套压缩包并应用改名规则。"
+            this.hint := "预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。"
             if listing.incomplete
                 this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
             else
@@ -185,7 +233,6 @@ class ArchivePreview
                     if this.output
                     {
                         this.AttachArchiveContext(this.output.items, this.path)
-                        this.ExpandNestedOutput()
                         if this.planConditional
                             this.hint := "目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。"
                         this.AppendRenameHint()
@@ -244,32 +291,6 @@ class ArchivePreview
         }
     }
 
-    ExpandNestedOutput()
-    {
-        SplitPath(this.path, , , &ext)
-        if !this.zip.IsArchiveExt(ext) && FileGetSize(this.path) > 500 * 1024 * 1024
-        {
-            this.planConditional := true
-            this.hint := "文件较大且不是标准压缩包扩展名，未在预览中展开嵌套包。"
-            return
-        }
-        items := this.output.items
-        if items.Length != 1
-            return
-        node := items[1]
-        if node.folder
-        {
-            if this.nestingMuilt
-                this.ExpandFolderTop(node.items, 1)
-        }
-        else if this.nesting
-        {
-            expanded := this.ExpandFileNode(node, 1)
-            if expanded
-                items[1] := expanded
-        }
-    }
-
     ExpandFolderTop(items, depth := 1)
     {
         i := 1
@@ -284,6 +305,680 @@ class ArchivePreview
             }
             i++
         }
+    }
+
+    ; ===== 后台渐进探测：先后缀规则、再内藏压缩包 =====
+    ; 只在预览进程里做列目录/解出候选到隔离临时目录，不修改源包，也不启动真实解压任务。
+    AbortProbe()
+    {
+        this.ProbeLog("abort probe serial " this.probeSerial " view=" this.viewMode)
+        this.probeSerial++
+        this.probeActive := false
+        this.probeAbort := false
+        this.probeNodes := []
+        this.stage1 := []
+        this.stage2Initial := []
+    }
+
+    StartProbe()
+    {
+        this.AbortProbe()
+        this.probeActive := false
+        if !this.canView || this.viewMode = 3
+            return
+        model := this.viewMode = 2 ? this.source : this.output
+        if !IsObject(model)
+            return
+        items := model.items
+        ; 预计结构尊重现有嵌套开关；包内目录是用户主动查看，仍然渐进探测。
+        if this.viewMode != 2 && items.Length = 1
+        {
+            if (items[1].folder && !this.nestingMuilt) || (!items[1].folder && !this.nesting)
+            {
+                this.SendProbeDone("已按当前嵌套设置跳过自动展开")
+                return
+            }
+        }
+        this.probed := Map(), this.nodeDepth := Map(), this.suffixTried := Map()
+        this.probeNote := ""
+        this.probeTruncated := false
+        this.probeSuffixOK := this.probeDirectOK := this.probeEmbeddedOK := 0
+        this.probePasswordBlocked := this.probeSkipBig := this.probeDamaged := this.probeLimit := 0
+        this.probeDone := 0
+        this.embeddedProbes := 0
+        this.nestedCount := 0
+        candidates := []
+        this.CollectProbeCandidates(items, 0, candidates)
+        if !candidates.Length
+        {
+            this.SendProbeDone("没有可继续展开的嵌套压缩包")
+            return
+        }
+        if candidates.Length >= this.maxProbeCandidates
+            this.probeTruncated := true
+        this.stage1 := [], this.stage2Initial := []
+        for node in candidates
+        {
+            if this.SuffixRuleFor(node)
+                this.stage1.Push(node)
+            else
+                this.stage2Initial.Push(node)
+        }
+        this.probeStage := this.stage1.Length ? 1 : 2
+        this.probeNodes := this.probeStage = 1 ? this.stage1 : this.stage2Initial
+        this.probeIndex := 0
+        this.probeActive := true
+        this.ProbeLog("start probe view=" this.viewMode " stage=" this.probeStage " nodes=" this.probeNodes.Length)
+        this.SendProgress(this.probeStage = 1 ? "正在按后缀规则尝试嵌套" : "正在识别内藏压缩包",
+            0, this.probeNodes.Length, false)
+    }
+
+    CollectProbeCandidates(items, depth, out)
+    {
+        for node in items
+        {
+            if out.Length >= this.maxProbeCandidates
+                return
+            if node.folder
+            {
+                if depth < 3
+                    this.CollectProbeCandidates(node.items, depth + 1, out)
+            }
+            else if node.HasOwnProp("path") && node.path != ""
+            {
+                this.nodeDepth[node] := depth
+                out.Push(node)
+            }
+        }
+    }
+
+    ; 后缀规则来自 [renameExt]；只接受目标是压缩包格式的规则，且只用于预览尝试。
+    SuffixRuleFor(node)
+    {
+        if node.folder
+            return ""
+        name := node.HasOwnProp("path") && node.path != "" ? RegExReplace(node.path, "^.*[\\/]", "") : node.name
+        rule := this.zip.FindExtensionRename(name, this.zip.renameExtMap)
+        if rule && this.zip.IsArchiveExt(rule.target)
+            return rule
+        return ""
+    }
+
+    ProbeKey(node)
+    {
+        archivePath := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        return StrLower(archivePath) Chr(10) (node.HasOwnProp("path") ? node.path : node.name)
+    }
+
+    SendProgress(stage, done, total, finished, detail := "")
+    {
+        this.ProbeLog("progress " stage " " done "/" total " " (finished ? "final" : "active") " " detail)
+        try this.connection.Send("progress", stage, String(done), String(total), finished ? "1" : "0", detail)
+        this.ProbeLog("progress sent")
+    }
+
+    ProbeLog(text)
+    {
+        if EnvGet("SMARTZIP_PREVIEW_DEBUG") != "1"
+            return
+        try FileAppend(A_Now " tick=" A_TickCount " pid=" DllCall("GetCurrentProcessId", "UInt") " serial=" this.probeSerial " " text "`n",
+            A_Temp "\SmartZip-preview-probe.log", "UTF-8")
+    }
+
+    SendProbeDone(text)
+    {
+        this.probeActive := false
+        this.SendProgress("预览检查完成", "0", "0", true, text)
+    }
+
+    ProbeStep()
+    {
+        if !this.probeActive
+            return
+        if this.probeIndex >= this.probeNodes.Length
+        {
+            if this.probeStage = 1
+                this.BeginStage2()
+            else
+                this.FinishProbe()
+            return
+        }
+        node := this.probeNodes[this.probeIndex + 1]
+        this.probeIndex++
+        this.probeStepSerial := this.probeSerial
+        this.probeAbort := false
+        this.probeAbortMsg := ""
+        this.ProbeLog("step begin " node.name)
+        key := this.ProbeKey(node)
+        isSuffix := this.SuffixRuleFor(node) ? true : false
+        this.ProbeLog("step flags suffix=" (isSuffix ? 1 : 0) " archive=" (this.IsArchiveNode(node) ? 1 : 0))
+        label := this.probeStage = 1 ? "正在按后缀规则尝试嵌套"
+            : isSuffix && !this.suffixTried.Has(key) ? "正在按后缀规则尝试嵌套"
+            : this.IsArchiveNode(node) ? "正在展开嵌套压缩包"
+            : this.IsEmbeddedCandidate(node) ? "正在识别内藏压缩包" : "正在检查候选文件"
+        this.SendProgress(label "：" node.name, this.probeIndex - 1, this.probeNodes.Length, false)
+        ; 测试用慢速档：只由环境变量启用，方便截取阶段提示；生产默认不等待。
+        delay := EnvGet("SMARTZIP_PREVIEW_STEP_DELAY")
+        if (delay != "" && Integer(delay) > 0)
+            Sleep(Integer(delay))
+        depth := this.nodeDepth.Has(node) ? this.nodeDepth[node] : 1
+        expanded := ""
+        tempStart := this.previewTempDirs.Length
+        if depth > 4 || this.nestedCount >= this.maxNested
+            this.probeLimit++
+        else if this.probeStage = 1 || (isSuffix && !this.suffixTried.Has(key))
+        {
+            this.suffixTried[key] := true
+            expanded := this.TrySuffixExpand(node)
+        }
+        else if this.IsArchiveNode(node)
+            expanded := this.TryDirectExpand(node)
+        else if this.IsEmbeddedCandidate(node)
+            expanded := this.TryEmbeddedExpand(node)
+        if this.probeAbort || this.probeSerial != this.probeStepSerial
+        {
+            this.DiscardProbeTempDirs(tempStart)
+            this.ProbeLog("step aborted at " node.name " msg=" this.probeAbortMsg)
+            this.probeActive := false
+            this.SendProgress("预览检查已取消", "0", "0", true, "")
+            return
+        }
+        this.probed[key] := true
+        this.probeDone++
+        if expanded
+        {
+            this.ApplyExpandedNode(node, expanded)
+            this.ProbeLog("add deeper")
+            this.AddDeeperCandidates(node, expanded, depth + 1)
+            this.ProbeLog("deeper done")
+        }
+        else
+            this.DiscardProbeTempDirs(tempStart)
+        ; 总条目可能在展开后增加，进度按当前真实候选数刷新。
+        this.SendProgress(label, this.probeIndex, this.probeNodes.Length, false)
+    }
+
+    BeginStage2()
+    {
+        nodes := []
+        for node in this.stage1
+            if !this.probed.Has(this.ProbeKey(node))
+                nodes.Push(node)
+        for node in this.stage2Initial
+            if !this.probed.Has(this.ProbeKey(node))
+                nodes.Push(node)
+        this.probeStage := 2
+        this.probeNodes := nodes
+        this.probeIndex := 0
+        if !this.probeNodes.Length
+        {
+            this.FinishProbe()
+            return
+        }
+        this.SendProgress("正在识别内藏压缩包", 0, this.probeNodes.Length, false)
+    }
+
+    FinishProbe()
+    {
+        this.probeActive := false
+        parts := []
+        if this.probeSuffixOK
+            parts.Push("按后缀规则展开 " this.probeSuffixOK " 个")
+        if this.probeDirectOK
+            parts.Push("展开嵌套 " this.probeDirectOK " 个")
+        if this.probeEmbeddedOK
+            parts.Push("识别内藏 " this.probeEmbeddedOK " 个")
+        if this.probePasswordBlocked
+            parts.Push("有加密内层需要密码")
+        if this.probeSkipBig
+            parts.Push("跳过 " this.probeSkipBig " 个较大文件")
+        if this.probeDamaged
+            parts.Push(this.probeDamaged " 个候选结构损坏")
+        if this.probeLimit
+            parts.Push("达到嵌套上限 " this.maxNested " 个")
+        if this.probeTruncated
+            parts.Push("仅检查前 " this.maxProbeCandidates " 个候选")
+        detail := parts.Length ? parts[1] : "未发现可继续展开的嵌套或内藏压缩包"
+        for i, text in parts
+            if i > 1
+                detail .= "；" text
+        this.SendProgress("预览检查完成", "0", "0", true, detail)
+        ; 只刷新提示区，不重建树，避免抢走用户选中、展开和滚动位置。
+        this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+    }
+
+    AddDeeperCandidates(node, expanded, depth)
+    {
+        if !IsObject(expanded) || !expanded.folder || !expanded.HasOwnProp("items")
+            return
+        if depth > 4 || this.nestedCount >= this.maxNested
+            return
+        found := []
+        this.CollectDeeperCandidates(expanded.items, depth, found)
+        for child in found
+        {
+            key := this.ProbeKey(child)
+            if this.probed.Has(key) || this.QueueHas(child)
+                continue
+            this.nodeDepth[child] := depth
+            if this.probeStage = 1
+            {
+                if this.stage2Initial.Length + this.stage1.Length >= this.maxProbeTotal
+                {
+                    this.probeTruncated := true
+                    continue
+                }
+                this.stage2Initial.Push(child)
+            }
+            else
+            {
+                if this.probeNodes.Length >= this.maxProbeTotal
+                {
+                    this.probeTruncated := true
+                    continue
+                }
+                this.probeNodes.Push(child)
+            }
+        }
+    }
+
+    CollectDeeperCandidates(items, depth, out)
+    {
+        for child in items
+        {
+            if child.folder
+            {
+                if depth < 3
+                    this.CollectDeeperCandidates(child.items, depth + 1, out)
+            }
+            else if child.HasOwnProp("path") && child.path != ""
+                && (this.SuffixRuleFor(child) || this.IsArchiveNode(child))
+                out.Push(child)
+        }
+    }
+
+    QueueHas(node)
+    {
+        for item in this.probeNodes
+            if ObjPtr(item) = ObjPtr(node)
+                return true
+        for item in this.stage1
+            if ObjPtr(item) = ObjPtr(node)
+                return true
+        for item in this.stage2Initial
+            if ObjPtr(item) = ObjPtr(node)
+                return true
+        return false
+    }
+
+    NewProbeTempDir(label)
+    {
+        dir := A_Temp "\SmartZip-nested-" label "-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
+        this.EnsureDir(dir, "预览临时文件夹")
+        this.previewTempDirs.Push(dir)
+        return dir
+    }
+
+    DiscardProbeTempDirs(startIndex)
+    {
+        while this.previewTempDirs.Length > startIndex
+        {
+            dir := this.previewTempDirs.Pop()
+            try DirDelete(dir, 1)
+        }
+    }
+
+    CreateProbeAlias(path, targetExt)
+    {
+        SplitPath(path, , , , &nameNoExt)
+        dir := this.NewProbeTempDir("alias")
+        alias := RTrim(dir, "\") "\" nameNoExt "." targetExt
+        try
+        {
+            if !this.zip.CreateHardLink(alias, path)
+                FileCopy(path, alias)
+        }
+        catch
+        {
+        }
+        if !FileExist(alias)
+            throw Error("无法为后缀规则创建预览临时文件。")
+        return alias
+    }
+
+    MaterializeProbeEntry(srcArchive, entryPath)
+    {
+        if entryPath = ""
+            return ""
+        meta := this.PolyglotEntry(srcArchive, entryPath)
+        if meta && (meta.encrypted || meta.method != 0) && this.password = ""
+        {
+            this.NotePassword()
+            return ""
+        }
+        try return this.ExtractNestedArchive(srcArchive, entryPath, 15, ObjBindMethod(this, "ProbeCancelled"))
+        catch
+            return ""
+    }
+
+    TrySuffixExpand(node)
+    {
+        rule := this.SuffixRuleFor(node)
+        if !rule
+            return ""
+        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        {
+            this.probeSkipBig++
+            return ""
+        }
+        if this.nestedCount >= this.maxNested
+        {
+            this.probeLimit++
+            return ""
+        }
+        srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        try
+        {
+            this.nestedCount++
+            this.ProbeLog("suffix materialize " node.path)
+            materialized := this.MaterializeProbeEntry(srcArchive, node.path)
+            this.ProbeLog("suffix materialized " materialized)
+            if !materialized || this.ProbeCancelled()
+                return ""
+            alias := this.CreateProbeAlias(materialized, rule.target)
+            this.ProbeLog("suffix alias " alias)
+            listing := this.ReadListingFor(alias, this.password, "", false, ObjBindMethod(this, "ProbeCancelled"))
+            this.ProbeLog("suffix listed readable=" (listing ? listing.readable : "none"))
+            if this.ProbeCancelled()
+                return ""
+            if !listing || (listing.HasOwnProp("locked") && listing.locked)
+            {
+                if listing && listing.HasOwnProp("locked") && listing.locked
+                    this.NotePassword()
+                return ""
+            }
+            if !listing.readable
+                return ""
+            expanded := this.BuildExpandedNode(node, listing, alias, ObjBindMethod(this, "ProbeCancelled"))
+            this.ProbeLog("suffix expanded=" (expanded ? "yes" : "no"))
+            if expanded
+                this.probeSuffixOK++
+            return expanded
+        }
+        catch as err
+        {
+            this.ProbeLog("suffix error " err.Message)
+            return ""
+        }
+    }
+
+    TryDirectExpand(node)
+    {
+        if this.nestedCount >= this.maxNested
+        {
+            this.probeLimit++
+            return ""
+        }
+        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        {
+            this.probeSkipBig++
+            return ""
+        }
+        if node.HasOwnProp("encrypted") && node.encrypted && this.password = ""
+        {
+            this.NotePassword()
+            return ""
+        }
+        srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        this.nestedCount++
+        try
+        {
+            inner := this.ExtractNestedArchive(srcArchive, node.path, 15, ObjBindMethod(this, "ProbeCancelled"))
+            if this.ProbeCancelled()
+                return ""
+            listing := this.ReadListingFor(inner, this.password, "", false, ObjBindMethod(this, "ProbeCancelled"))
+            if this.ProbeCancelled()
+                return ""
+            if listing && listing.HasOwnProp("locked") && listing.locked
+                this.NotePassword()
+            if !listing || !listing.readable || listing.locked
+                return ""
+            if listing.encrypted && this.password = ""
+                this.encrypted := true
+            expanded := this.BuildExpandedNode(node, listing, inner, ObjBindMethod(this, "ProbeCancelled"))
+            if expanded
+                this.probeDirectOK++
+            return expanded
+        }
+        catch
+        {
+            return ""
+        }
+    }
+
+    TryEmbeddedExpand(node)
+    {
+        if !this.IsEmbeddedCandidate(node)
+            return ""
+        if this.nestedCount >= this.maxNested
+        {
+            this.probeLimit++
+            return ""
+        }
+        if node.HasOwnProp("bytes") && node.bytes > this.maxProbeBytes
+        {
+            this.probeSkipBig++
+            return ""
+        }
+        this.embeddedProbes++
+        srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
+        cancel := ObjBindMethod(this, "ProbeCancelled")
+        try
+        {
+            this.nestedCount++
+            materialized := this.MaterializeProbeEntry(srcArchive, node.path)
+            if !materialized || this.ProbeCancelled()
+                return ""
+            probe := EmbeddedArchive.Probe(materialized, cancel)
+            if this.ProbeCancelled() || (probe.HasOwnProp("cancelled") && probe.cancelled)
+                return ""
+            if !probe.found
+            {
+                if probe.failure = "damaged"
+                    this.probeDamaged++
+                return ""
+            }
+            endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
+            if !endKnown
+            {
+                this.NotePassword("内藏压缩包使用了加密头，预览无法确认结束位置。")
+                return ""
+            }
+            scanPath := materialized
+            size := FileGetSize(materialized)
+            if probe.offset > 0 || probe.end < size
+            {
+                dir := this.NewProbeTempDir("embedded")
+                scanPath := RTrim(dir, "\") "\slice." probe.ext
+                if !EmbeddedArchive.Slice(materialized, probe.offset, probe.end, scanPath, cancel)
+                {
+                    try FileDelete(scanPath)
+                    if this.ProbeCancelled()
+                        return ""
+                    this.probeDamaged++
+                    return ""
+                }
+            }
+            ext := RegExMatch(scanPath, "\.([^./\\]+)$", &m) ? StrLower(m[1]) : ""
+            if probe.ext != "" && ext != StrLower(probe.ext)
+                scanPath := this.CreateProbeAlias(scanPath, probe.ext)
+            listing := this.ReadListingFor(scanPath, this.password, "", false, cancel)
+            if this.ProbeCancelled()
+                return ""
+            if listing && listing.HasOwnProp("locked") && listing.locked
+                this.NotePassword()
+            if !listing || !listing.readable || listing.locked
+                return ""
+            expanded := this.BuildExpandedNode(node, listing, scanPath, cancel)
+            if expanded
+                this.probeEmbeddedOK++
+            return expanded
+        }
+        catch
+        {
+            return ""
+        }
+    }
+
+    BuildExpandedNode(node, listing, archivePath, cancel := 0)
+    {
+        try
+        {
+            if listing.encrypted && this.password = ""
+                this.encrypted := true
+            if (listing.HasOwnProp("locked") && listing.locked) || !listing.readable
+                return ""
+            filtered := this.excludeArgs
+                ? this.ReadListingFor(archivePath, this.password, this.excludeArgs, false, cancel)
+                : listing
+            if !filtered.readable || filtered.incomplete
+                filtered := listing
+            inner := this.ProjectChildren(filtered.root)
+            if !inner.items.Length
+                return ""
+            folderName := node.name
+            ; 用条目真实后缀去掉扩展名再按现有归档命名规则取文件夹名。
+            if node.HasOwnProp("path") && node.path != ""
+            {
+                SplitPath(node.path, , , &entryExt)
+                suffix := entryExt != "" ? "." entryExt : ""
+                if suffix != "" && SubStr(folderName, -StrLen(suffix)) = suffix
+                    folderName := SubStr(folderName, 1, -StrLen(suffix))
+            }
+            if folderName = ""
+                folderName := node.name
+            expanded := inner.items.Length = 1 ? inner.items[1]
+                : { name: this.zip.ArchiveOutputFolderName(folderName, "smart"), folder: true, items: inner.items }
+            this.AttachArchiveContext([expanded], archivePath)
+            return expanded
+        }
+        catch
+        {
+            return ""
+        }
+    }
+
+    NotePassword(text := "")
+    {
+        this.probePasswordBlocked++
+        this.hint := text != "" ? text : "部分内层或内藏压缩包已加密，输入密码后可预览内层。"
+    }
+
+    ProbeCancelled()
+    {
+        if !this.probeActive || this.probeSerial != this.probeStepSerial || this.probeAbort
+            return true
+        return this.PollControl()
+    }
+
+    ; 阻塞步骤期间非阻塞读界面消息：控制类消息让当前步骤立即取消，其余留到主循环再处理。
+    PollControl()
+    {
+        loop
+        {
+            state := this.connection.Receive(&args)
+            if state = -1
+            {
+                this.probeAbort := true
+                return true
+            }
+            if state = 0
+                return false
+            this.ProbeLog("poll msg " args[1])
+            this.deferred.Push(args)
+            switch args[1]
+            {
+                case "select", "view", "unlock", "extract", "close":
+                    this.probeAbort := true
+                    this.probeAbortMsg := args[1]
+                    this.ProbeLog("poll abort " args[1])
+                    return true
+            }
+        }
+    }
+
+    ApplyExpandedNode(oldNode, expanded)
+    {
+        this.ProbeLog("apply start")
+        loc := ""
+        for model in [this.source, this.output]
+        {
+            if !IsObject(model)
+                continue
+            loc := this.FindNodeLocation(model.items, oldNode)
+            if loc
+                break
+        }
+        this.ProbeLog("apply loc=" (loc ? "yes" : "no"))
+        if !loc
+            return
+        loc.items[loc.index] := expanded
+        this.SendNodeReplacement(oldNode, expanded, loc)
+        this.ProbeLog("apply done")
+    }
+
+    FindNodeLocation(items, target)
+    {
+        for index, node in items
+        {
+            if ObjPtr(node) = ObjPtr(target)
+                return { items: items, index: index }
+            if node.folder
+            {
+                loc := this.FindNodeLocation(node.items, target)
+                if loc
+                    return loc
+            }
+        }
+        return ""
+    }
+
+    SendNodeReplacement(oldNode, newNode, loc)
+    {
+        if !this.nodeIds.Has(oldNode)
+            return
+        oldId := this.nodeIds[oldNode]
+        parentId := this.nodeParents.Has(oldNode) ? this.nodeParents[oldNode] : "0"
+        this.nodeIds.Delete(oldNode)
+        this.nodeParents.Delete(oldNode)
+        if this.nodeRefs.Has(oldId)
+            this.nodeRefs.Delete(oldId)
+        if this.pending.Has(oldId)
+            this.pending.Delete(oldId)
+        fields := ["update", parentId, oldId]
+        newId := this.AppendNodeFields(fields, newNode, parentId)
+        this.nodeRefs[newId] := { items: loc.items, index: loc.index, node: newNode }
+        this.ProbeLog("send update parent=" parentId " replace=" oldId " -> " newId)
+        try this.connection.Send(fields*)
+        this.ProbeLog("update sent")
+    }
+
+    AppendNodeFields(fields, node, parentId)
+    {
+        id := String(++this.nodeSerial)
+        expandable := node.folder && node.items.Length
+        isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
+        type := expandable ? "folder" : isArchive ? "archive" : "leaf"
+        entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
+        archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
+        size := node.HasOwnProp("bytes") ? node.bytes : 0
+        time := node.HasOwnProp("time") ? node.time : ""
+        fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath, size, time)
+        this.nodeIds[node] := id
+        this.nodeParents[node] := parentId
+        if expandable
+            this.pending[id] := node.items
+        return id
     }
 
     LibraryPasswords()
@@ -438,6 +1133,20 @@ class ArchivePreview
         return this.zip.IsArchiveExt(ext)
     }
 
+    ; 内藏探测需要先把条目解到临时目录，代价高；只对不像纯文本、体积够大、
+    ; 且总量受控的候选尝试，避免普通压缩包里的每个小文件都被扫描。
+    IsEmbeddedCandidate(node)
+    {
+        if !this.embeddedAuto || node.folder || this.embeddedProbes >= this.maxEmbeddedProbes
+            return false
+        if node.HasOwnProp("bytes") && node.bytes > 0 && node.bytes < 256
+            return false
+        ext := node.HasOwnProp("path") && node.path != "" ? StrLower(RegExMatch(node.path, "\.([^./\\]+)$", &m) ? m[1] : "") : ""
+        if ext != "" && InStr(" txt md json xml html htm css js ts cs ahk ps1 ini log csv yml yaml py java c h cpp go rs sh bat cmd ", " " ext " ")
+            return false
+        return true
+    }
+
     AppendRenameHint()
     {
         if !this.renames.Length
@@ -453,7 +1162,7 @@ class ArchivePreview
             . (this.renames.Length > 3 ? "；等 " this.renames.Length " 项" : "")
     }
 
-    Run7zWithTimeout(cmd, seconds)
+    Run7zWithTimeout(cmd, seconds, cancel := 0)
     {
         pid := 0
         try Run(cmd, , "Hide", &pid)
@@ -461,14 +1170,24 @@ class ArchivePreview
             throw Error("无法启动 7-Zip：" err.Message)
         if !pid
             throw Error("无法启动 7-Zip。")
-        if ProcessWaitClose(pid, seconds) != 0
+        deadline := A_TickCount + seconds * 1000
+        while ProcessExist(pid)
         {
-            try ProcessClose(pid)
-            throw Error("7-Zip 操作超时（" seconds " 秒），可能是文件过大、不是压缩包或需要密码。")
+            if IsObject(cancel) && cancel.Call()
+            {
+                try ProcessClose(pid)
+                throw Error("预览已取消。")
+            }
+            if A_TickCount > deadline
+            {
+                try ProcessClose(pid)
+                throw Error("7-Zip 操作超时（" seconds " 秒），可能是文件过大、不是压缩包或需要密码。")
+            }
+            Sleep(35)
         }
     }
 
-    ExtractNestedArchive(archivePath, entryPath, timeout := 15)
+    ExtractNestedArchive(archivePath, entryPath, timeout := 15, cancel := 0)
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
@@ -476,14 +1195,14 @@ class ArchivePreview
         this.previewTempDirs.Push(tempDir)
         meta := this.PolyglotEntry(archivePath, entryPath)
         if meta
-            return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta)
+            return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta, cancel)
         cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(tempDir)
         if this.zip.codePage
             cmd .= this.zip.codePage
         if this.password != ""
             cmd .= " -p" this.QuoteArg(this.password)
         cmd .= " -- " this.QuoteArg(archivePath) " " this.QuoteArg(entryPath)
-        this.Run7zWithTimeout(cmd, timeout)
+        this.Run7zWithTimeout(cmd, timeout, cancel)
         nested := RTrim(tempDir, "\") "\" entryName
         if !FileExist(nested)
             throw Error("未能解出嵌套压缩包（可能不是压缩包或文件过大）。")
@@ -761,6 +1480,7 @@ class ArchivePreview
     {
         this.pending := Map(), this.more := Map()
         this.nodeRefs := Map()
+        this.nodeIds := Map(), this.nodeParents := Map()
         archiveView := this.viewMode = 2
         resultView := this.viewMode = 3
         model := resultView ? (this.lastResult ? this.lastResult.root : "") : archiveView ? this.source : this.output
@@ -813,6 +1533,8 @@ class ArchivePreview
             time := node.HasOwnProp("time") ? node.time : ""
             fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath, size, time)
             this.nodeRefs[id] := { items: items, index: start + A_Index - 1, node: node }
+            this.nodeIds[node] := id
+            this.nodeParents[node] := parent
             if expandable
                 this.pending[id] := node.items
         }
@@ -848,9 +1570,9 @@ class ArchivePreview
         return this.ReadZipTailListing(this.path, excludes)
     }
 
-    ReadListingFor(path, password, excludes := "", detectCodePage := false)
+    ReadListingFor(path, password, excludes := "", detectCodePage := false, cancel := 0)
     {
-        listing := this.ReadPreviewListing(path, password, excludes, detectCodePage)
+        listing := this.ReadPreviewListing(path, password, excludes, detectCodePage, cancel)
         if listing.readable || listing.locked
             return listing
         if !this.zip.IsArchiveFile(path)
@@ -1099,15 +1821,15 @@ class ArchivePreview
         return entries.Has(entryPath) ? entries[entryPath] : ""
     }
 
-    ExtractPolyglotEntry(archivePath, entryPath, outDir, meta)
+    ExtractPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0)
     {
         this.EnsureDir(outDir, "临时文件夹")
         if meta.encrypted || meta.method != 0
-            return this.ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta)
-        return this.CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta)
+            return this.ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel)
+        return this.CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel)
     }
 
-    CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta)
+    CopyStoredPolyglotEntry(archivePath, entryPath, outDir, meta, cancel := 0)
     {
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         if !entryName
@@ -1132,6 +1854,8 @@ class ArchivePreview
             remaining := meta.compressed
             while remaining > 0
             {
+                if IsObject(cancel) && cancel.Call()
+                    throw Error("预览已取消。")
                 read := source.RawRead(buf, Min(buf.Size, remaining))
                 if read <= 0
                     throw Error("读取复合压缩包失败（文件可能已损坏）。")
@@ -1155,7 +1879,7 @@ class ArchivePreview
         return target
     }
 
-    ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta)
+    ExtractPolyglotViaWinRAR(archivePath, entryPath, outDir, meta, cancel := 0)
     {
         if !this.zip.winrarExe
             throw Error("这个复合压缩包需要 WinRAR 才能取出文件；请改用「智能解压」。")
@@ -1171,9 +1895,21 @@ class ArchivePreview
             pid := 0
         if !pid
             throw Error("无法启动 WinRAR。")
-        try ProcessWaitClose(pid, 600)
-        if ProcessExist(pid)
-            try ProcessClose(pid)
+        deadline := A_TickCount + 600000
+        while ProcessExist(pid)
+        {
+            if IsObject(cancel) && cancel.Call()
+            {
+                try ProcessClose(pid)
+                throw Error("预览已取消。")
+            }
+            if A_TickCount > deadline
+            {
+                try ProcessClose(pid)
+                throw Error("WinRAR 操作超时。")
+            }
+            Sleep(50)
+        }
         direct := destination "\" entryName
         if FileExist(direct)
             return direct
@@ -1322,12 +2058,12 @@ class ArchivePreview
         }
     }
 
-    ReadPreviewListing(path, password, excludes := "", detectCodePage := false)
+    ReadPreviewListing(path, password, excludes := "", detectCodePage := false, cancel := 0)
     {
-        listing := this.ReadListing(path, password, excludes)
+        listing := this.ReadListing(path, password, excludes, "", cancel)
         if this.zip.codePage || !listing.readable || !this.HasGarbledNames(listing.root)
             return listing
-        retry := this.ReadListing(path, password, excludes, " -mcp=65001")
+        retry := this.ReadListing(path, password, excludes, " -mcp=65001", cancel)
         if retry.readable && !this.HasGarbledNames(retry.root)
         {
             if detectCodePage
@@ -1368,7 +2104,7 @@ class ArchivePreview
             && RegExMatch(candidate, "[\x{4E00}-\x{9FFF}]")
     }
 
-    ReadListing(path, password, excludes := "", extra := "")
+    ReadListing(path, password, excludes := "", extra := "", cancel := 0)
     {
         ; 7-Zip treats a missing -p value as an interactive request for a password.
         if password = ""
@@ -1411,6 +2147,11 @@ class ArchivePreview
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
                     throw Error("预览已关闭。")
+                }
+                if IsObject(cancel) && cancel.Call()
+                {
+                    DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
+                    throw Error("预览已取消。")
                 }
                 if A_TickCount > deadline
                 {
