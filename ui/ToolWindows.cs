@@ -293,11 +293,7 @@ namespace SmartZip.Settings
             private readonly Button previewInner;
             private readonly Button openFile;
             private readonly TextBlock fileStatus = ToolText("", 13);
-            private readonly TextBlock probeText = ToolText("", 13);
-            private readonly ProgressBar probeBar = new ProgressBar {
-                Height = 4, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 4, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
-            };
+            private readonly TextBlock embeddedStatus = ToolText("", 13);
             private bool loadingSelection;
             private bool loading;
             private bool fileActionPending;
@@ -348,7 +344,7 @@ namespace SmartZip.Settings
 
                 AutomationProperties.SetName(searchBox, "搜索条目");
                 searchBox.TextChanged += (sender, args) => ApplyFilter();
-                var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = false };
+                var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
                 var searchLabel = ToolText("搜索", 13);
                 searchLabel.Foreground = ToolBrush("Muted");
                 searchLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -357,6 +353,12 @@ namespace SmartZip.Settings
                 searchRow.Children.Add(searchLabel);
                 DockPanel.SetDock(searchBox, Dock.Left);
                 searchRow.Children.Add(searchBox);
+                // 内藏识别状态沿用工具区普通文字：放在搜索框右侧，不另起状态条或占位块。
+                embeddedStatus.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                embeddedStatus.Margin = new Thickness(12, 0, 0, 0);
+                embeddedStatus.VerticalAlignment = VerticalAlignment.Center;
+                AutomationProperties.SetAutomationId(embeddedStatus, "PreviewEmbeddedStatus");
+                searchRow.Children.Add(embeddedStatus);
                 header.Children.Add(searchRow);
 
                 selectAll = ToolButton("全选", () => SetAllVisibleChecks(true));
@@ -402,15 +404,6 @@ namespace SmartZip.Settings
                 fileBar.Children.Add(fileActions);
                 fileBar.Children.Add(fileStatus);
                 DockPanel.SetDock(fileBar, Dock.Top);
-                var probeRow = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-                probeText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                AutomationProperties.SetAutomationId(probeText, "PreviewProbeStatus");
-                probeBar.Foreground = ToolBrush("Accent");
-                probeBar.Background = ToolBrush("Line");
-                AutomationProperties.SetAutomationId(probeBar, "PreviewProbeProgress");
-                probeRow.Children.Add(probeText);
-                probeRow.Children.Add(probeBar);
-                DockPanel.SetDock(probeRow, Dock.Top);
                 var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
                 hint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 hint.Margin = new Thickness(0, 0, 0, 8);
@@ -422,7 +415,6 @@ namespace SmartZip.Settings
                 DockPanel.SetDock(footer, Dock.Bottom);
                 layout.Children.Add(footer);
                 layout.Children.Add(fileBar);
-                layout.Children.Add(probeRow);
 
                 tree.Background = ToolBrush("Surface");
                 tree.BorderBrush = ToolBrush("Line");
@@ -457,10 +449,13 @@ namespace SmartZip.Settings
                 summary.Text = "正在读取压缩包目录…";
                 detail.Text = hint.Text = destination.Text = "";
                 fileStatus.Text = "正在读取压缩包目录…";
-                probeText.Text = "";
-                probeBar.Visibility = Visibility.Collapsed;
-                probeBar.IsIndeterminate = false;
+                embeddedStatus.Text = "正在准备识别内藏压缩包…";
+                embeddedStatus.ToolTip = null;
                 ClearTree();
+                // 首次列表返回前明确显示加载状态；真实条目到达时由 tree 消息替换。
+                var loadingItem = new TreeViewItem { Header = TreeText("正在读取压缩包目录…") };
+                AutomationProperties.SetName(loadingItem, "正在读取压缩包目录");
+                tree.Items.Add(loadingItem);
             }
 
             private void ClearTree()
@@ -648,9 +643,6 @@ namespace SmartZip.Settings
                         ClearTree();
                         destination.Text = fields[1];
                         fileStatus.Text = "单击文件后可单独解压或直接打开";
-                        probeText.Text = "";
-                        probeBar.Visibility = Visibility.Collapsed;
-                        probeBar.IsIndeterminate = false;
                         if (fields[2].Length != 0)
                         {
                             var placeholder = new TreeViewItem { Header = TreeText(fields[2]) };
@@ -664,8 +656,12 @@ namespace SmartZip.Settings
                     case "update":
                         AppendNodes(fields, true);
                         break;
-                    case "progress":
-                        ShowProbeProgress(fields);
+                    case "embedded":
+                        if (fields.Length > 2)
+                        {
+                            embeddedStatus.Text = fields[2];
+                            embeddedStatus.ToolTip = fields[2];
+                        }
                         break;
                     case "status":
                         if (loading)
@@ -685,41 +681,6 @@ namespace SmartZip.Settings
                         MessageBox.Show(Window, fields[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
                         break;
                 }
-            }
-
-            private void ShowProbeProgress(string[] fields)
-            {
-                string stage = fields.Length > 1 ? fields[1] : "";
-                int done = fields.Length > 2 ? ParseCount(fields[2]) : 0;
-                int total = fields.Length > 3 ? ParseCount(fields[3]) : 0;
-                bool finished = fields.Length > 4 && fields[4] == "1";
-                string detail = fields.Length > 5 ? fields[5] : "";
-                if (finished)
-                {
-                    probeBar.Visibility = Visibility.Collapsed;
-                    probeBar.IsIndeterminate = false;
-                    probeText.Text = detail.Length > 0 ? detail : stage;
-                    return;
-                }
-                probeBar.Visibility = Visibility.Visible;
-                if (total > 0)
-                {
-                    probeBar.IsIndeterminate = false;
-                    probeBar.Maximum = total;
-                    probeBar.Value = Math.Min(done, total);
-                    probeText.Text = stage + " · " + done + "/" + total + (detail.Length > 0 ? " · " + detail : "");
-                }
-                else
-                {
-                    probeBar.IsIndeterminate = true;
-                    probeText.Text = stage + (detail.Length > 0 ? " · " + detail : "");
-                }
-            }
-
-            private static int ParseCount(string value)
-            {
-                int count;
-                return int.TryParse(value, out count) && count > 0 ? count : 0;
             }
 
             private static TextBlock TreeText(string value)
