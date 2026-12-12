@@ -53,9 +53,19 @@ namespace SmartZip.Settings
             new Entry("Ink", "#1A1A1A", "#F2F2F2"),
             new Entry("Muted", "#616161", "#B0B0B0"),
             new Entry("Line", "#DEDEDE", "#3A3A3A"),
-            new Entry("Accent", "#30343C", "#3A6EA5"),
-            new Entry("IconAccent", "#17678D", "#6CB6E8"),
-            new Entry("PinAccent", "#006FC7", "#2D7DD2"),
+            // 暗色强调面统一成浅白 #F7F7F7（比 #EDEDED 略亮：禁用态整体 45% 透明度叠在
+            // 最深的 #1B1B1B 上时，深色字对比度仍能保持 ≥4.5:1）。反白文字用 OnAccent。
+            new Entry("Accent", "#30343C", "#F7F7F7"),
+            new Entry("OnAccent", "#FFFFFF", "#000000"),
+            new Entry("AccentHover", "#0F000000", "#1A000000"),
+            new Entry("AccentPressed", "#17000000", "#33000000"),
+            new Entry("IconAccent", "#17678D", "#E8E8E8"),
+            new Entry("PinAccent", "#006FC7", "#E8E8E8"),
+            // 导航图标：暗色未选中浅灰、选中纯白；亮色两者都用原来的深蓝，外观不变。
+            new Entry("NavIcon", "#17678D", "#9A9A9A"),
+            new Entry("NavIconSelected", "#17678D", "#FFFFFF"),
+            // 文本选择高亮不能再用 IconAccent（暗色会变成白色，白底白字看不见）；单独给中性灰。
+            new Entry("SelectionBrush", "#17678D", "#4D4D4D"),
             new Entry("Validation", "#A4262C", "#FF99A4"),
             new Entry("PathValid", "#107C10", "#6CCB7A"),
             new Entry("ControlFill", "#B3FFFFFF", "#26FFFFFF"),
@@ -69,7 +79,7 @@ namespace SmartZip.Settings
             new Entry("TextDisabled", "#5C000000", "#70FFFFFF"),
             new Entry("SubtleHover", "#0F000000", "#14FFFFFF"),
             new Entry("SubtlePressed", "#17000000", "#22FFFFFF"),
-            new Entry("BadgeFill", "#DAEAF1", "#25343B"),
+            new Entry("BadgeFill", "#DAEAF1", "#2B2B2B"),
             new Entry("QuickFill", "#23FFFFFF", "#14FFFFFF"),
             new Entry("CheckRing", "#A61A1A1A", "#A6F2F2F2"),
             new Entry("CheckRingHover", "#E61A1A1A", "#E6F2F2F2"),
@@ -102,13 +112,15 @@ namespace SmartZip.Settings
             new Entry("GridBorder", "#E6EBEF", "#3A3A3A"),
             new Entry("GridLine", "#EEF0F2", "#333333"),
             new Entry("GridRowHover", "#F3F6F8", "#2F2F2F"),
-            new Entry("GridRowSelected", "#ECF3F8", "#2C3B47"),
-            new Entry("GridRowFocus", "#E2EFF8", "#33495C"),
-            new Entry("GridMarker", "#78A4BD", "#5A87A0"),
+            new Entry("GridRowSelected", "#ECF3F8", "#343434"),
+            new Entry("GridRowFocus", "#E2EFF8", "#3E3E3E"),
+            new Entry("GridMarker", "#78A4BD", "#9A9A9A"),
             new Entry("StatusOk", "#24634A", "#6CCB7A"),
             new Entry("StageTrack", "#EEF2F4", "#2F2F2F"),
-            new Entry("StageOk", "#2C7DA0", "#56A7CE"),
-            new Entry("StageGroup", "#9DBECC", "#3E6172"),
+            // 瀑布图的“成功/排队”原来是蓝色系；暗色改成深浅两种中性灰，
+            // 橙（最耗时）/黄（等待）/红（失败）语义色保持不变。
+            new Entry("StageOk", "#2C7DA0", "#B8B8B8"),
+            new Entry("StageGroup", "#9DBECC", "#5E5E5E"),
             new Entry("StageLongest", "#C46A0A", "#F0A33C"),
             new Entry("StageCancel", "#8C9199", "#9A9A9A"),
             new Entry("StageWait", "#B47100", "#E0A24A"),
@@ -129,6 +141,17 @@ namespace SmartZip.Settings
             var dictionary = new ResourceDictionary();
             foreach (var entry in Entries)
                 dictionary[entry.Key] = new SolidColorBrush(dark ? entry.Dark : entry.Light);
+            // 解压前预览的文件树、以及任何仍走系统选择色的控件：暗色下系统的“选中行”
+            // 是 Windows 蓝 #0078D7，这里统一覆写成中性灰（亮色不设置，保持系统原色）。
+            if (dark)
+            {
+                var selection = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3A3A3A"));
+                var selectionText = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F2F2F2"));
+                dictionary[SystemColors.HighlightBrushKey] = selection;
+                dictionary[SystemColors.HighlightTextBrushKey] = selectionText;
+                dictionary[SystemColors.InactiveSelectionHighlightBrushKey] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#333333"));
+                dictionary[SystemColors.InactiveSelectionHighlightTextBrushKey] = selectionText;
+            }
             return dictionary;
         }
 

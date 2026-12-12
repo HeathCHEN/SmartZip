@@ -68,8 +68,9 @@ class PopupStyle
             h := NumGet(rect, 12, "Int")
             if (w <= 0 || h <= 0)
                 return
+            ; 暗色弹窗底的中性灰：不要带蓝色调，和设置窗口的黑白灰一致。
             if dark
-                top := PopupStyle.Color16(30, 31, 34), bottom := PopupStyle.Color16(27, 33, 38)
+                top := PopupStyle.Color16(30, 30, 30), bottom := PopupStyle.Color16(27, 27, 27)
             else
                 top := PopupStyle.Color16(243, 244, 246), bottom := PopupStyle.Color16(237, 243, 248)
             verts := Buffer(32)

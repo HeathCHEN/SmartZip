@@ -18,6 +18,7 @@ namespace SmartZip.Settings
     internal sealed partial class SettingsWindow
     {
         private readonly Dictionary<SettingsPage, Button> navigationItems = new Dictionary<SettingsPage, Button>();
+        private readonly Dictionary<SettingsPage, TextBlock> navigationGlyphs = new Dictionary<SettingsPage, TextBlock>();
         private readonly Dictionary<string, Expander> navigationGroups = new Dictionary<string, Expander>();
         private SettingsPage activePage;
         private readonly TextBlock homeVersion = Text("当前版本", 16, FontWeights.Medium);
@@ -47,8 +48,9 @@ namespace SmartZip.Settings
                 var children = standalone ? links : new StackPanel();
                 if (!standalone)
                 {
+                    TextBlock groupIcon;
                     var expander = new Expander {
-                        Header = NavigationLabel(group.Key, group.First().Glyph),
+                        Header = NavigationLabel(group.Key, group.First().Glyph, out groupIcon),
                         Content = children, IsExpanded = group.Key == "解压设置"
                     };
                     expander.Style = (Style)Application.Current.FindResource("NavigationGroup");
@@ -58,19 +60,23 @@ namespace SmartZip.Settings
                 }
                 foreach (var page in group)
                 {
+                    TextBlock icon = null;
                     var item = new Button {
-                        Content = standalone ? NavigationLabel(page.Title, page.Glyph) : Text(page.Title),
+                        Content = standalone ? NavigationLabel(page.Title, page.Glyph, out icon) : Text(page.Title),
                         Padding = standalone ? new Thickness(12, 6, 9, 6) : new Thickness(38, 6, 9, 6),
                         Style = (Style)Application.Current.FindResource("NavigationItem")
                     };
                     item.Click += (sender, args) => SelectPage(page);
                     AutomationProperties.SetName(item, page.Title);
                     navigationItems.Add(page, item);
+                    if (icon != null)
+                        navigationGlyphs[page] = icon;
                     (page.IsSidebarFooter ? footerLinks : children).Children.Add(item);
                 }
             }
+            TextBlock feedbackIcon;
             var feedback = new Button {
-                Content = NavigationLabel("提供反馈", "\uE939"),
+                Content = NavigationLabel("提供反馈", "\uE939", out feedbackIcon),
                 Padding = new Thickness(12, 6, 9, 6),
                 Style = (Style)Application.Current.FindResource("NavigationItem")
             };
@@ -83,10 +89,11 @@ namespace SmartZip.Settings
             SelectPage(pages[0]);
         }
 
-        private static FrameworkElement NavigationLabel(string name, string glyph)
+        private static FrameworkElement NavigationLabel(string name, string glyph, out TextBlock icon)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(Glyph(glyph, 16, "IconAccent"));
+            icon = Glyph(glyph, 16, "NavIcon");
+            row.Children.Add(icon);
             var label = Text(name);
             label.Margin = new Thickness(10, 0, 0, 0);
             row.Children.Add(label);
@@ -113,13 +120,25 @@ namespace SmartZip.Settings
             if (settingsReady && IsPasswordLibraryOpen)
                 LeavePasswordLibrary();
             if (activePage != null)
+            {
                 navigationItems[activePage].Tag = false;
+                SetNavigationGlyph(activePage, false);
+            }
             activePage = page;
             navigationItems[page].Tag = true;
+            SetNavigationGlyph(page, true);
             pageHost.Children.Clear();
             pageHost.Children.Add(page.Content);
             if (settingsReady && IsPasswordLibraryOpen)
                 EnterPasswordLibrary();
+        }
+
+        // 导航图标跟随选中态换色：暗色下选中纯白、未选中浅灰（亮色两者都是原来的深蓝）。
+        private void SetNavigationGlyph(SettingsPage page, bool selected)
+        {
+            TextBlock glyph;
+            if (navigationGlyphs.TryGetValue(page, out glyph))
+                glyph.SetResourceReference(TextBlock.ForegroundProperty, selected ? "NavIconSelected" : "NavIcon");
         }
 
         private void AddTitleBar(Grid shell)

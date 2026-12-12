@@ -18,8 +18,14 @@
     <SolidColorBrush x:Key="Muted" Color="#616161"/>
     <SolidColorBrush x:Key="Line" Color="#DEDEDE"/>
     <SolidColorBrush x:Key="Accent" Color="#30343C"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentHover" Color="#0F000000"/>
+    <SolidColorBrush x:Key="AccentPressed" Color="#17000000"/>
     <SolidColorBrush x:Key="IconAccent" Color="#17678D"/>
     <SolidColorBrush x:Key="PinAccent" Color="#006FC7"/>
+    <SolidColorBrush x:Key="NavIcon" Color="#17678D"/>
+    <SolidColorBrush x:Key="NavIconSelected" Color="#17678D"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#17678D"/>
     <SolidColorBrush x:Key="Validation" Color="#A4262C"/>
     <SolidColorBrush x:Key="PathValid" Color="#107C10"/>
     <SolidColorBrush x:Key="ControlFill" Color="#B3FFFFFF"/>
@@ -131,10 +137,10 @@
                                      StrokeThickness="1.5" Fill="Transparent"/>
                             <Ellipse x:Name="Fill" Width="18" Height="18" Fill="{DynamicResource Accent}"
                                      Visibility="Collapsed"/>
-                            <Path x:Name="Mark" Width="18" Height="18" Stretch="None" Stroke="White" StrokeThickness="2"
+                            <Path x:Name="Mark" Width="18" Height="18" Stretch="None" Stroke="{DynamicResource OnAccent}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Data="M 4.4,9.3 L 7.5,12.4 L 13.6,5.8" Visibility="Collapsed"/>
-                            <Path x:Name="Dash" Width="18" Height="18" Stretch="None" Stroke="White" StrokeThickness="2"
+                            <Path x:Name="Dash" Width="18" Height="18" Stretch="None" Stroke="{DynamicResource OnAccent}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Data="M 5,9 L 13,9" Visibility="Collapsed"/>
                             <Ellipse x:Name="FocusRing" Width="20" Height="20" Stroke="{DynamicResource FocusRing}"
@@ -236,6 +242,22 @@
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource SubtlePressed}"/>
                         </Trigger>
+                        <!-- 主操作按钮是浅色强调面：悬停/按下要叠半透明黑，白叠加在浅底上看不见。
+                             亮色主题的 AccentHover/AccentPressed 与通用叠加值相同，外观不变。 -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="local:SettingsControlFrame.Primary" Value="True"/>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource AccentHover}"/>
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="local:SettingsControlFrame.Primary" Value="True"/>
+                                <Condition Property="IsPressed" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource AccentPressed}"/>
+                        </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Layout" Property="Opacity" Value="0.45"/>
                         </Trigger>
@@ -251,7 +273,8 @@
             <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Background" Value="{DynamicResource PinAccent}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource PinAccent}"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                <Setter Property="local:SettingsControlFrame.Primary" Value="True"/>
                 <Setter Property="local:SettingsControlFrame.ShowBottomEdge" Value="False"/>
                 <Setter Property="ToolTip" Value="取消置顶"/>
             </Trigger>
@@ -379,7 +402,8 @@
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource Accent}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+        <Setter Property="local:SettingsControlFrame.Primary" Value="True"/>
         <Setter Property="local:SettingsControlFrame.ShowBottomEdge" Value="False"/>
     </Style>
     <Style x:Key="QuickButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -673,7 +697,7 @@
                         <TextBlock DockPanel.Dock="Left" Text="→" Margin="8,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource Muted}"/>
                         <Border Padding="8,5" CornerRadius="4" Background="{DynamicResource Accent}">
-                            <TextBlock Text="{Binding ReplacementLabel}" TextWrapping="Wrap" Foreground="White"/>
+                            <TextBlock Text="{Binding ReplacementLabel}" TextWrapping="Wrap" Foreground="{DynamicResource OnAccent}"/>
                         </Border>
                     </DockPanel>
                 </WrapPanel>

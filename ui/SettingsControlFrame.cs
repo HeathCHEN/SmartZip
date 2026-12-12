@@ -20,5 +20,21 @@ namespace SmartZip.Settings
         {
             element.SetValue(ShowBottomEdgeProperty, value);
         }
+
+        // 主操作按钮（实心强调面）在暗色下是浅色底 + 深色字，悬停/按下的叠加色
+        // 必须用半透明黑而不是通用的半透明白，否则在浅底上完全看不出来。
+        public static readonly DependencyProperty PrimaryProperty = DependencyProperty.RegisterAttached(
+            "Primary", typeof(bool), typeof(SettingsControlFrame),
+            new FrameworkPropertyMetadata(false));
+
+        public static bool GetPrimary(DependencyObject element)
+        {
+            return (bool)element.GetValue(PrimaryProperty);
+        }
+
+        public static void SetPrimary(DependencyObject element, bool value)
+        {
+            element.SetValue(PrimaryProperty, value);
+        }
     }
 }
