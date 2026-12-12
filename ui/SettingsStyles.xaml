@@ -27,6 +27,10 @@
     <!-- 以下是原先写死在模板里的颜色；SettingsTheme.cs 会按明/暗主题替换同名资源。 -->
     <SolidColorBrush x:Key="BadgeFill" Color="#DAEAF1"/>
     <SolidColorBrush x:Key="QuickFill" Color="#23FFFFFF"/>
+    <SolidColorBrush x:Key="CheckRing" Color="#A61A1A1A"/>
+    <SolidColorBrush x:Key="CheckRingHover" Color="#E61A1A1A"/>
+    <SolidColorBrush x:Key="CheckRingOnSelected" Color="#F2FFFFFF"/>
+    <SolidColorBrush x:Key="CheckHaloOnSelected" Color="#B3FFFFFF"/>
     <SolidColorBrush x:Key="SwitchTrackBorder" Color="#777B7B"/>
     <SolidColorBrush x:Key="SwitchTrackFill" Color="#16FFFFFF"/>
     <SolidColorBrush x:Key="SwitchThumb" Color="#616565"/>
@@ -91,11 +95,103 @@
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
-    <Style TargetType="CheckBox">
+    <!-- 现代圆形勾选框：细圆环 / 悬停加深 / 按下轻微反馈 / 选中实心圆 + 白勾 /
+         半选实心圆 + 白横线 / 禁用降透明度 / 键盘焦点圈；在蓝底选中行上圆环变白，
+         勾选态再加一圈白色光晕，避免和系统高亮糊在一起。
+         用基于隐式 CheckBox 的方式统一，任何默认方框都会变成同一套圆形样式；
+         ToggleSwitch 有自己的 Template，不受影响。 -->
+    <Style x:Key="RoundCheckBox" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
         <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid x:Name="Box" Width="20" Height="20" VerticalAlignment="Center">
+                            <Ellipse x:Name="Halo" Width="20" Height="20" Stroke="{DynamicResource CheckHaloOnSelected}"
+                                     StrokeThickness="1" Visibility="Collapsed"/>
+                            <Ellipse x:Name="Ring" Width="18" Height="18" Stroke="{DynamicResource CheckRing}"
+                                     StrokeThickness="1.5" Fill="Transparent"/>
+                            <Ellipse x:Name="Fill" Width="18" Height="18" Fill="{DynamicResource Accent}"
+                                     Visibility="Collapsed"/>
+                            <Path x:Name="Mark" Width="18" Height="18" Stretch="None" Stroke="White" StrokeThickness="2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Data="M 4.4,9.3 L 7.5,12.4 L 13.6,5.8" Visibility="Collapsed"/>
+                            <Path x:Name="Dash" Width="18" Height="18" Stretch="None" Stroke="White" StrokeThickness="2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M 5,9 L 13,9" Visibility="Collapsed"/>
+                            <Ellipse x:Name="FocusRing" Width="20" Height="20" Stroke="{DynamicResource FocusRing}"
+                                     StrokeThickness="2" Visibility="Collapsed"/>
+                        </Grid>
+                        <ContentPresenter x:Name="Label" Grid.Column="1" Margin="8,0,0,0"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          RecognizesAccessKey="True"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- 没有文字内容时不要给右侧留 8px，保持和旧勾选框一样紧凑。 -->
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Margin" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Fill" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Ring" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Fill" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Ring" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Dash" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource CheckRingHover}"/>
+                            <Setter TargetName="Ring" Property="StrokeThickness" Value="2"/>
+                            <Setter TargetName="Fill" Property="Opacity" Value="0.92"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}"
+                                     Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource CheckRingOnSelected}"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Halo" Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="{x:Null}"/>
+                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type TreeViewItem}}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Halo" Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource RoundCheckBox}"/>
     <Style TargetType="Hyperlink">
         <Setter Property="Foreground" Value="{DynamicResource IconAccent}"/>
     </Style>

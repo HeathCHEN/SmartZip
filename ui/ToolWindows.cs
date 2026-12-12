@@ -413,6 +413,8 @@ namespace SmartZip.Settings
                 tree.Background = ToolBrush("Surface");
                 tree.BorderBrush = ToolBrush("Line");
                 tree.SetResourceReference(Control.ForegroundProperty, "Ink");
+                // 让 Tab 能顺序走到目录里的圆形勾选框；整棵树仍然是一组，方向键行为不变。
+                KeyboardNavigation.SetTabNavigation(tree, KeyboardNavigationMode.Continue);
                 AutomationProperties.SetName(tree, "压缩包目录");
                 layout.Children.Add(tree);
                 frame.Body.Content = layout;
@@ -763,8 +765,10 @@ namespace SmartZip.Settings
                         CheckBox check = new CheckBox {
                             VerticalAlignment = VerticalAlignment.Center,
                             Margin = new Thickness(0, 0, 6, 0),
-                            Focusable = false
+                            Focusable = true
                         };
+                        // 圆形样式来自 SettingsStyles.xaml 的隐式 CheckBox 样式；这里只补无障碍名称。
+                        AutomationProperties.SetName(check, "选择 " + header);
                         check.Checked += (sender, args) => ToggleNode(node, true);
                         check.Unchecked += (sender, args) => ToggleNode(node, false);
                         var label = TreeText(header);
@@ -777,6 +781,7 @@ namespace SmartZip.Settings
                     else
                         headerContent = TreeText(header);
                     var item = new TreeViewItem { Header = headerContent, Tag = node };
+                    KeyboardNavigation.SetTabNavigation(item, KeyboardNavigationMode.Continue);
                     AutomationProperties.SetName(item, header);
                     nodes.Add(id, item);
                     if (background && replaceIndex >= 0)
