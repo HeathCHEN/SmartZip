@@ -145,7 +145,8 @@ class SmartZipWindowConnection
 
     static Prompt(windowType, values*)
     {
-        channel := this(this.ExecutablePath(), windowType)
+        ; 工具对话框也跟随设置里的外观（白天/自动/黑夜），避免夜间弹出纯白窗口。
+        channel := this(this.ExecutablePath(), windowType, ini.appearance)
         try
         {
             channel.Send(values*)

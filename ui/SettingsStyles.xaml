@@ -3,8 +3,10 @@
                     xmlns:local="clr-namespace:SmartZip.Settings;assembly=SmartZip.Settings">
     <SolidColorBrush x:Key="Canvas" Color="#F3F3F3"/>
     <SolidColorBrush x:Key="WindowFrame" Color="#949494"/>
-    <SolidColorBrush x:Key="Surface" Color="#FCFFFFFF"/>
-    <SolidColorBrush x:Key="Card" Color="#BDFFFFFF"/>
+    <!-- 卡片/表格等大块表面是半透明的：Win11 下让 Mica 从整窗淡淡透上来，
+         主题切换时由 SettingsTheme.cs 替换为当前明暗的同名画刷。 -->
+    <SolidColorBrush x:Key="Surface" Color="#73FFFFFF"/>
+    <SolidColorBrush x:Key="Card" Color="#73FFFFFF"/>
     <SolidColorBrush x:Key="Ink" Color="#1A1A1A"/>
     <SolidColorBrush x:Key="Muted" Color="#616161"/>
     <SolidColorBrush x:Key="Line" Color="#DEDEDE"/>
@@ -39,7 +41,7 @@
     <SolidColorBrush x:Key="ScrollThumbHover" Color="#8A555756"/>
     <SolidColorBrush x:Key="ScrollThumbPressed" Color="#C9464948"/>
     <SolidColorBrush x:Key="ScrollRail" Color="#0A000000"/>
-    <SolidColorBrush x:Key="GridFill" Color="#F3F5F7"/>
+    <SolidColorBrush x:Key="GridFill" Color="#66F3F5F7"/>
     <SolidColorBrush x:Key="GridBorder" Color="#E6EBEF"/>
     <SolidColorBrush x:Key="GridLine" Color="#EEF0F2"/>
     <SolidColorBrush x:Key="GridRowHover" Color="#F3F6F8"/>

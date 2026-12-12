@@ -4,18 +4,19 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.12.0
-;@Ahk2Exe-SetProductVersion 4.12.12
+;@Ahk2Exe-SetFileVersion 4.12.13.0
+;@Ahk2Exe-SetProductVersion 4.12.13
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 66
-MainVersion := "4.12.12-candidate20"
+buildVersion := 67
+MainVersion := "4.12.13-candidate21"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/12 04:05:00"
+buileTime := "2026/12/12 15:08:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
 #Include ui\SettingsPanel.ahk
 #Include ui\ArchivePreview.ahk
+#Include ui\PopupStyle.ahk
 #Include NetworkCopy.ahk
 #Include PasswordVault.ahk
 #Include ProbeCache.ahk
@@ -1742,13 +1743,14 @@ class SmartZip
             return
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在检查压缩包")
         g.SetFont("s10")
-        title := g.AddText("w520", "正在检查压缩包的完整性和分卷")
-        info := g.AddText("w520", "共 " totalFiles " 项 / " this.FormatSize(totalBytes))
-        cur := g.AddText("w520", "正在准备…")
+        title := g.AddText(PopupStyle.TextOptions("w520"), "正在检查压缩包的完整性和分卷")
+        info := g.AddText(PopupStyle.TextOptions("w520"), "共 " totalFiles " 项 / " this.FormatSize(totalBytes))
+        cur := g.AddText(PopupStyle.TextOptions("w520"), "正在准备…")
         bar := g.AddProgress("w520 h16 Range0-100")
         cancel := g.AddButton("w100", "取消")
         cancel.OnEvent("Click", (*) => this.CancelCheck())
         g.OnEvent("Close", (*) => this.CancelCheck())
+        PopupStyle.Apply(g)
         g.Show("w560 h190 Center")
         this.checkGui := { gui: g, title: title, info: info, cur: cur, bar: bar }
     }
@@ -1779,6 +1781,7 @@ class SmartZip
     {
         if !this.checkGui
             return
+        PopupStyle.Forget(this.checkGui.gui)
         try this.checkGui.gui.Destroy()
         this.checkGui := ""
     }
@@ -2870,9 +2873,10 @@ class SmartZip
         this.PassGuiClose()
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在试密码")
         g.SetFont("s10")
-        g.AddText("w430", "解压引擎：" engine)
-        txt := g.AddText("w430", "共 " total " 个候选密码")
+        g.AddText(PopupStyle.TextOptions("w430"), "解压引擎：" engine)
+        txt := g.AddText(PopupStyle.TextOptions("w430"), "共 " total " 个候选密码")
         bar := g.AddProgress("w430 h16 Range0-100")
+        PopupStyle.Apply(g)
         g.Show("w460 h140")
         this.passGui := { gui: g, txt: txt, bar: bar }
     }
@@ -2890,6 +2894,7 @@ class SmartZip
     {
         if !this.HasOwnProp("passGui") || !this.passGui
             return
+        PopupStyle.Forget(this.passGui.gui)
         try this.passGui.gui.Destroy()
         this.passGui := ""
     }
@@ -3827,12 +3832,13 @@ class SmartZip
 
         pg := Gui("+AlwaysOnTop", "SmartZip - bsdtar")
         pg.SetFont("s10")
-        eng := pg.AddText("w460", "解压引擎：bsdtar / libarchive（" this.bsdtarExe "）")
-        txt := pg.AddText("w460", "正在准备测试密码...")
+        eng := pg.AddText(PopupStyle.TextOptions("w460"), "解压引擎：bsdtar / libarchive（" this.bsdtarExe "）")
+        txt := pg.AddText(PopupStyle.TextOptions("w460"), "正在准备测试密码...")
         bar := pg.AddProgress("w460 h20 Range0-100")
         btn := pg.AddButton("w100", "取消")
         cancelled := false
         btn.OnEvent("Click", (*) => cancelled := true)
+        PopupStyle.Apply(pg)
         pg.Show("w500 h160")
 
         found := ""
@@ -3866,6 +3872,7 @@ class SmartZip
         if !found || cancelled
         {
             this.AddStep("ERROR: bsdtar 未识别密码")
+            PopupStyle.Forget(pg)
             try pg.Destroy()
             if !this.failReason
                 this.failReason := "bsdtar 无法识别密码"
@@ -3883,6 +3890,7 @@ class SmartZip
             this.AssignPidToKillJob(pid)
         if !pid
         {
+            PopupStyle.Forget(pg)
             try pg.Destroy()
             return false
         }
@@ -3901,6 +3909,7 @@ class SmartZip
         }
         if !cancelled
             try ProcessWaitClose(pid, 1800)
+        PopupStyle.Forget(pg)
         try pg.Destroy()
 
         ;双保险：即使 bsdtar 版本没有在列表里暴露链接，也不接受解压出的 reparse point。
@@ -5023,6 +5032,7 @@ class SmartZip
         }
         finally
         {
+            PopupStyle.Forget(ui.gui)
             try ui.gui.Destroy()
         }
 
@@ -5247,12 +5257,13 @@ class SmartZip
     {
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在复制")
         g.SetFont("s10")
-        g.AddText("w460", "复制到：" dest)
-        info := g.AddText("w460", totalFiles " 个文件 / " this.SizeText(totalBytes))
-        cur := g.AddText("w460", "正在准备…")
+        g.AddText(PopupStyle.TextOptions("w460"), "复制到：" dest)
+        info := g.AddText(PopupStyle.TextOptions("w460"), totalFiles " 个文件 / " this.SizeText(totalBytes))
+        cur := g.AddText(PopupStyle.TextOptions("w460"), "正在准备…")
         bar := g.AddProgress("w460 h16 Range0-100")
         g.AddButton("w100", "取消").OnEvent("Click", (*) => this.copyCancelled := true)
         g.OnEvent("Close", (*) => this.copyCancelled := true)
+        PopupStyle.Apply(g)
         g.Show("w500 h170 Center NoActivate")
         return { gui: g, info: info, cur: cur, bar: bar }
     }
@@ -5956,8 +5967,9 @@ class SmartZip
         {
             g := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", "SmartZip - 正在准备")
             g.SetFont("s10")
-            this.prepText := g.AddText("w460", text)
+            this.prepText := g.AddText(PopupStyle.TextOptions("w460"), text)
             this.prepGui := g
+            PopupStyle.Apply(g)
             g.Show("AutoSize Center NoActivate")
             Sleep(50)
         }
@@ -5983,6 +5995,7 @@ class SmartZip
     {
         if !this.prepGui
             return
+        PopupStyle.Forget(this.prepGui)
         try this.prepGui.Destroy()
         this.prepGui := ""
         this.prepText := ""
@@ -10360,7 +10373,7 @@ class WatchService
             return
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 发现可解压的文件")
         g.SetFont("s10")
-        g.AddText("w540", "监视文件夹里有下载完成、可以解压的内容：")
+        g.AddText(PopupStyle.TextOptions("w540"), "监视文件夹里有下载完成、可以解压的内容：")
         g.AddEdit("w540 h120 ReadOnly", this.PromptText(items))
         extract := g.AddButton("w120 Default", "立即解压")
         later := g.AddButton("w120", "稍后")
@@ -10368,6 +10381,7 @@ class WatchService
         extract.OnEvent("Click", (*) => this.PromptExtract())
         later.OnEvent("Click", (*) => this.PromptLater())
         g.OnEvent("Close", (*) => this.PromptLater())
+        PopupStyle.Apply(g)
         g.Show("w580 h260 Center")
     }
 
@@ -10393,6 +10407,7 @@ class WatchService
         if !prompt
             return
         this.ctx.prompt := 0
+        PopupStyle.Forget(prompt.gui)
         try prompt.gui.Destroy()
         for item in prompt.items
             this.Process(item)
@@ -10404,6 +10419,7 @@ class WatchService
         if !prompt
             return
         this.ctx.prompt := 0
+        PopupStyle.Forget(prompt.gui)
         try prompt.gui.Destroy()
         for item in prompt.items
             this.Mark(item, "prompted")
@@ -10413,14 +10429,18 @@ class WatchService
     static Notify(title, text)
     {
         if this.ctx.notify
+        {
+            PopupStyle.Forget(this.ctx.notify.gui)
             try this.ctx.notify.gui.Destroy()
+        }
         g := Gui("+AlwaysOnTop -MinimizeBox", title)
         g.SetFont("s10")
-        g.AddText("w520", text)
+        g.AddText(PopupStyle.TextOptions("w520"), text)
         ok := g.AddButton("w100 Default", "知道了")
         this.ctx.notify := { gui: g }
         ok.OnEvent("Click", (*) => this.CloseNotify())
         g.OnEvent("Close", (*) => this.CloseNotify())
+        PopupStyle.Apply(g)
         g.Show("w560 Center")
     }
 
@@ -10428,6 +10448,7 @@ class WatchService
     {
         if !this.ctx || !this.ctx.notify
             return
+        PopupStyle.Forget(this.ctx.notify.gui)
         try this.ctx.notify.gui.Destroy()
         this.ctx.notify := 0
     }

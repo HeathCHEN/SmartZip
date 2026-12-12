@@ -27,10 +27,10 @@ namespace SmartZip.Settings
                 ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, SizeToContent = SizeToContent.Height,
                 Width = 440, FontFamily = FontFamily, FontSize = FontSize
             };
-            dialog.SetResourceReference(Window.BackgroundProperty, "Canvas");
-            dialog.SetResourceReference(Window.ForegroundProperty, "Ink");
-            // 对话框是独立窗口，需要单独挂一份当前外观调色板。
+            // 对话框是独立窗口，需要单独挂一份当前外观调色板；标题栏在 Configure 里构建，
+            // 所以必须先挂调色板，标题文字才能取到当前主题的颜色。
             SettingsTheme.Attach(dialog);
+            var frame = SettingsBackdrop.Configure(dialog, title, false, false);
             var error = Text("", 13);
             error.Margin = new Thickness(0, 6, 0, 0);
             error.SetResourceReference(TextBlock.ForegroundProperty, "Validation");
@@ -58,7 +58,7 @@ namespace SmartZip.Settings
             actions.Children.Add(save);
             content.Children.Add(actions);
             content.Margin = new Thickness(18);
-            dialog.Content = content;
+            frame.Body.Content = content;
             dialog.Loaded += (sender, args) =>
             {
                 Keyboard.Focus(first);

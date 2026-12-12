@@ -29,11 +29,12 @@ namespace SmartZip.Settings
                 var initial = ReadFields(reader);
                 if (initial == null)
                     return;
+                // 预览和工具对话框都跟随设置里的外观；在构造控件前覆盖画刷，
+                // 避免先用浅色渲染再切换成夜间。
+                SettingsTheme.SetMode(SettingsTheme.ParseMode(appearance));
+                SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
                 if (mode == "preview")
                 {
-                    // 预览窗口跟随设置里的外观；在构造控件前覆盖画刷，避免先用浅色再切换。
-                    SettingsTheme.SetMode(SettingsTheme.ParseMode(appearance));
-                    SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
                     var preview = new PreviewWindow(initial.Skip(1), values =>
                     {
                         try { writer.WriteLine(Encode(values)); }
@@ -94,13 +95,9 @@ namespace SmartZip.Settings
             worker.Start();
         }
 
-        private static Window ToolWindow(string title, double width)
+        private static ThemedWindowFrame ToolWindow(string title, double width, bool resizable = false, bool windowButtons = false, bool showInTaskbar = false)
         {
-            return new Window {
-                Title = title, Width = width, WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"),
-                FontSize = 14, UseLayoutRounding = true, Background = ToolBrush("Canvas"), Foreground = ToolBrush("Ink")
-            };
+            return SettingsBackdrop.Create(null, title, width, resizable, windowButtons, showInTaskbar);
         }
 
         private static Brush ToolBrush(string name) { return (Brush)Application.Current.FindResource(name); }
@@ -130,27 +127,22 @@ namespace SmartZip.Settings
             return row;
         }
 
-        private static void PrepareToolDialog(Window window, StackPanel body, Control first, Button confirm)
+        private static void PrepareToolDialog(ThemedWindowFrame frame, StackPanel body, Control first, Button confirm)
         {
-            window.ResizeMode = ResizeMode.NoResize;
+            var window = frame.Window;
             window.SizeToContent = SizeToContent.Height;
-            window.ShowInTaskbar = false;
             confirm.IsDefault = true;
             var actions = ToolActions(new Button { Content = "取消", IsCancel = true }, confirm);
             actions.Margin = new Thickness(0, 14, 0, 0);
             body.Children.Add(actions);
-            window.Content = body;
+            frame.Body.Content = body;
             window.Loaded += (sender, args) => Keyboard.Focus(first);
         }
 
         private static string ShowPasswordPrompt(string title, string description, Window owner, Action<Window> onReady = null)
         {
-            var window = ToolWindow(title, 440);
-            if (owner != null)
-            {
-                window.Owner = owner;
-                window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
+            var frame = SettingsBackdrop.Create(owner, title, 440, false, false, false);
+            var window = frame.Window;
             var body = new StackPanel { Margin = new Thickness(18) };
             var help = ToolText(description);
             help.Foreground = ToolBrush("Muted");
@@ -163,7 +155,7 @@ namespace SmartZip.Settings
             var confirm = ToolButton("确定", () => window.DialogResult = true, true);
             confirm.IsEnabled = false;
             input.PasswordChanged += (sender, args) => confirm.IsEnabled = input.Password.Length != 0;
-            PrepareToolDialog(window, body, input, confirm);
+            PrepareToolDialog(frame, body, input, confirm);
             if (onReady != null)
                 onReady(window);
             return window.ShowDialog() == true ? input.Password : null;
@@ -186,7 +178,8 @@ namespace SmartZip.Settings
                 new CodePageChoice { Name = "UTF-8 Unicode", Code = "65001" }
             };
             var custom = saved.ToList();
-            var window = ToolWindow(title, 435);
+            var frame = SettingsBackdrop.Create(null, title, 435, false, false, false);
+            var window = frame.Window;
             window.Topmost = true;
             var body = new StackPanel { Margin = new Thickness(18) };
             var choices = new ComboBox { DisplayMemberPath = "Name", Margin = new Thickness(0, 6, 0, 12) };
@@ -257,7 +250,7 @@ namespace SmartZip.Settings
             help.Margin = new Thickness(0, 10, 0, 0);
             body.Children.Add(help);
             var confirm = ToolButton("确定", () => { if (input.Text.Length == 0 || validate()) window.DialogResult = true; }, true);
-            PrepareToolDialog(window, body, choices, confirm);
+            PrepareToolDialog(frame, body, choices, confirm);
             onReady(window);
             return window.ShowDialog() == true ? new[] { "ok", input.Text.Trim() }.Concat(custom).ToArray() : null;
         }
@@ -310,7 +303,8 @@ namespace SmartZip.Settings
             internal PreviewWindow(IEnumerable<string> archives, Action<string[]> send)
             {
                 this.send = send;
-                Window = ToolWindow("SmartZip - 解压前预览", 680);
+                var frame = ToolWindow("SmartZip - 解压前预览", 680, true, true, true);
+                Window = frame.Window;
                 Window.Height = 625;
                 Window.MinWidth = 555;
                 Window.MinHeight = 465;
@@ -421,7 +415,7 @@ namespace SmartZip.Settings
                 tree.SetResourceReference(Control.ForegroundProperty, "Ink");
                 AutomationProperties.SetName(tree, "压缩包目录");
                 layout.Children.Add(tree);
-                Window.Content = layout;
+                frame.Body.Content = layout;
                 Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !view.IsDropDownOpen && !archive.IsDropDownOpen) Window.Close(); };
                 archive.SelectionChanged += (sender, args) =>
                 {

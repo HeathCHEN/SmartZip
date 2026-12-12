@@ -43,8 +43,10 @@ namespace SmartZip.Settings
         {
             new Entry("Canvas", "#F3F3F3", "#1B1B1B"),
             new Entry("WindowFrame", "#949494", "#3C3C3C"),
-            new Entry("Surface", "#FCFFFFFF", "#FC202020"),
-            new Entry("Card", "#BDFFFFFF", "#BD2A2A2A"),
+            // 卡片/表格等大块表面改成半透明：Mica 从整窗透上来，同时保留卡片和页面的层次。
+            // 数值经过实测：45% 左右刚好让正文也能看到和标题栏同量级的淡淡壁纸色。
+            new Entry("Surface", "#73FFFFFF", "#73282828"),
+            new Entry("Card", "#73FFFFFF", "#732E2E2E"),
             new Entry("Ink", "#1A1A1A", "#F2F2F2"),
             new Entry("Muted", "#616161", "#B0B0B0"),
             new Entry("Line", "#DEDEDE", "#3A3A3A"),
@@ -78,7 +80,7 @@ namespace SmartZip.Settings
             new Entry("ScrollThumbHover", "#8A555756", "#C8AEAEAE"),
             new Entry("ScrollThumbPressed", "#C9464948", "#E0C8C8C8"),
             new Entry("ScrollRail", "#0A000000", "#14FFFFFF"),
-            new Entry("GridFill", "#F3F5F7", "#232323"),
+            new Entry("GridFill", "#66F3F5F7", "#66232323"),
             new Entry("GridBorder", "#E6EBEF", "#3A3A3A"),
             new Entry("GridLine", "#EEF0F2", "#333333"),
             new Entry("GridRowHover", "#F3F6F8", "#2F2F2F"),

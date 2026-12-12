@@ -200,32 +200,14 @@ namespace SmartZip.Settings
             };
         }
 
-        private enum DwmAttribute
-        {
-            UseImmersiveDarkMode = 20,
-            WindowCornerPreference = 33,
-            BorderColor = 34,
-            SystemBackdropType = 38
-        }
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, DwmAttribute attribute, ref int value, int size);
-
         private bool micaEnabled;
 
         private void ConfigureNativeFrame()
         {
             windowHandle = new WindowInteropHelper(this).Handle;
-            int rounded = 2;
-            DwmSetWindowAttribute(windowHandle, DwmAttribute.WindowCornerPreference, ref rounded, sizeof(int));
-
-            int mica = 2;
-            micaEnabled = DwmSetWindowAttribute(windowHandle, DwmAttribute.SystemBackdropType, ref mica, sizeof(int)) == 0;
-            if (micaEnabled)
-            {
-                WindowChrome.GetWindowChrome(this).GlassFrameThickness = WindowChrome.GlassFrameCompleteThickness;
-                Background = Brushes.Transparent;
-            }
+            micaEnabled = SettingsBackdrop.Enable(this);
+            if (!micaEnabled)
+                SetResourceReference(BackgroundProperty, "Canvas");
             ApplyAppearanceChrome();
         }
 
@@ -235,9 +217,10 @@ namespace SmartZip.Settings
         {
             if (windowHandle == IntPtr.Zero)
                 return;
-            int dark = SettingsTheme.EffectiveDark ? 1 : 0;
-            DwmSetWindowAttribute(windowHandle, DwmAttribute.UseImmersiveDarkMode, ref dark, sizeof(int));
-            if (!micaEnabled)
+            SettingsBackdrop.SetDark(this);
+            if (micaEnabled)
+                Background = Brushes.Transparent;
+            else
                 SetResourceReference(BackgroundProperty, "Canvas");
             UpdateNativeBorder();
         }
@@ -252,8 +235,7 @@ namespace SmartZip.Settings
         private void UpdateNativeBorder()
         {
             var color = SettingsTheme.ColorOf(this, Topmost ? "PinAccent" : "WindowFrame");
-            int colorRef = color.R | (color.G << 8) | (color.B << 16);
-            windowOutline.Tag = DwmSetWindowAttribute(windowHandle, DwmAttribute.BorderColor, ref colorRef, sizeof(int)) == 0;
+            windowOutline.Tag = SettingsBackdrop.SetBorderColor(this, color);
         }
 
         private void BuildPages()
