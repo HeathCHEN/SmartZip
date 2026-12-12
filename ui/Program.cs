@@ -37,10 +37,12 @@ namespace SmartZip.Settings
                         throw new IOException("设置连接的进程不匹配。");
 
                     var app = LoadApplication();
-                    if (args.Length == 2)
-                        RunWindow(app, pipe);
+                    string mode = args.Length > 2 ? args[2] : "settings";
+                    string appearance = args.Length > 3 ? args[3] : "";
+                    if (mode == "settings")
+                        RunWindow(app, pipe, appearance);
                     else
-                        RunToolWindow(app, pipe, args[2], args.Length > 3 ? args[3] : "");
+                        RunToolWindow(app, pipe, mode, appearance);
                 }
             }
             catch (Exception error)
@@ -59,8 +61,12 @@ namespace SmartZip.Settings
             return app;
         }
 
-        private static void RunWindow(Application app, NamedPipeClientStream pipe)
+        private static void RunWindow(Application app, NamedPipeClientStream pipe, string appearance = "")
         {
+            // 外观在窗口构造前就定好：调色板、DWM 明暗和 Mica 从第一帧起就是目标主题。
+            // 不能等 ini 通过管道传过来再切，否则夜间打开浅色主题会先闪一帧深色。
+            SettingsTheme.SetMode(SettingsTheme.ParseMode(appearance));
+            SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
             using (var outgoing = new BlockingCollection<string>())
             {
                 var window = new SettingsWindow(values => outgoing.Add(Encode(values)));

@@ -65,7 +65,8 @@ class SmartZipWindowConnection
         this.handle := pipe
         try
         {
-            args := windowType = "settings" ? "" : " " windowType
+            ; 设置窗口和工具窗口都要在启动前带上外观，窗口第一帧才是目标主题（避免先闪深色）。
+            args := " " windowType
             if appearance != ""
                 args .= " " appearance
             Run('"' exe '" ' name ' ' hostPid args, A_ScriptDir, , &pid)
@@ -186,7 +187,8 @@ class SettingsPanel extends SmartZipWindowConnection
     __New(zip, exe)
     {
         this.zip := zip
-        super.__New(exe)
+        ; 把 ini 里的外观带到设置窗口命令行，窗口构造时就已经是目标明暗。
+        super.__New(exe, "settings", ini.appearance)
         zip.setShow := true
         this.pollTimer := ObjBindMethod(this, "Poll")
         this.refreshTimer := ObjBindMethod(zip, "RefreshLog")

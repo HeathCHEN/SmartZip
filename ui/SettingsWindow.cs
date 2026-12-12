@@ -179,6 +179,9 @@ namespace SmartZip.Settings
             Panel.SetZIndex(windowOutline, 1);
             shell.Children.Add(windowOutline);
             SourceInitialized += (sender, args) => ConfigureNativeFrame();
+            // 提前建句柄并把 DWM 明暗/Mica/圆角写进窗口：第一次可见前就是目标主题，
+            // 不会先按默认深色合成一帧。首帧保持主题不透明底色，确认 Mica 后再转透明。
+            SettingsBackdrop.Prepare(this);
 
             AllowDrop = true;
             PreviewDragOver += (sender, args) =>
@@ -205,6 +208,8 @@ namespace SmartZip.Settings
         private void ConfigureNativeFrame()
         {
             windowHandle = new WindowInteropHelper(this).Handle;
+            // Enable 会在确认 DWM 已经合成出 Mica 之后再把背景换成透明；
+            // 在那之前保持主题不透明底色，第一次可见的帧不会闪黑。
             micaEnabled = SettingsBackdrop.Enable(this);
             if (!micaEnabled)
                 SetResourceReference(BackgroundProperty, "Canvas");
@@ -212,15 +217,14 @@ namespace SmartZip.Settings
         }
 
         // 让标题栏/Mica/系统边框跟随外观：Mica 的明暗由窗口的 immersive dark mode 决定，
-        // 自定义边框颜色要按当前主题重新算一次。
+        // 自定义边框颜色要按当前主题重新算一次。背景是否转透明由 SettingsBackdrop 在
+        // 确认 Mica 生效后统一处理，这里不要抢着设成透明，否则会先露出黑色玻璃区域。
         private void ApplyAppearanceChrome()
         {
             if (windowHandle == IntPtr.Zero)
                 return;
             SettingsBackdrop.SetDark(this);
-            if (micaEnabled)
-                Background = Brushes.Transparent;
-            else
+            if (!micaEnabled)
                 SetResourceReference(BackgroundProperty, "Canvas");
             UpdateNativeBorder();
         }
@@ -1114,7 +1118,9 @@ namespace SmartZip.Settings
                         }
                         // 外观是窗口自身的状态，设置到达时立刻生效（不触发保存）。
                         if (data[1] == "appearance")
+                        {
                             OnAppearanceSettingReceived(data[2]);
+                        }
                     }
                     break;
                 case "rules":

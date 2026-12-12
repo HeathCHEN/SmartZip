@@ -410,13 +410,27 @@ namespace SmartZip.Settings
                 layout.Children.Add(footer);
                 layout.Children.Add(fileBar);
 
-                tree.Background = ToolBrush("Surface");
-                tree.BorderBrush = ToolBrush("Line");
+                // 文件树外面套一层和设置窗口卡片同款的面板：1px 边框、圆角 8、同样的 Surface 底色。
+                // 树本身改成透明无边框，并按圆角裁切，选中/悬停和滚动条都不会把四角画成直角。
+                tree.Background = Brushes.Transparent;
+                tree.BorderThickness = new Thickness(0);
                 tree.SetResourceReference(Control.ForegroundProperty, "Ink");
+                var treePanel = new Border {
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                    SnapsToDevicePixels = true, Child = tree
+                };
+                treePanel.SetResourceReference(Border.BackgroundProperty, "Surface");
+                treePanel.SetResourceReference(Border.BorderBrushProperty, "Line");
+                // 内圈半径 = 圆角 8 - 1px 边框；尺寸变化时重算，滚动条和行高亮都被裁在圆角里。
+                tree.SizeChanged += (sender, args) =>
+                {
+                    tree.Clip = args.NewSize.Width > 0 && args.NewSize.Height > 0
+                        ? new RectangleGeometry(new Rect(args.NewSize), 7, 7) : null;
+                };
                 // 让 Tab 能顺序走到目录里的圆形勾选框；整棵树仍然是一组，方向键行为不变。
                 KeyboardNavigation.SetTabNavigation(tree, KeyboardNavigationMode.Continue);
                 AutomationProperties.SetName(tree, "压缩包目录");
-                layout.Children.Add(tree);
+                layout.Children.Add(treePanel);
                 frame.Body.Content = layout;
                 Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !view.IsDropDownOpen && !archive.IsDropDownOpen) Window.Close(); };
                 archive.SelectionChanged += (sender, args) =>

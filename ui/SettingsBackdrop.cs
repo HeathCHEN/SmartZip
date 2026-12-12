@@ -32,6 +32,7 @@ namespace SmartZip.Settings
     // 其它情况（以及 DwmSetWindowAttribute 失败）安静退回原来的纯色背景。
     internal static class SettingsBackdrop
     {
+
         private enum DwmAttribute
         {
             UseImmersiveDarkMode = 20,
@@ -43,16 +44,25 @@ namespace SmartZip.Settings
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, DwmAttribute attribute, ref int value, int size);
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hwnd, DwmAttribute attribute, out int value, int size);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmFlush();
+
         private static readonly bool supported = DetectSupport();
 
         internal static bool IsSupported { get { return supported; } }
 
-        // 给窗口接上 Mica。返回 true 表示系统背景已生效（窗口 Background 会被设为全透明）。
-        internal static bool Enable(Window window)
+        // 在窗口第一次可见之前就把明暗、圆角、Mica 系统背景写进窗口句柄。
+        // 提前 EnsureHandle 的意义：DWM 属性只有窗口显示时才参与合成，先设好就不会出现
+        // “先按默认深色/玻璃黑合成第一帧，再切成主题色”的闪黑。背景仍保持主题不透明色，
+        // 转透明由 Enable 里的 RevealWhenReady 负责。
+        internal static bool Prepare(Window window)
         {
             if (!supported)
                 return false;
-            IntPtr handle = new WindowInteropHelper(window).Handle;
+            IntPtr handle = new WindowInteropHelper(window).EnsureHandle();
             if (handle == IntPtr.Zero)
                 return false;
             try
@@ -63,12 +73,72 @@ namespace SmartZip.Settings
                 if (chrome != null)
                     chrome.GlassFrameThickness = WindowChrome.GlassFrameCompleteThickness;
                 int mica = 2;
-                if (DwmSetWindowAttribute(handle, DwmAttribute.SystemBackdropType, ref mica, sizeof(int)) != 0)
+                int micaResult = DwmSetWindowAttribute(handle, DwmAttribute.SystemBackdropType, ref mica, sizeof(int));
+                if (micaResult != 0)
                     return false;
-                // 标题栏之外的所有非客户区也走 DWM，避免边角出现另一种底色。
-                window.Background = Brushes.Transparent;
                 SetDark(window);
                 return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // 给窗口接上 Mica。返回 true 表示系统背景已生效。
+        // 首帧仍用主题不透明底色，等确认 DWM 已经把 Mica 合成出来后再换成透明，
+        // 这样窗口第一次可见时一定是正确的主题底色，不会先露出黑色玻璃区域。
+        internal static bool Enable(Window window)
+        {
+            if (!Prepare(window))
+                return false;
+            RevealWhenReady(window);
+            return true;
+        }
+
+        // 等窗口真的可见、并且 DWM 已经带着 Mica 合成过一帧之后，再把背景换成全透明：
+        // 第一次可见的帧用主题不透明底色，不会先露出黑色玻璃区域。
+        // 查询失败时保持主题不透明底色，宁可不透 Mica，也不闪黑。
+        private static void RevealWhenReady(Window window)
+        {
+            int attempts = 0;
+            var timer = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Normal, window.Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(30)
+            };
+            timer.Tick += (sender, args) =>
+            {
+                if (!window.IsVisible)
+                {
+                    if (++attempts < 40)
+                        return;
+                    timer.Stop();
+                    return;
+                }
+                timer.Stop();
+                bool applied = BackdropApplied(window);
+                if (applied)
+                    window.Background = Brushes.Transparent;
+                else
+                    window.SetResourceReference(Window.BackgroundProperty, "Canvas");
+            };
+            timer.Start();
+            window.Closed += (sender, args) => timer.Stop();
+        }
+
+        private static bool BackdropApplied(Window window)
+        {
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero)
+                return false;
+            try
+            {
+                int backdrop;
+                if (DwmGetWindowAttribute(handle, DwmAttribute.SystemBackdropType, out backdrop, sizeof(int)) != 0)
+                    return false;
+                DwmFlush();
+                return backdrop == 2;
             }
             catch
             {
@@ -199,6 +269,9 @@ namespace SmartZip.Settings
             window.Content = root;
 
             window.SourceInitialized += (sender, args) => Enable(window);
+            // 提前建句柄并把 DWM 明暗/圆角/Mica 设好：窗口第一次可见时就已经是目标主题，
+            // 不会先按默认深色合成一帧；首帧的不透明底色由上面 SetResourceReference("Canvas") 保证。
+            Prepare(window);
             return new ThemedWindowFrame(window, body, root);
         }
 
