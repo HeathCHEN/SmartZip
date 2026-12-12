@@ -62,8 +62,10 @@ namespace SmartZip.Settings
             new Entry("ControlFillHover", "#80FFFFFF", "#33FFFFFF"),
             new Entry("ControlFillPressed", "#35F5F5F5", "#1AFFFFFF"),
             new Entry("ControlFillDisabled", "#4DFFFFFF", "#14FFFFFF"),
-            new Entry("ControlStroke", "#18000000", "#33FFFFFF"),
-            new Entry("ControlBottomStroke", "#66000000", "#5CFFFFFF"),
+            new Entry("ControlStroke", "#18000000", "#1FFFFFFF"),
+            // 底边是控件下沿的 1px 描边：亮色用深黑影（现在的样子），暗色不能再用白色高光，
+            // 否则每个按钮底部都有一条亮白边；改成比控件面更暗的半透明黑影，看起来像自然下沉。
+            new Entry("ControlBottomStroke", "#66000000", "#59000000"),
             new Entry("TextDisabled", "#5C000000", "#70FFFFFF"),
             new Entry("SubtleHover", "#0F000000", "#14FFFFFF"),
             new Entry("SubtlePressed", "#17000000", "#22FFFFFF"),
@@ -76,7 +78,16 @@ namespace SmartZip.Settings
             new Entry("SwitchTrackBorder", "#777B7B", "#8A8A8A"),
             new Entry("SwitchTrackFill", "#16FFFFFF", "#22FFFFFF"),
             new Entry("SwitchThumb", "#616565", "#D0D0D0"),
-            new Entry("FocusRing", "#17678D", "#6CB6E8"),
+            new Entry("FocusRing", "#17678D", "#E8E8E8"),
+            // 分段控件（白天/自动/黑夜）和苹果风开关：亮色保持原来的深炭底/白字，
+            // 暗色改成白色系（白底 + 深字、白轨道 + 深圆钮），不再出现蓝色。
+            new Entry("SegmentFill", "#30343C", "#EDEDED"),
+            new Entry("SegmentInk", "#FFFFFF", "#1A1A1A"),
+            new Entry("SegmentHover", "#0F000000", "#1AFFFFFF"),
+            new Entry("SegmentFocusOnFill", "#17678D", "#1A1A1A"),
+            new Entry("SwitchOnFill", "#30343C", "#E6E6E6"),
+            new Entry("SwitchOnBorder", "#30343C", "#E6E6E6"),
+            new Entry("SwitchOnThumb", "#FFFFFF", "#1F1F1F"),
             new Entry("NavSelected", "#1027282B", "#26FFFFFF"),
             new Entry("NavHover", "#0B27282B", "#18FFFFFF"),
             new Entry("CloseHover", "#C42B1C", "#C42B1C"),

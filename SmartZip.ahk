@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.13.0
 ;@Ahk2Exe-SetProductVersion 4.12.13
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 70
-MainVersion := "4.12.13-candidate24"
+buildVersion := 71
+MainVersion := "4.12.13-candidate25"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/12 22:20:00"
+buileTime := "2026/12/12 22:45:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -8128,6 +8128,223 @@ class SmartZip
 }
 
 
+; SmartZip.ini 统一按 UTF-8（无 BOM）读写。
+; AHK 自带的 IniRead/IniWrite 只对带 UTF-16 BOM 的文件按 Unicode 处理，其它文件一律按系统 ANSI
+; （本机是 GBK）：读写 UTF-8 中文时会在 UTF-8/GBK 之间来回转码，GBK 表示不了的字节就变成
+; 替换字符（U+FFFD）写回，SmartZip.ini 里 mojibakeExe、watchDir 和 6 个菜单名的乱码就是这样
+; 逐步积累出来的。这里自己按 UTF-8 解析和写回，读的时候兼容旧的 ANSI/UTF-16 文件。
+class IniText
+{
+    static cache := Map()
+
+    ; 读整个文件：UTF-16/UTF-8 BOM 按对应编码；无 BOM 时先按 UTF-8 解，
+    ; 只有出现替换字符（说明不是合法 UTF-8、是旧版 ANSI 写的）才回退系统 ANSI。
+    static Load(path)
+    {
+        if !path || !FileExist(path)
+            return ""
+        b := Buffer(3, 0)
+        try
+        {
+            f := FileOpen(path, "r")
+            f.Pos := 0
+            f.RawRead(b, 3)
+            f.Close()
+        }
+        catch
+            return ""
+        b0 := NumGet(b, 0, "UChar"), b1 := NumGet(b, 1, "UChar"), b2 := NumGet(b, 2, "UChar")
+        if (b0 = 0xFF && b1 = 0xFE) || (b0 = 0xFE && b1 = 0xFF)
+            return FileRead(path, "UTF-16")
+        if (b0 = 0xEF && b1 = 0xBB && b2 = 0xBF)
+            return FileRead(path, "UTF-8")
+        text := FileRead(path, "UTF-8")
+        if (text = "" || !InStr(text, Chr(0xFFFD)))
+            return text
+        return FileRead(path, "CP0")
+    }
+
+    ; 配置读得比较频繁，按“大小|修改时间”缓存，写回时清掉。
+    static LoadCached(path)
+    {
+        stamp := ""
+        try stamp := FileGetSize(path) "|" FileGetTime(path, "M")
+        if (stamp != "" && this.cache.Has(path))
+        {
+            entry := this.cache[path]
+            if (entry.stamp = stamp)
+                return entry.text
+        }
+        text := this.Load(path)
+        this.cache[path] := { stamp: stamp, text: text }
+        return text
+    }
+
+    ; 其它写盘路径（ReplaceTextFile 等）改过文件后要清缓存，避免同一次运行里读到旧内容。
+    static Invalidate(path)
+    {
+        if this.cache.Has(path)
+            this.cache.Delete(path)
+    }
+
+    static Read(path, section, key, default := "")
+    {
+        found := 0
+        value := this.Find(path, section, key, &found)
+        return found ? value : default
+    }
+
+    ; 区分“键存在但值为空”和“键不存在”：旧代码用 try IniRead 判断缺失，这里保持同样语义。
+    static Has(path, section, key)
+    {
+        found := 0
+        this.Find(path, section, key, &found)
+        return found != 0
+    }
+
+    static Find(path, section, key, &found)
+    {
+        found := 0
+        text := this.LoadCached(path)
+        if (text = "")
+            return ""
+        section := StrLower(Trim(section)), key := String(key)
+        pattern := "i)^\s*" this.Escape(key) "\s*=(.*)$"
+        current := ""
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+            {
+                current := StrLower(Trim(m[1]))
+                continue
+            }
+            if (current != section)
+                continue
+            if RegExMatch(line, pattern, &m)
+            {
+                found := 1
+                return Trim(m[1], " `t")
+            }
+        }
+        return ""
+    }
+
+    static Write(value, path, section, key)
+    {
+        lines := this.Split(path)
+        this.SetValue(lines, section, key, value, false)
+        this.Save(path, lines)
+    }
+
+    static Delete(path, section, key)
+    {
+        lines := this.Split(path)
+        this.SetValue(lines, section, key, "", true)
+        this.Save(path, lines)
+    }
+
+    static Split(path)
+    {
+        text := this.Load(path)
+        return text = "" ? [] : StrSplit(text, "`n", "`r")
+    }
+
+    static SetValue(lines, section, key, value, remove)
+    {
+        section := Trim(section), key := String(key)
+        header := 0, keyIdx := 0, current := ""
+        for i, line in lines
+        {
+            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+            {
+                current := StrLower(Trim(m[1]))
+                if (!header && current = StrLower(section))
+                    header := i
+                continue
+            }
+            if (!header || current != StrLower(section))
+                continue
+            if RegExMatch(line, "i)^\s*" this.Escape(key) "\s*=")
+            {
+                keyIdx := i
+                break
+            }
+        }
+        if remove
+        {
+            if keyIdx
+                lines.RemoveAt(keyIdx)
+            return
+        }
+        newLine := key "=" value
+        if keyIdx
+        {
+            lines[keyIdx] := newLine
+            return
+        }
+        if header
+        {
+            insertAt := header + 1
+            for i, line in lines
+            {
+                if (i <= header)
+                    continue
+                if RegExMatch(line, "^\s*\[")
+                    break
+                if (Trim(line) != "")
+                    insertAt := i + 1
+            }
+            lines.InsertAt(insertAt, newLine)
+            return
+        }
+        if (lines.Length && Trim(lines[lines.Length]) != "")
+            lines.Push("")
+        lines.Push("[" section "]")
+        lines.Push(newLine)
+    }
+
+    ; 写回一律 UTF-8 无 BOM；先写临时文件再替换，避免写一半把配置弄坏。
+    static Save(path, lines)
+    {
+        text := ""
+        for line in lines
+            text .= line "`r`n"
+        if this.cache.Has(path)
+            this.cache.Delete(path)
+        tmp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+        f := FileOpen(tmp, "w", "UTF-8-RAW")
+        if !f
+            throw OSError()
+        try f.Write(text)
+        finally f.Close()
+        Loop 4
+        {
+            try
+            {
+                FileMove(tmp, path, 1)
+                return
+            }
+            catch
+            {
+                if (A_Index = 4)
+                {
+                    try FileDelete(tmp)
+                    throw
+                }
+                Sleep(15)
+            }
+        }
+    }
+
+    static Escape(value)
+    {
+        out := ""
+        for ch in StrSplit(String(value))
+            out .= InStr("\.^$|()[]{}*+?", ch) ? "\" ch : ch
+        return out
+    }
+}
+
 class ini
 {
     static map := {
@@ -8217,7 +8434,15 @@ class ini
 
     static mojibakeExe => this.Read("mojibakeExe", , "set") || this.map.mojibakeExe[1]
 
-    static Read(Key, default := "", section := "") => IniRead(this.path, section, key, default)
+    static Read(Key, default := "", section := "")
+    {
+        value := IniText.Read(this.path, section, Key, default)
+        ; 旧版 ANSI/UTF-8 混写可能留下替换字符（U+FFFD）或“锟斤拷”这类乱码，
+        ; 读到就直接回退默认值，避免设置页继续显示乱码。
+        if (value != "" && (InStr(value, Chr(0xFFFD)) || InStr(value, "锟斤拷")))
+            return default
+        return value
+    }
 
     static setWrite(key, value := "") => this.Write(value, key, this.map.%key%[2])
 
@@ -8226,12 +8451,12 @@ class ini
             static sectionSave := section
             if section
                 sectionSave := section
-            this.WithWriteLock(() => IniWrite(value, this.path, sectionSave, key))
+            this.WithWriteLock(() => IniText.Write(value, this.path, sectionSave, key))
         }
 
     static Delete(section, key)
         {
-            this.WithWriteLock(() => IniDelete(this.path, section, key))
+            this.WithWriteLock(() => IniText.Delete(this.path, section, key))
         }
 
     static WithWriteLock(action)
@@ -8761,7 +8986,7 @@ PasswordLibraryLooksLikeIni(text)
 ReadExternalPasswordMetadata()
 {
     res := { counts: Map(), categoryIds: Map(), categories: Map(), lastCategoryId: 0, lastPass: "" }
-    text := ReadTextFileAuto(ini.path)
+    text := IniText.Load(ini.path)
     section := PasswordIniSection(text, "passwordCategories")
     for line in StrSplit(section, "`n", "`r")
     {
@@ -8868,7 +9093,9 @@ WriteExternalPasswordFile(path, info)
 WriteExternalPasswordMetadata(info)
 {
     path := ini.path
-    original := ReadTextFileAuto(path, &encoding)
+    ; SmartZip.ini 现在统一 UTF-8 读写：读用 IniText（兼容旧 ANSI 文件），写回一律 UTF-8，
+    ; 不能再用“按检测到的编码原样写回”，否则 ANSI/UTF-8 混写会把中文逐步变成替换字符。
+    original := IniText.Load(path)
     if original = "" && FileExist(path) && FileGetSize(path) > 3
         throw Error("无法读取配置文件，请稍后重试。")
     text := "", keep := true, section := "", hasTemp := false
@@ -8907,14 +9134,7 @@ WriteExternalPasswordMetadata(info)
             meta .= PasswordMetaKey(value) "=" count "|" categoryId "`r`n"
     }
     text := RTrim(text, "`r`n") "`r`n`r`n" categories "`r`n" meta
-    if encoding = "CP0"
-    {
-        encoded := Buffer(StrPut(text, "CP0"))
-        StrPut(text, encoded, "CP0")
-        if !(StrGet(encoded, "CP0") == text)
-            encoding := "UTF-16"
-    }
-    ReplaceTextFile(path, text, encoding)
+    ReplaceTextFile(path, text, "UTF-8-RAW")
 }
 
 WriteExternalPasswordLibrary(info)
@@ -8946,7 +9166,7 @@ SetVaultLocation(newPath, credential := 0)
     }
     if StrLower(newPath) = StrLower(oldPath)
         return
-    if newPath != "" && oldPath = "" && PasswordVault.HasSection(ReadTextFileAuto(ini.path)) && !credential
+    if newPath != "" && oldPath = "" && PasswordVault.HasSection(IniText.Load(ini.path)) && !credential
         throw Error("请先解锁密码库，再更改密码库文件位置。")
     if oldPath != "" && !FileExist(oldPath)
         throw Error("当前密码库文件不存在：" oldPath)
@@ -9092,7 +9312,7 @@ RepairPasswordDatabaseLocked()
     path := ini.path
     if !FileExist(path)
         return
-    text := ReadTextFileAuto(path)
+    text := IniText.Load(path)
     if PasswordVault.HasSection(text)
         return
     info := ParsePasswordLibrary(text)
@@ -9118,7 +9338,12 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInte
         return
     }
     ; Publish the entries, counts and assignments together, keeping the other INI sections intact.
-    original := ReadTextFileAuto(path, &encoding)
+    ; SmartZip.ini 本身统一 UTF-8；其它导出/备份文件仍按原编码读写。
+    rewriteIni := StrLower(path) = StrLower(ini.path)
+    if rewriteIni
+        original := IniText.Load(path)
+    else
+        original := ReadTextFileAuto(path, &encoding)
     if original = "" && FileExist(path) && FileGetSize(path) > 3
         throw Error("无法读取配置文件，请稍后重试。")
     vault := PasswordVault.Parse(original)
@@ -9163,6 +9388,11 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInte
     if mode
         library := PasswordVault.Seal(library "`r`n[temp]`r`nlastPass=" info.lastPass "`r`n", credential, mode)
     text := RTrim(text, "`r`n") "`r`n`r`n" library
+    if rewriteIni
+    {
+        ReplaceTextFile(path, text, "UTF-8-RAW")
+        return
+    }
     if encoding = "CP0"
     {
         encoded := Buffer(StrPut(text, "CP0"))
@@ -9183,6 +9413,7 @@ ReplaceTextFile(path, contents, encoding := "UTF-8")
         f := FileOpen(tmp, "w", encoding)
         try f.Write(contents)
         finally f.Close()
+        IniText.Invalidate(path)
         FileMove(tmp, path, 1)
     }
     finally
@@ -10501,8 +10732,7 @@ EnsureIniCoreDefaults()
             "jpg<--->rar", "png<--->rar", "r32<--->rar", "txt<--->rar", "gif<--->rar", "mp4<--->zip"])
     {
         ; A blank first entry is kept when a user explicitly clears the list.
-        try IniRead(ini.path, section, 1)
-        catch
+        if !IniText.Has(ini.path, section, 1)
         {
             for i, value in defaults
                 ini.Write(value, i, section)

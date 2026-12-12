@@ -556,12 +556,13 @@ class SettingsPanel extends SmartZipWindowConnection
                     throw Error("密码库文件不存在，无法导出配置：" externalPath)
                 info := ReadPasswordSection(ini.path, this.passwordGrant)
                 WritePasswordLibrary(staged, info, this.passwordGrant, "", true)
-                IniWrite("", staged, "set", "vaultPath")
+                IniText.Write("", staged, "set", "vaultPath")
             }
             if importing
             {
-                try IniRead(staged, "set", "zipDir")
-                catch
+                ; 旧代码用不带默认值的 IniRead 判断“不是配置备份”，IniText 读不到只返回空串，
+                ; 这里改成显式判断键是否存在。
+                if !IniText.Has(staged, "set", "zipDir")
                     throw Error("这个文件缺少 SmartZip 的配置项。请选择 SmartZip.ini 或导出的配置备份。")
                 PasswordVault.Parse(ReadTextFileAuto(staged))
                 this.ConfirmImportedToolPaths(staged)
@@ -592,7 +593,7 @@ class SettingsPanel extends SmartZipWindowConnection
         for key in keys
         {
             imported := ""
-            try imported := IniRead(path, "set", key, "")
+            try imported := IniText.Read(path, "set", key)
             current := ini.Read(key, "", "set")
             if imported != "" && imported != current
                 changed.Push(key "=" imported)
@@ -605,7 +606,7 @@ class SettingsPanel extends SmartZipWindowConnection
             msg .= "`n选择“否”将保留当前程序路径，只导入其余设置。"
             if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
                 for key in keys
-                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+                    try IniText.Write(ini.Read(key, "", "set"), path, "set", key)
         }
 
         ;会移动/删除文件或自动处理下载的设置也要单独确认，避免导入恶意配置后误删数据。
@@ -614,7 +615,7 @@ class SettingsPanel extends SmartZipWindowConnection
         for key in dangerKeys
         {
             imported := ""
-            try imported := IniRead(path, "set", key, "")
+            try imported := IniText.Read(path, "set", key)
             current := ini.Read(key, "", "set")
             if imported != "" && imported != current && imported != "0"
                 danger.Push(key "=" imported)
@@ -622,7 +623,7 @@ class SettingsPanel extends SmartZipWindowConnection
         for key in ["watchDir", "copyToDir"]
         {
             imported := ""
-            try imported := IniRead(path, "set", key, "")
+            try imported := IniText.Read(path, "set", key)
             current := ini.Read(key, "", "set")
             if imported != "" && imported != current
                 danger.Push(key "=" imported)
@@ -636,9 +637,9 @@ class SettingsPanel extends SmartZipWindowConnection
             if MsgBox(msg, "SmartZip - 导入配置", "Icon! YN Default2") = "No"
             {
                 for key in dangerKeys
-                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+                    try IniText.Write(ini.Read(key, "", "set"), path, "set", key)
                 for key in ["watchDir", "copyToDir"]
-                    try IniWrite(ini.Read(key, "", "set"), path, "set", key)
+                    try IniText.Write(ini.Read(key, "", "set"), path, "set", key)
             }
         }
     }
