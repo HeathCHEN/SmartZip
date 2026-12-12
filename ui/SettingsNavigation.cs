@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -337,7 +338,10 @@ namespace SmartZip.Settings
             searchResults.Focusable = false;
             searchResults.IsTabStop = false;
             AutomationProperties.SetName(searchResults, "设置搜索结果");
-            var popupContent = Card(searchResults, "Surface");
+            // 搜索建议是独立 Popup，不能用半透明的 Card/Surface，否则会透出窗口正文。
+            var popupContent = Card(searchResults, "PopupFill");
+            popupContent.SetResourceReference(Border.BorderBrushProperty, "PopupBorder");
+            popupContent.Effect = (Effect)Application.Current.FindResource("PopupShadow");
             popupContent.SetBinding(FrameworkElement.WidthProperty, new Binding("ActualWidth") { Source = searchFrame });
             searchPopup.AllowsTransparency = true;
             searchPopup.Placement = PlacementMode.Bottom;

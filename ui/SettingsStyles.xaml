@@ -7,6 +7,13 @@
          主题切换时由 SettingsTheme.cs 替换为当前明暗的同名画刷。 -->
     <SolidColorBrush x:Key="Surface" Color="#73FFFFFF"/>
     <SolidColorBrush x:Key="Card" Color="#73FFFFFF"/>
+    <!-- 浮层（ComboBox 下拉、右键菜单、ToolTip、子菜单、搜索建议等）渲染在独立的
+         Popup 窗口里，窗口本身没有 DWM Mica 可透；这里必须是接近不透明的主题底色，
+         不能复用半透明的 Surface/Card，否则会直接透出后面的窗口内容。 -->
+    <SolidColorBrush x:Key="PopupFill" Color="#FAFFFFFF"/>
+    <SolidColorBrush x:Key="PopupBorder" Color="#C9C9C9"/>
+    <DropShadowEffect x:Key="PopupShadow" Color="#000000" BlurRadius="16" ShadowDepth="3"
+                      Direction="270" Opacity="0.32" RenderingBias="Performance"/>
     <SolidColorBrush x:Key="Ink" Color="#1A1A1A"/>
     <SolidColorBrush x:Key="Muted" Color="#616161"/>
     <SolidColorBrush x:Key="Line" Color="#DEDEDE"/>
@@ -270,6 +277,104 @@
                 <Setter Property="Visibility" Value="Visible"/>
             </DataTrigger>
         </Style.Triggers>
+    </Style>
+    <!-- 右键菜单 / 子菜单 / ToolTip 都是独立 Popup 窗口：分别给它们浮层底色、清晰边框
+         和阴影，避免在暗色窗口上仍用系统浅色，也避免透出后面的内容。 -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource PopupFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PopupBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="HasDropShadow" Value="True"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <!-- 不用默认模板：Aero2 会在菜单左侧画一条系统浅色图标栏，
+                         暗色窗口下会露出白带。这里只保留浮层底色、边框、投影和滚动。 -->
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8" Padding="{TemplateBinding Padding}" Margin="6"
+                            Effect="{DynamicResource PopupShadow}">
+                        <ScrollViewer CanContentScroll="True" Focusable="False"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"
+                                            Grid.IsSharedSizeScope="True"/>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <!-- 不用系统菜单模板：它会给每个菜单项画一条浅色的图标/勾选栏，
+                         在暗色窗口里会露出一条白带。这里只画文字行、悬停底色、
+                         子菜单箭头和带浮层底色的子菜单。 -->
+                    <Grid>
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center"/>
+                                <Path x:Name="Arrow" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource Muted}" StrokeThickness="1.2"
+                                      Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
+                               IsOpen="{TemplateBinding IsSubmenuOpen}" Placement="Right"
+                               HorizontalOffset="-4" VerticalOffset="-8">
+                            <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
+                                    BorderThickness="1" CornerRadius="8" Padding="4" Margin="6"
+                                    Effect="{DynamicResource PopupShadow}">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                Grid.IsSharedSizeScope="True"/>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="Role" Value="TopLevelHeader">
+                            <Setter TargetName="PART_Popup" Property="Placement" Value="Bottom"/>
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource SubtleHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextDisabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{DynamicResource PopupFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PopupBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="8,5"/>
+        <Setter Property="HasDropShadow" Value="True"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="13"/>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource Accent}"/>

@@ -47,6 +47,9 @@ namespace SmartZip.Settings
             // 数值经过实测：45% 左右刚好让正文也能看到和标题栏同量级的淡淡壁纸色。
             new Entry("Surface", "#73FFFFFF", "#73282828"),
             new Entry("Card", "#73FFFFFF", "#732E2E2E"),
+            // 浮层专用：Popup 是独立窗口，没有整窗 Mica 可透，必须接近不透明（98%）。
+            new Entry("PopupFill", "#FAFFFFFF", "#FA2B2B2B"),
+            new Entry("PopupBorder", "#C9C9C9", "#5A5A5A"),
             new Entry("Ink", "#1A1A1A", "#F2F2F2"),
             new Entry("Muted", "#616161", "#B0B0B0"),
             new Entry("Line", "#DEDEDE", "#3A3A3A"),

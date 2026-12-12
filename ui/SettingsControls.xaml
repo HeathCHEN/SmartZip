@@ -53,8 +53,9 @@
                                    VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
                         <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
-                            <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                                    CornerRadius="8" Padding="4" SnapsToDevicePixels="True" UseLayoutRounding="True">
+                            <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
+                                    BorderThickness="1" CornerRadius="8" Padding="4" SnapsToDevicePixels="True"
+                                    UseLayoutRounding="True" Effect="{DynamicResource PopupShadow}">
                                 <StackPanel>
                                     <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}"
                                                   Content="&#xE70E;" AutomationProperties.Name="增加"/>
@@ -154,7 +155,8 @@
                                PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                IsOpen="{TemplateBinding IsDropDownOpen}" VerticalOffset="4">
                             <Border MinWidth="{TemplateBinding ActualWidth}" Padding="4" CornerRadius="8"
-                                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                                    Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
+                                    BorderThickness="1" Effect="{DynamicResource PopupShadow}">
                                 <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>

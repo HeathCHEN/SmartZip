@@ -45,11 +45,15 @@ namespace SmartZip.Settings
         }
 
         // 调色板放在窗口级资源里，切换时整份替换；DynamicResource 会立即重绘整窗。
+        // 应用级资源也同步一份：右键菜单、ToolTip、下拉浮层是独立 Popup 窗口，
+        // 资源查找拿不到窗口级调色板，只能从应用级拿到当前明暗的同名画刷。
         private void InitializeAppearance()
         {
             appearanceDark = SettingsTheme.EffectiveDark;
             appearancePalette = SettingsTheme.CreatePalette(appearanceDark);
             Resources.MergedDictionaries.Add(appearancePalette);
+            if (Application.Current != null)
+                SettingsTheme.Apply(Application.Current, appearanceDark);
 
             // 隐藏控件只是把外观偏好接进现有的“字段变更 → 自动保存”通道，不参与布局。
             appearanceField = new TextBox { Text = SettingsTheme.ModeValue(SettingsTheme.Mode) };
@@ -152,6 +156,8 @@ namespace SmartZip.Settings
                     Resources.MergedDictionaries.Remove(appearancePalette);
                 appearancePalette = SettingsTheme.CreatePalette(dark);
                 Resources.MergedDictionaries.Add(appearancePalette);
+                if (Application.Current != null)
+                    SettingsTheme.Apply(Application.Current, dark);
             }
 
             RefreshAppearanceVisuals();
