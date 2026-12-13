@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.13.0
 ;@Ahk2Exe-SetProductVersion 4.12.13
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 75
-MainVersion := "4.12.13-candidate29"
+buildVersion := 76
+MainVersion := "4.12.13-candidate30"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/13 18:15:00"
+buileTime := "2026/12/14 02:40:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -160,6 +160,9 @@ class SmartZip
         this.handoffStart := 0
         ;同一次显式多选/拖入/多路径提交的批次编号，由父进程生成
         this.batchId := ""
+        ;内部诊断：只输出分卷归组计划，不解压、不弹窗（自动化测试用）
+        this.volumePlanOnly := false
+        this.volumePlanOut := ""
         i := argsArr.Length
         while i >= 1
         {
@@ -178,6 +181,10 @@ class SmartZip
                 this.handoffStart := Integer(handoff[1]), argsArr.RemoveAt(i)
             else if RegExMatch(v, "^--sz-batch=([0-9A-Fa-f-]{36})$", &batch)
                 this.batchId := batch[1], argsArr.RemoveAt(i)
+            else if v = "--sz-plan"
+                this.volumePlanOnly := true, argsArr.RemoveAt(i)
+            else if SubStr(v, 1, 14) = "--sz-plan-out="
+                this.volumePlanOut := SubStr(v, 15), argsArr.RemoveAt(i)
             else if RegExMatch(v, "^--sz-code-page=(\d+)$", &page)
                 this.codePage := " -mcp=" page[1], argsArr.RemoveAt(i)
             i--
@@ -499,6 +506,13 @@ class SmartZip
 
     Exec()
     {
+        ;内部诊断入口：只把“选中文件 → 分卷组”的归一结果写出来，供无头回归测试断言。
+        if this.volumePlanOnly
+        {
+            this.WriteVolumePlan()
+            return
+        }
+
         if this.to = "preview"
         {
             ArchivePreview(this).Show()
@@ -727,6 +741,16 @@ class SmartZip
 
     PrecheckScan(acc, line)
     {
+        ; 7z 对 .7z.001 这类 split 包会先列出外层容器（把内层 .7z 当成一个条目，
+        ; 带 Size = 整个 split 大小），再在 ---------- 之后列出内层真实条目。
+        ; 只统计分隔线之后的条目，避免把同一份数据算两遍（600MB 被报成 1.2GB）。
+        if line = "----------"
+        {
+            acc.inEntries := true
+            return ""
+        }
+        if !acc.HasProp("inEntries") || !acc.inEntries
+            return ""
         if RegExMatch(line, "^Size = (\d+)$", &m)
             acc.size += Integer(m[1])
         else if RegExMatch(line, "^Path = (.+)$", &p)
@@ -782,6 +806,43 @@ class SmartZip
             {
             count := 0
 
+            ; 单文件入口也要做分卷归一：选中后卷时自动从第一卷解压；缺主卷/缺卷直接
+            ; 明确失败。不能把后卷当独立压缩包硬解，否则 7z 要么报不是压缩包，要么只
+            ; 看到后段内容（磁盘空间估算也会随选中卷不同而不同）。
+            part := this.IsPart(i)
+            if part = 0
+            {
+                vol := ArchiveVolumes(i)
+                reason := ""
+                if !vol.firstExists
+                {
+                    reason := "找不到第一卷（" this.BaseName(i) " 是后续分卷）：" vol.first
+                    if vol.missing.Length
+                        reason .= "`n缺少分卷：" this.JoinFileNames(vol.missing, 8)
+                }
+                else if vol.missing.Length
+                    reason := "分卷不连续，缺少：" this.JoinFileNames(vol.missing, 8)
+                else if vol.zero.Length
+                    reason := "分卷为空，可能未下载完整：" this.JoinFileNames(vol.zero, 8)
+                if reason
+                {
+                    this.AddFailure(i, reason)
+                    this.AddStep("失败: " reason)
+                    if !loopPath
+                        this.ShowVolumeNotices([reason])
+                    continue
+                }
+                note := "选中的是后续分卷，已自动归一到第一卷：" this.BaseName(vol.first)
+                this.AddStep(note)
+                if !loopPath
+                    this.ShowVolumeNotices([note])
+                i := vol.first
+                ; 任务记录/结果报告也写归一到的主卷，而不是用户点中的后卷。
+                if !loopPath
+                    this.arr[A_Index] := vol.first
+                part := 1
+            }
+
             this.currentSize := FileGetSize(i)
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
             ; 大文件在识别/预检/扫描阶段先给一个可见状态，避免几十秒看起来像没启动。
@@ -791,14 +852,6 @@ class SmartZip
                 && !hideBool && this.to = "x" && this.currentSize >= 64 * 1024 * 1024
             if prepShown
                 this.ShowPrepStatus("正在识别压缩包…")
-
-            part := this.IsPart(i)
-            if this.partSkip && !part
-            {
-                this.AddSkip(i, "不是第一卷分卷，已跳过")
-                this.AddStep("跳过: 不是第一卷分卷")
-                continue
-            }
 
             ; 关闭「自动识别后缀伪装的压缩包」时：不扫描内容，也不把非压缩后缀的普通文件
             ; 交给解压器隐式嗅探；已知压缩后缀、分卷和 --as-ext 手动指定继续可用。
@@ -2451,28 +2504,16 @@ class SmartZip
 
     IsPart(path)
     {
-        SplitPath(path, &name)
-
-        if name ~= "i)\.part\d\.rar$"
-        {
-            if InStr(name, ".part1.rar")
-                return 1
-            this.Loging("可能是分卷包  <--> " path, A_LineNumber, 5)
-            return 0
-        } else if name ~= "\..+\.\d+$"
-        {
-            if name ~= "\..+.0+1"
-                return 1
-            this.Loging("可能是分卷包  <--> " path, A_LineNumber, 5)
-            return 0
-        } else if name ~= "i)\.z\d+(_.*)?$"
-        {
-            if name ~= "i)\.z0*1(_.*)?$"
-                return 1
-            this.Loging("可能是分卷包  <--> " path, A_LineNumber, 5)
-            return 0
-        }
-        return -1
+        ; 分卷识别统一走 ArchiveVolumes，覆盖老式 RAR(.rar/.r00)、partN(.part01.rar)、
+        ; rar5、7z 多卷(.7z.001)、zip 分卷(.zip/.z01) 和通用 .NNN 编号卷。
+        ; 返回 1=第一卷，0=后续卷，-1=不是分卷（单卷）。
+        vol := ArchiveVolumes(path)
+        if vol.kind = "single"
+            return -1
+        if vol.isFirst
+            return 1
+        this.Loging("可能是分卷包  <--> " path, A_LineNumber, 5)
+        return 0
     }
 
     PasswordSort()
@@ -5456,42 +5497,151 @@ class SmartZip
         return text '"'
     }
 
-    ;多选时不再由一个父进程汇总，而是每个压缩包一个独立进程
+    ; 把本次选中的路径按“同一个压缩包的分卷组”归一：同一个包只保留第一卷，
+    ; 不同包各自成组。选中顺序任意（Ctrl 乱序点选）不影响结果。
+    BuildVolumeGroups()
+    {
+        groups := [], byFirst := Map()
+        for path in this.arr
+        {
+            vol := ArchiveVolumes(path)
+            key := StrLower(vol.first)
+            if byFirst.Has(key)
+            {
+                byFirst[key].selected.Push(path)
+                continue
+            }
+            group := { first: vol.first, firstExists: vol.firstExists, selected: [path],
+                volumes: vol.volumes, missing: vol.missing, zero: vol.zero, kind: vol.kind,
+                isFirstSelected: false }
+            byFirst[key] := group
+            groups.Push(group)
+        }
+        ; 用户是否亲手选中了第一卷；没选中（只点后卷/只拖后卷）要明确提示，
+        ; 不能悄悄换成另一卷导致用户以为没反应。
+        for group in groups
+            for selected in group.selected
+                if StrLower(selected) = StrLower(group.first)
+                    group.isFirstSelected := true
+        return groups
+    }
+
+    ;内部诊断：输出归一计划（JSON），供自动化测试断言“30 卷只出 1 个任务”。
+    WriteVolumePlan()
+    {
+        groups := this.BuildVolumeGroups()
+        items := []
+        spawnable := 0, blocked := 0
+        for group in groups
+        {
+            if group.firstExists
+                spawnable++
+            else
+                blocked++
+            items.Push('{"first":' this.JsonString(group.first)
+                . ',"firstExists":' (group.firstExists ? "true" : "false")
+                . ',"kind":' this.JsonString(group.kind)
+                . ',"selectedCount":' group.selected.Length
+                . ',"volumeCount":' group.volumes.Length
+                . ',"isFirstSelected":' (group.isFirstSelected ? "true" : "false")
+                . ',"missing":' this.JsonArray(group.missing, true)
+                . ',"zero":' this.JsonArray(group.zero, true)
+                . ',"setBytes":' this.ArchiveSetSize({ volumes: group.volumes })
+                . ',"expectedTasks":' (group.firstExists ? 1 : 0) '}')
+        }
+        text := '{"selected":' this.arr.Length ',"groups":' groups.Length
+            . ',"expectedTasks":' spawnable ',"blockedGroups":' blocked
+            . ',"items":' this.JsonArray(items) '}'
+        if this.volumePlanOut
+        {
+            try FileDelete(this.volumePlanOut)
+            FileAppend(text, this.volumePlanOut, "UTF-8")
+        }
+        try FileAppend(text "`n", "*", "UTF-8")
+    }
+
+    ; 分卷/缺卷问题合并成一次提示：不同包、不同问题都放在同一个窗口，
+    ; 绝不按卷逐个弹。命令行/后台任务不弹窗，问题会写进任务步骤。
+    ShowVolumeNotices(notices)
+    {
+        if !notices.Length || this.commandReportPath || this.childReportPath
+            return
+        text := ""
+        for item in notices
+            text .= (text ? "`n`n" : "") item
+        MsgBox(text, "SmartZip - 分卷检查", "Iconi")
+    }
+
+    ;多选时按“压缩包”而不是按“文件”启动独立进程：一组分卷只解一次，
+    ;不同压缩包各一个任务。这样 30 个分卷不会再变成 30 个窗口/30 次预检。
     SpawnIndependent()
     {
         if !this.settingsLoaded
             this.LoadUnzipSettings()
 
         this.multiSpawned := true
-        jobs := [], reportedJobs := []
+        groups := this.BuildVolumeGroups()
+        notices := [], jobs := [], reportedJobs := []
         ; 同一次提交（显式多选/拖入/多路径）共用一个批次和同一个时间轴起点；
         ; 由入口（Contextmenu）传进来的批次优先，没有则在本进程生成。不靠进程 ID
         ; 或时间接近去猜：只有 batch 字段相同的任务才会画在同一条时间轴上。
         batch := this.batchId ? this.batchId : this.NewGuid()
         batchStart := this.TaskSubmitted()
-        for file in this.arr
+        for group in groups
         {
-            job := this.NewTask("x", [file], "排队中")
+            first := group.first
+            problem := ""
+            ; 第一卷不存在、缺中间卷或空卷时，7-Zip 都不可能解出完整内容；
+            ; 直接给出一次明确失败，不再启动子进程空跑。
+            if !group.firstExists
+            {
+                problem := "找不到第一卷：" first
+                if group.missing.Length
+                    problem .= "`n缺少分卷：" this.JoinFileNames(group.missing, 8)
+            }
+            else if group.missing.Length
+                problem := "分卷不连续，缺少：" this.JoinFileNames(group.missing, 8)
+            else if group.zero.Length
+                problem := "分卷为空，可能未下载完整：" this.JoinFileNames(group.zero, 8)
+
+            if problem
+                notices.Push(problem)
+            else if !group.isFirstSelected
+                notices.Push("选中的是后续分卷，已自动归一到第一卷：" this.BaseName(first))
+
+            job := this.NewTask("x", [first], "排队中")
             job.controllable := true
             job.batch := batch
             job.start := batchStart
             job.submitted := batchStart
+            job.volumeKind := group.kind
+            job.volumeCount := group.volumes.Length
             work := { entry: job, pid: 0, report: "" }
+            ; 一组分卷只归一到一个任务；有明确问题时不再启动 7-Zip 空跑。
+            if problem
+            {
+                job.result := "失败"
+                job.volumeProblem := problem
+                job.steps.Push(problem)
+                try this.CommitTask(job)
+                ; 命令行/自动化也要能从 --result 看到“为什么没解”，不能只留一个空失败。
+                if this.commandReportPath
+                    this.commandTasks.Push(this.CommandTask(job, [{ file: first, reason: problem }]))
+                continue
+            }
             if this.commandReportPath
             {
                 work.report := A_Temp "\SmartZip-report-" job.id ".json"
                 reportedJobs.Push(work)
             }
-            if this.partSkip && !this.IsPart(file)
-            {
-                job.result := "跳过"
-                job.steps.Push("跳过: 不是第一卷分卷")
-                try this.CommitTask(job)
-                continue
-            }
+            if !group.isFirstSelected
+                job.steps.Push("已选后卷，自动从第一卷解压：" this.BaseName(first))
             try this.WriteLiveTask(job)
             jobs.Push(work)
         }
+
+        ; 合并提示放在启动任何解压进程之前，用户只看到一次确认/告知。
+        this.ShowVolumeNotices(notices)
 
         maxParallel := this.parallel > 0 ? Min(this.parallel, jobs.Length) : jobs.Length
         next := 1
@@ -5545,7 +5695,12 @@ class SmartZip
             finally
                 if FileExist(job.report)
                     try FileDelete(job.report)
-            issue := { file: job.entry.file, reason: job.entry.result = "跳过" ? "不是第一卷分卷" : "解压进程未返回结果" }
+            reason := "解压进程未返回结果"
+            if job.entry.result = "跳过"
+                reason := "不是第一卷分卷"
+            else if job.entry.HasProp("volumeProblem") && job.entry.volumeProblem
+                reason := job.entry.volumeProblem
+            issue := { file: job.entry.file, reason: reason }
             this.commandTasks.Push(job.entry.result = "跳过" ? this.CommandTask(job.entry, [], [issue]) : this.CommandTask(job.entry, [issue]))
         }
     }
@@ -8155,6 +8310,37 @@ class SmartZip
 }
 
 
+; 同一个配置文件的多实例读写必须共用一把命名互斥量：写端用 FileMove 原子替换，
+; 读端如果不协调，恰好在替换瞬间 FileRead 会拿到 (5) 拒绝访问。以前只有写端加锁，
+; 所以一次开 30 个实例时，读配置的进程会弹未捕获异常。
+WithConfigFileLock(path, action)
+{
+    keyPath := StrLower(path)
+    key := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", keyPath, "UInt", StrLen(keyPath) * 2, "UInt")
+    mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Config." key, "Ptr")
+    if !mutex
+        throw OSError()
+    wasCritical := A_IsCritical
+    Critical("On")
+    acquired := false
+    try
+    {
+        ; 首次运行可能一次写上百个默认项；30 个实例同时启动时给足等待时间。
+        state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 15000, "UInt")
+        acquired := state = 0 || state = 0x80
+        if !acquired
+            throw Error("配置文件暂时无法访问，请稍后重试。")
+        return action.Call()
+    }
+    finally
+    {
+        if acquired
+            DllCall("ReleaseMutex", "Ptr", mutex)
+        DllCall("CloseHandle", "Ptr", mutex)
+        Critical(wasCritical)
+    }
+}
+
 ; SmartZip.ini 统一按 UTF-8（无 BOM）读写。
 ; AHK 自带的 IniRead/IniWrite 只对带 UTF-16 BOM 的文件按 Unicode 处理，其它文件一律按系统 ANSI
 ; （本机是 GBK）：读写 UTF-8 中文时会在 UTF-8/GBK 之间来回转码，GBK 表示不了的字节就变成
@@ -8166,20 +8352,57 @@ class IniText
 
     ; 读整个文件：UTF-16/UTF-8 BOM 按对应编码；无 BOM 时先按 UTF-8 解，
     ; 只有出现替换字符（说明不是合法 UTF-8、是旧版 ANSI 写的）才回退系统 ANSI。
+    ; 多实例同时运行时，另一个实例会用 FileMove 原子替换 SmartZip.ini；读也拿同一把
+    ; 配置文件互斥量，替换期间不会再去读半个文件；另留短重试防杀软/同步盘临时占用。
     static Load(path)
     {
         if !path || !FileExist(path)
             return ""
+        ; 写端在 ini.WithWriteLock 里已经持锁，这里是同线程可重入的。
+        try return WithConfigFileLock(path, () => this.LoadLocked(path))
+        catch as lockErr
+        {
+            ; 等锁超时也不能把“读配置”变成未捕获异常；退回短重试并留诊断记录。
+            msg := FormatTime(A_Now, "yyyy/M/d H:mm:ss") " 配置锁等待失败，改为重试读取 " path " - " lockErr.Message
+            OutputDebug("SmartZip: " msg)
+            try FileAppend(msg "`n", A_Temp "\SmartZip-ini-read-fail.log", "UTF-8")
+            return this.LoadLocked(path)
+        }
+    }
+
+    static LoadLocked(path)
+    {
+        loop 20
+        {
+            try
+                return this.LoadOnce(path)
+            catch as err
+            {
+                if (A_Index >= 20)
+                {
+                    ; 不静默当空配置：留下可诊断的记录，调用方仍按“读不到”处理。
+                    msg := FormatTime(A_Now, "yyyy/M/d H:mm:ss") " 读取配置失败 " path " - " err.Message
+                    OutputDebug("SmartZip: " msg)
+                    try FileAppend(msg "`n", A_Temp "\SmartZip-ini-read-fail.log", "UTF-8")
+                    return ""
+                }
+                Sleep(10)
+            }
+        }
+        return ""
+    }
+
+    static LoadOnce(path)
+    {
         b := Buffer(3, 0)
+        f := FileOpen(path, "r")
         try
         {
-            f := FileOpen(path, "r")
             f.Pos := 0
             f.RawRead(b, 3)
-            f.Close()
         }
-        catch
-            return ""
+        finally
+            f.Close()
         b0 := NumGet(b, 0, "UChar"), b1 := NumGet(b, 1, "UChar"), b2 := NumGet(b, 2, "UChar")
         if (b0 = 0xFF && b1 = 0xFE) || (b0 = 0xFE && b1 = 0xFF)
             return FileRead(path, "UTF-16")
@@ -8486,32 +8709,7 @@ class ini
             this.WithWriteLock(() => IniText.Delete(this.path, section, key))
         }
 
-    static WithWriteLock(action)
-    {
-        path := StrLower(this.path)
-        key := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", path, "UInt", StrLen(path) * 2, "UInt")
-        mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Config." key, "Ptr")
-        if !mutex
-            throw OSError()
-        wasCritical := A_IsCritical
-        Critical("On")
-        acquired := false
-        try
-        {
-            state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 3000, "UInt")
-            acquired := state = 0 || state = 0x80
-            if !acquired
-                throw Error("配置文件暂时无法访问，请稍后重试。")
-            return action.Call()
-        }
-        finally
-        {
-            if acquired
-                DllCall("ReleaseMutex", "Ptr", mutex)
-            DllCall("CloseHandle", "Ptr", mutex)
-            Critical(wasCritical)
-        }
-    }
+    static WithWriteLock(action) => WithConfigFileLock(this.path, action)
 
     static ReadLoop(Section, arrMap, lower := false, twoVar := false)
     {
@@ -9432,6 +9630,25 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInte
 
 ReplaceUtf8TextFile(path, contents) => ReplaceTextFile(path, contents)
 
+; 持锁状态下的原子替换；只对瞬时占用重试，持续失败仍然抛出，让调用方看到错误。
+MoveFileWithRetry(source, target)
+{
+    loop 20
+    {
+        try
+        {
+            FileMove(source, target, 1)
+            return
+        }
+        catch as err
+        {
+            if (A_Index >= 20)
+                throw err
+            Sleep(25)
+        }
+    }
+}
+
 ReplaceTextFile(path, contents, encoding := "UTF-8")
 {
     tmp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
@@ -9441,7 +9658,9 @@ ReplaceTextFile(path, contents, encoding := "UTF-8")
         try f.Write(contents)
         finally f.Close()
         IniText.Invalidate(path)
-        FileMove(tmp, path, 1)
+        ; 目标文件可能正被另一个实例/设置窗口读取，替换与读共用同一把配置文件锁；
+        ; 锁内再短重试，兜住外部程序（杀软/同步盘）的瞬时占用。
+        WithConfigFileLock(path, () => MoveFileWithRetry(tmp, path))
     }
     finally
         if FileExist(tmp)
