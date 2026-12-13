@@ -53,6 +53,8 @@ namespace SmartZip.Settings
 
         private static Application LoadApplication()
         {
+            // 勾选框的键盘焦点圈依赖这个类挂的输入层处理器；先触发静态构造再解析样式。
+            SettingsKeyboardFocus.Initialize();
             var app = new Application();
             using (var resources = typeof(Program).Assembly.GetManifestResourceStream("SettingsStyles.xaml"))
                 app.Resources = (ResourceDictionary)XamlReader.Load(resources);

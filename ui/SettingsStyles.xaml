@@ -174,7 +174,7 @@
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Box" Property="Opacity" Value="0.72"/>
                         </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Trigger Property="local:SettingsKeyboardFocus.ShowRing" Value="True">
                             <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">

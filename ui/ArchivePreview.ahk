@@ -47,6 +47,11 @@ class ArchivePreview
         this.probeProgressTick := 0
         this.probeActivityTick := 0
         this.probeDiskSkipped := 0
+        ; 内藏候选总数（含因加密/体积/深度/预算/临时盘未真正检查的）与临时盘不足计数，
+        ; 完成文案用它们给出「已检查 N 个候选」和跳过原因分类。
+        this.probeEmbeddedExamined := 0
+        this.probeEmbeddedChecked := 0
+        this.probeEmbeddedDiskSkipped := 0
         ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
         this.suffixMaterialized := ""
         this.suffixFail := ""
@@ -209,6 +214,9 @@ class ArchivePreview
         this.probeProgressTick := 0
         this.probeActivityTick := 0
         this.probeDiskSkipped := 0
+        this.probeEmbeddedExamined := 0
+        this.probeEmbeddedChecked := 0
+        this.probeEmbeddedDiskSkipped := 0
         this.fileHash := ""
         this.lastResult := ""
         this.polyglot := false
@@ -231,7 +239,7 @@ class ArchivePreview
         if !this.embeddedAuto
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
         else
-            this.EmbeddedStatus("pending", "准备识别内藏压缩包…")
+            this.EmbeddedStatus("pending", "准备检查内藏压缩包…")
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -444,6 +452,9 @@ class ArchivePreview
         this.probeEmbeddedPasswordSkipped := 0
         this.probeEmbeddedDamagedSkipped := 0
         this.probeEmbeddedUnreadable := 0
+        this.probeEmbeddedExamined := 0
+        this.probeEmbeddedChecked := 0
+        this.probeEmbeddedDiskSkipped := 0
         this.historyEvidenceUsed := 0
         this.historyEvidenceCarrier := ""
         this.historyEvidenceSizeText := ""
@@ -546,9 +557,10 @@ class ArchivePreview
             name := "候选"
         for item in this.embeddedSkipDetails
             if item.kind = kind && item.name = name
-                return
+                return false
         this.embeddedSkipDetails.Push({ kind: kind, name: name
             , size: node.HasOwnProp("bytes") ? node.bytes : 0, detail: detail })
+        return true
     }
 
     HasEncryptedSkip()
@@ -608,23 +620,24 @@ class ArchivePreview
     EmbeddedScanText(stage, done, total)
     {
         if stage = 1
-            return "正在按后缀规则尝试嵌套…（" done "/" total "），随后识别内藏压缩包"
-        return "正在检查内藏候选…（" done "/" total "）"
+            return "正在按后缀规则尝试嵌套…（第 " done "/" total " 个），随后检查内藏压缩包"
+        return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
     }
 
     ; 中途状态跟随当前步骤的真实类型，避免把「展开嵌套」说成「识别内藏」。
     EmbeddedStepText(label, done, total)
     {
-        if InStr(label, "识别内藏")
-            return "正在识别内藏压缩包…（" done "/" total "）"
+        if InStr(label, "内藏")
+            return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
         if InStr(label, "后缀规则")
-            return "正在按后缀规则尝试嵌套…（" done "/" total "），随后识别内藏压缩包"
+            return "正在按后缀规则尝试嵌套…（第 " done "/" total " 个），随后检查内藏压缩包"
         if InStr(label, "展开嵌套")
-            return "正在展开嵌套压缩包…（" done "/" total "）"
-        return "正在检查内藏候选…（" done "/" total "）"
+            return "正在展开嵌套压缩包…（第 " done "/" total " 个候选）"
+        return "正在检查内藏候选…（第 " done "/" total " 个候选）"
     }
 
-    ; 完成后按真实扫描计数给出结果；没有命中就不说命中，未检查的候选单独注明。
+    ; 完成后按真实扫描计数给出结果：先给「已检查 N 个候选，发现/未发现」，再按
+    ; 加密/超体积/超深度/超候选数/损坏/临时盘不足分类列出没检查或没确认的候选。
     SendEmbeddedResult()
     {
         if !this.embeddedAuto
@@ -632,98 +645,92 @@ class ArchivePreview
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
             return
         }
-        ; 只陈述本次实际发生的跳过/未完成，不把其他阶段（后缀展开/直接嵌套）的跳过算到内藏头上。
-        caveats := []
-        incomplete := false
+        ; 分类计数只统计本次内藏候选真正遇到的跳过原因，不把后缀/普通嵌套阶段的跳过算进来。
+        skipParts := []
+        skipTotal := 0
+        if this.probeEmbeddedPasswordSkipped
+        {
+            skipTotal += this.probeEmbeddedPasswordSkipped
+            skipParts.Push("加密 " this.probeEmbeddedPasswordSkipped)
+        }
         if this.probeEmbeddedSizeSkipped
         {
-            caveats.Push(this.probeEmbeddedSizeSkipped " 个候选因超过 " this.zip.SizeText(this.ProbeByteLimit()) " 大小限制未检查")
-            incomplete := true
-        }
-        if this.probeEmbeddedBudgetSkipped
-        {
-            caveats.Push(this.probeEmbeddedBudgetSkipped " 个候选因超出本次检查预算（最多 " this.maxEmbeddedProbes " 个）未检查")
-            incomplete := true
+            skipTotal += this.probeEmbeddedSizeSkipped
+            skipParts.Push("超体积 " this.probeEmbeddedSizeSkipped)
         }
         if this.probeEmbeddedLimitSkipped
         {
-            caveats.Push(this.probeEmbeddedLimitSkipped " 个候选因达到嵌套上限（" this.maxNested " 个）未检查")
-            incomplete := true
+            skipTotal += this.probeEmbeddedLimitSkipped
+            skipParts.Push("超深度 " this.probeEmbeddedLimitSkipped)
         }
-        if this.probeEmbeddedPasswordSkipped
+        if this.probeEmbeddedBudgetSkipped
         {
-            caveats.Push(this.probeEmbeddedPasswordSkipped " 个候选因加密未检查")
-            incomplete := true
+            skipTotal += this.probeEmbeddedBudgetSkipped
+            skipParts.Push("超候选数 " this.probeEmbeddedBudgetSkipped)
         }
         if this.probeEmbeddedDamagedSkipped
         {
-            caveats.Push(this.probeEmbeddedDamagedSkipped " 个候选结构损坏未确认")
-            incomplete := true
+            skipTotal += this.probeEmbeddedDamagedSkipped
+            skipParts.Push("损坏 " this.probeEmbeddedDamagedSkipped)
+        }
+        if this.probeEmbeddedDiskSkipped
+        {
+            skipTotal += this.probeEmbeddedDiskSkipped
+            skipParts.Push("临时盘不足 " this.probeEmbeddedDiskSkipped)
         }
         if this.probeEmbeddedUnreadable
         {
-            caveats.Push(this.probeEmbeddedUnreadable " 个候选无法解出或读取，未能确认")
-            incomplete := true
-        }
-        if this.probeEmbeddedFound > this.probeEmbeddedOK
-        {
-            caveats.Push((this.probeEmbeddedFound - this.probeEmbeddedOK) " 个已发现的内藏包需要密码或无法展开")
-            incomplete := true
+            skipTotal += this.probeEmbeddedUnreadable
+            skipParts.Push("无法读取 " this.probeEmbeddedUnreadable)
         }
         if this.probeTruncated
-        {
-            caveats.Push("本次只检查了前 " this.maxProbeCandidates " 个候选")
-            incomplete := true
-        }
-        ; 大体积载体当前无法低成本重新列目录，但指纹匹配的上次实际结果已确认内藏层级：
-        ; 树里补了来自历史结果的目录骨架，状态必须说明来源和本次没做的原因。
+            skipParts.Push("候选总数超过 " this.maxProbeCandidates " 个")
+        if this.probeEmbeddedFound > this.probeEmbeddedOK
+            skipParts.Push("已发现 " (this.probeEmbeddedFound - this.probeEmbeddedOK) " 个待解锁或无法展开")
+        examined := this.probeEmbeddedExamined
+        checkedCount := this.probeEmbeddedChecked
+        state := this.probeEmbeddedFound > 0 ? "found" : "none"
+        text := ""
         if this.probeEmbeddedFound > 0
-            state := "found"
+            text := "已检查 " checkedCount " 个候选，发现 " this.probeEmbeddedFound " 个内藏压缩包"
+        else if checkedCount = 0 && examined > 0
+            text := "本次没有实际检查内藏候选"
+        else if this.probeSuffixOK > 0 && checkedCount = 0 && skipTotal = 0
+            text := "已按后缀规则展开 " this.probeSuffixOK " 个伪装候选（未再单独扫描内藏签名）"
         else
-            state := "none"
+            text := "已检查 " checkedCount " 个候选，未发现内藏压缩包"
+        if this.probeSuffixOK > 0 && !InStr(text, "已按后缀规则展开")
+            text .= "；已按后缀规则展开 " this.probeSuffixOK " 个伪装候选"
+        if skipParts.Length
+        {
+            detail := ""
+            for i, part in skipParts
+                detail .= (i > 1 ? "、" : "") part
+            if skipTotal > 0
+                text .= "；未检查或未确认 " skipTotal " 个（" detail "）"
+            else
+                text .= "；" detail
+        }
+        ; 具体是哪个候选、多大、为什么没检查，能拿到对象时补在后面；拿不到就只留分类计数。
+        objectText := this.EmbeddedSkipText()
+        if objectText != ""
+            text .= "；" objectText
         if this.HasEncryptedSkip()
         {
             this.canUnlock := true
             if !InStr(this.hint, "密码")
                 this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
+            if this.probeEmbeddedFound = 0
+                text .= "；输入密码后可重新检查"
         }
         if this.historyEvidenceUsed
         {
-            text := this.HistoryEvidenceText()
+            htext := this.HistoryEvidenceText()
             if this.probeEmbeddedFound > 0
-                text := "发现 " this.probeEmbeddedFound " 个内藏压缩包；另有 " text
-            this.EmbeddedStatus("history", text)
+                htext := "发现 " this.probeEmbeddedFound " 个内藏压缩包；另有 " htext
+            this.EmbeddedStatus("history", htext)
             return
         }
-        ; 优先用「对象 + 原因」；只有拿不到具体候选时才退回计数文案。
-        skipText := this.EmbeddedSkipText()
-        if skipText = "" && caveats.Length
-        {
-            detail := ""
-            for i, item in caveats
-                detail .= (i > 1 ? "；" : "") item
-            skipText := detail
-        }
-        if this.probeEmbeddedFound > 0
-        {
-            text := "发现 " this.probeEmbeddedFound " 个内藏压缩包"
-            if skipText != ""
-                text .= "；另有 " skipText
-        }
-        else if skipText != ""
-            text := "本次未发现可展开的内藏压缩包；" skipText
-        else if this.probeSuffixOK > 0
-            ; 后缀规则已把条目按压缩包展开（树里能看到内容）；此时不要说成「未发现」。
-            text := "已按后缀规则展开 " this.probeSuffixOK " 个伪装候选（未再单独扫描内藏签名）"
-        else
-            text := "未发现内藏压缩包"
-        if this.HasEncryptedSkip()
-        {
-            if this.probeEmbeddedFound = 0
-                text .= "；输入密码后可探测"
-        }
-        else if this.probeEmbeddedFound = 0 && skipText != ""
-            text .= "，无法确认是否含内藏"
         this.EmbeddedStatus(state, text)
     }
 
@@ -940,7 +947,10 @@ class ArchivePreview
                 this.NoteEmbeddedSkip("limit", node)
             ; 只有本来会走内藏检查的候选才计入内藏未检查，避免把后缀/嵌套阶段的上限算进来。
             if this.embeddedAuto && !isSuffix && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
+            {
+                this.probeEmbeddedExamined++
                 this.probeEmbeddedLimitSkipped++
+            }
         }
         else if this.probeStage = 1 || (isSuffix && !this.suffixTried.Has(key))
         {
@@ -965,6 +975,7 @@ class ArchivePreview
                 }
                 else
                 {
+                    this.probeEmbeddedExamined++
                     this.probeEmbeddedBudgetSkipped++
                     this.NoteEmbeddedSkip("budget", node)
                 }
@@ -976,6 +987,7 @@ class ArchivePreview
             expanded := this.TryEmbeddedExpand(node)
         else if this.embeddedAuto && this.IsEmbeddedShape(node)
         {
+            this.probeEmbeddedExamined++
             this.probeEmbeddedBudgetSkipped++
             this.NoteEmbeddedSkip("budget", node)
         }
@@ -1193,8 +1205,12 @@ class ArchivePreview
             return true
         this.probeDiskSkipped++
         if IsObject(node) && this.embeddedAuto && this.IsEmbeddedShape(node)
-            this.NoteEmbeddedSkip("disk", node, label "需要约 " this.zip.SizeText(bytes)
+        {
+            ; 同一个候选在后缀阶段和内藏兜底各查一次磁盘时只算一次未检查。
+            if this.NoteEmbeddedSkip("disk", node, label "需要约 " this.zip.SizeText(bytes)
                 " 临时空间，临时盘只剩 " this.zip.SizeText(freeMB * 1048576))
+                this.probeEmbeddedDiskSkipped++
+        }
         return false
     }
 
@@ -1369,6 +1385,7 @@ class ArchivePreview
     {
         if !this.IsEmbeddedCandidate(node)
             return ""
+        this.probeEmbeddedExamined++
         if this.nestedCount >= this.maxNested
         {
             this.probeLimit++
@@ -1429,6 +1446,7 @@ class ArchivePreview
                 return ""
             }
             this.SetProbePhase("正在扫描内藏签名", node)
+            this.probeEmbeddedChecked++
             probe := EmbeddedArchive.Probe(materialized, cancel, progress)
             if this.ProbeCancelled() || (probe.HasOwnProp("cancelled") && probe.cancelled)
                 return ""

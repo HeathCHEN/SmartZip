@@ -11,7 +11,9 @@ class PopupStyle
     static hooked := false
 
     ; 在 AddText 里带上这个选项，让文字背景透明，露出下面的渐变。
-    static TextOptions(options := "") => options " +BackgroundTrans"
+    ; AHK Gui 的文字默认是黑色；暗色渐变（30,30,30 → 27,27,27）上黑字几乎看不见，
+    ; 所以暗色下显式给浅灰前景。亮色保持 AHK 原来的默认黑色，一个值都不改。
+    static TextOptions(options := "") => options " +BackgroundTrans" (PopupStyle.Dark() ? " cF2F2F2" : "")
 
     static Apply(g, dark := "")
     {

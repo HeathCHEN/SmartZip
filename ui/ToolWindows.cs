@@ -351,6 +351,9 @@ namespace SmartZip.Settings
                 embeddedStatus.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 embeddedStatus.Margin = new Thickness(12, 0, 0, 0);
                 embeddedStatus.VerticalAlignment = VerticalAlignment.Center;
+                // 状态文案现在包含候选计数与跳过原因分类，长文本不换行、在右边缘省略；
+                // 完整内容仍在 ToolTip 里，不挤占搜索框/按钮/文件树。
+                embeddedStatus.TextTrimming = TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetAutomationId(embeddedStatus, "PreviewEmbeddedStatus");
                 searchRow.Children.Add(embeddedStatus);
                 header.Children.Add(searchRow);
