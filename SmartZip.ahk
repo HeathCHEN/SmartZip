@@ -7,8 +7,8 @@
 ;@Ahk2Exe-SetFileVersion 4.12.13.0
 ;@Ahk2Exe-SetProductVersion 4.12.13
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 74
-MainVersion := "4.12.13-candidate28"
+buildVersion := 75
+MainVersion := "4.12.13-candidate29"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/13 18:15:00"
 app := "SmartZip"
@@ -2201,6 +2201,33 @@ class SmartZip
         this.FindWinRAR()
         this.settingsLoaded := true
         this.StageEnd(settingsStage, "ok")
+    }
+
+    ; 解压前预览只读密码库，不走完整解压任务初始化。预览进程原先从不调用
+    ; LoadUnzipSettings()，this.password 不存在，导致 LibraryPasswords() 永远为空。
+    ; 这里补齐读取密码库所需的最小状态，并按现有排序（使用次数）生成候选。
+    PreparePreviewPasswordLibrary()
+    {
+        if this.HasOwnProp("password")
+            return
+        if PasswordVault.HasSection(PasswordVault.SourceText())
+            this.vaultProtected := true, this.cmdLog := false
+        clip := ""
+        try clip := this.FormatPassword(A_Clipboard)
+        this.password := ["", "", clip]
+        this.dynamicPassSort := false
+        this.autoAddPass := false
+        this.autoRemovePass := 0
+        this.addDir2Pass := false
+        this.dynamicPassArr := []
+        this.passwordMap := Map()
+        this.loadedPasswordValues := Map()
+        this.passwordCountsDirty := false
+        this.externalVaultNoted := false
+        this.externalVaultIssue := false
+        this.vaultPrompted := false
+        if !this.vaultProtected
+            this.LoadTaskPasswords(ReadPasswordSection(ini.path))
     }
 
     LoadTaskPasswords(info)

@@ -25,7 +25,11 @@ class ArchivePreview
         this.deferred := []
         this.probeSerial := 0
         this.probeActive := false
+        this.probeStage := 0
+        this.probeIndex := 0
         this.probeNodes := []
+        this.probeStepSerial := 0
+        this.probeAbort := false
         ; 树旁常驻的内藏识别状态；只由探测回调更新，本次预览内不被视图切换清空。
         this.embeddedState := ""
         this.embeddedStatusText := ""
@@ -55,6 +59,25 @@ class ArchivePreview
         ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
         this.suffixMaterialized := ""
         this.suffixFail := ""
+        ; 加密包自动取密码：先试密码库，未命中再问主人；同一窗口跳过一次后不再自动弹。
+        this.passwordSource := ""
+        this.passwordSkipped := false
+        this.passwordLibraryTried := false
+        this.passwordHeaderLocked := false
+        this.passwordRowBusy := false
+        ; 持久一点的密码入口提示：未命中/跳过后别被随后的探测结果立刻盖掉。
+        this.passwordNotice := ""
+        this.pwStage := ""
+        this.pwIndex := 0
+        this.pwCandidates := []
+        this.pwCancel := false
+        this.pwAuto := true
+        this.pwStarted := 0
+        this.pwUnknown := 0
+        this.pwTargetInner := false
+        this.lockedInnerPath := ""
+        this.lockedInnerHeaderLocked := false
+        this.aesCache := Map()
     }
 
     Show()
@@ -119,6 +142,7 @@ class ArchivePreview
         switch args[1]
         {
             case "select":
+                this.ResetPasswordFlow()
                 this.selected := Integer(args[2])
                 this.AbortProbe()
                 this.deferred := []
@@ -132,10 +156,22 @@ class ArchivePreview
                 this.ShowTree()
                 this.StartProbe()
             case "unlock":
+                this.ResetPasswordFlow()
+                this.passwordSource := "user"
                 this.AbortProbe()
                 this.deferred := []
                 this.Load(args[2])
                 this.StartProbe()
+            case "try-library":
+                this.StartExplicitVault()
+            case "ask-password":
+                this.AskPasswordExplicit()
+            case "cancel-password":
+                if this.probeActive && this.probeStage = 0
+                {
+                    this.pwCancel := true
+                    this.TrySend("password", "1", "0", "0", "正在取消密码库尝试…")
+                }
             case "expand":
                 if this.pending.Has(args[2])
                     this.RenderPage(this.pending.Delete(args[2]), args[2], 1)
@@ -263,12 +299,15 @@ class ArchivePreview
             if listing.locked
             {
                 this.encrypted := true
+                this.passwordHeaderLocked := true
                 this.summary := "已加密 · 目录需要密码"
                 this.detail := password != "" ? "密码未能打开目录，请检查密码后重试。" : "输入密码后可查看文件数、大小和结构。"
                 this.hint := "此处输入的密码仅用于预览。"
                 this.canUnlock := this.canExtract := true
+                this.ShowPasswordEntry("目录需要密码：可输入密码，或先用密码库试。")
                 return
             }
+            this.passwordHeaderLocked := false
             if !listing.readable
                 throw Error(listing.incomplete ? "压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。"
                     : "无法读取压缩包目录。文件可能已损坏，或格式不受支持。")
@@ -331,6 +370,16 @@ class ArchivePreview
         }
         finally
         {
+            ; 命中密码后，状态区写明密码来源，方便主人确认这次是谁提供的密码。
+            if this.password != "" && this.passwordSource != "" && this.canView
+            {
+                note := this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入"
+                if !InStr(this.hint, note)
+                    this.hint := note "。" (this.hint ? this.hint : "")
+            }
+            ; 已经不需要密码（没加密或已有密码）时收起状态区的密码入口。
+            if !this.encrypted || this.password != ""
+                this.TrySend("password", "0", "0", "0", "")
             ; 默认打开「上次实际结果」时，ShowTree() 已发送结果视图的 state；
             ; 不能再用预计结构的 hint 覆盖它。
             if !(this.viewMode = 3 && this.canView)
@@ -395,6 +444,13 @@ class ArchivePreview
     {
         this.AbortProbe()
         this.probeActive := false
+        ; 发现需要密码且本次还没试过：先把密码库/主人密码作为探测的第一个阶段，
+        ; 命中后自动重跑内层与内藏探测。未加密的包完全不走这里，不碰密码库。
+        if this.NeedsPreviewPassword()
+        {
+            this.BeginPasswordStage(true)
+            return
+        }
         if !this.canView
         {
             this.EmbeddedStatus("unavailable", "无法读取压缩包目录，本次未扫描内藏压缩包")
@@ -511,6 +567,7 @@ class ArchivePreview
         {
             if !InStr(this.hint, "密码")
                 this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
+            this.ShowPasswordEntry("部分内藏候选已加密：可输入密码，或先用密码库试。")
             try this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
         }
         this.stage1 := [], this.stage2Initial := []
@@ -715,11 +772,15 @@ class ArchivePreview
         objectText := this.EmbeddedSkipText()
         if objectText != ""
             text .= "；" objectText
+        ; 密码来源写进最终状态，命中密码后重新探测的结果能看出用的是哪来的密码。
+        if this.password != "" && this.passwordSource != ""
+            text .= "；" (this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入")
         if this.HasEncryptedSkip()
         {
             this.canUnlock := true
             if !InStr(this.hint, "密码")
                 this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
+            this.ShowPasswordEntry("部分内藏候选仍加密：可输入密码，或先用密码库试。")
             if this.probeEmbeddedFound = 0
                 text .= "；输入密码后可重新检查"
         }
@@ -909,6 +970,13 @@ class ArchivePreview
     {
         if !this.probeActive
             return
+        ; 阶段 0：加密包打开时先取密码（密码库 -> 解锁 -> 手动输入），每步只试一条候选，
+        ; 与普通探测共用主循环，界面可刷新、可取消。
+        if this.probeStage = 0
+        {
+            this.PasswordStep()
+            return
+        }
         if this.probeIndex >= this.probeNodes.Length
         {
             if this.probeStage = 1
@@ -1505,6 +1573,9 @@ class ArchivePreview
             {
                 this.NotePassword()
                 this.NoteEmbeddedSkip("locked", node)
+                ; 记下这个需要密码的内层包，状态区「用密码库试」可以直接对它做便宜校验。
+                this.lockedInnerPath := scanPath
+                this.lockedInnerHeaderLocked := true
             }
             if !listing || !listing.readable || listing.locked
             {
@@ -1676,10 +1747,15 @@ class ArchivePreview
 
     LibraryPasswords()
     {
-        if !this.zip.HasOwnProp("password")
+        ; 预览进程原先没有初始化密码库（this.password 不存在），必须先补齐最小状态；
+        ; 外部密码库读取和「密码库保护」解锁都复用任务侧同一套限时/提示机制。
+        try this.zip.PreparePreviewPasswordLibrary()
+        catch
             return []
         try this.zip.EnsureTaskPasswordLibrary()
         catch
+            return []
+        if !this.zip.HasOwnProp("password")
             return []
         list := [], seen := Map()
         for value in this.zip.password
@@ -1690,6 +1766,575 @@ class ArchivePreview
             list.Push(value)
         }
         return list
+    }
+
+    ; ===== 加密包自动取密码：密码库 -> 解锁 -> 手动输入 =====
+    ResetPasswordFlow()
+    {
+        this.passwordSource := ""
+        this.passwordSkipped := false
+        this.passwordLibraryTried := false
+        this.passwordRowBusy := false
+        this.passwordNotice := ""
+        this.pwStage := ""
+        this.pwIndex := 0
+        this.pwCandidates := []
+        this.pwCancel := false
+        this.pwStarted := 0
+        this.pwUnknown := 0
+        this.pwTargetInner := false
+        this.passwordPromptAttempts := 0
+    }
+
+    ; 只有「本次确实需要密码」才触发：未加密的包不读密码库、不弹任何框。
+    NeedsPreviewPassword()
+    {
+        if !this.encrypted || this.password != "" || this.passwordSkipped
+            return false
+        if this.pwStage != "" || this.probeActive
+            return false
+        return true
+    }
+
+    BeginPasswordStage(auto)
+    {
+        this.pwAuto := auto
+        this.pwStage := "vault"
+        this.pwIndex := 0
+        this.pwCandidates := []
+        this.pwCancel := false
+        this.pwUnknown := 0
+        this.pwStarted := A_TickCount
+        this.passwordSkipped := false
+        this.passwordRowBusy := true
+        this.passwordNotice := ""
+        this.probeStage := 0
+        this.probeActive := true
+        this.probeAbort := false
+        this.probeStepSerial := this.probeSerial
+        this.TrySend("password", "1", "1", "1", "正在读取密码库…")
+        this.EmbeddedStatus("password", "正在读取密码库（若开启保护会先请求解锁）…")
+        this.SendProgress("正在尝试密码库", "0", "0", false)
+        this.ProbeLog("password stage start auto=" (auto ? 1 : 0))
+    }
+
+    PasswordStep()
+    {
+        ; 密码阶段也要有有效的 step serial，块内的 7-Zip 校验才能用 ProbeCancelled
+        ; 正常轮询取消（否则是未初始化属性，异常被 catch 当成「密码不对」）。
+        this.probeStepSerial := this.probeSerial
+        if this.pwStage = "vault"
+        {
+            this.TrySend("password", "1", "1", "1", "正在读取密码库…")
+            this.EmbeddedStatus("password", "正在读取密码库…")
+            candidates := this.LibraryPasswords()
+            this.pwCandidates := candidates
+            this.passwordLibraryTried := true
+            this.ProbeLog("password candidates=" candidates.Length)
+            if !candidates.Length
+            {
+                this.PasswordMiss(true)
+                return
+            }
+            this.pwStage := "verify"
+            this.pwIndex := 0
+            this.TrySend("password", "1", "1", "1", "正在尝试密码库（第 0/" candidates.Length " 条）")
+            return
+        }
+        if this.pwStage = "verify"
+        {
+            if this.pwCancel
+            {
+                this.PasswordCancelled()
+                return
+            }
+            total := this.pwCandidates.Length
+            if this.pwIndex >= total
+            {
+                this.PasswordMiss(false)
+                return
+            }
+            this.pwIndex++
+            candidate := this.pwCandidates[this.pwIndex]
+            msg := "正在尝试密码库（第 " this.pwIndex "/" total " 条）"
+            this.TrySend("password", "1", "1", "1", msg)
+            this.EmbeddedStatus("password", msg)
+            this.SendProgress(msg, this.pwIndex - 1, total, false)
+            ; 测试用慢速档：只由环境变量启用，方便截取「第 n/m 条」；生产默认不等待。
+            delay := EnvGet("SMARTZIP_PREVIEW_PASSWORD_DELAY")
+            if (delay != "" && Integer(delay) > 0)
+                Sleep(Integer(delay))
+            result := this.VerifyPassword(candidate)
+            this.ProbeLog("password verify #" this.pwIndex " " result)
+            if result = "cancel"
+            {
+                this.PasswordCancelled()
+                return
+            }
+            if result = "match"
+            {
+                this.AcceptPassword(candidate, "library", false)
+                return
+            }
+            if result = "unknown"
+                this.pwUnknown++
+            ; 单条校验很便宜，但候选特别多时也不无限占着预览；超时改为问主人。
+            if this.pwAuto && (A_TickCount - this.pwStarted > 15000)
+            {
+                this.EmbeddedStatus("password", "密码库候选较多，已试 " this.pwIndex " 条仍未命中")
+                this.PasswordMiss(true)
+                return
+            }
+            return
+        }
+        if this.pwStage = "manual"
+        {
+            this.pwStage := ""
+            this.PromptManualPassword(true)
+            return
+        }
+        this.pwStage := ""
+        this.probeActive := false
+        this.StartProbe()
+    }
+
+    ; 状态区常驻的两个入口：输入密码 / 用密码库试。
+    ShowPasswordEntry(text)
+    {
+        this.TrySend("password", "0", "1", "1", this.passwordNotice != "" ? this.passwordNotice : text)
+    }
+
+    PasswordMiss(noCandidates)
+    {
+        this.passwordRowBusy := false
+        this.pwStage := ""
+        this.probeActive := false
+        text := noCandidates ? "密码库没有可用密码（未解锁、为空或读取失败）" : "密码库未命中（已试 " this.pwCandidates.Length " 条）"
+        this.ProbeLog("password miss: " text)
+        this.EmbeddedStatus("password", text)
+        if this.pwAuto
+        {
+            this.TrySend("password", "0", "1", "1", text "，请手动输入或取消。")
+            this.PromptManualPassword(true)
+            return
+        }
+        this.TrySend("password", "0", "1", "1", text "，请点「输入密码」。")
+        this.passwordNotice := text "，请点「输入密码」。"
+        ; 显式试库未命中后不要再被 StartProbe 当成「自动流程」重新触发、进而自动弹框。
+        this.passwordSkipped := true
+        this.StartProbe()
+    }
+
+    PasswordCancelled()
+    {
+        this.passwordRowBusy := false
+        this.pwStage := ""
+        this.passwordSkipped := true
+        this.probeActive := false
+        this.pwCancel := false
+        this.passwordNotice := "已取消密码库尝试，继续只读预览。"
+        this.TrySend("password", "0", "1", "1", this.passwordNotice)
+        this.EmbeddedStatus("password", "已取消密码库尝试，继续只读检查")
+        this.StartProbe()
+    }
+
+    ; auto = true 表示由打开预览自动进入（取消后保持只读、同一窗口不再反复弹）。
+    PromptManualPassword(auto)
+    {
+        this.passwordRowBusy := false
+        description := auto
+            ? "密码库没有命中。请输入这个压缩包的密码；取消可继续只读预览。"
+            : "请输入这个压缩包的密码；取消可继续只读预览。"
+        loop 3
+        {
+            input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 输入压缩包密码", description)
+            if !input.Has(2) || input[1] != "ok"
+            {
+                this.passwordSkipped := true
+                this.passwordNotice := "已跳过密码，保持只读预览。可点「输入密码」重试。"
+                this.pwStage := ""
+                this.probeActive := false
+                this.TrySend("password", "0", "1", "1", this.passwordNotice)
+                this.EmbeddedStatus("password", "已跳过密码，继续只读检查（加密候选保持未检查）")
+                this.ProbeLog("password manual cancelled")
+                this.StartProbe()
+                return
+            }
+            result := this.VerifyPassword(input[2])
+            if result = "match" || result = "unknown"
+            {
+                this.AcceptPassword(input[2], "user", result = "unknown")
+                return
+            }
+            if result = "cancel"
+            {
+                this.passwordSkipped := true
+                this.pwStage := ""
+                this.probeActive := false
+                this.StartProbe()
+                return
+            }
+            description := "密码不正确，请重试；取消可继续只读预览。"
+        }
+        this.passwordSkipped := true
+        this.pwStage := ""
+        this.probeActive := false
+        this.passwordNotice := "密码不正确，已停止尝试；可点「输入密码」重试。"
+        this.TrySend("password", "0", "1", "1", this.passwordNotice)
+        this.EmbeddedStatus("password", "密码不正确，继续只读检查")
+        this.StartProbe()
+    }
+
+    AcceptPassword(candidate, source, unverified)
+    {
+        this.password := candidate
+        this.passwordSource := source
+        this.passwordSkipped := false
+        this.passwordRowBusy := false
+        this.passwordNotice := ""
+        this.pwStage := ""
+        this.pwIndex := 0
+        this.pwCandidates := []
+        this.pwCancel := false
+        note := source = "library" ? "密码来自密码库" : "密码由你输入"
+        this.TrySend("password", "0", "0", "0", "")
+        note .= unverified ? "（未能快速校验，已按你的输入重试）" : ""
+        this.ProbeLog("password accepted source=" source)
+        this.EmbeddedStatus("password", note "，正在重新读取并检查内藏压缩包…")
+        this.TrySend("status", note "，正在重新读取压缩包…")
+        this.Load(candidate)
+        this.StartProbe()
+    }
+
+    ; 用户点「用密码库试」：不自动弹手动密码框，未命中就停在状态区等用户点「输入密码」。
+    StartExplicitVault()
+    {
+        this.AbortProbe()
+        this.passwordLibraryTried := false
+        if !this.encrypted && this.lockedInnerPath = ""
+        {
+            this.TrySend("password", "0", "1", "1", "外层没有加密条目，密码库无法快速校验；请点「输入密码」。")
+            this.StartProbe()
+            return
+        }
+        this.pwTargetInner := this.lockedInnerPath != ""
+        this.BeginPasswordStage(false)
+    }
+
+    ; 用户点「输入密码」。
+    AskPasswordExplicit()
+    {
+        this.AbortProbe()
+        this.passwordLibraryTried := true
+        this.pwTargetInner := this.lockedInnerPath != ""
+        this.PromptManualPassword(false)
+    }
+
+    ; 便宜地判断一条候选密码：zip AES 直接比对密码校验值；加密头格式看目录能否解开；
+    ; 目录不加密但条目加密时只测试最小的加密条目（有体积上限），不整包解出。
+    VerifyPassword(candidate)
+    {
+        target := this.pwTargetInner ? this.lockedInnerPath : this.path
+        headerLocked := this.pwTargetInner ? this.lockedInnerHeaderLocked : this.passwordHeaderLocked
+        if !target || !FileExist(target) || DirExist(target)
+            return "no"
+        aes := this.ZipAesTarget(target)
+        if IsObject(aes) && aes.kind = "aes"
+            return this.CheckZipAesPassword(aes, candidate) ? "match" : "no"
+        cancel := ObjBindMethod(this, "ProbeCancelled")
+        try listing := this.ReadPreviewListing(target, candidate, "", false, cancel)
+        catch
+        {
+            return this.probeAbort ? "cancel" : "no"
+        }
+        if this.probeAbort
+            return "cancel"
+        if headerLocked
+            return (listing.readable && !listing.locked) ? "match" : "no"
+        if listing.locked || !listing.readable
+            return "no"
+        if !listing.encrypted
+            return "match"
+        return this.TestEncryptedEntry(target, listing, candidate)
+    }
+
+    TestEncryptedEntry(target, listing, candidate)
+    {
+        if !IsObject(listing) || !listing.HasOwnProp("entries")
+            return "unknown"
+        limit := 16 * 1024 * 1024
+        override := EnvGet("SMARTZIP_PREVIEW_PASSWORD_TEST_BYTES")
+        if (override != "")
+            limit := Integer(override)
+        entry := "", best := -1
+        for item in listing.entries
+        {
+            if item.folder || !item.HasOwnProp("encrypted") || !item.encrypted
+                continue
+            size := item.HasOwnProp("size") ? item.size : -1
+            if size < 0 || size > limit
+                continue
+            if best < 0 || size < best
+                best := size, entry := item.path
+        }
+        if entry = ""
+            return "unknown"
+        cmd := this.QuoteArg(this.zip.7z) " t -bsp0 -bd -y -p" this.QuoteArg(candidate)
+            . " -- " this.QuoteArg(target) " " this.QuoteArg(entry)
+        seconds := Max(8, Min(30, 2 + best / 1048576))
+        code := this.Run7zStatus(cmd, seconds, ObjBindMethod(this, "ProbeCancelled"))
+        if this.probeAbort
+            return "cancel"
+        if code = 0
+            return "match"
+        if code = -1
+            return "unknown"
+        return "no"
+    }
+
+    ; 跑一次 7-Zip 并拿退出码（stdout 丢弃）。带超时与取消，超时返回 -1。
+    Run7zStatus(cmd, seconds, cancel := 0)
+    {
+        temp := A_Temp "\SmartZip-pwcheck-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".txt"
+        output := DllCall("CreateFileW", "Str", temp, "UInt", 0xC0000000, "UInt", 0, "Ptr", 0,
+            "UInt", 1, "UInt", 0x04000100, "Ptr", 0, "Ptr") ; CREATE_NEW, DELETE_ON_CLOSE, TEMPORARY
+        if output = -1
+            return -1
+        input := 0, pid := 0
+        try
+        {
+            input := DllCall("CreateFileW", "Str", "NUL", "UInt", 0x80000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+            if input = -1
+                return -1
+            for handle in [input, output]
+                if !DllCall("SetHandleInformation", "Ptr", handle, "UInt", 1, "UInt", 1)
+                    return -1
+            x64 := A_PtrSize = 8
+            startup := Buffer(x64 ? 104 : 68, 0)
+            NumPut("UInt", startup.Size, startup)
+            NumPut("UInt", 0x100, startup, x64 ? 60 : 44) ; STARTF_USESTDHANDLES
+            NumPut("Ptr", input, "Ptr", output, "Ptr", output, startup, x64 ? 80 : 56)
+            info := Buffer(A_PtrSize * 2 + 8, 0)
+            command := Buffer(StrPut(cmd, "UTF-16") * 2)
+            StrPut(cmd, command, "UTF-16")
+            if !DllCall("CreateProcessW", "Str", this.zip.7z, "Ptr", command, "Ptr", 0, "Ptr", 0, "Int", true,
+                "UInt", 0x08000000, "Ptr", 0, "Ptr", 0, "Ptr", startup, "Ptr", info, "Int")
+                return -1
+            pid := NumGet(info, 0, "Ptr")
+            DllCall("CloseHandle", "Ptr", NumGet(info, A_PtrSize, "Ptr"))
+            deadline := A_TickCount + seconds * 1000
+            loop
+            {
+                wait := DllCall("WaitForSingleObject", "Ptr", pid, "UInt", 35, "UInt")
+                if wait != 258
+                    break
+                if !ProcessExist(this.connection.pid)
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    return -1
+                }
+                if IsObject(cancel) && cancel.Call()
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    return -1
+                }
+                if A_TickCount > deadline
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    return -1
+                }
+            }
+            if wait || !DllCall("GetExitCodeProcess", "Ptr", pid, "UInt*", &code := 0)
+                return -1
+            return code
+        }
+        finally
+        {
+            if pid
+                DllCall("CloseHandle", "Ptr", pid)
+            if input && input != -1
+                DllCall("CloseHandle", "Ptr", input)
+            DllCall("CloseHandle", "Ptr", output)
+        }
+    }
+
+    ; zip AES 的密码校验值（WinZip AES）：PBKDF2-HMAC-SHA1(password, salt, 1000) 的最后 2 字节，
+    ; 与压缩包里的 2 字节校验值比对，毫秒级判断对错，不需要解压任何数据。
+    ZipAesTarget(path)
+    {
+        if this.aesCache.Has(path)
+            return this.aesCache[path]
+        target := ""
+        try target := this.ParseZipAes(path)
+        catch
+            target := ""
+        this.aesCache[path] := target
+        return target
+    }
+
+    ParseZipAes(path)
+    {
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            size := f.Length
+            if size < 22
+                return ""
+            tailLen := Min(size, 65557)
+            f.Seek(size - tailLen)
+            tail := Buffer(tailLen)
+            if f.RawRead(tail, tailLen) != tailLen
+                return ""
+            eocd := -1
+            i := tailLen - 22
+            while i >= 0
+            {
+                if NumGet(tail, i, "UInt") = 0x06054B50
+                {
+                    commentLen := NumGet(tail, i + 20, "UShort")
+                    if i + 22 + commentLen <= tailLen
+                    {
+                        eocd := i
+                        break
+                    }
+                }
+                i--
+            }
+            if eocd < 0
+                return ""
+            eocdAbs := size - tailLen + eocd
+            cdSize := NumGet(tail, eocd + 12, "UInt")
+            cdOff := NumGet(tail, eocd + 16, "UInt")
+            cdAbs := 0
+            ; Zip64：目录后紧跟 Zip64 EOCD(56) + 定位器(20) + EOCD(22)，用它们修正目录起点。
+            if eocdAbs >= 76
+            {
+                f.Seek(eocdAbs - 20)
+                locator := Buffer(20)
+                if f.RawRead(locator, 20) = 20 && NumGet(locator, 0, "UInt") = 0x07064B50
+                {
+                    z64 := eocdAbs - 76
+                    f.Seek(z64)
+                    record := Buffer(56)
+                    if f.RawRead(record, 56) = 56 && NumGet(record, 0, "UInt") = 0x06064B50
+                    {
+                        cdSize := NumGet(record, 40, "UInt64")
+                        cdOff := NumGet(record, 48, "UInt64")
+                        cdAbs := z64 - cdSize
+                    }
+                }
+            }
+            if !cdAbs
+                cdAbs := eocdAbs - cdSize
+            zipStart := cdAbs - cdOff
+            if zipStart < 0
+                return ""
+            cdEnd := cdAbs + cdSize
+            pos := cdAbs
+            while pos + 46 <= cdEnd
+            {
+                f.Seek(pos)
+                h := Buffer(46)
+                if f.RawRead(h, 46) != 46
+                    return ""
+                if NumGet(h, 0, "UInt") != 0x02014B50
+                    return ""
+                flags := NumGet(h, 8, "UShort")
+                method := NumGet(h, 10, "UShort")
+                usize := NumGet(h, 20, "UInt")
+                csize := NumGet(h, 24, "UInt")
+                nameLen := NumGet(h, 28, "UShort")
+                extraLen := NumGet(h, 30, "UShort")
+                commentLen := NumGet(h, 32, "UShort")
+                localOff := NumGet(h, 42, "UInt")
+                if flags & 1
+                {
+                    strength := 0
+                    extra := Buffer(extraLen > 0 ? extraLen : 1)
+                    if extraLen
+                    {
+                        f.Seek(pos + 46 + nameLen)
+                        if f.RawRead(extra, extraLen) != extraLen
+                            return ""
+                        j := 0
+                        while j + 4 <= extraLen
+                        {
+                            id := NumGet(extra, j, "UShort")
+                            sz := NumGet(extra, j + 2, "UShort")
+                            if id = 0x9901 && sz >= 7
+                                strength := NumGet(extra, j + 8, "UChar")
+                            else if id = 1 && localOff = 0xFFFFFFFF && sz >= 8
+                            {
+                                off := j + 4
+                                if usize = 0xFFFFFFFF
+                                    off += 8
+                                if csize = 0xFFFFFFFF
+                                    off += 8
+                                if off + 8 <= j + 4 + sz
+                                    localOff := NumGet(extra, off, "UInt64")
+                            }
+                            j += 4 + sz
+                        }
+                    }
+                    if method != 99 || strength < 1 || strength > 3
+                        return { kind: "other" }
+                    keyLen := 32, saltLen := 16
+                    if strength = 1
+                        keyLen := 16, saltLen := 8
+                    else if strength = 2
+                        keyLen := 24, saltLen := 12
+                    f.Seek(zipStart + localOff)
+                    lh := Buffer(30)
+                    if f.RawRead(lh, 30) != 30 || NumGet(lh, 0, "UInt") != 0x04034B50
+                        return ""
+                    dataOff := zipStart + localOff + 30 + NumGet(lh, 26, "UShort") + NumGet(lh, 28, "UShort")
+                    f.Seek(dataOff)
+                    sp := Buffer(saltLen + 2)
+                    if f.RawRead(sp, saltLen + 2) != saltLen + 2
+                        return ""
+                    salt := Buffer(saltLen)
+                    DllCall("ntdll\RtlMoveMemory", "Ptr", salt, "Ptr", sp, "UPtr", saltLen)
+                    return { kind: "aes", keyLen: keyLen, saltLen: saltLen, salt: salt, pv0: NumGet(sp, saltLen, "UChar"), pv1: NumGet(sp, saltLen + 1, "UChar") }
+                }
+                pos += 46 + nameLen + extraLen + commentLen
+            }
+            return ""
+        }
+        finally
+        {
+            if f
+                f.Close()
+        }
+    }
+
+    CheckZipAesPassword(info, password)
+    {
+        pass := Buffer(StrPut(password, "UTF-8"))
+        if pass.Size <= 1
+            return false
+        StrPut(password, pass, "UTF-8")
+        total := info.keyLen * 2 + 2
+        derived := Buffer(total)
+        provider := 0
+        try
+        {
+            if DllCall("bcrypt\BCryptOpenAlgorithmProvider", "Ptr*", &provider, "WStr", "SHA1", "Ptr", 0, "UInt", 8, "Int")
+                return false
+            if DllCall("bcrypt\BCryptDeriveKeyPBKDF2", "Ptr", provider, "Ptr", pass, "UInt", pass.Size - 1
+                , "Ptr", info.salt, "UInt", info.saltLen, "UInt64", 1000, "Ptr", derived, "UInt", total, "UInt", 0, "Int")
+                return false
+            return NumGet(derived, info.keyLen * 2, "UChar") = info.pv0
+                && NumGet(derived, info.keyLen * 2 + 1, "UChar") = info.pv1
+        }
+        finally
+        {
+            DllCall("ntdll\RtlZeroMemory", "Ptr", pass, "UPtr", pass.Size)
+            if provider
+                DllCall("bcrypt\BCryptCloseAlgorithmProvider", "Ptr", provider, "UInt", 0)
+        }
     }
 
     ExpandFileNode(node, depth, force := false)
