@@ -47,6 +47,9 @@ class ArchivePreview
         this.probeProgressTick := 0
         this.probeActivityTick := 0
         this.probeDiskSkipped := 0
+        ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
+        this.suffixMaterialized := ""
+        this.suffixFail := ""
     }
 
     Show()
@@ -453,6 +456,8 @@ class ArchivePreview
         this.probeProgressTick := 0
         this.probeActivityTick := 0
         this.probeDiskSkipped := 0
+        this.suffixMaterialized := ""
+        this.suffixFail := ""
         this.nestedCount := 0
         ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
         ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
@@ -707,6 +712,9 @@ class ArchivePreview
         }
         else if skipText != ""
             text := "本次未发现可展开的内藏压缩包；" skipText
+        else if this.probeSuffixOK > 0
+            ; 后缀规则已把条目按压缩包展开（树里能看到内容）；此时不要说成「未发现」。
+            text := "已按后缀规则展开 " this.probeSuffixOK " 个伪装候选（未再单独扫描内藏签名）"
         else
             text := "未发现内藏压缩包"
         if this.HasEncryptedSkip()
@@ -937,7 +945,30 @@ class ArchivePreview
         else if this.probeStage = 1 || (isSuffix && !this.suffixTried.Has(key))
         {
             this.suffixTried[key] := true
+            this.suffixFail := ""
+            this.suffixMaterialized := ""
             expanded := this.TrySuffixExpand(node)
+            ; 后缀规则只是把条目改名后交给 7-Zip；加密条目、前置数据后的 polyglot ZIP 等
+            ; 7-Zip 都读不出来。这时继续做内藏签名探测，别让伪装载体被后缀阶段吞掉后
+            ; 只剩一句「未发现内藏压缩包」。
+            if !expanded && !this.probeAbort && this.probeSerial = this.probeStepSerial
+                && this.suffixFail != "" && this.suffixFail != "norule"
+                && this.suffixFail != "size" && this.suffixFail != "limit"
+                && this.suffixFail != "cancel" && this.embeddedAuto && this.IsEmbeddedShape(node)
+            {
+                if this.IsEmbeddedCandidate(node)
+                {
+                    prepared := this.suffixFail = "cancel" ? "" : this.suffixMaterialized
+                    label := "正在识别内藏压缩包"
+                    this.SetProbePhase(label, node)
+                    expanded := this.TryEmbeddedExpand(node, prepared)
+                }
+                else
+                {
+                    this.probeEmbeddedBudgetSkipped++
+                    this.NoteEmbeddedSkip("budget", node)
+                }
+            }
         }
         else if this.IsArchiveNode(node)
             expanded := this.TryDirectExpand(node)
@@ -1187,12 +1218,18 @@ class ArchivePreview
 
     TrySuffixExpand(node)
     {
+        this.suffixFail := ""
+        this.suffixMaterialized := ""
         rule := this.SuffixRuleFor(node)
         if !rule
+        {
+            this.suffixFail := "norule"
             return ""
+        }
         if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
         {
             this.probeSkipBig++
+            this.suffixFail := "size"
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("size", node)
             return ""
@@ -1200,8 +1237,17 @@ class ArchivePreview
         if this.nestedCount >= this.maxNested
         {
             this.probeLimit++
+            this.suffixFail := "limit"
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("limit", node)
+            return ""
+        }
+        ; 条目本身加密且没有密码时，改名后 7-Zip 只会等待密码直到超时；先直接说明原因，
+        ; 由内藏探测兜底记录「已加密，未检查」。
+        if node.HasOwnProp("encrypted") && node.encrypted && this.password = ""
+        {
+            this.suffixFail := "materialize"
+            this.NotePassword()
             return ""
         }
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
@@ -1212,31 +1258,52 @@ class ArchivePreview
             this.SetProbePhase("正在解出嵌套候选", node)
             materialized := this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
             this.ProbeLog("suffix materialized " materialized)
-            if !materialized || this.ProbeCancelled()
+            if !materialized
+            {
+                ; 加密/无密码、临时盘不足、解出失败都走这里；具体原因由内藏探测兜底再判一次。
+                this.suffixFail := "materialize"
                 return ""
+            }
+            this.suffixMaterialized := materialized
+            if this.ProbeCancelled()
+            {
+                this.suffixFail := "cancel"
+                return ""
+            }
             alias := this.CreateProbeAlias(materialized, rule.target)
             this.ProbeLog("suffix alias " alias)
             this.SetProbePhase("正在读取内层目录", node)
             listing := this.ReadListingFor(alias, this.password, "", false, ObjBindMethod(this, "ProbeCancelled"))
             this.ProbeLog("suffix listed readable=" (listing ? listing.readable : "none"))
             if this.ProbeCancelled()
+            {
+                this.suffixFail := "cancel"
                 return ""
+            }
             if !listing || (listing.HasOwnProp("locked") && listing.locked)
             {
-                if listing && listing.HasOwnProp("locked") && listing.locked
+                this.suffixFail := (listing && listing.HasOwnProp("locked") && listing.locked) ? "locked" : "unreadable"
+                if this.suffixFail = "locked"
                     this.NotePassword()
                 return ""
             }
             if !listing.readable
+            {
+                ; 典型情况：mp4 前缀 + ZIP 的 polyglot，7-Zip 只改后缀读不出来，需要切片做签名探测。
+                this.suffixFail := "unreadable"
                 return ""
+            }
             expanded := this.BuildExpandedNode(node, listing, alias, ObjBindMethod(this, "ProbeCancelled"))
             this.ProbeLog("suffix expanded=" (expanded ? "yes" : "no"))
             if expanded
                 this.probeSuffixOK++
+            else
+                this.suffixFail := "damaged"
             return expanded
         }
         catch as err
         {
+            this.suffixFail := "error"
             this.ProbeLog("suffix error " err.Message)
             return ""
         }
@@ -1297,7 +1364,8 @@ class ArchivePreview
         }
     }
 
-    TryEmbeddedExpand(node)
+    ; preparedPath：后缀规则阶段已经解出的临时文件，可直接复用，避免同一候选解出两次。
+    TryEmbeddedExpand(node, preparedPath := "")
     {
         if !this.IsEmbeddedCandidate(node)
             return ""
@@ -1339,7 +1407,8 @@ class ArchivePreview
             beforeBlocked := this.probePasswordBlocked
             beforeDisk := this.probeDiskSkipped
             this.SetProbePhase("正在解出内藏候选", node)
-            materialized := this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
+            materialized := preparedPath != "" && FileExist(preparedPath) ? preparedPath
+                : this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
             if !materialized || this.ProbeCancelled()
             {
                 if !this.ProbeCancelled()
