@@ -369,17 +369,19 @@ try {
         Select-SecondChoice $window (Find-Element $window '目录视图' 'ComboBox')
         $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $publicZip } '未切到包内目录'
         Select-SecondChoice $window (Find-Element $window '压缩包' 'ComboBox')
-        Use-Button $window '输入密码预览'
-        $dialog = Wait-Window 'SmartZip - 输入密码'
-        Enter-Password $dialog '密码' $archivePassword
-        Use-Button $dialog '确定'
+        # 加密包现在会自动按密码库逐条试出并解锁，不再等待点击底部「输入密码预览」；
+        # 只有密码库没命中时才回退到手动输入入口。
         try {
-            $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '输入压缩包密码后未显示目录'
+            $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '自动解锁后未显示目录'
         } catch {
-            $seen = @($window.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition) |
-                Where-Object { $_.Current.ClassName -in @('TextBlock','TreeViewItem') } |
-                ForEach-Object { $_.Current.Name } | Select-Object -First 12)
-            throw ('输入压缩包密码后未显示目录：' + ($seen -join ' / '))
+            $unlockButton = Find-Element $window '输入密码预览' 'Button'
+            if ($unlockButton) {
+                Use-Button $window '输入密码预览'
+                $dialog = Wait-Window 'SmartZip - 输入密码'
+                Enter-Password $dialog '密码' $archivePassword
+                Use-Button $dialog '确定'
+            }
+            $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '输入压缩包密码后未显示目录'
         }
         Use-Button $window '关闭'
         Wait-SmartZip $previewProcess

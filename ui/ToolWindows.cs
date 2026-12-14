@@ -287,12 +287,11 @@ namespace SmartZip.Settings
             private readonly Button openFile;
             private readonly TextBlock fileStatus = ToolText("", 13);
             private readonly TextBlock embeddedStatus = ToolText("", 13);
-            // 加密包自动取密码：状态区常驻可点的「用密码库试 / 输入密码」，进行中可取消。
+            // 加密包自动取密码：进行中只显示状态与取消；密码库全部不命中后才出现手动输入入口。
             private readonly StackPanel passwordRow = new StackPanel {
                 Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8)
             };
             private readonly TextBlock passwordHint = ToolText("", 13);
-            private readonly Button useVault;
             private readonly Button inputPassword;
             private readonly Button cancelPassword;
             private bool loadingSelection;
@@ -332,28 +331,21 @@ namespace SmartZip.Settings
                 detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 header.Children.Add(detail);
 
-                // 需要密码时，状态区直接给出两个动作；进行中显示取消。原来只有底部不显眼的
-                // 「输入密码预览」，主人在加密包上很难发现还能先用密码库试。
+                // 自动尝试密码时只显示非阻塞进度和取消；只有密码库全部失败后才出现手动输入入口，
+                // 不再让主人在「用密码库试」和「输入密码」之间做选择。
                 passwordHint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 passwordHint.VerticalAlignment = VerticalAlignment.Center;
                 passwordHint.Margin = new Thickness(0, 0, 8, 0);
                 AutomationProperties.SetAutomationId(passwordHint, "PreviewPasswordStatus");
-                useVault = ToolButton("用密码库试", () =>
-                {
-                    passwordHint.Text = "正在读取密码库…";
-                    send(new[] { "try-library" });
-                });
                 inputPassword = ToolButton("输入密码", () => send(new[] { "ask-password" }));
                 cancelPassword = ToolButton("取消尝试", () =>
                 {
                     passwordHint.Text = "正在取消密码库尝试…";
                     send(new[] { "cancel-password" });
                 });
-                useVault.Margin = new Thickness(0);
                 inputPassword.Margin = new Thickness(6, 0, 0, 0);
                 cancelPassword.Margin = new Thickness(6, 0, 0, 0);
                 passwordRow.Children.Add(passwordHint);
-                passwordRow.Children.Add(useVault);
                 passwordRow.Children.Add(inputPassword);
                 passwordRow.Children.Add(cancelPassword);
                 passwordRow.Visibility = Visibility.Collapsed;
@@ -753,15 +745,12 @@ namespace SmartZip.Settings
                         {
                             bool busy = fields[1] == "1";
                             bool canInput = fields[2] == "1";
-                            bool canTry = fields[3] == "1";
                             passwordHint.Text = fields[4];
                             passwordHint.ToolTip = fields[4].Length > 0 ? fields[4] : null;
-                            useVault.Visibility = canTry ? Visibility.Visible : Visibility.Collapsed;
-                            inputPassword.Visibility = canInput ? Visibility.Visible : Visibility.Collapsed;
+                            inputPassword.Visibility = canInput && !busy ? Visibility.Visible : Visibility.Collapsed;
                             cancelPassword.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-                            useVault.IsEnabled = !busy;
                             inputPassword.IsEnabled = !busy;
-                            passwordRow.Visibility = (busy || canInput || canTry || fields[4].Length > 0)
+                            passwordRow.Visibility = (busy || canInput || fields[4].Length > 0)
                                 ? Visibility.Visible : Visibility.Collapsed;
                         }
                         break;
