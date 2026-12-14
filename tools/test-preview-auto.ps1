@@ -1,11 +1,10 @@
-# 解压前预览定向测试（在测试机 tester 交互式会话中运行；合成密码夹具，不读真实密码库）：
-# 加密外层自动按密码库试出预览 / 嵌套加密递归解锁并优先复用上一步密码 / 密码库全不命中才请求手输 / 无内层大包确认框与成功无残留等待按钮 / 选中样式。
-# 用法：把发布包与 bin31 结构放在 C:\SmartZipTest，或传入 -Root/-BinDir/-OutDir；结果写到 -OutDir。
-# 只用合成密码与独立夹具，不读取主人真实密码库；所有产物写 C:\SmartZipTest\out，由主机拷回。
+﻿# 解压前预览定向测试（在测试机 tester 交互式会话中运行；合成密码夹具，不读真实密码库）：
+# 自动密码库/嵌套递归解锁/内层大包不弹确认框/选中样式/解压选中按钮可用性与配色。
+# 用法：把发布包放到 C:\SmartZipTest，把程序 exe、7-zip、Assets、ico、tar 放到 C:\SmartZipTest\bin32；结果写到 -OutDir。
 param(
     [string]$Root = 'C:\SmartZipTest',
     [string]$OutDir = 'C:\SmartZipTest\out',
-    [string]$BinDir = 'C:\SmartZipTest\bin31',
+    [string]$BinDir = 'C:\SmartZipTest\bin32',
     [string]$Password = 'PreviewPass29!',
     [string]$VaultPassword = 'VaultUnlock29!',
     [string]$RealSample = 'C:\SmartZipTest\fixtures29\C5262_1130_180351.zip'
@@ -485,11 +484,11 @@ function Get-InnerAttempts($probePath, [string]$target) {
 }
 
 function New-Fixtures31 {
-    $fx = Join-Path $Root 'fixtures31'
+    $fx = Join-Path $Root 'fixtures32'
     if (Test-Path $fx) { Remove-Item $fx -Recurse -Force }
     New-Item -ItemType Directory -Path $fx -Force | Out-Null
     $seven = Join-Path $BinDir '7-zip\7z.exe'
-    if (!(Test-Path $seven)) { $seven = Join-Path $Root 'bin31\7-zip\7z.exe' }
+    if (!(Test-Path $seven)) { $seven = Join-Path $Root 'bin32\7-zip\7z.exe' }
     $src = Join-Path $fx 'src'
     $dOuter = Join-Path $src 'outer'; New-Item -ItemType Directory -Path $dOuter -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $dOuter '报告.txt'), ('c31-outer-preview-' * 200), [Text.Encoding]::UTF8)
@@ -558,7 +557,7 @@ function New-Fixtures31 {
     }
     try { Remove-Item $src -Recurse -Force } catch { }
     $drive = Get-PSDrive C
-    Log ('fixtures31 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' CfreeMB=' + [int]($drive.Free / 1MB))
+    Log ('fixtures32 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' CfreeMB=' + [int]($drive.Free / 1MB))
     return @{ outerAes = $outerAes; nested = $nested; innerMiss = $innerMiss; bigZip = $bigZip; plain = $plainZip }
 }
 
@@ -858,8 +857,204 @@ function Case-Selection($fx, [string]$name, [string]$theme, [string]$shotName) {
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
+function Get-ButtonByPrefix($w, [string]$prefix) {
+    return @(Get-ButtonsInfo $w | Where-Object { $_.Name -like ($prefix + '*') -and -not $_.Offscreen }) | Select-Object -First 1
+}
+function Get-ButtonFillColor($w, [string]$prefix, [string]$shotPath) {
+    $btn = Get-ButtonByPrefix $w $prefix
+    $winH = Get-PreviewWindow
+    if (!$btn -or $winH -eq [IntPtr]::Zero -or !(Test-Path $shotPath)) { return '' }
+    $wr = New-Object Em29+RECT
+    [void][Em29]::GetWindowRect($winH, [ref]$wr)
+    $br = $btn.Element.Current.BoundingRectangle
+    $bmp = New-Object System.Drawing.Bitmap $shotPath
+    try {
+        $px = [int]($br.Left - $wr.Left + 10)
+        $py = [int]($br.Top - $wr.Top + $br.Height / 2)
+        if ($px -lt 0 -or $py -lt 0 -or $px -ge $bmp.Width -or $py -ge $bmp.Height) { return '' }
+        $c = $bmp.GetPixel($px, $py)
+        return ('{0:X2}{1:X2}{2:X2}' -f $c.R, $c.G, $c.B)
+    } finally { $bmp.Dispose() }
+}
+function Get-SelectedTreeNames($w) {
+    if (!$w) { return @() }
+    try {
+        $items = @($w.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::TreeItem)))
+        $names = @()
+        foreach ($item in $items) {
+            try {
+                if ($item.GetCurrentPattern($selectionPattern).Current.IsSelected) { $names += [string]$item.Current.Name }
+            } catch { }
+        }
+        return $names
+    } catch { return @() }
+}
+function Wait-FileReady([string]$path, [int]$seconds = 30) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do {
+        if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Length -gt 0)) { return $true }
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $until)
+    return $false
+}
+
+function Case-SingleSelectExtract($fx) {
+    $name = 'single-select-extract'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'none' 'light' 1
+    $sample = Join-Path $ws 'sample.zip'; Copy-Item $fx.plain $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; BeforeName = ''; BeforeEnabled = $true; AfterName = ''; AfterEnabled = $false; ClearEnabled = $false; AllEnabled = $false; ColorBatch = ''; ColorAll = ''; AlphaOk = $false; BetaExists = $false; AfterExtractEnabled = $false; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $null = Wait-TreeContains 'alpha\.txt' 30
+        $w = Get-Window (Get-PreviewWindow)
+        $before = Get-ButtonByPrefix $w '解压选中'
+        if ($before) { $out.BeforeName = $before.Name; $out.BeforeEnabled = [bool]$before.Enabled }
+        if (!(Select-TreeItem $w 'alpha.txt')) { throw 'alpha.txt not selectable' }
+        Start-Sleep -Milliseconds 500
+        $w = Get-Window (Get-PreviewWindow)
+        $btn = Get-ButtonByPrefix $w '解压选中'
+        if (!$btn) { throw '解压选中 button not found' }
+        $out.AfterName = $btn.Name; $out.AfterEnabled = [bool]$btn.Enabled
+        $clr = @(Get-ButtonsInfo $w | Where-Object { $_.Name -eq '清除选择' }) | Select-Object -First 1
+        if ($clr) { $out.ClearEnabled = [bool]$clr.Enabled }
+        $all = Get-ButtonByPrefix $w '智能解压'
+        if ($all) { $out.AllEnabled = [bool]$all.Enabled }
+        $shot = Save-WindowShot (Get-PreviewWindow) 'c32-single-select'
+        $out.ColorBatch = Get-ButtonFillColor $w '解压选中' $shot
+        $out.ColorAll = Get-ButtonFillColor $w '智能解压' $shot
+        $btn.Element.GetCurrentPattern($invoke).Invoke()
+        $out.AlphaOk = Wait-FileReady (Join-Path $ws 'alpha.txt') 30
+        Start-Sleep -Milliseconds 600
+        $out.BetaExists = Test-Path -LiteralPath (Join-Path $ws 'beta.txt')
+        $w = Get-Window (Get-PreviewWindow)
+        $after = Get-ButtonByPrefix $w '解压选中'
+        if ($after) { $out.AfterExtractEnabled = [bool]$after.Enabled }
+        Save-WindowShot (Get-PreviewWindow) 'c32-single-select-done' | Out-Null
+        $out.Ok = (-not $out.BeforeEnabled) -and ($out.BeforeName -eq '解压选中') -and ($out.AfterName -eq '解压选中 (1)') -and $out.AfterEnabled -and (-not $out.ClearEnabled) -and $out.AllEnabled -and ($out.ColorBatch -ne '') -and ($out.ColorBatch -eq $out.ColorAll) -and $out.AlphaOk -and (-not $out.BetaExists) -and $out.AfterExtractEnabled
+        if (!$out.Ok) { $out.Note = 'colors=' + $out.ColorBatch + '/' + $out.ColorAll }
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
+function Case-CheckboxAll($fx) {
+    $name = 'checkbox-all-extract'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'none' 'light' 1
+    $sample = Join-Path $ws 'sample.zip'; Copy-Item $fx.plain $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; CheckedOneName = ''; CheckedOneEnabled = $false; AllName = ''; AllEnabled = $false; ClearedName = ''; ClearedEnabled = $true; AlphaOk = $false; BetaOk = $false; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $null = Wait-TreeContains 'alpha\.txt' 30
+        $w = Get-Window (Get-PreviewWindow)
+        $chk = Find-Name $w '选择 alpha.txt'
+        if (!$chk) { throw 'checkbox for alpha.txt not found' }
+        $chk.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $b1 = Get-ButtonByPrefix $w '解压选中'
+        if ($b1) { $out.CheckedOneName = $b1.Name; $out.CheckedOneEnabled = [bool]$b1.Enabled }
+        if (!(Click-ButtonNamed $w '全选')) { throw '全选 button not found' }
+        Start-Sleep -Milliseconds 500
+        $w = Get-Window (Get-PreviewWindow)
+        $b2 = Get-ButtonByPrefix $w '解压选中'
+        if ($b2) { $out.AllName = $b2.Name; $out.AllEnabled = [bool]$b2.Enabled }
+        Save-WindowShot (Get-PreviewWindow) 'c32-checkbox-all' | Out-Null
+        if (!(Click-ButtonNamed $w '清除选择')) { throw '清除选择 button not found' }
+        Start-Sleep -Milliseconds 500
+        $w = Get-Window (Get-PreviewWindow)
+        $b3 = Get-ButtonByPrefix $w '解压选中'
+        if ($b3) { $out.ClearedName = $b3.Name; $out.ClearedEnabled = [bool]$b3.Enabled }
+        if (!(Click-ButtonNamed $w '全选')) { throw '全选 second click failed' }
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $b4 = Get-ButtonByPrefix $w '解压选中'
+        if (!$b4) { throw '解压选中 not found after 全选' }
+        $b4.Element.GetCurrentPattern($invoke).Invoke()
+        $out.AlphaOk = Wait-FileReady (Join-Path $ws 'alpha.txt') 30
+        $out.BetaOk = Wait-FileReady (Join-Path $ws 'beta.txt') 30
+        Save-WindowShot (Get-PreviewWindow) 'c32-checkbox-all-done' | Out-Null
+        $out.Ok = ($out.CheckedOneName -eq '解压选中 (1)') -and $out.CheckedOneEnabled -and ($out.AllName -eq '解压选中 (2)') -and $out.AllEnabled -and ($out.ClearedName -eq '解压选中') -and (-not $out.ClearedEnabled) -and $out.AlphaOk -and $out.BetaOk
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
+function Case-InnerSubitem($fx) {
+    $name = 'inner-subitem-extract'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'hit' 'light' 1
+    $sample = Join-Path $ws 'nested.zip'; Copy-Item $fx.nested $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; AutoSelected = ''; AutoBtnName = ''; AutoBtnEnabled = $false; BtnName = ''; BtnEnabled = $false; Extracted = $false; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $script:lastTreeDialog = ''
+        $null = Wait-TreeContains 'final\.txt' 60
+        Start-Sleep -Milliseconds 600
+        $w = Get-Window (Get-PreviewWindow)
+        $out.DialogSeen = ($script:lastTreeDialog -ne '')
+        $sel = @(Get-SelectedTreeNames $w)
+        $out.AutoSelected = (@($sel) -join ',')
+        $autoBtn = Get-ButtonByPrefix $w '解压选中'
+        if ($autoBtn) { $out.AutoBtnName = $autoBtn.Name; $out.AutoBtnEnabled = [bool]$autoBtn.Enabled }
+        $autoStateOk = ($sel.Count -eq 0) -or ($out.AutoBtnEnabled -and $out.AutoBtnName -match '^解压选中 \(\d+\)$')
+        if (!(Select-TreeItem $w 'final.txt')) { throw 'inner final.txt not selectable' }
+        Start-Sleep -Milliseconds 450
+        $w = Get-Window (Get-PreviewWindow)
+        $btn = Get-ButtonByPrefix $w '解压选中'
+        if (!$btn) { throw '解压选中 not found for inner subitem' }
+        $out.BtnName = $btn.Name; $out.BtnEnabled = [bool]$btn.Enabled
+        $btn.Element.GetCurrentPattern($invoke).Invoke()
+        $out.Extracted = Wait-FileReady (Join-Path $ws 'final.txt') 30
+        Start-Sleep -Milliseconds 400
+        Save-WindowShot (Get-PreviewWindow) 'c32-inner-subitem-done' | Out-Null
+        $out.Ok = $autoStateOk -and ($out.BtnName -eq '解压选中 (1)') -and $out.BtnEnabled -and $out.Extracted -and (-not $out.DialogSeen)
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
+function Case-InnerReadingButton($fx) {
+    $name = 'inner-reading-button'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'outeronly' 'light' 0
+    $sample = Join-Path $ws 'big.zip'; Copy-Item $fx.bigZip $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; SelectedName = ''; SelectedEnabled = $false; StayedEnabled = $true; AfterName = ''; AfterEnabled = $false; ConfirmSeen = $false; Tree = ''; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $null = Wait-TreeContains 'big_inner\.zip' 60
+        $w = Get-Window (Get-PreviewWindow)
+        if (!(Select-TreeItem $w 'big_inner.zip')) { throw 'big_inner.zip not selectable' }
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $b0 = Get-ButtonByPrefix $w '解压选中'
+        if (!$b0) { throw '解压选中 not found before preview-inner' }
+        $out.SelectedName = $b0.Name; $out.SelectedEnabled = [bool]$b0.Enabled
+        if (!(Click-ButtonNamed $w '预览内层')) { throw '预览内层 button not found' }
+        # 读取/展开内层期间轮询：「解压选中」不应被 fileActionPending/正在读取内层 长期压灰。
+        $until = (Get-Date).AddSeconds(60)
+        $names = @()
+        do {
+            Assert-NoAhkError
+            $bad = Find-DialogByTitle 'SmartZip - 预览内层' 0
+            if ($bad) { $out.ConfirmSeen = $true; Click-Button $bad '否' | Out-Null; throw 'unexpected confirm dialog' }
+            $w = Get-Window (Get-PreviewWindow)
+            if ($w) {
+                $b = Get-ButtonByPrefix $w '解压选中'
+                if ($b -and -not $b.Enabled) { $out.StayedEnabled = $false }
+                $names = @(Get-TreeNames $w)
+                if ((@($names) -join '|') -match 'big_payload\.txt') { break }
+                Expand-AllTree $w
+            }
+            Start-Sleep -Milliseconds 80
+        } while ((Get-Date) -lt $until)
+        Start-Sleep -Milliseconds 700
+        $w = Get-Window (Get-PreviewWindow)
+        $ba = Get-ButtonByPrefix $w '解压选中'
+        if ($ba) { $out.AfterName = $ba.Name; $out.AfterEnabled = [bool]$ba.Enabled }
+        $out.Tree = (@($names) -join ',')
+        Save-WindowShot (Get-PreviewWindow) 'c32-inner-reading-button' | Out-Null
+        $out.Ok = $out.SelectedEnabled -and $out.StayedEnabled -and ($out.AfterName -eq '解压选中 (1)') -and $out.AfterEnabled -and (-not $out.ConfirmSeen) -and ($out.Tree -match 'big_payload\.txt')
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
 try {
-    Log ('start c31 bin=' + $BinDir + ' user=' + $env:USERNAME + ' session=' + (Get-Process -Id $PID).SessionId)
+    Log ('start c32 bin=' + $BinDir + ' user=' + $env:USERNAME + ' session=' + (Get-Process -Id $PID).SessionId)
     Close-ShellWindows
     $fx = New-Fixtures31
     Case-OuterAuto $fx
@@ -871,6 +1066,10 @@ try {
     Case-CancelTrying $fx
     Case-Selection $fx 'select-light' 'light' 'c31-select-light'
     Case-Selection $fx 'select-dark' 'dark' 'c31-select-dark'
+    Case-SingleSelectExtract $fx
+    Case-CheckboxAll $fx
+    Case-InnerSubitem $fx
+    Case-InnerReadingButton $fx
     $script:rows | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutDir 'summary.json') -Encoding UTF8
     $script:rows | ForEach-Object { '{0}|ok={1}|ms={2}|{3}' -f $_.Case, $_.Ok, $_.Ms, $_.Note } | Set-Content -LiteralPath (Join-Path $OutDir 'summary.tsv') -Encoding UTF8
     Log ('done rows=' + $script:rows.Count)

@@ -297,6 +297,7 @@ namespace SmartZip.Settings
             private bool loadingSelection;
             private bool loading;
             private bool fileActionPending;
+            private bool batchPending;
             private PreviewNode selectedNode;
             private readonly TextBox searchBox = new TextBox {
                 Width = 190, VerticalAlignment = VerticalAlignment.Center,
@@ -388,7 +389,9 @@ namespace SmartZip.Settings
 
                 selectAll = ToolButton("全选", () => SetAllVisibleChecks(true));
                 clearChecked = ToolButton("清除选择", () => SetAllChecks(false));
+                // 与右下角「智能解压」共用同一个主按钮样式（同一套配色，仅主次层级不同）。
                 extractChecked = ToolButton("解压选中", ExtractChecked, true);
+                extractChecked.ToolTip = "解压勾选的条目；没有勾选时解压当前选中的条目";
                 extractChecked.IsEnabled = false;
                 selectAll.Margin = new Thickness(0);
                 clearChecked.Margin = new Thickness(6, 0, 0, 0);
@@ -507,6 +510,7 @@ namespace SmartZip.Settings
                 nodes.Clear();
                 checkedNodes.Clear();
                 selectedNode = null;
+                batchPending = false;
                 UpdateFileButtons();
             }
 
@@ -519,13 +523,53 @@ namespace SmartZip.Settings
                 UpdateBatchButtons();
             }
 
+            // 「解压选中」以勾选条目为准；没有勾选时，当前选中的文件/压缩包（含内层/子项）
+            // 也算选中，直接解压它；选中文件夹时解压其下已加载的文件。真正没有任何选中时才禁用。
+            private List<PreviewNode> GetBatchNodes()
+            {
+                var current = new HashSet<PreviewNode>(nodes.Values.Select(item => item.Tag).OfType<PreviewNode>());
+                var files = checkedNodes.Where(node => node.EntryPath.Length > 0 && current.Contains(node)).ToList();
+                if (files.Count == 0 && selectedNode != null)
+                {
+                    if (!selectedNode.IsFolder)
+                    {
+                        if (selectedNode.EntryPath.Length > 0 && current.Contains(selectedNode))
+                            files.Add(selectedNode);
+                    }
+                    else
+                    {
+                        var selectedItem = nodes.Values.FirstOrDefault(item => item.Tag == selectedNode);
+                        if (selectedItem != null)
+                            CollectLeafNodes(selectedItem, files, current);
+                    }
+                }
+                return files;
+            }
+
+            private void CollectLeafNodes(TreeViewItem item, List<PreviewNode> files, HashSet<PreviewNode> current)
+            {
+                foreach (TreeViewItem child in item.Items)
+                {
+                    var node = child.Tag as PreviewNode;
+                    if (node == null)
+                        continue;
+                    if (node.IsFolder)
+                        CollectLeafNodes(child, files, current);
+                    else if (node.EntryPath.Length > 0 && current.Contains(node))
+                        files.Add(node);
+                }
+            }
+
             private void UpdateBatchButtons()
             {
-                int count = checkedNodes.Count;
+                var batch = GetBatchNodes();
+                int count = batch.Count;
                 extractChecked.Content = count > 0 ? "解压选中 (" + count + ")" : "解压选中";
-                extractChecked.IsEnabled = count > 0 && !loading && !fileActionPending;
-                selectAll.IsEnabled = !loading && nodes.Count > 0;
-                clearChecked.IsEnabled = count > 0 && !loading;
+                // 只由「有没有选中条目」决定是否可用；读取目录/展开内层完成后会立刻恢复，
+                // 不再因为 loading 或 fileActionPending 长时间保持禁用。
+                extractChecked.IsEnabled = count > 0;
+                selectAll.IsEnabled = nodes.Count > 0;
+                clearChecked.IsEnabled = checkedNodes.Count > 0;
             }
 
             private void ToggleNode(PreviewNode node, bool selected)
@@ -561,11 +605,12 @@ namespace SmartZip.Settings
 
             private void ExtractChecked()
             {
-                if (fileActionPending)
+                if (batchPending)
                     return;
-                var files = checkedNodes.Where(node => node.EntryPath.Length > 0).ToList();
+                var files = GetBatchNodes();
                 if (files.Count == 0)
                     return;
+                batchPending = true;
                 fileActionPending = true;
                 UpdateFileButtons();
                 fileStatus.Text = "正在解压选中项…";
@@ -632,9 +677,20 @@ namespace SmartZip.Settings
                 selectedNode = item == null ? null : item.Tag as PreviewNode;
                 bool leaf = selectedNode != null && !selectedNode.IsFolder && selectedNode.EntryPath.Length > 0;
                 bool archive = leaf && selectedNode.IsArchive;
-                fileStatus.Text = leaf
-                    ? "已选择：" + selectedNode.DisplayName + (archive ? "（可预览内层、解压或直接打开）" : "（可单独解压或直接打开）")
-                    : "单击文件后可单独解压或直接打开";
+                if (leaf)
+                    fileStatus.Text = archive
+                        ? "已选择：" + selectedNode.DisplayName + "（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）"
+                        : "已选择：" + selectedNode.DisplayName + "（可用「解压选中」或「解压此文件」解压，也可直接打开）";
+                else if (selectedNode != null && selectedNode.IsFolder)
+                {
+                    fileStatus.Text = "已选择文件夹：" + selectedNode.DisplayName + "（可解压其中的文件，展开或勾选可指定范围）";
+                    // 选中文件夹时按需展开，让「解压选中」能拿到下面的文件条目。
+                    var folderItem = nodes.Values.FirstOrDefault(entry => entry.Tag == selectedNode);
+                    if (folderItem != null && !folderItem.IsExpanded)
+                        folderItem.IsExpanded = true;
+                }
+                else
+                    fileStatus.Text = "单击文件后可单独解压或直接打开";
                 UpdateFileButtons();
             }
 
@@ -714,6 +770,8 @@ namespace SmartZip.Settings
                         unlock.Visibility = fields[6] == "1" ? Visibility.Visible : Visibility.Collapsed;
                         extract.IsEnabled = fields[7] == "1";
                         loading = false;
+                        fileActionPending = false;
+                        batchPending = false;
                         UpdateFileButtons();
                         break;
                     case "tree":
@@ -761,6 +819,7 @@ namespace SmartZip.Settings
                         if (loading)
                             summary.Text = fields[1];
                         fileActionPending = false;
+                        batchPending = false;
                         fileStatus.Text = fields[1];
                         UpdateFileButtons();
                         break;
@@ -770,6 +829,7 @@ namespace SmartZip.Settings
                     case "error":
                         extract.IsEnabled = true;
                         fileActionPending = false;
+                        batchPending = false;
                         fileStatus.Text = fields[1];
                         UpdateFileButtons();
                         MessageBox.Show(Window, fields[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -796,6 +856,9 @@ namespace SmartZip.Settings
                 int replaceIndex = replacing ? items.IndexOf(previous) : -1;
                 if (background && !replacing)
                     return; // 后台更新必须替换已知节点，避免把占位子项当成整页清空。
+                PreviewNode replacedNode = replacing ? previous.Tag as PreviewNode : null;
+                bool replacedChecked = replacedNode != null && checkedNodes.Remove(replacedNode);
+                bool selectionReplaced = replacedNode != null && selectedNode == replacedNode;
                 if (replacing)
                 {
                     items.Remove(previous);
@@ -805,6 +868,8 @@ namespace SmartZip.Settings
                     items.Clear(); // Remove the placeholder used to expose the expand button.
 
                 TreeViewItem first = null;
+                PreviewNode transferredCheck = null;
+                CheckBox transferredCheckBox = null;
                 for (int i = 3; i + 6 < fields.Length; i += 7)
                 {
                     string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3], archivePath = fields[i + 4];
@@ -832,6 +897,12 @@ namespace SmartZip.Settings
                         AutomationProperties.SetName(check, "选择 " + header);
                         check.Checked += (sender, args) => ToggleNode(node, true);
                         check.Unchecked += (sender, args) => ToggleNode(node, false);
+                        if (replacedChecked && replacedNode != null
+                            && entryPath == replacedNode.EntryPath && archivePath == replacedNode.ArchivePath)
+                        {
+                            transferredCheck = node;
+                            transferredCheckBox = check;
+                        }
                         var label = TreeText(header);
                         node.Check = check;
                         var panel = new StackPanel { Orientation = Orientation.Horizontal };
@@ -902,22 +973,36 @@ namespace SmartZip.Settings
                         };
                     }
                 }
+                if (transferredCheck != null)
+                {
+                    checkedNodes.Add(transferredCheck);
+                    if (transferredCheckBox != null)
+                        transferredCheckBox.IsChecked = true;
+                }
                 if (background)
                 {
-                    // 原地替换，不选中、不滚动、不抢焦点；原本选中的节点尽量保持选中。
+                    // 原地替换，不滚动、不抢焦点；原本选中的节点尽量保持选中，并同步可解压状态。
                     if (wasSelected && first != null)
+                    {
                         first.IsSelected = true;
+                        SelectNode(first);
+                    }
+                    else if (selectionReplaced)
+                        SelectNode(null);
                 }
                 else if (replacing && first != null)
                 {
                     first.IsSelected = true;
                     first.BringIntoView();
+                    if (wasSelected || selectionReplaced)
+                        SelectNode(first);
                 }
                 else if (parent == null && tree.Items.Count == 1 && first != null && first.HasItems)
                     first.IsExpanded = true;
                 if (!background)
                     SortItems(items);
                 ApplyFilter();
+                UpdateBatchButtons();
             }
         }
     }
