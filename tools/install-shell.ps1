@@ -1,4 +1,4 @@
-# 构建并安装 Windows 11 一级右键菜单（sparse MSIX + IExplorerCommand）。
+﻿# 构建并安装 Windows 11 一级右键菜单（sparse MSIX + IExplorerCommand）。
 # 需要：管理员 PowerShell、Visual Studio Build Tools（C++）、Windows SDK（makeappx/signtool）。
 [CmdletBinding()]
 param(

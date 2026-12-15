@@ -75,9 +75,12 @@ function Stop-All {
     Start-Sleep -Milliseconds 500
 }
 function Clear-Clipboard {
+    # SetText('') 在部分系统会抛异常导致剪贴板保留上一条路径，预览会把剪贴板当额外密码候选。
+    try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
     try { [System.Windows.Forms.Clipboard]::SetText('') } catch { }
 }
 function New-Workspace([string]$name) {
+    Clear-Clipboard
     $ws = Join-Path $Root ('cases\pw-' + $name)
     if (Test-Path $ws) { Remove-Item $ws -Recurse -Force }
     foreach ($d in @($ws, (Join-Path $ws 'AppData'), (Join-Path $ws 'Temp'))) { New-Item -ItemType Directory -Path $d -Force | Out-Null }

@@ -1,4 +1,4 @@
-# 卸载 Windows 11 一级右键菜单包。
+﻿# 卸载 Windows 11 一级右键菜单包。
 [CmdletBinding()]
 param([string]$AppDir = 'F:\系统软件\SmartZip')
 $ErrorActionPreference = 'Stop'

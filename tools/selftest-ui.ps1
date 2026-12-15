@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Workspace,
@@ -29,6 +29,15 @@ using System.Runtime.InteropServices;
 using System.Text;
 public static class SmartZipUiTest {
     public delegate bool ChildCallback(IntPtr child, IntPtr context);
+    public delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    public static IntPtr FindWindowByTitle(string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => { if (!IsWindowVisible(h)) return true; var sb = new StringBuilder(512); GetWindowText(h, sb, 512); if (sb.ToString() == title) { found = h; return false; } return true; }, IntPtr.Zero);
+        return found;
+    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
@@ -157,12 +166,27 @@ function Enter-Password($window, [string]$label, [string]$text) {
 }
 
 function Submit-File([string]$title, [string]$file) {
-    $window = Wait-Window $title
-    $handle = [IntPtr]$window.Current.NativeWindowHandle
-    $input = [SmartZipUiTest]::FileNameInput($handle)
-    if ($input -eq [IntPtr]::Zero) { throw '找不到文件名输入框' }
-    [void][SmartZipUiTest]::SendMessage($input, 0xC, [IntPtr]::Zero, $file)
-    [void][SmartZipUiTest]::PostMessage($handle, 0x111, [IntPtr]1, [IntPtr]::Zero)
+    # 原生另存为/打开对话框的文件名框是 DirectUI 子控件，直接 SendMessage/IDOK 在测试机
+    # 不生效；用 Alt+N 聚焦文件名框、粘贴路径后回车，兼容 Windows 11 的原生对话框。
+    $null = Wait-Window $title
+    Start-Sleep -Milliseconds 400
+    $handle = [SmartZipUiTest]::FindWindowByTitle($title)
+    if ($handle -eq [IntPtr]::Zero) { $window = Wait-Window $title; $handle = [IntPtr]$window.Current.NativeWindowHandle }
+    try { [Windows.Forms.Clipboard]::SetText($file) } catch { }
+    [void][SmartZipUiTest]::SetForegroundWindow($handle)
+    Start-Sleep -Milliseconds 300
+    [Windows.Forms.SendKeys]::SendWait('%n')
+    Start-Sleep -Milliseconds 400
+    [Windows.Forms.SendKeys]::SendWait('^a')
+    [Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 600
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Milliseconds 1000
+    for ($i = 0; $i -lt 2; $i++) {
+        if ([SmartZipUiTest]::FindWindowByTitle($title) -eq [IntPtr]::Zero) { break }
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Start-Sleep -Milliseconds 1000
+    }
 }
 
 function Close-NativeDialog($window, [int]$command = 0) {
