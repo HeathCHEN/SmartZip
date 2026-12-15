@@ -48,7 +48,7 @@ $cmdFile = Join-Path $build 'build-shell.cmd'
 @echo off
 call "$vcvars" >nul
 cd /d "$repo"
-cl /nologo /LD /EHsc /O2 /MT /utf-8 /DUNICODE /D_UNICODE /W3 shell\SmartZipShell.cpp /Fe:"$build\SmartZipShell.dll" /link /DEF:shell\SmartZipShell.def ole32.lib shell32.lib shlwapi.lib user32.lib
+cl /nologo /LD /EHsc /O2 /MT /utf-8 /DUNICODE /D_UNICODE /W3 shell\SmartZipShell.cpp /Fo:"$build\SmartZipShell.obj" /Fe:"$build\SmartZipShell.dll" /link /DEF:shell\SmartZipShell.def ole32.lib shell32.lib shlwapi.lib user32.lib
 "@ | Set-Content -LiteralPath $cmdFile -Encoding ASCII
 & cmd.exe /c $cmdFile
 if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $build 'SmartZipShell.dll'))) {
@@ -56,17 +56,67 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $build 'SmartZipShell.dll')))
 }
 
 # 2. 资源图片（与 AppxManifest 中的 Assets 对应）
+# Windows 11 任务栏/开始菜单只认带 targetsize 与 altform-unplated/lightunplated 的图标变体；
+# 缺少这些变体时系统会自行加一层深色底板，任务栏图标背景就会发黑。
+Add-Type -AssemblyName System.Drawing
 $assets = Join-Path $shell 'Assets'
-if (!(Test-Path (Join-Path $assets 'Square44x44Logo.png'))) {
-    Add-Type -AssemblyName System.Drawing
-    New-Item -ItemType Directory -Path $assets -Force | Out-Null
-    foreach ($pair in @(@('Square44x44Logo.png',44), @('Square150x150Logo.png',150), @('StoreLogo.png',50))) {
-        $icon = New-Object System.Drawing.Icon((Join-Path $repo 'ico.ico'), $pair[1], $pair[1])
-        $bmp = $icon.ToBitmap()
-        $bmp.Save((Join-Path $assets $pair[0]), [System.Drawing.Imaging.ImageFormat]::Png)
-        $bmp.Dispose(); $icon.Dispose()
+New-Item -ItemType Directory -Path $assets -Force | Out-Null
+Get-ChildItem -LiteralPath $assets -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+$icoPath = Join-Path $repo 'ico.ico'
+$icoBytes = [IO.File]::ReadAllBytes($icoPath)
+$frames = New-Object System.Collections.Generic.List[object]
+$icoCount = [BitConverter]::ToUInt16($icoBytes, 4)
+for ($i = 0; $i -lt $icoCount; $i++) {
+    $off = 6 + $i * 16
+    $w = [int]$icoBytes[$off]; if ($w -eq 0) { $w = 256 }
+    $h = [int]$icoBytes[$off + 1]; if ($h -eq 0) { $h = 256 }
+    $size = [BitConverter]::ToUInt32($icoBytes, $off + 8)
+    $dataOff = [BitConverter]::ToUInt32($icoBytes, $off + 12)
+    if ($size -le 8 -or [BitConverter]::ToUInt32($icoBytes, $dataOff) -ne 0x474E5089) { continue }
+    $bytes = New-Object byte[] $size
+    [Array]::Copy($icoBytes, $dataOff, $bytes, 0, $size)
+    $frames.Add([pscustomobject]@{ Size = $w; Bytes = $bytes })
+}
+if (!$frames.Count) { throw 'ico.ico 中没有可用的 PNG 帧' }
+$masterFrame = $frames | Sort-Object Size | Select-Object -Last 1
+$masterStream = New-Object IO.MemoryStream(,$masterFrame.Bytes)
+$master = New-Object System.Drawing.Bitmap($masterStream)
+function Save-ShellIconPng([int]$size, [string]$outPath) {
+    $exact = $frames | Where-Object { $_.Size -eq $size } | Select-Object -First 1
+    if ($exact) {
+        [IO.File]::WriteAllBytes($outPath, $exact.Bytes)
+        return
+    }
+    $bmp = New-Object System.Drawing.Bitmap $size, $size, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    try {
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.DrawImage($master, (New-Object System.Drawing.Rectangle 0, 0, $size, $size))
+    } finally { $g.Dispose() }
+    $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+}
+$targetSizes = @(16, 20, 24, 30, 32, 36, 40, 44, 48, 60, 64, 72, 80, 96, 256)
+foreach ($s in $targetSizes) {
+    Save-ShellIconPng $s (Join-Path $assets "Square44x44Logo.targetsize-$s.png")
+    Save-ShellIconPng $s (Join-Path $assets "Square44x44Logo.targetsize-${s}_altform-unplated.png")
+    Save-ShellIconPng $s (Join-Path $assets "Square44x44Logo.targetsize-${s}_altform-lightunplated.png")
+}
+$logoNames = @(@('Square44x44Logo', 44), @('Square150x150Logo', 150), @('StoreLogo', 50))
+$logoSizes = @(100, 125, 150, 200, 400)
+foreach ($logo in $logoNames) {
+    $name = $logo[0]; $basePx = [int]$logo[1]
+    Save-ShellIconPng $basePx (Join-Path $assets "$name.png")
+    foreach ($scale in $logoSizes) {
+        $px = [int][Math]::Ceiling($basePx * $scale / 100 - 1e-9)
+        Save-ShellIconPng $px (Join-Path $assets "$name.scale-$scale.png")
     }
 }
+$master.Dispose(); $masterStream.Dispose()
 
 # 3. 打包
 $stage = Join-Path $build 'shellpkg'
@@ -74,6 +124,19 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item (Join-Path $shell 'AppxManifest.xml') $stage
 Copy-Item $assets $stage -Recurse
+# 生成 resources.pri，资源解析器才会按 targetsize/altform 限定符选到无底板任务栏图标。
+$makepri = Find-Tool 'makepri.exe'
+$priConfig = Join-Path $build 'shell-priconfig.xml'
+if (Test-Path $priConfig) { Remove-Item $priConfig -Force }
+& $makepri createconfig /cf $priConfig /dq zh-CN /o | Out-Null
+if ($LASTEXITCODE -ne 0) { throw '生成 PRI 配置失败。' }
+# 默认配置会按 Scale 拆出 resources.scale-*.pri；任务栏不读拆分后的 PRI，会退回带底板图标。
+# 去掉 autoResourcePackage，只生成单个 resources.pri。
+$priText = Get-Content -LiteralPath $priConfig -Raw -Encoding UTF8
+$priText = [regex]::Replace($priText, '\s*<autoResourcePackage[^>]*/>', '')
+[IO.File]::WriteAllText($priConfig, $priText, (New-Object Text.UTF8Encoding($false)))
+& $makepri new /pr $stage /cf $priConfig /mn (Join-Path $stage 'AppxManifest.xml') /of (Join-Path $stage 'resources.pri') /o | Out-Null
+if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $stage 'resources.pri'))) { throw '生成 resources.pri 失败。' }
 $msix = Join-Path $build 'SmartZip.Shell.msix'
 & $makeappx pack /d $stage /p $msix /o /nv
 if ($LASTEXITCODE -ne 0) { throw '打包 SmartZip.Shell.msix 失败。' }
@@ -99,8 +162,14 @@ foreach ($file in @((Join-Path $build 'SmartZipShell.dll'), $msix)) {
 }
 
 # 6. 把外部内容放到应用目录
+# 外部位置包（AllowExternalContent）的资源和 PRI 要从应用目录读取；resources.pri 不在
+# 应用目录时任务栏解析不到无底板图标，会退回带深色底板的默认图标（就是任务栏图标背景发黑）。
 Copy-Item (Join-Path $build 'SmartZipShell.dll') (Join-Path $appDir 'SmartZipShell.dll') -Force
-Copy-Item $assets (Join-Path $appDir 'Assets') -Recurse -Force
+Copy-Item (Join-Path $stage 'resources.pri') (Join-Path $appDir 'resources.pri') -Force
+Get-ChildItem -LiteralPath $appDir -Filter 'resources.*.pri' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+$appAssets = Join-Path $appDir 'Assets'
+if (Test-Path $appAssets) { Remove-Item -LiteralPath $appAssets -Recurse -Force }
+Copy-Item $assets $appAssets -Recurse -Force
 
 if ($SkipInstall) {
     Write-Host "已生成 $msix 和 SmartZipShell.dll；未安装包。"
