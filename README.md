@@ -32,7 +32,6 @@ SmartZip 是 Windows 上的绿色压缩和解压工具。它基于 7-Zip，支�
 - [命令行与 AI Agent](#命令行与-ai-agent)
 - [数据与配置位置](#数据与配置位置)
 - [常见问题](#常见问题)
-- [打包与测试](#打包与测试)
 - [项目来源与许可证](#项目来源与许可证)
 
 ## 主要功能
@@ -349,32 +348,6 @@ A：密码库保护使用加密保存，没有后门。可以尝试恢复 `Smart
 
 **Q：能创建 RAR 压缩包吗？**  
 A：智能解压、检查和打开支持 RAR，但创建压缩包使用 7-Zip 支持的格式（zip、7z 等）。创建 RAR 需要 WinRAR 本身。
-
-## 打包与测试
-
-在 Windows 上使用 `build.ps1` 打包。加 `-NoDeploy` 可在 `Releases` 目录生成本地安装包，加 `-Test` 会先运行回归测试。发布目录和压缩包里的 `SmartZip.ini` 固定为 `packaging\SmartZip-default.ini.template` 合成的最小模板（首次启动由程序补全），不会打包用户真实配置；`-IniSource` 只用于 `-Test` 的隔离测试工作区副本，绝不会进入发布目录或压缩包。
-
-```powershell
-# 默认静默回归：不弹进度窗、通知、失败框或设置窗口
-.\build.ps1 -NoDeploy -Test
-
-# 需要观察窗口/运行界面用例时加 -Interactive
-.\build.ps1 -NoDeploy -Test -Interactive
-
-# 也可以单独测试已有包；同样默认静默
-.\tools\selftest.ps1 -Package .\Releases\SmartZip_4.12.13
-.\tools\selftest.ps1 -Package .\Releases\SmartZip_4.12.13 -Interactive
-```
-
-静默模式会给解压/检查命令加 `--notify=off`，并把进度窗口阈值调到足够大；回归过程中只写控制台和日志，不抢占桌面。代码页选择框、未知密码输入框、7-Zip 窗口、解压结果通知、下载监视提示窗口和设置界面用例会自动跳过，这些用例只在 `-Interactive` 下运行。窗口用例需要可交互的 Windows 桌面；GitHub Actions 的 runner 无法可靠自动化原生保存对话框，因此发布 CI 也使用静默模式。
-
-自测涵盖压缩格式、加密和分卷、嵌套解压、内藏压缩包识别、输出规则、并行任务、复制与压缩、压缩包完整性检查、下载目录监视、外部密码库、密码库保护、配置恢复、预览缓存、预览窗口和代码页选择。加 `-Keep` 可保留测试目录。
-
-加密预览自动按密码库尝试、嵌套加密递归解锁、库全不命中才手输、内层大包不弹继续确认框和选中样式的定向验证脚本见 `tools/test-preview-auto.ps1`；内藏压缩包探测和 RAR 回退的定向验证脚本见 `tools/test-embedded.ps1`、`tools/test-rar-fallback.ps1`；外观开关图标（太阳/日月/月亮）的界面与像素定向验证脚本见 `tools/test-theme-icons.ps1`。这些脚本在测试机 tester 交互式会话中运行，使用合成密码夹具和隔离工作区，不会读取真实配置或数据。
-
-每次发版前，在 `packaging/更新说明.txt` 顶部新增与 `MainVersion` 一致的版本段落，并把条目写进 `【新增】`、`【修复】`、`【调整】`、`【其他】` 分组，说明自上次发布以来用户可见的变化。软件内的「新增内容」按次版本归并：4.10.1、4.10.2 这类修订合并成一条「4.10」，发布 4.11 时单独成组，各组条目也按类别合并展示。GitHub Release 使用当前版本的同一段说明。缺少该段说明时，发布流程会停止。
-
-更多用法见 [功能说明](packaging/功能说明.md)，INI 字段见 [INI 设置](ini.md)。
 
 ## 项目来源与许可证
 
