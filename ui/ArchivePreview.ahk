@@ -59,6 +59,7 @@ class ArchivePreview
         ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
         this.suffixMaterialized := ""
         this.suffixFail := ""
+        this.directFail := ""
         ; 加密包自动取密码：先试密码库，未命中再问主人；同一窗口跳过一次后不再自动弹。
         this.passwordSource := ""
         this.passwordSkipped := false
@@ -543,6 +544,7 @@ class ArchivePreview
         this.probeDiskSkipped := 0
         this.suffixMaterialized := ""
         this.suffixFail := ""
+        this.directFail := ""
         this.nestedCount := 0
         ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
         ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
@@ -772,8 +774,6 @@ class ArchivePreview
             text := "已检查 " checkedCount " 个候选，发现 " this.probeEmbeddedFound " 个内藏压缩包"
         else if checkedCount = 0 && examined > 0
             text := "本次没有实际检查内藏候选"
-        else if this.probeSuffixOK > 0 && checkedCount = 0 && skipTotal = 0
-            text := "已按后缀规则展开 " this.probeSuffixOK " 个伪装候选（未再单独扫描内藏签名）"
         else
             text := "已检查 " checkedCount " 个候选，未发现内藏压缩包"
         if this.probeSuffixOK > 0 && !InStr(text, "已按后缀规则展开")
@@ -1052,21 +1052,25 @@ class ArchivePreview
             this.suffixFail := ""
             this.suffixMaterialized := ""
             expanded := this.TrySuffixExpand(node)
-            ; 后缀规则只是把条目改名后交给 7-Zip；加密条目、前置数据后的 polyglot ZIP 等
-            ; 7-Zip 都读不出来。这时继续做内藏签名探测，别让伪装载体被后缀阶段吞掉后
-            ; 只剩一句「未发现内藏压缩包」。
-            if !expanded && !this.probeAbort && this.probeSerial = this.probeStepSerial
-                && this.suffixFail != "" && this.suffixFail != "norule"
+            suffixExpanded := expanded != ""
+            ; 后缀规则只负责按改名后的格式尝试列出目录；成功后也继续按内容扫内藏签名，
+            ; 尽量不漏掉「改名后展开、里面还套着内藏包」的候选，并复用已解出的临时文件。
+            ; 后缀规则失败但属于可兜底原因时同样尝试，别让伪装载体被后缀阶段吞掉。
+            suffixFallback := !suffixExpanded && this.suffixFail != "" && this.suffixFail != "norule"
                 && this.suffixFail != "size" && this.suffixFail != "limit"
                 && this.suffixFail != "cancel" && this.suffixFail != "locked"
-                && this.embeddedAuto && this.IsEmbeddedShape(node)
+            if !this.probeAbort && this.probeSerial = this.probeStepSerial && this.embeddedAuto
+                && (suffixExpanded || (suffixFallback && this.IsEmbeddedShape(node)))
             {
-                if this.IsEmbeddedCandidate(node)
+                ; 后缀规则已展开说明内容本身就是压缩包，不再受“纯文本/过小”形状过滤限制。
+                if this.IsEmbeddedCandidate(node, suffixExpanded)
                 {
-                    prepared := this.suffixFail = "cancel" ? "" : this.suffixMaterialized
+                    prepared := this.suffixMaterialized
                     label := "正在识别内藏压缩包"
                     this.SetProbePhase(label, node)
-                    expanded := this.TryEmbeddedExpand(node, prepared)
+                    embeddedExpanded := this.TryEmbeddedExpand(node, prepared, suffixExpanded, prepared != "")
+                    if embeddedExpanded
+                        expanded := embeddedExpanded
                 }
                 else
                 {
@@ -1077,7 +1081,28 @@ class ArchivePreview
             }
         }
         else if this.IsArchiveNode(node)
+        {
             expanded := this.TryDirectExpand(node)
+            ; 后缀看似压缩包但 7-Zip 读不出来（例如前置数据 + ZIP 的复合文件）时，
+            ; 继续按内容做内藏签名探测，尽量都扫一下；加密/体积/上限/取消等已有原因的不重复尝试。
+            directFallback := !expanded && (this.directFail = "unreadable" || this.directFail = "damaged")
+            if directFallback && !this.probeAbort && this.probeSerial = this.probeStepSerial
+                && this.embeddedAuto && this.IsEmbeddedShape(node)
+            {
+                if this.IsEmbeddedCandidate(node)
+                {
+                    label := "正在识别内藏压缩包"
+                    this.SetProbePhase(label, node)
+                    expanded := this.TryEmbeddedExpand(node)
+                }
+                else
+                {
+                    this.probeEmbeddedExamined++
+                    this.probeEmbeddedBudgetSkipped++
+                    this.NoteEmbeddedSkip("budget", node)
+                }
+            }
+        }
         else if this.IsEmbeddedCandidate(node)
             expanded := this.TryEmbeddedExpand(node)
         else if this.embeddedAuto && this.IsEmbeddedShape(node)
@@ -1191,8 +1216,10 @@ class ArchivePreview
         if !expanded.folder
         {
             ; 内层只有一个压缩包时 BuildExpandedNode 返回该文件本身，也必须继续递归探测。
+            ; 同时把内藏形状的单个文件也入队：单文件套单文件的链条很像内藏压缩包，尽量都扫。
             if expanded.HasOwnProp("path") && expanded.path != ""
-                && (this.SuffixRuleFor(expanded) || this.IsArchiveNode(expanded))
+                && (this.SuffixRuleFor(expanded) || this.IsArchiveNode(expanded)
+                    || (this.embeddedAuto && this.IsEmbeddedShape(expanded)))
                 found.Push(expanded)
         }
         else if expanded.HasOwnProp("items")
@@ -1234,7 +1261,8 @@ class ArchivePreview
                     this.CollectDeeperCandidates(child.items, depth + 1, out)
             }
             else if child.HasOwnProp("path") && child.path != ""
-                && (this.SuffixRuleFor(child) || this.IsArchiveNode(child))
+                && (this.SuffixRuleFor(child) || this.IsArchiveNode(child)
+                    || (this.embeddedAuto && this.IsEmbeddedShape(child)))
                 out.Push(child)
         }
     }
@@ -1442,8 +1470,10 @@ class ArchivePreview
 
     TryDirectExpand(node)
     {
+        this.directFail := ""
         if this.nestedCount >= this.maxNested
         {
+            this.directFail := "limit"
             this.probeLimit++
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("limit", node)
@@ -1451,6 +1481,7 @@ class ArchivePreview
         }
         if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
         {
+            this.directFail := "size"
             this.probeSkipBig++
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("size", node)
@@ -1459,13 +1490,17 @@ class ArchivePreview
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
         if node.HasOwnProp("encrypted") && node.encrypted && this.ArchivePassword(srcArchive) = ""
         {
+            this.directFail := "locked"
             this.NotePassword()
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("encrypted", node)
             return ""
         }
         if !this.ProbeDiskBudget(this.ProbeExtractBudgetBytes(node), node, "解出嵌套候选")
+        {
+            this.directFail := "disk"
             return ""
+        }
         this.nestedCount++
         try
         {
@@ -1473,35 +1508,54 @@ class ArchivePreview
             inner := this.ExtractNestedArchive(srcArchive, node.path, this.ProbeExtractTimeout(node), ObjBindMethod(this, "ProbeCancelled"),
                 ObjBindMethod(this, "ProbeBytes"))
             if this.ProbeCancelled()
+            {
+                this.directFail := "cancel"
                 return ""
+            }
             this.SetProbePhase("正在读取内层目录", node)
             resolved := this.ReadListingWithAuto(inner, node, ObjBindMethod(this, "ProbeCancelled"), true, "内层压缩包")
             if this.ProbeCancelled()
+            {
+                this.directFail := "cancel"
                 return ""
+            }
             if !resolved.ok
             {
                 if resolved.HasOwnProp("locked") && resolved.locked
+                {
+                    this.directFail := "locked"
                     this.NotePassword()
+                }
+                else
+                    this.directFail := "unreadable"
                 return ""
             }
             listing := resolved.listing
             if !listing || !listing.readable || listing.locked
+            {
+                this.directFail := (listing && listing.locked) ? "locked" : "unreadable"
                 return ""
+            }
             expanded := this.BuildExpandedNode(node, listing, inner, ObjBindMethod(this, "ProbeCancelled"), resolved.password)
             if expanded
                 this.probeDirectOK++
+            else
+                this.directFail := "damaged"
             return expanded
         }
         catch
         {
+            this.directFail := "error"
             return ""
         }
     }
 
     ; preparedPath：后缀规则阶段已经解出的临时文件，可直接复用，避免同一候选解出两次。
-    TryEmbeddedExpand(node, preparedPath := "")
+    ; provenArchive：后缀规则已经成功展开，内容确认是压缩包，可跳过文本/过小的形状过滤。
+    ; preparedCounted：后缀阶段已经计入 nestedCount，复用同一临时文件时不再重复计数。
+    TryEmbeddedExpand(node, preparedPath := "", provenArchive := false, preparedCounted := false)
     {
-        if !this.IsEmbeddedCandidate(node)
+        if !this.IsEmbeddedCandidate(node, provenArchive)
             return ""
         this.probeEmbeddedExamined++
         if this.nestedCount >= this.maxNested
@@ -1538,7 +1592,8 @@ class ArchivePreview
         progress := ObjBindMethod(this, "ProbeBytes")
         try
         {
-            this.nestedCount++
+            if !preparedCounted
+                this.nestedCount++
             beforeBlocked := this.probePasswordBlocked
             beforeDisk := this.probeDiskSkipped
             this.SetProbePhase("正在解出内藏候选", node)
@@ -2739,10 +2794,13 @@ class ArchivePreview
 
     ; 内藏探测需要先把条目解到临时目录，代价高；只对不像纯文本、体积够大、
     ; 且总量受控的候选尝试，避免普通压缩包里的每个小文件都被扫描。
-    IsEmbeddedCandidate(node)
+    ; provenArchive：后缀规则已成功展开，内容已确认是压缩包，不再按形状过滤（仍受预算限制）。
+    IsEmbeddedCandidate(node, provenArchive := false)
     {
         if !this.embeddedAuto || this.embeddedProbes >= this.maxEmbeddedProbes
             return false
+        if provenArchive
+            return true
         return this.IsEmbeddedShape(node)
     }
 
