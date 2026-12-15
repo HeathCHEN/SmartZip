@@ -2,6 +2,8 @@ class ArchivePreview
 {
     process := 0
     pageSize := 250
+    ; 预览展开后的树缓存上限：节点过多时不写缓存，避免把整棵大树复制进缓存文件。
+    maxTreeCacheNodes := 4000
     ; 预览后台探测上限：候选数、展开数、单个候选解出/扫描的大小上限。
     maxProbeCandidates := 60
     maxProbeTotal := 80
@@ -60,6 +62,12 @@ class ArchivePreview
         this.suffixMaterialized := ""
         this.suffixFail := ""
         this.directFail := ""
+        ; 预览展开树缓存：命中后直接复用上次解析好的内层结构，不重新扫描。
+        this.cacheTreeUsed := false
+        this.cacheTreeView := 0
+        this.cacheTreeTime := ""
+        this.cacheTreeState := ""
+        this.cacheTreeText := ""
         ; 加密包自动取密码：先试密码库，未命中再问主人；同一窗口跳过一次后不再自动弹。
         this.passwordSource := ""
         this.passwordSkipped := false
@@ -368,6 +376,7 @@ class ArchivePreview
                 this.hint := "这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。" (this.hint ? " " this.hint : "")
             if !this.output && this.viewMode != 3
                 this.viewMode := 2
+            this.TryApplyCachedTree(this.viewMode)
             this.ShowTree()
             this.canView := true
         }
@@ -463,6 +472,21 @@ class ArchivePreview
     {
         this.AbortProbe()
         this.probeActive := false
+        this.statusOnly := this.viewMode = 3
+        ; 预览展开树缓存命中：直接显示上次解析好的内层结构，不重新解析/扫描/走密码阶段。
+        if this.cacheTreeUsed && this.cacheTreeView = this.viewMode
+        {
+            when := this.cacheTreeTime != "" ? this.cacheTreeTime : "上次"
+            this.EmbeddedStatus(this.cacheTreeState, "来自预览缓存（" when "）：" this.cacheTreeText)
+            this.SendProbeDone("内层结构来自预览缓存")
+            return
+        }
+        if (this.viewMode = 1 || this.viewMode = 2) && this.TryApplyCachedTree(this.viewMode)
+        {
+            this.ShowTree()
+            this.SendProbeDone("内层结构来自预览缓存")
+            return
+        }
         ; 发现需要密码且本次还没试过：先把密码库/主人密码作为探测的第一个阶段，
         ; 命中后自动重跑内层与内藏探测。未加密的包完全不走这里，不碰密码库。
         if this.NeedsPreviewPassword()
@@ -545,6 +569,11 @@ class ArchivePreview
         this.suffixMaterialized := ""
         this.suffixFail := ""
         this.directFail := ""
+        this.cacheTreeUsed := false
+        this.cacheTreeView := 0
+        this.cacheTreeTime := ""
+        this.cacheTreeState := ""
+        this.cacheTreeText := ""
         this.nestedCount := 0
         ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
         ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
@@ -1196,6 +1225,8 @@ class ArchivePreview
                 detail .= "；" text
         this.SendProgress("预览检查完成", "0", "0", true, detail)
         this.SendEmbeddedResult()
+        ; 记录本次实际展开好的树，下次打开预览直接复用，不再重复解析和扫描。
+        this.WriteTreeCache()
         ; 只刷新提示区，不重建树，避免抢走用户选中、展开和滚动位置。
         ; 历史视图的 summary/detail/hint 属于上次实际结果，不能被探测摘要覆盖。
         if !this.statusOnly
@@ -3640,6 +3671,223 @@ class ArchivePreview
         if !found
             throw Error("未能用 WinRAR 取出这个文件（复合压缩包可能已损坏，或密码错误）。")
         return found
+    }
+
+    ; ===== 预览展开树缓存 =====
+    ; 记录「预计解压结构 / 包内目录」后台探测后实际得到的树（含展开的嵌套/内藏目录和状态），
+    ; 下次打开同一源包直接复用，不重新解出/切片/扫内藏签名；不保存密码或文件内容。
+    TryApplyCachedTree(viewMode := 0)
+    {
+        if !ini.previewCache || this.fileHash = ""
+            return false
+        if viewMode = 0
+            viewMode := this.viewMode
+        if viewMode != 1 && viewMode != 2
+            return false
+        model := viewMode = 2 ? this.source : this.output
+        if !IsObject(model)
+            return false
+        cache := this.ReadTreeCache(viewMode)
+        if !IsObject(cache)
+            return false
+        model.items := cache.items
+        this.cacheTreeUsed := true
+        this.cacheTreeView := viewMode
+        this.cacheTreeTime := cache.time
+        this.cacheTreeState := cache.state
+        this.cacheTreeText := cache.text
+        when := cache.time != "" ? cache.time : "上次"
+        this.EmbeddedStatus(cache.state, "来自预览缓存（" when "）：" cache.text)
+        if !InStr(this.hint, "预览缓存")
+            this.hint .= (this.hint ? " " : "") "内层结构来自预览缓存（" when "），本次未重新解析。"
+        return true
+    }
+
+    ReadTreeCache(viewMode)
+    {
+        if !ini.previewCache || this.fileHash = ""
+            return ""
+        file := PreviewCacheFile(this.path, "tree" viewMode, this.fileHash)
+        if !file || !FileExist(file)
+            return ""
+        try lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
+        catch
+            return ""
+        if lines.Length < 11 || lines[1] != "t1"
+            return ""
+        header := Map()
+        dataStart := 0
+        i := 1
+        while i <= lines.Length
+        {
+            line := lines[i]
+            if line = "nodes"
+            {
+                dataStart := i + 1
+                break
+            }
+            if RegExMatch(line, "^([A-Za-z][A-Za-z0-9]*)=(.*)$", &m)
+                header[m[1]] := m[2]
+            i++
+        }
+        if !dataStart || header.Get("probe", "") != "1"
+            return ""
+        if StrLower(CacheDecode(header.Get("path", ""))) != StrLower(this.path)
+            return ""
+        if header.Get("hash", "") != this.fileHash
+            return ""
+        if header.Get("rules", "") != this.zip.PreviewRulesKey()
+            return ""
+        if Integer(header.Get("embeddedAuto", "-1")) != this.embeddedAuto
+            return ""
+        if Integer(header.Get("view", "0")) != viewMode
+            return ""
+        text := CacheDecode(header.Get("text", ""))
+        if text = ""
+            return ""
+        root := { items: [] }
+        active := Map(0, root.items)
+        prevDepth := -1
+        count := 0
+        i := dataStart
+        while i <= lines.Length
+        {
+            line := lines[i]
+            i++
+            if line = ""
+                continue
+            parts := StrSplit(line, Chr(9))
+            if parts.Length < 3
+                return ""
+            depth := Integer(parts[2])
+            if depth < 0 || depth > prevDepth + 1 || !active.Has(depth)
+                return ""
+            kind := parts[1]
+            name := CacheDecode(parts[3])
+            if name = ""
+                return ""
+            if kind = "D"
+            {
+                node := { name: name, folder: true, items: [] }
+                parent := active[depth]
+                parent.Push(node)
+                active[depth + 1] := node.items
+            }
+            else if kind = "F"
+            {
+                if parts.Length < 8
+                    return ""
+                node := { name: name, folder: false, bytes: Integer(parts[4])
+                    , time: CacheDecode(parts[5]), encrypted: parts[6] = "1" }
+                if parts[7] = "1"
+                {
+                    entryPath := CacheDecode(parts[8])
+                    if entryPath != "" && entryPath != "-"
+                    {
+                        node.path := entryPath
+                        node.archivePath := this.path
+                    }
+                }
+                parent := active[depth]
+                parent.Push(node)
+            }
+            else
+                return ""
+            count++
+            if count > this.maxTreeCacheNodes
+                return ""
+            prevDepth := depth
+        }
+        if !root.items.Length
+            return ""
+        return { items: root.items, state: header.Get("state", "none")
+            , text: text, time: header.Get("time", "") }
+    }
+
+    WriteTreeCache()
+    {
+        if !ini.previewCache || this.fileHash = "" || this.statusOnly
+            return false
+        if this.viewMode != 1 && this.viewMode != 2
+            return false
+        ; 密码未解开、临时盘不足这类暂时性结果不写缓存，下次打开仍应重新尝试。
+        if this.historyEvidenceUsed || this.probePasswordBlocked || this.probeEmbeddedPasswordSkipped
+            || this.probeDiskSkipped
+            return false
+        model := this.viewMode = 2 ? this.source : this.output
+        if !IsObject(model) || !model.items.Length
+            return false
+        lines := []
+        this.SerializeTreeCache(model.items, 0, lines)
+        if !lines.Length || lines.Length > this.maxTreeCacheNodes
+            return false
+        state := this.embeddedLastState != "" ? this.embeddedLastState : this.embeddedState
+        text := this.embeddedLastText != "" ? this.embeddedLastText : this.embeddedStatusText
+        ; 状态里的密码来源只属于上一次打开，不写进缓存，避免下次误报。
+        text := StrReplace(text, "；密码来自密码库", "")
+        text := StrReplace(text, "；密码由你输入", "")
+        if text = ""
+            text := "已缓存上次预览结构"
+        time := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+        file := PreviewCacheFile(this.path, "tree" this.viewMode, this.fileHash)
+        if !file
+            return false
+        nl := Chr(10)
+        out := "t1" nl "probe=1" nl "path=" CacheEncode(this.path) nl "hash=" this.fileHash
+            . nl "rules=" this.zip.PreviewRulesKey() nl "embeddedAuto=" this.embeddedAuto
+            . nl "view=" this.viewMode nl "time=" time nl "state=" state nl "text=" CacheEncode(text)
+            . nl "nodes" nl
+        for line in lines
+            out .= line nl
+        dir := PreviewCacheDir()
+        try
+        {
+            if !DirExist(dir)
+                DirCreate(dir)
+            tmp := file ".tmp." DllCall("GetCurrentProcessId", "UInt")
+            try
+            {
+                f := FileOpen(tmp, "w", "UTF-8")
+                try f.Write(out)
+                finally f.Close()
+                FileMove(tmp, file, 1)
+            }
+            finally
+                if FileExist(tmp)
+                    try FileDelete(tmp)
+            PreviewCacheTrim()
+            return true
+        }
+        catch
+        {
+            return false
+        }
+    }
+
+    SerializeTreeCache(items, depth, lines)
+    {
+        tab := Chr(9)
+        for node in items
+        {
+            if node.folder
+            {
+                lines.Push("D" tab depth tab CacheEncode(node.name))
+                this.SerializeTreeCache(node.items, depth + 1, lines)
+            }
+            else
+            {
+                ; 只有仍指向外层源包的原始条目才保留操作路径；展开出来的内层条目
+                ; 依赖的临时文件在关闭预览后已清理，缓存里只保留结构用于显示。
+                base := node.HasOwnProp("archivePath") && node.archivePath != ""
+                    && StrLower(node.archivePath) = StrLower(this.path)
+                    && node.HasOwnProp("path") && node.path != ""
+                lines.Push("F" tab depth tab CacheEncode(node.name)
+                    tab (node.HasOwnProp("bytes") ? node.bytes : 0)
+                    tab CacheEncode(node.HasOwnProp("time") ? node.time : "")
+                    tab (node.HasOwnProp("encrypted") && node.encrypted ? 1 : 0)
+                    tab (base ? 1 : 0) tab (base ? CacheEncode(node.path) : "-"))
+            }
+        }
     }
 
     ReadActualResult(hash)
