@@ -89,8 +89,8 @@ namespace SmartZip.Settings
             new Entry("SwitchTrackFill", "#16FFFFFF", "#22FFFFFF"),
             new Entry("SwitchThumb", "#616565", "#D0D0D0"),
             new Entry("FocusRing", "#17678D", "#E8E8E8"),
-            // 分段控件（白天/自动/黑夜）和苹果风开关：亮色保持原来的深炭底/白字，
-            // 暗色改成白色系（白底 + 深字、白轨道 + 深圆钮），不再出现蓝色。
+            // 分段控件（白天/自动/黑夜图标）和苹果风开关：亮色保持原来的深炭底/浅色图标，
+            // 暗色改成白色系（白底 + 深色图标、白轨道 + 深圆钮），不再出现蓝色。
             new Entry("SegmentFill", "#30343C", "#EDEDED"),
             new Entry("SegmentInk", "#FFFFFF", "#1A1A1A"),
             new Entry("SegmentHover", "#0F000000", "#1AFFFFFF"),

@@ -592,7 +592,8 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- 标题栏外观三档开关（白天/自动/黑夜）。检查态放在模板 Trigger 里，随主题自动换色。 -->
+    <!-- 标题栏外观三档开关（白天太阳/自动日月/黑夜月亮图标）与文字分段控件共用。
+         图标颜色绑定按钮 Foreground，检查态放在模板 Trigger 里随主题自动换色。 -->
     <Style x:Key="AppearanceSegment" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="Background" Value="Transparent"/>

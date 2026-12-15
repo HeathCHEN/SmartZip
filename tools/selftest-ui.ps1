@@ -578,7 +578,29 @@ try {
         function Wait-Appearance([string]$text) {
             $null = Wait-Ui { (Get-AppearanceHelp $autoButton) -like ('*' + $text + '*') } ('外观没有切换到 ' + $text)
         }
+        # 外观开关现在只显示矢量图标：没有文字子元素，保留无障碍名称和矢量图标标记，顺序仍是 白天/自动/黑夜。
+        $textType = [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Text)
+        $appearanceCases = @(
+            @{ Button = $lightButton; Name = '外观：白天'; Icon = '太阳' },
+            @{ Button = $autoButton; Name = '外观：自动'; Icon = '太阳与月亮组合' },
+            @{ Button = $darkButton; Name = '外观：黑夜'; Icon = '月亮' }
+        )
+        foreach ($case in $appearanceCases) {
+            if (!$case.Button) { throw ('找不到外观按钮 ' + $case.Name) }
+            if ($case.Button.Current.Name -ne $case.Name) { throw ('外观按钮无障碍名变化：' + $case.Button.Current.Name) }
+            if (@($case.Button.FindAll($types::Descendants, $textType)).Count -ne 0) { throw ($case.Name + ' 仍包含文字标签') }
+            $status = [string]$case.Button.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::ItemStatusProperty)
+            if ($status -notlike ('矢量图标：*' + $case.Icon + '*')) { throw ($case.Name + ' 缺少矢量图标标记：' + $status) }
+            if ((Get-AppearanceHelp $case.Button) -notlike '*外观*' -and (Get-AppearanceHelp $case.Button) -notlike '*白天*' -and (Get-AppearanceHelp $case.Button) -notlike '*黑夜*') {
+                throw ($case.Name + ' 缺少外观说明提示')
+            }
+        }
+        if ($lightButton.Current.BoundingRectangle.Left -ge $autoButton.Current.BoundingRectangle.Left -or
+            $autoButton.Current.BoundingRectangle.Left -ge $darkButton.Current.BoundingRectangle.Left) { throw '外观三档顺序变化' }
+        if ($lightButton.Current.BoundingRectangle.Width -lt 24 -or $lightButton.Current.BoundingRectangle.Height -lt 20) { throw '外观图标按钮尺寸过小' }
         if ($autoButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '缺少 appearance 时默认不是自动档' }
+        if ($lightButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '默认自动档时白天不应选中' }
+        if ($darkButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '默认自动档时黑夜不应选中' }
         if ([IO.File]::ReadAllText($iniPath) -notmatch '(?m)^appearance=auto\s*$') { throw '老配置没有迁移 appearance=auto' }
 
         # 07:00 前黑夜 -> 07:00 白天；19:00 前白天 -> 19:00 黑夜（时钟来自注入文件）
@@ -595,6 +617,9 @@ try {
         $lightButton.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=light\s*$' } '白天档没有写入 ini'
         Wait-Appearance '当前显示白天'
+        if ($lightButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '白天档图标没有选中' }
+        if ($autoButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '白天档选中时自动档仍选中' }
+        if ($darkButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '白天档选中时黑夜档仍选中' }
         Save-Window $settings 'appearance-light.png'
         Set-Content -LiteralPath $clockFile -Value '2026-12-11T23:00:00' -Encoding Ascii
         Start-Sleep -Milliseconds 800
@@ -602,6 +627,9 @@ try {
         $darkButton.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=dark\s*$' } '黑夜档没有写入 ini'
         Wait-Appearance '当前显示黑夜'
+        if ($darkButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '黑夜档图标没有选中' }
+        if ($lightButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '黑夜档选中时白天档仍选中' }
+        if ($autoButton.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw '黑夜档选中时自动档仍选中' }
         Save-Window $settings 'appearance-dark.png'
 
         # 窄窗：外观开关、搜索框和窗口按钮仍可见且不互相重叠（SWP_NOSIZE 用 0x0001，这里用 0x0004 不动 Z 序）
@@ -628,6 +656,7 @@ try {
         $autoAgain = Find-Element $script:settings '外观：自动'
         $autoAgain.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=auto\s*$' } '恢复自动档失败'
+        if ($autoAgain.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '恢复自动档后图标没有选中' }
     }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })

@@ -4,8 +4,10 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace SmartZip.Settings
@@ -24,14 +26,91 @@ namespace SmartZip.Settings
         private DispatcherTimer appearanceTimer;
         private bool appearanceRefreshing;
 
-        private static string AppearanceGlyph(AppearanceMode mode)
+        // 外观开关只用矢量图标：白天=太阳，黑夜=月亮，自动=太阳+月亮组合。
+        // 图标不依赖字体/emoji，颜色跟随按钮 Foreground（选中态由 AppearanceSegment 触发器切换）。
+        private static readonly Geometry AppearanceSunDisc = AppearanceGeometry(
+            "M 8,5.2 A 2.8,2.8 0 1 1 8,10.8 A 2.8,2.8 0 1 1 8,5.2 Z");
+        private static readonly Geometry AppearanceSunRays = AppearanceGeometry(
+            "M 8,3.6 L 8,1.6 M 12.4,8 L 14.4,8 M 8,12.4 L 8,14.4 M 3.6,8 L 1.6,8 " +
+            "M 4.89,4.89 L 3.48,3.48 M 11.11,4.89 L 12.52,3.48 M 11.11,11.11 L 12.52,12.52 M 4.89,11.11 L 3.48,12.52");
+        private static readonly Geometry AppearanceMoon = AppearanceCrescent(
+            new Point(8.1, 8.0), 5.9, new Point(11.1, 6.2), 5.2);
+        private static readonly Geometry AppearanceAutoSunDisc = AppearanceGeometry(
+            "M 4.4,2.75 A 1.65,1.65 0 1 1 4.4,6.05 A 1.65,1.65 0 1 1 4.4,2.75 Z");
+        private static readonly Geometry AppearanceAutoSunRays = AppearanceGeometry(
+            "M 4.4,1.95 L 4.4,1 M 6.85,4.4 L 7.8,4.4 M 4.4,6.85 L 4.4,7.8 M 1.95,4.4 L 1,4.4 " +
+            "M 2.67,2.67 L 2,2 M 6.13,2.67 L 6.8,2 M 6.13,6.13 L 6.8,6.8 M 2.67,6.13 L 2,6.8");
+        private static readonly Geometry AppearanceAutoMoon = AppearanceCrescent(
+            new Point(10.85, 11.0), 3.35, new Point(12.25, 9.6), 2.9);
+
+        private static Geometry AppearanceGeometry(string data)
+        {
+            Geometry geometry = Geometry.Parse(data);
+            geometry.Freeze();
+            return geometry;
+        }
+
+        private static Geometry AppearanceCrescent(Point outerCenter, double outerRadius,
+            Point cutCenter, double cutRadius)
+        {
+            var outer = new EllipseGeometry(outerCenter, outerRadius, outerRadius);
+            var cut = new EllipseGeometry(cutCenter, cutRadius, cutRadius);
+            var crescent = new CombinedGeometry(GeometryCombineMode.Exclude, outer, cut);
+            crescent.Freeze();
+            return crescent;
+        }
+
+        private static string AppearanceIconDescription(AppearanceMode mode)
         {
             switch (mode)
             {
-                case AppearanceMode.Light: return "白天";
-                case AppearanceMode.Dark: return "黑夜";
-                default: return "自动";
+                case AppearanceMode.Light: return "太阳";
+                case AppearanceMode.Dark: return "月亮";
+                default: return "太阳与月亮组合";
             }
+        }
+
+        private static FrameworkElement CreateAppearanceIcon(AppearanceMode mode)
+        {
+            // 固定 16×16 画布，按钮 34×24 的尺寸/间距与原来的文字段保持一致。
+            var host = new Grid {
+                Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true,
+                UseLayoutRounding = true, IsHitTestVisible = false
+            };
+            switch (mode)
+            {
+                case AppearanceMode.Light:
+                    host.Children.Add(AppearanceIconPath(AppearanceSunDisc, true, 0));
+                    host.Children.Add(AppearanceIconPath(AppearanceSunRays, false, 1.6));
+                    break;
+                case AppearanceMode.Dark:
+                    host.Children.Add(AppearanceIconPath(AppearanceMoon, true, 0));
+                    break;
+                default:
+                    host.Children.Add(AppearanceIconPath(AppearanceAutoSunDisc, true, 0));
+                    host.Children.Add(AppearanceIconPath(AppearanceAutoSunRays, false, 1.2));
+                    host.Children.Add(AppearanceIconPath(AppearanceAutoMoon, true, 0));
+                    break;
+            }
+            return host;
+        }
+
+        private static Path AppearanceIconPath(Geometry data, bool filled, double strokeThickness)
+        {
+            var path = new Path {
+                Data = data, StrokeThickness = strokeThickness,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round, SnapsToDevicePixels = true, IsHitTestVisible = false
+            };
+            var foreground = new Binding("Foreground") {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ToggleButton), 1)
+            };
+            if (filled)
+                path.SetBinding(Shape.FillProperty, foreground);
+            if (strokeThickness > 0)
+                path.SetBinding(Shape.StrokeProperty, foreground);
+            return path;
         }
 
         private static string AppearanceHint(AppearanceMode mode)
@@ -92,14 +171,17 @@ namespace SmartZip.Settings
             for (int i = 0; i < AppearanceModes.Length; i++)
             {
                 AppearanceMode mode = AppearanceModes[i];
+                string label = SettingsTheme.ModeLabel(mode);
                 var button = new ToggleButton {
-                    Content = AppearanceGlyph(mode), MinWidth = 34, Height = 24, Padding = new Thickness(6, 0, 6, 0),
-                    FontSize = 12, FontWeight = FontWeights.Medium, IsTabStop = true, Focusable = true, Cursor = Cursors.Hand
+                    Content = CreateAppearanceIcon(mode), MinWidth = 34, Height = 24, Padding = new Thickness(6, 0, 6, 0),
+                    IsTabStop = true, Focusable = true, Cursor = Cursors.Hand,
+                    ToolTip = label + "：" + AppearanceHint(mode)
                 };
                 button.Style = (Style)Application.Current.FindResource("AppearanceSegment");
-                AutomationProperties.SetName(button, "外观：" + AppearanceGlyph(mode));
+                AutomationProperties.SetName(button, "外观：" + label);
                 AutomationProperties.SetHelpText(button, AppearanceHint(mode));
-                button.ToolTip = AppearanceHint(mode);
+                // 给自动化/测试一个非视觉的矢量图标标记，同时不改变按钮的可读名称。
+                AutomationProperties.SetItemStatus(button, "矢量图标：" + AppearanceIconDescription(mode));
                 // 用 Checked 而不是 Click：UI Automation 的 TogglePattern 只改 IsChecked，
                 // 不会触发 Click；Checked 对鼠标、键盘和自动化都成立。
                 AppearanceMode item = mode;
