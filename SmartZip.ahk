@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.13.0
 ;@Ahk2Exe-SetProductVersion 4.12.13
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 81
-MainVersion := "4.12.13-candidate35"
+buildVersion := 82
+MainVersion := "4.12.13"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/15 21:40:00"
+buileTime := "2026/12/16 00:55:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon

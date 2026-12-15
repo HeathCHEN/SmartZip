@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -982,8 +983,24 @@ namespace SmartZip.Settings
             title.Background = Brushes.Transparent;
             title.ToolTip = new ToolTip { Content = Text(description, 13), MaxWidth = 360 };
             title.SetBinding(ToolTipService.IsEnabledProperty, new Binding("IsChecked") { Source = compactMode });
-            ToolTipService.SetShowsToolTipOnKeyboardFocus(title, false);
+            DisableToolTipOnKeyboardFocus(title);
             return title;
+        }
+
+        // SetShowsToolTipOnKeyboardFocus 是 .NET Framework 4.8 才新增的 WPF API。
+        // 直接用会导致在 4.7.2 等旧运行时上打开设置窗口时抛 MissingMethodException，
+        // 所以改为反射调用：旧运行时没有这个方法，本来也不会在键盘聚焦时弹 tooltip，跳过即可。
+        private static readonly MethodInfo SetShowsToolTipOnKeyboardFocusMethod = typeof(ToolTipService).GetMethod(
+            "SetShowsToolTipOnKeyboardFocus",
+            BindingFlags.Public | BindingFlags.Static,
+            null,
+            new[] { typeof(DependencyObject), typeof(bool?) },
+            null);
+
+        private static void DisableToolTipOnKeyboardFocus(DependencyObject element)
+        {
+            if (SetShowsToolTipOnKeyboardFocusMethod == null) return;
+            SetShowsToolTipOnKeyboardFocusMethod.Invoke(null, new object[] { element, (bool?)false });
         }
 
         private static WrapPanel ButtonRow(params Button[] buttons)
@@ -1361,9 +1378,6 @@ namespace SmartZip.Settings
             long.TryParse(data[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out total);
             bool measured = data[4] == "1";
             bool hasTiming = data[5] == "1";
-            int batchCount = 1;
-            int.TryParse(data.Length > 6 ? data[6] : "1", NumberStyles.Integer, CultureInfo.InvariantCulture, out batchCount);
-            bool pauseNote = data.Length > 7 && data[7] == "1";
             bool endUnknown = data.Length > 8 && data[8] == "1";
             var stages = new List<TaskStage>();
             for (int i = 9; i + 6 < data.Length; i += 7)
@@ -1394,23 +1408,12 @@ namespace SmartZip.Settings
                 return;
             }
             timelineView.Show(stages, total, measured);
-            string suffix = "";
-            if (batchCount > 1)
-                suffix += " · 同批次 " + batchCount.ToString(CultureInfo.InvariantCulture) + " 个任务共用时间轴";
-            if (pauseNote)
-                suffix += " · 含暂停（未单独剔除）";
-            if (endUnknown)
-            {
-                taskTotal.Text = (total > 0
-                    ? "总耗时 ≥ " + TaskTimelineView.FormatDuration(total)
-                    : "总耗时未知") + "（终止时间未知；条形只画到最后记录事件）" + suffix;
-            }
+            if (!measured)
+                taskTotal.Text = "总耗时 未测量";
+            else if (endUnknown)
+                taskTotal.Text = "总耗时 ≥ " + TaskTimelineView.FormatDuration(total);
             else
-            {
-                taskTotal.Text = (measured
-                    ? "总耗时 " + TaskTimelineView.FormatDuration(total)
-                    : "总耗时 未测量") + suffix;
-            }
+                taskTotal.Text = "总耗时 " + TaskTimelineView.FormatDuration(total);
             if (!detailUserChoice && detailTextMode)
                 ShowDetailMode(false);
         }
