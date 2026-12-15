@@ -60,7 +60,10 @@ using System.Text;
 public static class ThemeIconNative {
     public delegate bool EnumProc(IntPtr h, IntPtr l);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -296,7 +299,7 @@ function Analyze-Button($bmp, $windowRect, $button) {
     $lum = 0.299 * $br + 0.587 * $bg + 0.114 * $bb
     $mask = New-Object System.Text.StringBuilder
     $ink = 0; $maxDiff = 0
-    $minX = 999; $minY = 999; $maxX = -1; $maxY = -1
+    $minX = 0; $minY = 0; $maxX = 0; $maxY = 0
     for ($yy = $y + 2; $yy -le $y + $h - 3; $yy++) {
         for ($xx = $x + 5; $xx -le $x + $w - 6; $xx++) {
             $c = $bmp.GetPixel($xx, $yy)
@@ -304,11 +307,15 @@ function Analyze-Button($bmp, $windowRect, $button) {
             if ($diff -gt $maxDiff) { $maxDiff = $diff }
             if ($diff -ge 60) {
                 [void]$mask.Append('#')
+                if ($ink -eq 0) {
+                    $minX = $xx; $maxX = $xx; $minY = $yy; $maxY = $yy
+                } else {
+                    if ($xx -lt $minX) { $minX = $xx }
+                    if ($xx -gt $maxX) { $maxX = $xx }
+                    if ($yy -lt $minY) { $minY = $yy }
+                    if ($yy -gt $maxY) { $maxY = $yy }
+                }
                 $ink++
-                if ($xx -lt $minX) { $minX = $xx }
-                if ($xx -gt $maxX) { $maxX = $xx }
-                if ($yy -lt $minY) { $minY = $yy }
-                if ($yy -gt $maxY) { $maxY = $yy }
             } else {
                 [void]$mask.Append('.')
             }
@@ -316,8 +323,7 @@ function Analyze-Button($bmp, $windowRect, $button) {
         [void]$mask.Append('|')
     }
     $boxW = 0; $boxH = 0
-    if ($maxX -ge $minX) { $boxW = $maxX - $minX + 1 }
-    if ($maxY -ge $minY) { $boxH = $maxY - $minY + 1 }
+    if ($ink -gt 0) { $boxW = $maxX - $minX + 1; $boxH = $maxY - $minY + 1 }
     return @{
         Ok = $true; Ink = $ink; MaxDiff = $maxDiff; Mask = $mask.ToString(); Lum = $lum;
         Bg = ("{0},{1},{2}" -f $br, $bg, $bb);
@@ -506,7 +512,25 @@ try {
     Capture-Window '06-focus-light-focus' | Out-Null
     if ($script:lastShot -and $script:lastShot.Bitmap) { $script:lastShot.Bitmap.Dispose(); $script:lastShot = $null }
 
-    # 10. 窄窗布局：图标按钮、搜索框、最小化按钮不重叠
+    # 10. 切到白天档，截取 hover 态，再缩小窗口检查图标按钮/搜索框/最小化按钮不重叠
+    Set-Clock '2026-12-11T12:00:00'
+    $buttons.Light.GetCurrentPattern($toggle).Toggle()
+    Wait-Ini '(?m)^appearance=light\s*$' '窄窗前切换到白天档失败'
+    Wait-Appearance 'Light' '当前显示白天'
+    $hoverButtons = Find-AppearanceButtons $script:settings.Element
+    $hoverRect = $hoverButtons.Auto.Current.BoundingRectangle
+    $savedCursor = New-Object ThemeIconNative+POINT
+    [void][ThemeIconNative]::GetCursorPos([ref]$savedCursor)
+    [void][ThemeIconNative]::SetForegroundWindow($script:settings.Handle)
+    [void][ThemeIconNative]::SetCursorPos([int]($hoverRect.Left + $hoverRect.Width / 2), [int]($hoverRect.Top + $hoverRect.Height / 2))
+    Start-Sleep -Milliseconds 450
+    Capture-Window '09-hover-auto-light-theme' | Out-Null
+    $hoverStats = Analyze-Button $script:lastShot.Bitmap $script:lastShot.Rect $hoverButtons.Auto
+    Check 'hover-auto-background' ($hoverStats.Ok -and $hoverStats.Ink -ge 12 -and $hoverStats.Lum -ge 180 -and $hoverStats.Lum -le 248) ("ink=$($hoverStats.Ink) lum={0:N1} bg=$($hoverStats.Bg)" -f $hoverStats.Lum)
+    Run-StateChecks '09-hover-auto-light-theme' 'Light'
+    if ($script:lastShot -and $script:lastShot.Bitmap) { $script:lastShot.Bitmap.Dispose(); $script:lastShot = $null }
+    [void][ThemeIconNative]::SetCursorPos($savedCursor.X, $savedCursor.Y)
+    Start-Sleep -Milliseconds 200
     $handle = $script:settings.Handle
     [void][ThemeIconNative]::SetWindowPos($handle, [IntPtr]::Zero, 40, 40, 720, 520, 0x0004)
     Start-Sleep -Milliseconds 600
@@ -542,9 +566,15 @@ try {
     Close-Settings
 
     # 12. 崩溃检查：测试期间没有 SmartZip 相关应用错误/崩溃报告，进程干净退出
-    $leftover = @(Get-Process SmartZip, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object {
-        try { $_.Path -eq $hostExe -or $_.Path -eq $settingsExe } catch { $false }
-    })
+    $leftover = @()
+    $exitDeadline = (Get-Date).AddSeconds(6)
+    do {
+        $leftover = @(Get-Process SmartZip, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object {
+            try { $_.Path -eq $hostExe -or $_.Path -eq $settingsExe } catch { $false }
+        })
+        if ($leftover.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $exitDeadline)
     Check 'process-clean-exit' ($leftover.Count -eq 0) ('leftover=' + $leftover.Count)
     $crashEvents = @()
     try {
