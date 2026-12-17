@@ -675,8 +675,9 @@ class SettingsPanel extends SmartZipWindowConnection
 
     SendPasswordList(changed := false)
     {
-        ; 外部密码库可能在网络盘上，状态检查和列表共用同一次读取，避免打开密码库时卡两遍。
-        sourceText := PasswordVault.SourceText()
+        ; 外部密码库可能在网络盘上：统一走带超时探测的缓存快照，不在设置页同步全量读取。
+        snapshot := PasswordVault.SourceSnapshot()
+        sourceText := snapshot.text
         vault := PasswordVault.Parse(sourceText)
         if vault && !PasswordVault.Matches(vault, this.passwordGrant)
             this.passwordGrant := PasswordVault.Remembered(vault)
@@ -687,9 +688,14 @@ class SettingsPanel extends SmartZipWindowConnection
                 this.Send("password-operation-complete")
             return
         }
-        if PasswordVault.IsExternal() && !FileExist(PasswordVault.ExternalPath())
-            this.Send("status", "密码库文件不存在：" PasswordVault.ExternalPath())
-        try info := ReadPasswordSection(ini.path, this.passwordGrant, sourceText)
+        if PasswordVault.IsExternal() && snapshot.status != "ok"
+        {
+            statusText := snapshot.status = "missing" ? "密码库文件不存在："
+                : snapshot.status = "timeout" ? "密码库读取超时（网络共享无响应）："
+                : "密码库读取失败："
+            this.Send("status", statusText PasswordVault.ExternalPath())
+        }
+        try info := ReadPasswordSection(ini.path, this.passwordGrant, sourceText, snapshot)
         catch
         {
             if vault
@@ -1047,8 +1053,11 @@ class SettingsPanel extends SmartZipWindowConnection
             if enabled && dir && DirExist(dir)
             {
                 SetWatchAutostart(true)
-                if !WatchIsRunning()
-                    StartWatcher()
+                ; 监视文件夹/间隔/自动解压/递归/稳定时间等任一变化都要让新设置立刻生效，
+                ; 旧进程可能正按旧间隔睡眠（最长 1 小时），直接重启后台监视进程。
+                if WatchIsRunning()
+                    StopWatcher()
+                StartWatcher()
             }
             else
             {

@@ -3127,10 +3127,10 @@ class ArchivePreview
     PlanOutput(root)
     {
         SplitPath(this.path, , &destination, , &baseName)
-        configured := ini.targetDir
+        configured := this.zip.RelativePath(ini.targetDir)
         if configured
         {
-            candidate := this.zip.IsTaskPath(configured) ? configured : RTrim(destination, "\") "\" configured
+            candidate := configured ~= "i)^[a-z]:\\$" ? configured : RTrim(configured, "\")
             if DirExist(candidate)
                 destination := candidate
         }
@@ -3299,7 +3299,9 @@ class ArchivePreview
                 return cached
         }
         listing := this.ReadPreviewListing(this.path, password, excludes, detectCodePage)
-        if ini.previewCache && hash != "" && listing.readable && !listing.locked && !listing.incomplete
+        ; 加密/需要密码的包不缓存明文目录，避免二次打开绕过密码阶段。
+        if ini.previewCache && hash != "" && password = "" && listing.readable && !listing.locked
+            && !listing.incomplete && !listing.encrypted
             this.WriteCache(listing, excludes, hash)
         return listing
     }
@@ -3492,10 +3494,12 @@ class ArchivePreview
     IsZipTailExcluded(name, excludes)
     {
         pos := 1
-        while RegExMatch(excludes, "-x!(\S+)", &m, pos)
+        ; 规则可能由 QuoteArg 包成 "-x!*my file*"，按引号整体解析，不能再按空白截断。
+        while RegExMatch(excludes, 'i)(?:"-x!([^"]*)"|-x!(\S+))', &m, pos)
         {
             pos := m.Pos + StrLen(m[0])
-            if this.WildcardMatch(name, m[1])
+            pattern := m[1] != "" ? m[1] : m[2]
+            if pattern != "" && this.WildcardMatch(name, pattern)
                 return true
         }
         return false
@@ -3680,6 +3684,9 @@ class ArchivePreview
     {
         if !ini.previewCache || this.fileHash = ""
             return false
+        ; 加密/使用过密码的预览不能直接命中缓存跳过密码阶段。
+        if this.encrypted || this.password != "" || this.recentPasswords.Length || this.archivePasswords.Count
+            return false
         if viewMode = 0
             viewMode := this.viewMode
         if viewMode != 1 && viewMode != 2
@@ -3713,8 +3720,13 @@ class ArchivePreview
         try lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
         catch
             return ""
-        if lines.Length < 11 || lines[1] != "t1"
+        if lines.Length < 11 || lines[1] != "t2"
+        {
+            ; 旧格式 t1 没有记录加密状态，可能含已解锁加密包的明文文件名；丢弃。
+            if lines.Length >= 1 && lines[1] = "t1"
+                try FileDelete(file)
             return ""
+        }
         header := Map()
         dataStart := 0
         i := 1
@@ -3732,6 +3744,11 @@ class ArchivePreview
         }
         if !dataStart || header.Get("probe", "") != "1"
             return ""
+        if header.Get("encrypted", "") = "1"
+        {
+            try FileDelete(file)
+            return ""
+        }
         if StrLower(CacheDecode(header.Get("path", ""))) != StrLower(this.path)
             return ""
         if header.Get("hash", "") != this.fileHash
@@ -3810,6 +3827,9 @@ class ArchivePreview
             return false
         if this.viewMode != 1 && this.viewMode != 2
             return false
+        ; 主包或内层使用过密码的预览结构不写明文缓存。
+        if this.encrypted || this.password != "" || this.recentPasswords.Length || this.archivePasswords.Count
+            return false
         ; 密码未解开、临时盘不足这类暂时性结果不写缓存，下次打开仍应重新尝试。
         if this.historyEvidenceUsed || this.probePasswordBlocked || this.probeEmbeddedPasswordSkipped
             || this.probeDiskSkipped
@@ -3833,9 +3853,9 @@ class ArchivePreview
         if !file
             return false
         nl := Chr(10)
-        out := "t1" nl "probe=1" nl "path=" CacheEncode(this.path) nl "hash=" this.fileHash
+        out := "t2" nl "probe=1" nl "path=" CacheEncode(this.path) nl "hash=" this.fileHash
             . nl "rules=" this.zip.PreviewRulesKey() nl "embeddedAuto=" this.embeddedAuto
-            . nl "view=" this.viewMode nl "time=" time nl "state=" state nl "text=" CacheEncode(text)
+            . nl "view=" this.viewMode nl "encrypted=0" nl "time=" time nl "state=" state nl "text=" CacheEncode(text)
             . nl "nodes" nl
         for line in lines
             out .= line nl
@@ -3954,6 +3974,12 @@ class ArchivePreview
         encrypted := SubStr(lines[7], 11) = "1"
         if StrLower(source) != StrLower(this.path) || cachedHash != hash
             return ""
+        if encrypted
+        {
+            ; 旧版本可能把已解锁的加密包目录以明文写入缓存；读到就清理并忽略。
+            try FileDelete(file)
+            return ""
+        }
         listing := { root: this.NewFolder(""), encrypted: encrypted, locked: false, incomplete: false, readable: true, entries: [] }
         for i, line in lines
         {
@@ -3983,6 +4009,7 @@ class ArchivePreview
     WriteCache(listing, keyExtra, hash)
     {
         if !ini.previewCache || hash = "" || !listing.HasOwnProp("entries") || !listing.entries.Length
+            || listing.encrypted
             return
         file := PreviewCacheFile(this.path, keyExtra, hash)
         if !file

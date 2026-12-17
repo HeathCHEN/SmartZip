@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.14.0
 ;@Ahk2Exe-SetProductVersion 4.12.14
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 86
-MainVersion := "4.12.14-candidate40"
+buildVersion := 87
+MainVersion := "4.12.14-candidate41"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/18 00:30:00"
+buileTime := "2026/12/18 01:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -98,6 +98,7 @@ class SmartZip
     pausedTasks := Map()
     vaultProtected := false
     vaultCredential := 0
+    vaultLockedIssue := false
     cmdExitCode := -1
     checkGui := ""
     checkResults := []
@@ -496,11 +497,21 @@ class SmartZip
                         throw ValueError("--volume 需要类似 100m、1g 的大小（可用 b/k/m/g 结尾）。")
             }
             options.values[key] := value
-            options.args.Push("--" key "=" value)
+            ; 压缩密码不能进入通用参数存档/任务重试参数，改由任务密码记录机制保存与脱敏。
+            if key != "password"
+                options.args.Push("--" key "=" value)
         }
         for arg in args
             if arg ~= "^--[a-z-]+=" && !FileExist(arg)
                 throw ValueError("选项应写在文件路径之前：" arg)
+    }
+
+    ; worker / --result / 子进程报告 / --notify=off 都属于无人值守静默模式：
+    ; 不弹窗、不显示独立进度窗，只写日志与结果 JSON。
+    SilentMode()
+    {
+        return this.worker || this.commandReportPath || this.childReportPath
+            || this.commandOptions.values.Get("notify", "") = "off"
     }
 
     ValidOutputName(name)
@@ -555,6 +566,7 @@ class SmartZip
         this.commandTasks := []
         this.extractSucceeded := false
         this.emptyExtraction := false
+        this.vaultLockedIssue := false
         reportsResult := this.commandReportPath || this.childReportPath
         notify := this.commandOptions.values.Get("notify", reportsResult ? "off" : "")
 
@@ -603,7 +615,7 @@ class SmartZip
             commandExit := 1
         if this.to = "t" && !reportsResult && (this.failures.Length || this.wasCancelled)
             commandExit := 1
-        if executionError && !this.worker && notify != "off"
+        if executionError && !this.SilentMode()
             MsgBox("处理任务时发生异常：`n`n" executionError, app " - 任务失败", "IconX")
 
         ;结果已经写回磁盘，主动让资源管理器刷新目标文件夹，免得用户还要手动 F5
@@ -616,11 +628,11 @@ class SmartZip
         }
 
         ;检查压缩包结束后单独汇总，完整/缺失分卷/损坏分别列出
-        if !this.worker && this.to = "t" && !executionError && notify != "off" && !this.wasCancelled
+        if this.to = "t" && !executionError && !this.SilentMode() && !this.wasCancelled
             this.ShowCheckNotify()
 
         ;解压结束后统一给一个结果通知，包含最终走到哪一步
-        if !this.worker && this.to = "x" && !this.multiSpawned && !executionError && notify != "off"
+        if this.to = "x" && !this.multiSpawned && !executionError && !this.SilentMode()
         {
             if this.resultNotify
                 this.ShowResultNotify()
@@ -632,7 +644,7 @@ class SmartZip
 
         ;按设置打开产物所在的文件夹：
         ;复制成功时打开复制去向，否则打开解压去向
-        if !this.worker && this.to = "x" && this.openFolderAfter && this.successCount > 0
+        if !this.SilentMode() && this.to = "x" && this.openFolderAfter && this.successCount > 0
         {
             openDir := this.extractedFolder ? this.extractedFolder : this.defaultDir
             if this.copyTo && this.copyToDir && this.copiedTo.Count && !this.copyFailed && !this.copyWasCancelled && !this.copyWasSkipped
@@ -667,7 +679,7 @@ class SmartZip
                 this.dynamicPassArr := [], this.passwordMap := Map(), this.loadedPasswordValues := Map()
         }
 
-        if this.cmdHide && !this.guiShow && !this.worker && !this.multiSpawned && notify != "off"
+        if this.cmdHide && !this.guiShow && !this.multiSpawned && !this.SilentMode()
         {
             ToolTip("处理完成")
             Sleep(2000)
@@ -732,7 +744,7 @@ class SmartZip
             . "`n临时盘剩余空间: " this.SizeText(freeTemp * 1024 * 1024)
         if conflicts
             msg .= "`n`n另有 " conflicts " 个同名项，继续时会自动编号。"
-        if this.worker || this.commandReportPath || this.childReportPath || !this.resultNotify
+        if this.SilentMode() || !this.resultNotify
         {
             this.AddFailure(path, "磁盘空间不足：" msg)
             return false
@@ -853,8 +865,7 @@ class SmartZip
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
             ; 大文件在识别/预检/扫描阶段先给一个可见状态，避免几十秒看起来像没启动。
             ; 只给 GUI 单文件入口显示，命令行/后台任务和小文件保持安静。
-            prepShown := !loopPath && !this.worker && !this.muilt && !this.cmdHide && !this.guiShow
-                && !(this.commandReportPath || this.childReportPath || this.commandOptions.values.Get("notify", "") = "off")
+            prepShown := !loopPath && !this.muilt && !this.cmdHide && !this.guiShow && !this.SilentMode()
                 && !hideBool && this.to = "x" && this.currentSize >= 64 * 1024 * 1024
             if prepShown
                 this.ShowPrepStatus("正在识别压缩包…")
@@ -1300,15 +1311,17 @@ class SmartZip
                     this.AddStep("密码匹配: 7-Zip")
                 }
                 else if probe.reason
-                    this.SetFail(this.externalVaultIssue
-                        ? "外部密码库读取失败；" probe.reason
+                    this.SetFail(this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                        : this.externalVaultIssue ? "外部密码库读取失败；" probe.reason
                         : probe.reason)
                 break
             }
 
             if this.error && !this.failReason
             {
-                if this.externalVaultIssue
+                if this.vaultLockedIssue
+                    this.failReason := "密码库已锁定，无可用密码"
+                else if this.externalVaultIssue
                     this.failReason := "压缩包已加密，但外部密码库读取失败，密码库候选没有参与尝试"
                 else
                     this.failReason := (this.needPass = 2) ? "压缩包已加密，但没有可用密码" : "密码错误或压缩包已损坏"
@@ -1337,13 +1350,12 @@ class SmartZip
             } else
             {
                 ;命令行/后台任务不能弹 7zG 的密码输入框，否则会无限等待。
-                silentMode := this.worker || this.commandReportPath || this.childReportPath
-                    || this.commandOptions.values.Get("notify", "") = "off"
+                silentMode := this.SilentMode()
                 if silentMode
                 {
                     if !this.failReason
-                        this.failReason := this.externalVaultIssue
-                            ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
+                        this.failReason := this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                            : this.externalVaultIssue ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
                             : "压缩包已加密，密码库中没有可用密码"
                     return
                 }
@@ -1743,7 +1755,7 @@ class SmartZip
                 result.reason := "压缩包不完整，文件可能还没下载完或已被截断"
         }
         else if info.encrypted
-            result.reason := "压缩包已加密，密码库中没有可用密码"
+            result.reason := this.vaultLockedIssue ? "密码库已锁定，无可用密码" : "压缩包已加密，密码库中没有可用密码"
         else if info.corrupt
             result.reason := info.detail ? ("压缩包数据损坏（CRC 校验失败）：" info.detail) : "压缩包数据损坏（CRC 校验失败）"
         else if info.invalid
@@ -1858,7 +1870,7 @@ class SmartZip
     CheckProgressShow(totalBytes, totalFiles)
     {
         this.checkGui := ""
-        if this.childReportPath || this.commandReportPath || totalBytes < 10485760
+        if this.SilentMode() || totalBytes < 10485760
             return
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在检查压缩包")
         g.SetFont("s10")
@@ -2284,7 +2296,10 @@ class SmartZip
         this.outputLayout := values.Get("layout", this.extractToSameNameFolder ? "archive-name" : "smart")
         this.outputFolderName := values.Get("folder-name", "")
 
-        targetDir := values.Get("output", ini.targetDir)
+        if values.Has("output")
+            targetDir := values["output"]
+        else
+            targetDir := RelativePath(ini.targetDir)
         if values.Has("output") && targetDir = "source"
             targetDir := this.defaultDir
         if targetDir
@@ -2303,6 +2318,7 @@ class SmartZip
         ; 外部密码库诊断：每个任务只提示一次，避免每个文件/回退引擎重复刷屏。
         this.externalVaultNoted := false
         this.externalVaultIssue := false
+        this.vaultLockedIssue := false
 
         this.excludeArgs := this.ExcludeArguments(useRules, options.excludes)
 
@@ -2344,6 +2360,7 @@ class SmartZip
         this.passwordCountsDirty := false
         this.externalVaultNoted := false
         this.externalVaultIssue := false
+        this.vaultLockedIssue := false
         this.vaultPrompted := false
         if !this.vaultProtected
             this.LoadTaskPasswords(ReadPasswordSection(ini.path))
@@ -2398,8 +2415,7 @@ class SmartZip
         {
             try this.settingsPanel.Send("notice", msg)
         }
-        else if (!this.worker && !this.commandReportPath && !this.childReportPath
-            && this.commandOptions.values.Get("notify", "") != "off")
+        else if !this.SilentMode()
         {
             ToolTip(msg)
             SetTimer(() => ToolTip(), -4000)
@@ -2426,17 +2442,52 @@ class SmartZip
         try vault := PasswordVault.Read()
         catch as err
         {
+            if this.SilentMode()
+            {
+                this.vaultLockedIssue := true
+                this.AddStep("密码库已锁定，无可用密码")
+                return
+            }
             MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
             return
         }
         if !vault
             return
 
-        try info := PasswordVault.WithSessionUnlock(vault, () => this.UnlockTaskPasswordLibrary(vault))
-        catch as err
+        info := 0
+        if this.SilentMode()
         {
-            MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
-            return
+            ; 静默模式不能弹解锁窗口：只复用本次 Windows 登录期间已记住的解锁凭据，
+            ; 没有解锁就跳过密码库并在结果中明确说明“密码库已锁定”。
+            credential := PasswordVault.Remembered(vault)
+            if credential
+            {
+                try
+                {
+                    info := ParsePasswordLibrary(PasswordVault.Open(vault, credential))
+                    this.vaultCredential := credential
+                }
+                catch
+                {
+                    this.vaultCredential := 0
+                    info := 0
+                }
+            }
+            if !info
+            {
+                this.vaultLockedIssue := true
+                this.AddStep("密码库已锁定，无可用密码")
+                return
+            }
+        }
+        else
+        {
+            try info := PasswordVault.WithSessionUnlock(vault, () => this.UnlockTaskPasswordLibrary(vault))
+            catch as err
+            {
+                MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
+                return
+            }
         }
         if !info
             return
@@ -2551,11 +2602,11 @@ class SmartZip
                 ; 命中密码库里的密码时使用次数会变，即使顺序没变也要写回。
                 countsDirty := true
             }
-            else if this.password[3] != pass
+            else if this.autoAddPass && this.password[3] != pass
             {
                 this.dynamicPassArr.Push([pass, 1]), this.passwordMap[pass] := this.dynamicPassArr.Length
-                add := this.autoAddPass
-                countsDirty := add
+                add := true
+                countsDirty := true
             }
         }
         if countsDirty
@@ -2733,6 +2784,9 @@ class SmartZip
             value := entry[1]
             ; A password removed by a settings window during extraction stays removed.
             if !PasswordIsSane(value) || (this.loadedPasswordValues.Has(value) && !current.Has(value))
+                continue
+            ; 关闭「自动保存解压成功的密码」时不把非密码库条目写回/新增进库。
+            if !this.autoAddPass && !current.Has(value)
                 continue
             values.Push(value)
             counts.Push(Max(entry[2], current.Get(value, 0)))
@@ -3002,7 +3056,7 @@ class SmartZip
     ; 试密码时的小进度窗：让用户看到正在试第几个
     PassGuiShow(engine, total)
     {
-        if this.worker || total < 2
+        if this.SilentMode() || total < 2
             return
         this.PassGuiClose()
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在试密码")
@@ -3972,16 +4026,20 @@ class SmartZip
 
         try DirCreate(tmpDir)
 
-        pg := Gui("+AlwaysOnTop", "SmartZip - bsdtar")
-        pg.SetFont("s10")
-        eng := pg.AddText(PopupStyle.TextOptions("w460"), "解压引擎：bsdtar / libarchive（" this.bsdtarExe "）")
-        txt := pg.AddText(PopupStyle.TextOptions("w460"), "正在准备测试密码...")
-        bar := pg.AddProgress("w460 h20 Range0-100")
-        btn := pg.AddButton("w100", "取消")
+        pg := "", txt := "", bar := ""
         cancelled := false
-        btn.OnEvent("Click", (*) => cancelled := true)
-        PopupStyle.Apply(pg)
-        pg.Show("w500 h160")
+        if !this.SilentMode()
+        {
+            pg := Gui("+AlwaysOnTop", "SmartZip - bsdtar")
+            pg.SetFont("s10")
+            eng := pg.AddText(PopupStyle.TextOptions("w460"), "解压引擎：bsdtar / libarchive（" this.bsdtarExe "）")
+            txt := pg.AddText(PopupStyle.TextOptions("w460"), "正在准备测试密码...")
+            bar := pg.AddProgress("w460 h20 Range0-100")
+            btn := pg.AddButton("w100", "取消")
+            btn.OnEvent("Click", (*) => cancelled := true)
+            PopupStyle.Apply(pg)
+            pg.Show("w500 h160")
+        }
 
         found := ""
         foundIdx := 0
@@ -3989,9 +4047,12 @@ class SmartZip
         {
             if cancelled
                 break
-            txt.Value := "正在试第 " idx " / " pwds.Length " 个密码（引擎：bsdtar）"
-            bar.Value := Round((idx - 1) / pwds.Length * 100)
-            Sleep(30)
+            if pg
+            {
+                txt.Value := "正在试第 " idx " / " pwds.Length " 个密码（引擎：bsdtar）"
+                bar.Value := Round((idx - 1) / pwds.Length * 100)
+                Sleep(30)
+            }
             ; 条目名/密码不经过 cmd.exe，避免引号和 & 被解释成命令。
             cmd := QuoteArg(this.bsdtarExe) " --passphrase " QuoteArg(pwd) " -xOf " QuoteArg(path) " " QuoteArg(first)
             code := this.RunQuiet(cmd)
@@ -4005,23 +4066,30 @@ class SmartZip
 
         if found && !cancelled
         {
-            txt.Value := "已命中第 " foundIdx " / " pwds.Length " 个密码（引擎：bsdtar）"
+            if pg
+            {
+                txt.Value := "已命中第 " foundIdx " / " pwds.Length " 个密码（引擎：bsdtar）"
+                bar.Value := 100
+                Sleep(200)
+            }
             this.AddStep("密码匹配: 第 " foundIdx " / " pwds.Length " 个（bsdtar）")
-            bar.Value := 100
-            Sleep(200)
         }
 
         if !found || cancelled
         {
             this.AddStep("ERROR: bsdtar 未识别密码")
-            PopupStyle.Forget(pg)
-            try pg.Destroy()
+            if pg
+            {
+                PopupStyle.Forget(pg)
+                try pg.Destroy()
+            }
             if !this.failReason
                 this.failReason := "bsdtar 无法识别密码"
             return false
         }
 
-        txt.Value := "正在用 bsdtar 解压...（引擎：bsdtar / libarchive）"
+        if pg
+            txt.Value := "正在用 bsdtar 解压...（引擎：bsdtar / libarchive）"
         this.AddStep("bsdtar: 解压 -> " tmpDir)
         pid := 0
         try
@@ -4032,8 +4100,11 @@ class SmartZip
             this.AssignPidToKillJob(pid)
         if !pid
         {
-            PopupStyle.Forget(pg)
-            try pg.Destroy()
+            if pg
+            {
+                PopupStyle.Forget(pg)
+                try pg.Destroy()
+            }
             return false
         }
 
@@ -4044,15 +4115,21 @@ class SmartZip
                 try ProcessClose(pid)
                 break
             }
-            size := this.DirSize(tmpDir)
-            pct := total ? Min(99, Round(size / total * 100)) : 0
-            bar.Value := pct
+            if pg
+            {
+                size := this.DirSize(tmpDir)
+                pct := total ? Min(99, Round(size / total * 100)) : 0
+                bar.Value := pct
+            }
             Sleep(200)
         }
         if !cancelled
             try ProcessWaitClose(pid, 1800)
-        PopupStyle.Forget(pg)
-        try pg.Destroy()
+        if pg
+        {
+            PopupStyle.Forget(pg)
+            try pg.Destroy()
+        }
 
         ;双保险：即使 bsdtar 版本没有在列表里暴露链接，也不接受解压出的 reparse point。
         if !cancelled && DirExist(tmpDir)
@@ -4143,8 +4220,11 @@ class SmartZip
             if applied && !this.HasMojibake()
             {
                 this.AddStep("自动还原乱码文件名: " applied " 项")
-                ToolTip("检测到文件名乱码，已自动还原 " applied " 项")
-                SetTimer(() => ToolTip(), -5000)
+                if !this.SilentMode()
+                {
+                    ToolTip("检测到文件名乱码，已自动还原 " applied " 项")
+                    SetTimer(() => ToolTip(), -5000)
+                }
                 return false
             }
         }
@@ -4163,15 +4243,18 @@ class SmartZip
             target := A_WorkingDir
 
         try
-            Run('"' this.mojibakeExe '" "' target '"', A_WorkingDir)
+            Run('"' this.mojibakeExe '" "' target '"', A_WorkingDir, this.SilentMode() ? "Hide" : "")
         catch as err
         {
             this.AddFailure("", "调用日文乱码处理软件失败：" err.Message)
             return true
         }
 
-        ToolTip("检测到解压结果文件名可能乱码，已调用日文乱码处理软件；本次自动复制已跳过")
-        SetTimer(() => ToolTip(), -5000)
+        if !this.SilentMode()
+        {
+            ToolTip("检测到解压结果文件名可能乱码，已调用日文乱码处理软件；本次自动复制已跳过")
+            SetTimer(() => ToolTip(), -5000)
+        }
         return true
     }
 
@@ -4318,7 +4401,7 @@ class SmartZip
     ConfirmMojibake(plan)
     {
         ; 命令行/后台调用时不再弹窗，直接按推算结果重命名
-        if this.commandReportPath || this.childReportPath
+        if this.SilentMode()
             return true
 
         msg := "检测到解压结果中有疑似乱码的文件名，可以按下面的结果重命名：`n`n"
@@ -4972,28 +5055,37 @@ class SmartZip
         {
             if this.archiveCopyDecision = ""
             {
-                msg := "解压结果看起来仍然是压缩包：`n`n"
-                n := 0
-                for a in archiveLike
+                if this.SilentMode()
                 {
-                    n++
-                    if n > 5
-                    {
-                        msg .= "……另有 " (archiveLike.Length - 5) " 个`n"
-                        break
-                    }
-                    msg .= "  " a "`n"
-                }
-                msg .= "`n可能还有内容没有解压。是否仍要复制到：`n" destRoot "`n`n选择“否”将跳过这些结果（其他已经解好的结果仍会复制）。"
-                if MsgBox(msg, app " - 复制确认", "Icon! YN Default2") = "No"
-                {
+                    ; 静默/自动化/下载监视不能停在模态确认框：按“不复制压缩包”处理并记录原因。
                     this.archiveCopyDecision := "no"
-                    this.AddStep("复制确认: 结果仍以压缩包为主，用户选择不复制")
+                    this.AddStep("复制确认: 静默模式，结果仍以压缩包为主，已跳过复制")
                 }
                 else
                 {
-                    this.archiveCopyDecision := "yes"
-                    this.AddStep("复制确认: 结果仍以压缩包为主，用户选择继续复制")
+                    msg := "解压结果看起来仍然是压缩包：`n`n"
+                    n := 0
+                    for a in archiveLike
+                    {
+                        n++
+                        if n > 5
+                        {
+                            msg .= "……另有 " (archiveLike.Length - 5) " 个`n"
+                            break
+                        }
+                        msg .= "  " a "`n"
+                    }
+                    msg .= "`n可能还有内容没有解压。是否仍要复制到：`n" destRoot "`n`n选择“否”将跳过这些结果（其他已经解好的结果仍会复制）。"
+                    if MsgBox(msg, app " - 复制确认", "Icon! YN Default2") = "No"
+                    {
+                        this.archiveCopyDecision := "no"
+                        this.AddStep("复制确认: 结果仍以压缩包为主，用户选择不复制")
+                    }
+                    else
+                    {
+                        this.archiveCopyDecision := "yes"
+                        this.AddStep("复制确认: 结果仍以压缩包为主，用户选择继续复制")
+                    }
                 }
             }
             if this.archiveCopyDecision = "no"
@@ -5166,18 +5258,24 @@ class SmartZip
                 this.AddStep("复制已取消: 已复制 " stat.files " / " totalFiles " 个文件（" this.SizeText(stat.bytes) "）")
                 if this.copyCancelCleanup
                 {
-                    try
-                        ui.cur.Value := "正在清理已复制到目的地的文件…"
-                    try
-                        ui.bar.Value := 0
+                    if IsObject(ui)
+                    {
+                        try
+                            ui.cur.Value := "正在清理已复制到目的地的文件…"
+                        try
+                            ui.bar.Value := 0
+                    }
                     this.CleanupCopiedDests(startedDests, destRootCreated ? destRoot : "", ui)
                 }
             }
         }
         finally
         {
-            PopupStyle.Forget(ui.gui)
-            try ui.gui.Destroy()
+            if IsObject(ui)
+            {
+                PopupStyle.Forget(ui.gui)
+                try ui.gui.Destroy()
+            }
         }
 
         elapsed := Round((A_TickCount - startTick) / 1000, 1)
@@ -5399,6 +5497,8 @@ class SmartZip
 
     CopyGuiShow(dest, totalFiles, totalBytes)
     {
+        if this.SilentMode()
+            return 0
         g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 正在复制")
         g.SetFont("s10")
         g.AddText(PopupStyle.TextOptions("w460"), "复制到：" dest)
@@ -5640,7 +5740,7 @@ class SmartZip
     ; 绝不按卷逐个弹。命令行/后台任务不弹窗，问题会写进任务步骤。
     ShowVolumeNotices(notices)
     {
-        if !notices.Length || this.commandReportPath || this.childReportPath
+        if !notices.Length || this.SilentMode()
             return
         text := ""
         for item in notices
@@ -5795,7 +5895,10 @@ class SmartZip
         }
         catch as err
         {
-            MsgBox("无法创建临时文件夹：`n`n" resultDir "`n`n" err.Message, app " - 智能解压", "IconX")
+            if !this.SilentMode()
+                MsgBox("无法创建临时文件夹：`n`n" resultDir "`n`n" err.Message, app " - 智能解压", "IconX")
+            else
+                this.AddFailure("", "无法创建临时文件夹：" err.Message)
             return
         }
 
@@ -5874,7 +5977,8 @@ class SmartZip
                 }
             }
 
-            ToolTip("智能解压（并行 " maxParallel "）：完成 " completed "/" jobs.Length "`n按 Esc 取消")
+            if !this.SilentMode()
+                ToolTip("智能解压（并行 " maxParallel "）：完成 " completed "/" jobs.Length "`n按 Esc 取消")
 
             if GetKeyState("Escape", "P")
             {
@@ -5895,7 +5999,7 @@ class SmartZip
                 DirDelete(resultDir, 1)
             if this.resultNotify
                 this.wasCancelled := true
-            else
+            else if !this.SilentMode()
                 MsgBox("已取消智能解压", app " - 智能解压", "Icon!")
             return
         }
@@ -6079,6 +6183,46 @@ class SmartZip
         if !InStr("|zip|7z|tar|", "|" format "|")
             throw ValueError("--format 支持 zip、7z 或 tar。")
         args := this.CompressionArguments(format, values)
+        ; 开启密码库保护时，先把本任务使用的 CLI/设置密码纳入任务密码记录：
+        ; 交互模式可解锁密码库后 sealed 保存；静默模式只复用已记住凭据，绝不弹窗。
+        if this.vaultProtected && values.Get("password", ini.compressPassword || "") != ""
+        {
+            if this.SilentMode()
+            {
+                ; 静默模式只复用已记住凭据来 sealed 保存任务密码，不能弹解锁窗口。
+                vault := 0
+                try vault := PasswordVault.Read()
+                catch
+                    vault := 0
+                if vault
+                {
+                    credential := PasswordVault.Remembered(vault)
+                    if credential
+                    {
+                        try
+                        {
+                            PasswordVault.Open(vault, credential)
+                            this.vaultCredential := credential
+                        }
+                        catch
+                            this.vaultCredential := 0
+                    }
+                }
+            }
+            else
+            {
+                vault := 0
+                try vault := PasswordVault.Read()
+                catch as err
+                    MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
+                if IsObject(vault) && vault
+                {
+                    try PasswordVault.WithSessionUnlock(vault, () => this.UnlockTaskPasswordLibrary(vault))
+                    catch as err
+                        MsgBox(err.Message, "SmartZip - 密码库", "Icon!")
+                }
+            }
+        }
         ext := "." format
 
         if count = this.arr.Length	;全是文件夹,单独添加
@@ -6136,6 +6280,8 @@ class SmartZip
         password := values.Get("password", ini.compressPassword || "")
         if format = "tar" && password != ""
             throw ValueError("tar 格式不支持密码，请改用 zip 或 7z。")
+        if password != ""
+            this.taskPassword := password
 
         args := " -t" format
         level := values.Get("level", ini.compressLevel)
@@ -6488,8 +6634,7 @@ class SmartZip
         this.cmdHide := false
         ; 静默模式没有地方处理 7zG 的弹窗/密码框，统一改用 7z.exe 控制台版，
         ; 避免 CLI/后台任务卡在 GUI 交互上。
-        silent := this.worker || this.commandReportPath || this.childReportPath
-            || this.commandOptions.values.Get("notify", "") = "off"
+        silent := this.SilentMode()
         use7z := is7z || silent
         if !use7z
             SetTimer(WinGetPID, 10)
@@ -6715,9 +6860,9 @@ class SmartZip
             ini.ReadLoop("excludeName", excludeName)
         }
         for pattern in excludeExt
-            args .= ' -x!*.' pattern
+            args .= " " QuoteArg("-x!*." pattern)
         for pattern in excludeName
-            args .= ' -x!*' pattern '*'
+            args .= " " QuoteArg("-x!*" pattern "*")
         for exclude in extra
             args .= " " exclude
         return args ? args " -r" : ""
@@ -7403,6 +7548,9 @@ class SmartZip
     {
         if !ini.previewCache || entry.action != "x" || (entry.result != "成功" && entry.result != "部分成功")
             return
+        ; 使用过密码的任务结果同样不写明文预览缓存。
+        if entry.HasProp("passwordUsed") && entry.passwordUsed
+            return
         if entry.sources.Length > 1 || !entry.outputs.Length
             return
         source := entry.sources.Length ? entry.sources[1] : entry.file
@@ -8052,7 +8200,8 @@ class SmartZip
         else if entry.passwordUsed
             s .= "`n密码: ***"
         for option in entry.options
-            s .= "`n参数: " option
+            if !(option ~= "i)^--password=")
+                s .= "`n参数: " option
         for path in entry.sources.Length ? entry.sources : [entry.file]
             s .= "`n输入: " path
         for path in entry.outputs
@@ -8292,7 +8441,8 @@ class SmartZip
             if entry.passwordMode
                 text .= "  密码模式: " entry.passwordMode "`n"
             for option in entry.options
-                text .= "  参数: " option "`n"
+                if !(option ~= "i)^--password=")
+                    text .= "  参数: " option "`n"
             for path in entry.sources
                 text .= "  输入: " path "`n"
             for path in entry.outputs
@@ -8361,7 +8511,11 @@ class SmartZip
                     entry.stages.Push({ id: Integer(field[1]), parent: Integer(field[2]), startMs: Integer(field[3]),
                         durMs: Integer(field[4]), status: field[5], kind: field[6], name: field[7] })
                 else if entry.id && RegExMatch(line, '^  参数: (--[a-z-]+=[^"\x00-\x1F]+)$', &field)
-                    entry.options.Push(field[1])
+                {
+                    ; 旧记录里的压缩密码参数不再进入详情/重试，避免明文回放。
+                    if !(field[1] ~= "i)^--password=")
+                        entry.options.Push(field[1])
+                }
                 else if entry.id && RegExMatch(line, "^  (输入|产物): (.*)$", &field) && this.IsTaskPath(field[2])
                     (field[1] = "输入" ? entry.sources : entry.outputs).Push(field[2])
                 else if entry.id && RegExMatch(line, "^  密码使用: 1$")
@@ -8891,7 +9045,32 @@ TrimPathText(str)
     return Trim(str, PathWhitespaceChars())
 }
 
-RelativePath(str) => ExpandEnvVariables(StrReplace(TrimPathText(str), "%SmartZipDir%", A_ScriptDir))
+; 统一路径解析规则（与设置窗口 SettingsPathCheck 一致）：展开 %SmartZipDir% 和环境变量后，
+; 相对路径一律按程序所在目录（A_ScriptDir）解析，而不是按当前工作目录/压缩包所在目录解析。
+RelativePath(str)
+{
+    str := TrimPathText(str)
+    if !str
+        return ""
+    str := ExpandEnvVariables(StrReplace(str, "%SmartZipDir%", A_ScriptDir))
+    if !str
+        return ""
+    if SubStr(str, 1, 2) = "\\" || SubStr(str, 1, 2) = "//"
+        return str
+    if !(RegExMatch(str, "^[a-zA-Z]:") || SubStr(str, 1, 1) = "\" || SubStr(str, 1, 1) = "/")
+        str := RTrim(A_ScriptDir, "\") "\" str
+    return GetFullPathText(str)
+}
+
+GetFullPathText(path)
+{
+    size := 32768
+    buf := Buffer(size * 2, 0)
+    len := DllCall("GetFullPathNameW", "WStr", path, "UInt", size, "Ptr", buf, "Ptr", 0, "UInt")
+    if !len || len >= size
+        return path
+    return StrGet(buf, len, "UTF-16")
+}
 
 ; Windows 命令行参数转义：加引号，并转义参数内部的引号和结尾反斜杠。
 QuoteArg(value)
@@ -8914,6 +9093,7 @@ BuiltinArchiveExtensions()
 RedactSecrets(text)
 {
     text := RegExReplace(text, 'i)(?:^|\h)-p(?:"[^"\r\n]*"|[^\s"]*)', " -p***")
+    text := RegExReplace(text, 'i)--password=(?:"[^"\r\n]*"|[^\s"]*)', "--password=***")
     text := RegExReplace(text, 'im)^(\s*匹配:\s*).*$', "$1***")
     return text
 }
@@ -9267,10 +9447,14 @@ PasswordIsSane(p)
 
 ; 分类通过同一份 INI 中的密码编号关联，读取后按密码值关联，便于重新排序。
 ; 外部密码库可能在网络盘上，调用方已经读过文本时可以直接传入，避免再读一遍文件。
-ReadPasswordSection(path, credential := 0, text := unset)
+ReadPasswordSection(path, credential := 0, text := unset, snapshot := unset)
 {
     if PasswordVault.IsExternal()
-        return ReadExternalPasswordLibrary(credential, text?)
+    {
+        if IsSet(snapshot)
+            return ReadExternalPasswordLibrary(credential, snapshot.text, snapshot.status, snapshot.attempts)
+        return ReadExternalPasswordLibrary(credential, IsSet(text) ? text : unset)
+    }
     return ParsePasswordLibrary(IsSet(text) ? text : ReadTextFileAuto(path), credential)
 }
 
@@ -9389,9 +9573,8 @@ ReadExternalPasswordMetadata()
     return res
 }
 
-ReadExternalPasswordLibrary(credential := 0, text := unset)
+ReadExternalPasswordLibrary(credential := 0, text := unset, probeStatus := unset, probeAttempts := unset)
 {
-    static cacheInfo := 0, cachePath := "", cacheAt := 0, cacheAge := 0
     path := PasswordVault.ExternalPath()
     if !path
     {
@@ -9399,15 +9582,13 @@ ReadExternalPasswordLibrary(credential := 0, text := unset)
         info.status := "not-configured", info.attempts := 0
         return info
     }
-    ; 明文外部库通常很小；短缓存避免同一次任务里反复探测网络路径，又不会错过
-    ; 其他软件刚追加的密码（读取成功 1 秒内复用，失败 3 秒内复用）。
-    if !IsSet(text) && cacheInfo && cachePath = path && (A_TickCount - cacheAt) < cacheAge
-        return cacheInfo
     probe := { status: "ok", text: "", attempts: 0 }
-    if IsSet(text)
+    if IsSet(probeStatus)
+        probe := { status: probeStatus, text: IsSet(text) ? text : "", attempts: IsSet(probeAttempts) ? probeAttempts : 0 }
+    else if IsSet(text)
         probe.text := text
     else
-        probe := PasswordVault.ExternalProbe(path)
+        probe := PasswordVault.SourceSnapshot()
     if probe.status = "ok"
     {
         ; 兼容把完整 SmartZip 密码库或加密块直接放到外部位置。
@@ -9434,11 +9615,6 @@ ReadExternalPasswordLibrary(credential := 0, text := unset)
     }
     info.status := probe.status
     info.attempts := probe.attempts
-    if !IsSet(text)
-    {
-        cacheInfo := info, cachePath := path, cacheAt := A_TickCount
-        cacheAge := probe.status = "ok" ? 1000 : 3000
-    }
     return info
 }
 
@@ -9800,6 +9976,8 @@ ReplaceTextFile(path, contents, encoding := "UTF-8")
         ; 目标文件可能正被另一个实例/设置窗口读取，替换与读共用同一把配置文件锁；
         ; 锁内再短重试，兜住外部程序（杀软/同步盘）的瞬时占用。
         WithConfigFileLock(path, () => MoveFileWithRetry(tmp, path))
+        ; 密码库/配置文件写入后清掉来源探测缓存，避免同一次运行读到旧密码库内容。
+        PasswordVault.InvalidateSnapshot()
     }
     finally
         if FileExist(tmp)
@@ -10645,13 +10823,20 @@ class WatchService
         TrayTip("正在扫描监视文件夹…", "SmartZip 下载监视", 1)
     }
 
+    static WatchSettingsSignature()
+    {
+        return WatchInterval() "|" ini.watchDir "|" ini.watchAuto "|" ini.watchRecursive
+            . "|" ini.watchStable "|" ini.watchEnabled
+    }
+
     static WaitNext()
     {
         interval := Max(3, WatchInterval()) * 1000
+        sig := this.WatchSettingsSignature()
         waited := 0
         while waited < interval
         {
-            if this.scanRequested || this.stopped
+            if this.scanRequested || this.stopped || this.WatchSettingsSignature() != sig
                 break
             Sleep(200)
             waited += 200

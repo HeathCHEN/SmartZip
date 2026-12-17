@@ -1143,6 +1143,83 @@ try {
         }
     }
 
+    Test-Case 'U25_preview_encrypted_cache_not_persisted' {
+        $oldLocal = $env:LOCALAPPDATA
+        $isoLocal = Join-Path $workspacePath 'preview-cache-localappdata'
+        if (Test-Path -LiteralPath $isoLocal) { Remove-Item -LiteralPath $isoLocal -Recurse -Force }
+        New-Item -ItemType Directory -Path $isoLocal -Force | Out-Null
+        $cacheDir = Join-Path $isoLocal 'SmartZip\PreviewCache'
+        try {
+            $env:LOCALAPPDATA = $isoLocal
+
+            # 1) 加密/需密码的包：解锁预览后不能把目录/展开树明文写入缓存
+            $previewProcess = Start-SmartZip @('preview', $secretZip)
+            $window = Wait-Ui {
+                $candidate = Read-Window 'SmartZip - 解压前预览'
+                if ($candidate) { $candidate }
+            } '加密预览窗口未出现'
+            try {
+                $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '自动解锁后未显示目录'
+            } catch {
+                $unlockButton = Find-Element $window '输入密码预览' 'Button'
+                if ($unlockButton) {
+                    Use-Button $window '输入密码预览'
+                    $dialog = Wait-Window 'SmartZip - 输入密码'
+                    Enter-Password $dialog '密码' $archivePassword
+                    Use-Button $dialog '确定'
+                }
+                $null = Wait-Ui { Find-Element $window '文档\' 'TreeViewItem' } '输入密码后加密预览未显示目录'
+            }
+            Save-Window $window 'smartzip-preview-encrypted-cache.png'
+            Use-Button $window '关闭'
+            Wait-SmartZip $previewProcess
+            $encCaches = @(Get-ChildItem -LiteralPath $cacheDir -Filter 'preview_*.cache' -File -ErrorAction SilentlyContinue)
+            if ($encCaches.Count -gt 0) {
+                $leak = [IO.File]::ReadAllText($encCaches[0].FullName)
+                throw ('加密预览不应写明文缓存，却生成了 ' + $encCaches.Count + ' 个文件：' + $encCaches[0].Name + ' leak=' + ($leak -match '安装指南|文档'))
+            }
+
+            # 2) 非加密包仍正常使用缓存，确认缓存功能没有被整体关闭
+            $publicProcess = Start-SmartZip @('preview', $publicZip)
+            $publicWindow = Wait-Ui {
+                $candidate = Read-Window 'SmartZip - 解压前预览'
+                if (Find-Element $candidate '文档\' 'TreeViewItem') { $candidate }
+            } '普通预览未显示目录'
+            Use-Button $publicWindow '关闭'
+            Wait-SmartZip $publicProcess
+            $plainCaches = @(Get-ChildItem -LiteralPath $cacheDir -Filter 'preview_*.cache' -File -ErrorAction SilentlyContinue)
+            if ($plainCaches.Count -eq 0) { throw '普通预览仍应正常写入缓存' }
+        } finally {
+            $env:LOCALAPPDATA = $oldLocal
+        }
+    }
+
+    Test-Case 'U26_relative_path_settings' {
+        Select-Page $settings '常规' '解压设置'
+        $targetField = Wait-Ui { Find-Element $settings '解压结果保存位置' 'TextBox' } '找不到 解压结果保存位置输入框'
+        $originalTarget = $targetField.GetCurrentPattern($valuePattern).Current.Value
+        try {
+            # 相对路径按程序目录解析，与运行时 RelativePath 规则一致
+            $targetField.GetCurrentPattern($valuePattern).SetValue('示例资料')
+            $null = Wait-Ui { Find-Element $settings '解压结果保存位置：文件夹可读取。' } '相对 targetDir 没有显示读取通过'
+            Select-Page $settings '复制结果' '解压设置'
+            $copyField = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
+            $originalCopy = $copyField.GetCurrentPattern($valuePattern).Current.Value
+            try {
+                $copyField.GetCurrentPattern($valuePattern).SetValue('示例资料\新建复制子目录')
+                $null = Wait-Ui { Find-Element $settings '复制目标文件夹：文件夹尚不存在，保存后会创建。' } '相对 copyToDir 没有按程序目录解析'
+                Save-Window $settings 'smartzip-relative-path-settings.png'
+            } finally {
+                $copyField.GetCurrentPattern($valuePattern).SetValue($originalCopy)
+                Start-Sleep -Milliseconds 400
+            }
+        } finally {
+            Select-Page $settings '常规' '解压设置'
+            $targetField.GetCurrentPattern($valuePattern).SetValue($originalTarget)
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }

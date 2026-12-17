@@ -1,6 +1,10 @@
 class PasswordVault
 {
     static cachePath := "Software\SmartZip\PasswordVaultSession-v1"
+    static snapshotPath := ""
+    static snapshotAt := 0
+    static snapshotAge := 0
+    static snapshot := 0
 
     ; 外部密码库：每行一个密码的明文文件。留空时密码库仍保存在 SmartZip.ini。
     static ExternalPath()
@@ -12,8 +16,55 @@ class PasswordVault
     }
     static IsExternal() => this.ExternalPath() != ""
     static SourcePath() => this.IsExternal() ? this.ExternalPath() : ini.path
-    ; 每次读取都重新访问文件，不做缓存，方便其他软件直接追加密码。
-    static SourceText() => ReadTextFileAuto(this.SourcePath())
+    static InvalidateSnapshot()
+    {
+        this.snapshot := 0
+        this.snapshotPath := ""
+        this.snapshotAt := 0
+        this.snapshotAge := 0
+    }
+    ; 统一走带超时的探测并缓存结果：网络外部密码库在 Init/LoadUnzipSettings/设置页
+    ; 不再直接同步 FileRead，避免不可达 SMB 卡住几十秒；1 秒内复用成功结果、3 秒内复用失败结果。
+    static SourceSnapshot(force := false)
+    {
+        path := this.SourcePath()
+        if !force && IsObject(this.snapshot) && this.snapshotPath = path
+            && (A_TickCount - this.snapshotAt) < this.snapshotAge
+            return this.snapshot
+        snap := { status: "missing", text: "", attempts: 0 }
+        if this.IsExternal()
+            snap := this.ExternalProbe(path)
+        else
+        {
+            loop 2
+            {
+                if FileExist(path)
+                {
+                    text := ReadTextFileAuto(path)
+                    if Trim(text, " `t`r`n") != ""
+                        snap := { status: "ok", text: text, attempts: A_Index }
+                    else if text != "" || FileGetSize(path) = 0
+                        snap := { status: "empty", text: "", attempts: A_Index }
+                    else
+                        snap := { status: "unreadable", text: "", attempts: A_Index }
+                    if snap.status != "unreadable"
+                        break
+                }
+                else
+                {
+                    snap := { status: "missing", text: "", attempts: A_Index }
+                    break
+                }
+                Sleep(120)
+            }
+        }
+        this.snapshot := snap
+        this.snapshotPath := path
+        this.snapshotAt := A_TickCount
+        this.snapshotAge := snap.status = "ok" ? 1000 : 3000
+        return snap
+    }
+    static SourceText() => this.SourceSnapshot().text
 
     static HasSection(text) => RegExMatch(text, "im)^[ \t]*\[passwordVault\][ \t]*\r?$") != 0
 

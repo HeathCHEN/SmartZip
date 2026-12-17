@@ -1401,6 +1401,31 @@ $emptyArchiveCases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-empty-archive.ps1' 'U24_empty_archive' 'U24_' $emptyArchiveCases 'headless-empty-archive'
 
+$item233Cases = [ordered]@{
+    'exclude_space_keeps_other_files' = 'U27_exclude_space_keeps_other_files'
+    'exclude_all_files_not_reported_corrupt' = 'U27_exclude_all_files_not_reported_corrupt'
+    'exclude_chinese_space_keywords' = 'U27_exclude_chinese_space_keywords'
+    'compression_password_unprotected_recorded_not_in_params' = 'U27_compression_password_unprotected'
+    'compression_password_protected_sealed_no_plaintext' = 'U27_compression_password_protected'
+    'silent_copy_archive_skip_no_modal' = 'U27_silent_copy_skip'
+    'silent_locked_vault_no_modal' = 'U27_silent_locked_vault'
+    'autoadd_off_internal_library_unchanged' = 'U27_autoadd_off_internal'
+    'autoadd_on_internal_library_adds' = 'U27_autoadd_on_internal'
+    'autoadd_off_external_vault_unchanged' = 'U27_autoadd_off_external'
+}
+Invoke-HeadlessScript 'test-item233-fixes.ps1' 'U27_item233_fixes' 'U27_' $item233Cases 'headless-item233'
+
+$item234Cases = [ordered]@{
+    'relative_target_and_copy_resolve_program_dir' = 'U28_relative_target_and_copy'
+    'relative_dict_file_resolves_program_dir' = 'U28_relative_dict_file'
+    'watcher_wakes_on_watchdir_interval_change' = 'U28_watcher_wakes_on_settings'
+    'silent_check_no_progress_window' = 'U28_silent_check_no_gui'
+    'silent_password_no_progress_window' = 'U28_silent_password_no_gui'
+    'silent_copy_no_progress_window' = 'U28_silent_copy_no_gui'
+    'unreachable_network_vault_bounded_timeout' = 'U28_network_vault_timeout'
+}
+Invoke-HeadlessScript 'test-item234-fixes.ps1' 'U28_item234_fixes' 'U28_' $item234Cases 'headless-item234'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application
