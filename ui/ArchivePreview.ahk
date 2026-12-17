@@ -3127,7 +3127,7 @@ class ArchivePreview
     PlanOutput(root)
     {
         SplitPath(this.path, , &destination, , &baseName)
-        configured := this.zip.RelativePath(ini.targetDir)
+        configured := RelativePath(ini.targetDir)
         if configured
         {
             candidate := configured ~= "i)^[a-z]:\\$" ? configured : RTrim(configured, "\")

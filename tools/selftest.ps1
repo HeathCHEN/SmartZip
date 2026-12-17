@@ -29,7 +29,15 @@ $tarbin = Join-Path $app 'tar.exe'
 $rarExe = 'C:\Program Files\WinRAR\Rar.exe'
 $hasRar = Test-Path $rarExe
 $pyExe = $null
-try { $pyExe = (Get-Command python.exe -ErrorAction Stop).Source } catch {}
+try {
+    $pyCandidate = (Get-Command python.exe -ErrorAction Stop).Source
+    # Windows 10/11 的“应用执行别名”python.exe 只是引导到 Microsoft Store 的占位程序；
+    # 必须真正运行 --version 并确认是 Python 3，避免把占位程序当成可用 Python 后生成夹具失败。
+    if ($pyCandidate) {
+        $pyOut = (& $pyCandidate --version 2>&1 | Out-String)
+        if ($LASTEXITCODE -eq 0 -and $pyOut -match 'Python\s+3\.') { $pyExe = $pyCandidate }
+    }
+} catch {}
 $hasPy = [bool]$pyExe
 $hasMakeCab = [bool](Get-Command makecab.exe -ErrorAction SilentlyContinue)
 $exe = Join-Path $app 'SmartZip.exe'
@@ -387,6 +395,7 @@ with zipfile.ZipFile(os.path.join(arch, 'py_datadesc.zip'), 'w') as z:
 '@
     Set-Content $py -Value $pySrc -Encoding ASCII
     & $pyExe $py $arch | Out-Null
+    if ($LASTEXITCODE -ne 0) { $hasPy = $false }
 }
 Get-ChildItem $arch -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String -Width 100 | Write-Host
 Write-Host 'SOURCES DONE'
@@ -699,13 +708,13 @@ $r = Invoke-Sz @('x', (Join-Path $d 'split.zip.001')) $d 60
 $ok = $r.Exited -and (Test-Path (Join-Path $d 'split.zip\big1.bin')) -and (Test-Path (Join-Path $d 'split.zip\big2.bin'))
 Add-Result 'C22_split_first_volume' $ok ('big1=' + (Test-Path (Join-Path $d 'split.zip\big1.bin')) + ' big2=' + (Test-Path (Join-Path $d 'split.zip\big2.bin')) + ' log=' + (Get-LogStatus $r.Log))
 
-# C23 split not first volume -> skip
+# C23 选中后续分卷：第一卷存在时自动归一到第一卷并解压（不能把后卷当独立压缩包硬解）
 $d = New-Case 'C23_split_not_first'
-Copy-Item "$arch\split.zip.001" $d -Force
-Copy-Item "$arch\split.zip.002" $d -Force
-$r = Invoke-Sz @('x', (Join-Path $d 'split.zip.002')) $d 12
-$yes = ($r.Log -match '不是第一卷分卷') -or (-not $r.Exited)
-Add-Result 'C23_split_not_first' $yes ('dialog=' + (-not $r.Exited) + ' 提示=' + [bool]($r.Log -match '不是第一卷分卷'))
+Get-ChildItem "$arch\split.zip.*" | Copy-Item -Destination $d -Force
+$r = Invoke-Sz @('x', (Join-Path $d 'split.zip.002')) $d 60
+$c23ok = $r.Exited -and ($r.Code -eq 0) -and ((Get-LogStatus $r.Log) -eq '成功') -and
+    (Test-Path (Join-Path $d 'split.zip\big1.bin')) -and (Test-Path (Join-Path $d 'split.zip\big2.bin'))
+Add-Result 'C23_split_not_first' $c23ok ('exit=' + $r.Code + ' auto=' + (Test-Path (Join-Path $d 'split.zip\big1.bin')) + ' log=' + (Get-LogStatus $r.Log))
 
 # C24 compress single file
 $d = New-Case 'C24_compress_single'
@@ -825,12 +834,12 @@ $r = Invoke-Sz @('x', (Join-Path $d 'split7z.7z.001')) $d 60
 $hit = (Test-Path (Join-Path $d 'split7z.7z\big1.bin')) -or (Test-Path (Join-Path $d 'split7z\big1.bin')) -or (Test-Path (Join-Path $d 'big1.bin'))
 Add-Result 'C45_split7z_first' ($r.Exited -and $hit) ('解出big1=' + $hit + ' log=' + (Get-LogStatus $r.Log))
 
-# C46 7z split not first -> skip
+# C46 选中 7z 后续分卷：第一卷存在时自动归一到第一卷并解压
 $d = New-Case 'C46_split7z_not_first'
 Get-ChildItem "$arch\split7z.7z.*" | Copy-Item -Destination $d -Force
-$r = Invoke-Sz @('x', (Join-Path $d 'split7z.7z.002')) $d 12
-$yes = ($r.Log -match '不是第一卷分卷') -or (-not $r.Exited)
-Add-Result 'C46_split7z_not_first' $yes ('dialog=' + (-not $r.Exited) + ' 提示=' + [bool]($r.Log -match '不是第一卷分卷'))
+$r = Invoke-Sz @('x', (Join-Path $d 'split7z.7z.002')) $d 60
+$c46hit = (Test-Path (Join-Path $d 'split7z.7z\big1.bin')) -or (Test-Path (Join-Path $d 'split7z\big1.bin')) -or (Test-Path (Join-Path $d 'big1.bin'))
+Add-Result 'C46_split7z_not_first' ($r.Exited -and ($r.Code -eq 0) -and $c46hit -and ((Get-LogStatus $r.Log) -eq '成功')) ('exit=' + $r.Code + ' auto=' + $c46hit + ' log=' + (Get-LogStatus $r.Log))
 
 # C47 split missing volume -> fail
 $d = New-Case 'C47_split_missing_volume'
@@ -981,12 +990,12 @@ $r = Invoke-Sz @('x', (Join-Path $d 'encsplit.7z.001')) $d 60
 $hit = (Test-Path (Join-Path $d 'encsplit.7z\big1.bin')) -or (Test-Path (Join-Path $d 'encsplit\big1.bin')) -or (Test-Path (Join-Path $d 'big1.bin'))
 Add-Result 'N26_encsplit7z_first' ($r.Exited -and $hit) ('解出big1=' + $hit + ' log=' + (Get-LogStatus $r.Log))
 
-# N27 7z 加密分卷（非第一卷）
+# N27 7z 加密分卷（非第一卷）：第一卷存在时自动归一到第一卷并解压
 $d = New-Case 'N27_encsplit7z_not_first'
 Get-ChildItem "$arch\encsplit.7z.*" | Copy-Item -Destination $d -Force
-$r = Invoke-Sz @('x', (Join-Path $d 'encsplit.7z.002')) $d 12
-$yes = ($r.Log -match '不是第一卷分卷') -or (-not $r.Exited)
-Add-Result 'N27_encsplit7z_not_first' $yes ('dialog=' + (-not $r.Exited) + ' 提示=' + [bool]($r.Log -match '不是第一卷分卷'))
+$r = Invoke-Sz @('x', (Join-Path $d 'encsplit.7z.002')) $d 60
+$n27hit = (Test-Path (Join-Path $d 'encsplit.7z\big1.bin')) -or (Test-Path (Join-Path $d 'encsplit\big1.bin')) -or (Test-Path (Join-Path $d 'big1.bin'))
+Add-Result 'N27_encsplit7z_not_first' ($r.Exited -and ($r.Code -eq 0) -and $n27hit -and ((Get-LogStatus $r.Log) -eq '成功')) ('exit=' + $r.Code + ' auto=' + $n27hit + ' log=' + (Get-LogStatus $r.Log))
 
 # N30 压缩多个文件
 $d = New-Case 'N30_compress_multi'

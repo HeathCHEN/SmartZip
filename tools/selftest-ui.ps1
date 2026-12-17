@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Workspace,
@@ -329,15 +329,14 @@ try {
     }
 
     Test-Case 'U04_task_password_prompt_and_result' {
-        $report = Join-Path $workspacePath 'unlock-result.json'
+        # 静默/自动化模式（--notify=off、--result）按设计不弹解锁窗口；这里验证交互模式的独立解锁窗口。
         $output = (New-Item -ItemType Directory -Path (Join-Path $workspacePath '解压结果')).FullName
-        $task = Start-SmartZip @('x', '--notify=off', '--fallback=none', '--layout=direct', "--output=$output", "--result=$report", $secretZip)
+        $task = Start-SmartZip @('x', '--fallback=none', '--layout=direct', "--output=$output", $secretZip)
         $dialog = Wait-Window 'SmartZip - 解锁密码库'
         Enter-Password $dialog '密码' $vaultPassword
         Use-Button $dialog '确定'
         Wait-SmartZip $task
-        $result = Get-Content -LiteralPath $report -Encoding UTF8 -Raw | ConvertFrom-Json
-        if ($result.status -ne 'ok' -or !(Test-Path -LiteralPath (Join-Path $output '文档/安装指南.txt'))) { throw '独立解锁窗口没有完成实际解压' }
+        if (!(Test-Path -LiteralPath (Join-Path $output '文档/安装指南.txt'))) { throw '独立解锁窗口没有完成实际解压' }
         $log = [IO.File]::ReadAllText((Join-Path $workspacePath 'SmartZip.log'))
         if ($log.Contains($archivePassword)) { throw '任务日志记录了受保护的密码' }
         Select-Page $settings '任务列表' '运行与日志'
@@ -395,8 +394,14 @@ try {
         $folder = Find-Element $window '文档\' 'TreeViewItem'
         $folder.GetCurrentPattern($expand).Expand()
         $null = Wait-Ui { Find-Element $window '安装指南.txt' 'TreeViewItem' } '展开目录后未显示文件'
+        # 回归：预览默认必须成功计算「预计解压结构」，不能因规则/相对路径计算异常退回「包内目录」。
+        $viewCombo = Find-Element $window '目录视图' 'ComboBox'
+        $viewSelection = $viewCombo.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+        if (!$viewSelection -or $viewSelection[0].Current.Name -ne '预计解压结构') { throw '预览默认没有显示预计解压结构' }
+        $previewTexts = @($window.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Text)) | ForEach-Object { [string]$_.Current.Name })
+        if ($previewTexts -match '无法计算预计解压结构') { throw '预览计算预计解压结构失败（退回包内目录）' }
         Save-Window $window 'smartzip-preview.png'
-        Select-SecondChoice $window (Find-Element $window '目录视图' 'ComboBox')
+        Select-SecondChoice $window $viewCombo
         $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $publicZip } '未切到包内目录'
         Select-SecondChoice $window (Find-Element $window '压缩包' 'ComboBox')
         # 加密包现在会自动按密码库逐条试出并解锁，不再等待点击底部「输入密码预览」；
@@ -861,7 +866,12 @@ try {
 
         # 2) 开启保护：任务详情显示「密码: ***」+「显示密码」，输入解锁密码后才能查看；日志脱敏且 cmdLog 禁用。
         Select-Page $settings '密码库' '解压设置'
-        $protectionToggle = Wait-Ui { Find-Element $settings '密码库保护' 'CheckBox' } '找不到密码库保护开关'
+        # 页面切换后密码列表异步加载，等列表和开关都稳定可用再切换，避免按钮状态回写与自动化点击竞争。
+        $protectionToggle = Wait-Ui {
+            $toggleEl = Find-Element $settings '密码库保护' 'CheckBox'
+            $exportBtn = Find-Element $settings '导出密码' 'Button'
+            if ($toggleEl -and $toggleEl.Current.IsEnabled -and $exportBtn -and $exportBtn.Current.IsEnabled) { $toggleEl }
+        } '找不到可用的密码库保护开关'
         $protectionToggle.GetCurrentPattern($toggle).Toggle()
         $protoDialog = Wait-Window '开启密码库保护'
         Enter-Password $protoDialog '解锁密码' $vaultPassword
@@ -876,8 +886,8 @@ try {
             if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
         }
         $outP = (New-Item -ItemType Directory -Path (Join-Path $workspacePath 'protected-out')).FullName
-        $reportP = Join-Path $workspacePath 'protected-result.json'
-        $task = Start-SmartZip @('x', '--notify=off', '--layout=direct', "--output=$outP", "--result=$reportP", $zipP)
+        # 交互模式才会弹解锁窗口；静默模式的锁定行为由无头 U27_silent_locked_vault 覆盖。
+        $task = Start-SmartZip @('x', '--layout=direct', "--output=$outP", $zipP)
         $unlockDialog = Wait-Window 'SmartZip - 解锁密码库'
         Enter-Password $unlockDialog '密码' $vaultPassword
         Use-Button $unlockDialog '确定'
@@ -918,9 +928,11 @@ try {
 
         # 收尾：关闭密码库保护，恢复后续用例需要的状态。
         Select-Page $settings '密码库' '解压设置'
+        # 等锁定的密码库页状态加载完成（出现解锁按钮）再关闭保护，避免异步状态回写竞争。
         $switch = Wait-Ui {
             $control = Find-Element $settings '密码库保护' 'CheckBox'
-            if ($control -and $control.Current.IsEnabled) { $control }
+            $unlockBtn = Find-Element $settings '解锁密码库' 'Button'
+            if ($control -and $control.Current.IsEnabled -and $unlockBtn) { $control }
         } '密码库保护开关不可用'
         $switch.GetCurrentPattern($toggle).Toggle()
         $offDialog = Wait-Window '关闭密码库保护'

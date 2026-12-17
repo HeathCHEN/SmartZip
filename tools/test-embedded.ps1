@@ -1,4 +1,4 @@
-param(
+﻿param(
     # 扫描器单测用的 AutoHotkey（构建机 tools 目录里的 64 位解释器）
     [string]$AutoHotkey = (Join-Path $PSScriptRoot 'AutoHotkey64.exe'),
     [string]$SevenZip = 'C:\Program Files\7-Zip\7z.exe',
@@ -501,7 +501,8 @@ if ($SmartZipExe) {
     Test-Case 'e2e_embedded_tail10m' (Join-Path $fix 'embedded_tail10m.mp4') 'payload.txt' $payloadText $p8.Length $true
     if ($hasRar) { Test-Case 'e2e_embedded12_rar5' (Join-Path $fix 'embedded12.rar5.pdf') 'payload.txt' $payloadText $p9.Length $true }
     Test-Case 'e2e_embedded12_7z' (Join-Path $fix 'embedded12.7z.jpg') 'payload.txt' $payloadText $p9.Length $true
-    Test-Case 'e2e_zip64_normal' (Join-Path $fix 'zip64_normal_fields.zip') 'payload.txt' $payloadText 0 $true
+    # 压缩后缀的完整原生包沿用 7-Zip 快路径，不再写内嵌报告（仅验证可正常解压；ZIP64 识别由扫描器用例覆盖）
+    Test-Case 'e2e_zip64_normal' (Join-Path $fix 'zip64_normal_fields.zip') 'payload.txt' $payloadText -1 $true
     if ($hasRar) { Test-Case 'e2e_rar5_hp' (Join-Path $fix 'rar5_hp.dat') 'secret.txt' 'embedded-secret-ok' 0 $true '' $true }
     if ($hasRar) { Test-Case 'e2e_embedded_rar5_hp' (Join-Path $fix 'embedded_rar5_hp.pdf') 'secret.txt' 'embedded-secret-ok' $p10.Length $true '' $true }
     Test-Case 'e2e_malformed_rar5' (Join-Path $fix 'malformed_rar5.bin') '' '' -1 $false 'no-candidate'
@@ -514,7 +515,8 @@ if ($SmartZipExe) {
     Test-Case 'e2e_embedded_pw' (Join-Path $fix 'embedded_pw.zip.pdf') 'secret.txt' 'embedded-secret-ok' $p6.Length $true
     Test-Case 'e2e_plain_mp4' (Join-Path $fix 'plain.mp4') '' '' -1 $false 'no-candidate'
     Test-Case 'e2e_plain_pdf' (Join-Path $fix 'plain.pdf') '' '' -1 $false 'no-candidate'
-    Test-Case 'e2e_empty_zip' (Join-Path $fix 'empty.zip') '' '' -1 $false 'no-candidate'
+    # 合法空 ZIP 现在按成功空结果处理（不误报损坏/无候选）
+    Test-Case 'e2e_empty_zip' (Join-Path $fix 'empty.zip') '' '' -1 $true
     Test-Case 'e2e_corrupt_zip' (Join-Path $fix 'corrupt_zip.mp4') '' '' -1 $false 'damaged'
     if ($hasRar) { Test-Case 'e2e_truncated_rar5' (Join-Path $fix 'truncated_rar5.pdf') '' '' -1 $false 'no-candidate' }
     Test-Case 'e2e_truncated_7z' (Join-Path $fix 'truncated_7z.jpg') '' '' -1 $false 'no-candidate'

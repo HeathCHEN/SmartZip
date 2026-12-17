@@ -101,7 +101,7 @@ Start-Process -FilePath $smartZip -ArgumentList ('t "{0}"' -f $archive) -Wait
 
 ## 将多个命令串起来
 
-`x`、`t`、`copy`、`a` 支持 `--result=文件路径`。请提供尚不存在的 `.json` 绝对路径，父目录须已存在。SmartZip 完成任务后一次性写入 UTF-8 JSON，`version` 为 `1`。启用该选项时默认关闭结果弹窗。解压可显式传 `--notify=on` 打开。
+`x`、`t`、`copy`、`a` 支持 `--result=文件路径`。请提供尚不存在的 `.json` 绝对路径，父目录须已存在。SmartZip 完成任务后一次性写入 UTF-8 JSON，`version` 为 `1`。启用该选项时默认关闭结果弹窗，且不弹模态确认、解锁或进度窗口：结果仍是压缩包时按跳过复制记录；受保护且未解锁的密码库会先尝试已记住凭据，否则以「密码库已锁定，无可用密码」失败并写入结果 JSON。解压可显式传 `--notify=on` 打开。
 
 - `status` 表示整次调用的状态，可为 `ok`、`partial`、`failed`、`skipped` 或 `cancelled`。每个 `tasks` 元素也有自己的 `status`。
 - `tasks[].outputs` 列出实际可供下一步使用的产物，包含自动避让重名后的路径。若解压任务复制成功，对应产物会优先返回复制路径。

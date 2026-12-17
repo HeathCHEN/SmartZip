@@ -1,4 +1,4 @@
-# 准备随包分发的 7-Zip ZS（官方 7-Zip + zstd/brotli/lz4/lz5/lizard 编解码器）。
+﻿# 准备随包分发的 7-Zip ZS（官方 7-Zip + zstd/brotli/lz4/lz5/lizard 编解码器）。
 # 版本与 SHA-256 固定，已存在同版本时直接复用；需要联网下载安装包。
 [CmdletBinding()]
 param(
