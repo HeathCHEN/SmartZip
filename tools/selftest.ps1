@@ -1323,6 +1323,73 @@ if ((Test-Path -LiteralPath $unitScript) -and (Test-Path -LiteralPath $unitExe))
     Add-Skip 'U14_probe_cache_unit' '缺少 test-probecache.ahk 或 AutoHotkey64.exe'
 }
 
+# 最近两次修复新增的独立无头回归脚本（test-watch-path-trim.ps1 / test-vault-priority.ps1）：
+# 静默模式也要运行，把脚本输出的 CASE 行并入 SUMMARY；脚本缺失时像 U14 一样 Add-Skip，
+# 没有 CASE 输出或异常退出时显式记一条 FAIL，避免静默漏测。
+function Invoke-HeadlessScript([string]$scriptName, [string]$groupCase, [string]$prefix, [System.Collections.IDictionary]$expectedCases, [string]$outName) {
+    $scriptPath = Join-Path $PSScriptRoot $scriptName
+    if (-not (Test-Path -LiteralPath $scriptPath)) {
+        foreach ($key in $expectedCases.Keys) {
+            Add-Skip $expectedCases[$key] ('缺少 ' + $scriptName)
+        }
+        return
+    }
+    $outDir = Join-Path $root $outName
+    $stdout = Join-Path $root ($outName + '.out')
+    $stderr = Join-Path $root ($outName + '.err')
+    $argLine = (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Package', $pkg, '-OutDir', $outDir) | ForEach-Object { Quote-Arg $_ }) -join ' '
+    $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+    $code = $proc.ExitCode
+    $outText = ''
+    if (Test-Path -LiteralPath $stdout) { $outText = [IO.File]::ReadAllText($stdout) }
+    $errText = ''
+    if (Test-Path -LiteralPath $stderr) { $errText = [IO.File]::ReadAllText($stderr) }
+    $parsed = 0
+    $parsedFail = 0
+    $seen = @{}
+    foreach ($line in ($outText -split '\r?\n')) {
+        if ($line -match '^CASE\|([^|]+)\|(PASS|FAIL)\|(.*)$') {
+            $innerName = $Matches[1]
+            $status = $Matches[2]
+            $detail = $Matches[3]
+            $seen[$innerName] = $true
+            $resultName = if ($expectedCases.Contains($innerName)) { $expectedCases[$innerName] } else { $prefix + $innerName }
+            Add-Result $resultName ($status -eq 'PASS') $detail
+            $parsed++
+            if ($status -eq 'FAIL') { $parsedFail++ }
+        } elseif ($line.Trim()) {
+            Write-Host $line
+        }
+    }
+    $tail = (($outText + ' ' + $errText) -replace '\s+', ' ').Trim()
+    if ($tail.Length -gt 300) { $tail = $tail.Substring($tail.Length - 300) }
+    if ($parsed -eq 0) {
+        Add-Result $groupCase $false ('未输出 CASE，exit=' + $code + ' ' + $tail)
+    } elseif ($code -ne 0 -and $parsedFail -eq 0) {
+        Add-Result $groupCase $false ('脚本异常退出，exit=' + $code + ' ' + $tail)
+    }
+    if ($parsed -gt 0) {
+        foreach ($key in $expectedCases.Keys) {
+            if (-not $seen.ContainsKey($key)) {
+                Add-Result $expectedCases[$key] $false ('脚本 ' + $scriptName + ' 未输出该用例，exit=' + $code)
+            }
+        }
+    }
+}
+
+$vaultPriorityCases = [ordered]@{
+    'vault_first_hits_before_dictionary' = 'U20_vault_first_hits_before_dictionary'
+    'dictionary_only_after_vault' = 'U20_dictionary_only_after_vault'
+    'probe_cache_never_skips_vault' = 'U20_probe_cache_never_skips_vault'
+    'dictionary_resume_after_vault' = 'U20_dictionary_resume_after_vault'
+}
+Invoke-HeadlessScript 'test-vault-priority.ps1' 'U20_vault_priority' 'U20_' $vaultPriorityCases 'headless-vault-priority'
+
+$watchPathTrimCases = [ordered]@{
+    'AHK_old_ini_watchDir_fullwidth_space' = 'U21_watch_path_trim_fullwidth_space'
+}
+Invoke-HeadlessScript 'test-watch-path-trim.ps1' 'U21_watch_path_trim' 'U21_' $watchPathTrimCases 'headless-watch-path-trim'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application
