@@ -21,6 +21,9 @@ Set-Content -LiteralPath $clockFile -Value '2026-12-11T12:00:00' -Encoding Ascii
 $env:SMARTZIP_CLOCK_FILE = $clockFile
 $env:SMARTZIP_THEME_TICK_MS = '300'
 $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.UiTest.Watch'
+# 路径检查超时缩短到 1.5s，只为让不可达 UNC 用例在 UI 测试等待时间内快速显示超时原因。
+# 生产默认值不受影响（网络路径 12 秒）。
+$env:SMARTZIP_PATHCHECK_TIMEOUT_MS = '1500'
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.exe') -Destination $exe
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.Settings.exe') -Destination $settingsExe
 
@@ -1113,6 +1116,30 @@ try {
                     [void][SmartZipUiTest]::SetWindowPos($restoreHandle, [IntPtr]::Zero, 40, 40, $originalWidth, $originalHeight, 0x0004)
                 }
             } catch { }
+        }
+    }
+
+    Test-Case 'U23_unc_path_status' {
+        Select-Page $settings '复制结果' '解压设置'
+        $field = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
+        $original = $field.GetCurrentPattern($valuePattern).Current.Value
+        try {
+            # 合法可达的 UNC 路径必须显示绿色通过（VM 内本机管理共享，无需访问外部 NAS）
+            $field.GetCurrentPattern($valuePattern).SetValue('\\localhost\C$\Windows')
+            $null = Wait-Ui { Find-Element $settings '复制目标文件夹：文件夹可读取，解压结果会复制到这里。' } '可访问 UNC 路径没有显示通过'
+            Start-Sleep -Milliseconds 250
+            Save-Window $settings 'smartzip-unc-path-valid.png'
+            # 不可达 UNC 超时仍要显示红色警告和原因
+            $field.GetCurrentPattern($valuePattern).SetValue('\\192.0.2.1\share\sub')
+            $null = Wait-Ui { Find-Element $settings '复制目标文件夹：路径检查超时，网络位置可能不可达或响应太慢。' } '不可达 UNC 路径没有显示超时原因'
+            Start-Sleep -Milliseconds 250
+            Save-Window $settings 'smartzip-unc-path-timeout.png'
+            # 合法 UNC 上级下尚未创建的子文件夹仍可按“尚不存在，保存后会创建”通过
+            $field.GetCurrentPattern($valuePattern).SetValue('\\localhost\C$\__SmartZip_231_missing__')
+            $null = Wait-Ui { Find-Element $settings '复制目标文件夹：文件夹尚不存在，保存后会创建。' } '可创建的 UNC 子文件夹没有显示通过'
+        } finally {
+            $field.GetCurrentPattern($valuePattern).SetValue($original)
+            Start-Sleep -Milliseconds 700
         }
     }
 

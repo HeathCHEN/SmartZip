@@ -21,10 +21,12 @@ namespace SmartZip.Settings
         // red exclamation before the user has seen the loading state.
         private const int PathCheckMinimumSpinnerMilliseconds = 600;
         // Directory/File probes on a dead UNC share can block on the SMB stack for minutes.
-        // Match the existing 2.5 s-level NAS probe convention: after a few seconds report a
-        // failure with the reason instead of spinning forever; the abandoned probe thread
-        // finishes on its own and its late result is ignored.
+        // Local checks keep the short timeout; network paths get a longer budget because the
+        // first SMB/NAS wake-up can take several seconds even when the folder is reachable.
+        // A late probe result is still accepted if the field hasn't been edited/rechecked.
         private const int PathCheckTimeoutMilliseconds = 4000;
+        private const int NetworkPathCheckTimeoutMilliseconds = 12000;
+        private const int NetworkPathRetryDelayMilliseconds = 250;
         private readonly List<PathFieldState> pathChecks = new List<PathFieldState>();
 
         private static readonly DoubleAnimation PathSpinnerAnimation = CreatePathSpinnerAnimation();
@@ -220,6 +222,55 @@ namespace SmartZip.Settings
             return start == 0 && end == raw.Length ? raw : raw.Substring(start, end - start);
         }
 
+        private static bool IsNetworkPathText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return false;
+            string text = NormalizePathText(raw);
+            return text.StartsWith("\\\\", StringComparison.Ordinal) || text.StartsWith("//", StringComparison.Ordinal);
+        }
+
+        private static int PathCheckTimeoutFor(string raw)
+        {
+            // 仅测试用：无头/VM 用例用环境变量模拟慢网络与缩短超时，生产不设置时走默认值。
+            string overrideText = Environment.GetEnvironmentVariable("SMARTZIP_PATHCHECK_TIMEOUT_MS");
+            int overrideMs;
+            if (!string.IsNullOrEmpty(overrideText) && int.TryParse(overrideText, out overrideMs)
+                && overrideMs >= 100 && overrideMs <= 120000)
+                return overrideMs;
+            return IsNetworkPathText(raw) ? NetworkPathCheckTimeoutMilliseconds : PathCheckTimeoutMilliseconds;
+        }
+
+        private static int PathCheckDelayForTest()
+        {
+            string delayText = Environment.GetEnvironmentVariable("SMARTZIP_PATHCHECK_DELAY_MS");
+            int delayMs;
+            if (!string.IsNullOrEmpty(delayText) && int.TryParse(delayText, out delayMs)
+                && delayMs > 0 && delayMs <= 120000)
+                return delayMs;
+            return 0;
+        }
+
+        private static bool DirectoryExistsForCheck(string path)
+        {
+            if (Directory.Exists(path))
+                return true;
+            if (!IsNetworkPathText(path))
+                return false;
+            Thread.Sleep(NetworkPathRetryDelayMilliseconds);
+            return Directory.Exists(path);
+        }
+
+        private static bool FileExistsForCheck(string path)
+        {
+            if (File.Exists(path))
+                return true;
+            if (!IsNetworkPathText(path))
+                return false;
+            Thread.Sleep(NetworkPathRetryDelayMilliseconds);
+            return File.Exists(path);
+        }
+
         private static void NormalizePathInput(TextBox input)
         {
             if (input == null)
@@ -263,15 +314,21 @@ namespace SmartZip.Settings
             ShowPathCheck(state, PathCheckResult.Checking);
             PathCheckKind kind = state.Kind;
             string root = parentFolder ?? "";
-            Task<PathCheckResult> evaluation = Task.Factory.StartNew(() => EvaluatePathCheck(kind, text, root),
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            int timeoutMs = PathCheckTimeoutFor(text);
+            int delayMs = PathCheckDelayForTest();
+            Task<PathCheckResult> evaluation = Task.Factory.StartNew(() =>
+            {
+                if (delayMs > 0)
+                    Thread.Sleep(delayMs);
+                return EvaluatePathCheck(kind, text, root);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Task.Factory.StartNew(() =>
             {
                 PathCheckResult result;
                 bool finished;
                 try
                 {
-                    finished = evaluation.Wait(PathCheckTimeoutMilliseconds);
+                    finished = evaluation.Wait(timeoutMs);
                 }
                 catch (Exception)
                 {
@@ -280,6 +337,27 @@ namespace SmartZip.Settings
                 if (!finished)
                 {
                     result = Invalid("路径检查超时，网络位置可能不可达或响应太慢。");
+                    // 慢但最终可达的网络路径：在字段未改动、未重新检查的前提下，
+                    // 允许迟到的探测结果把超时红标纠正为真实结果，避免一次冷启动超时后一直误报。
+                    evaluation.ContinueWith(done =>
+                    {
+                        if (done.IsFaulted || done.IsCanceled)
+                            return;
+                        PathCheckResult lateResult = done.Result;
+                        try
+                        {
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (state.Version == version
+                                    && string.Equals(NormalizePathText(state.Input.Text), text, StringComparison.Ordinal))
+                                    ShowPathCheck(state, lateResult);
+                            }));
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // The settings window is closing; the late result is no longer needed.
+                        }
+                    }, TaskScheduler.Default);
                 }
                 else
                 {
@@ -451,7 +529,7 @@ namespace SmartZip.Settings
         {
             if (File.Exists(path))
                 return Invalid("这是文件，不是文件夹。");
-            if (!Directory.Exists(path))
+            if (!DirectoryExistsForCheck(path))
                 return Invalid("找不到这个文件夹。");
             if (!CanListFolder(path))
                 return Invalid("文件夹存在，但没有读取权限。");
@@ -462,15 +540,15 @@ namespace SmartZip.Settings
         {
             if (File.Exists(path))
                 return Invalid("这是文件，不是文件夹。");
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
                 return CanListFolder(path) ? Valid("文件夹可读取，解压结果会复制到这里。") : Invalid("文件夹存在，但没有读取权限。");
 
             string parent = Path.GetDirectoryName(path);
             if (string.IsNullOrEmpty(parent))
-                return Invalid("找不到这个文件夹。");
+                return Invalid(IsNetworkPathText(path) ? "找不到这个网络文件夹，或网络位置不可达。" : "找不到这个文件夹。");
             if (File.Exists(parent))
                 return Invalid("上级路径是文件，无法创建文件夹。");
-            if (!Directory.Exists(parent))
+            if (!DirectoryExistsForCheck(parent))
                 return Invalid("上级文件夹不存在，无法创建这个文件夹。");
             if (!CanListFolder(parent))
                 return Invalid("上级文件夹没有读取权限。");
@@ -481,7 +559,7 @@ namespace SmartZip.Settings
         {
             if (File.Exists(path))
                 return Invalid("这是文件，请选择 7-Zip 所在的文件夹。");
-            if (!Directory.Exists(path))
+            if (!DirectoryExistsForCheck(path))
                 return Invalid("找不到 7-Zip 安装文件夹。");
             if (!CanListFolder(path))
                 return Invalid("文件夹存在，但没有读取权限。");
@@ -491,7 +569,7 @@ namespace SmartZip.Settings
             foreach (string name in required)
             {
                 string file = Path.Combine(path, name);
-                if (!File.Exists(file))
+                if (!FileExistsForCheck(file))
                     missing.Add(name);
                 else if (!CanReadFile(file))
                     return Invalid("文件夹中的 " + name + " 无法读取，请检查权限。");
@@ -503,30 +581,30 @@ namespace SmartZip.Settings
 
         private static PathCheckResult CheckTarTool(string path)
         {
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
             {
                 if (!CanListFolder(path))
                     return Invalid("文件夹存在，但没有读取权限。");
                 string tar = Path.Combine(path, "tar.exe");
-                if (!File.Exists(tar))
+                if (!FileExistsForCheck(tar))
                     return Invalid("文件夹中没有 tar.exe。");
                 return CanReadFile(tar) ? Valid("文件夹中的 tar.exe 可读取。") : Invalid("tar.exe 无法读取，请检查权限。");
             }
-            if (File.Exists(path))
+            if (FileExistsForCheck(path))
                 return CanReadFile(path) ? Valid("tar.exe 可读取。") : Invalid("tar.exe 无法读取，请检查权限。");
             return Invalid("找不到这个文件或文件夹。");
         }
 
         private static PathCheckResult CheckWinRar(string path)
         {
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
             {
                 if (!CanListFolder(path))
                     return Invalid("文件夹存在，但没有读取权限。");
                 string winrar = Path.Combine(path, "WinRAR.exe");
                 string unrar = Path.Combine(path, "UnRAR.exe");
-                bool hasWinrar = File.Exists(winrar);
-                bool hasUnrar = File.Exists(unrar);
+                bool hasWinrar = FileExistsForCheck(winrar);
+                bool hasUnrar = FileExistsForCheck(unrar);
                 if (!hasWinrar && !hasUnrar)
                     return Invalid("文件夹中没有 WinRAR.exe 或 UnRAR.exe。");
                 if (hasWinrar && !CanReadFile(winrar))
@@ -535,7 +613,7 @@ namespace SmartZip.Settings
                     return Invalid("UnRAR.exe 无法读取，请检查权限。");
                 return Valid(hasWinrar ? "已找到 WinRAR.exe。" : "已找到 UnRAR.exe。");
             }
-            if (File.Exists(path))
+            if (FileExistsForCheck(path))
             {
                 string name = Path.GetFileName(path);
                 if (!string.Equals(name, "WinRAR.exe", StringComparison.OrdinalIgnoreCase)
@@ -549,25 +627,25 @@ namespace SmartZip.Settings
         private static PathCheckResult CheckMojibakeTool(string path)
         {
             const string fileName = "日文乱码处理软件.exe";
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
             {
                 if (!CanListFolder(path))
                     return Invalid("文件夹存在，但没有读取权限。");
                 string tool = Path.Combine(path, fileName);
-                if (!File.Exists(tool))
+                if (!FileExistsForCheck(tool))
                     return Invalid("文件夹中没有「" + fileName + "」。");
                 return CanReadFile(tool) ? Valid("日文乱码处理软件可读取。") : Invalid("日文乱码处理软件无法读取，请检查权限。");
             }
-            if (File.Exists(path))
+            if (FileExistsForCheck(path))
                 return CanReadFile(path) ? Valid("修复程序可读取。") : Invalid("修复程序无法读取，请检查权限。");
             return Invalid("找不到这个文件或文件夹。");
         }
 
         private static PathCheckResult CheckIconFile(string path)
         {
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
                 return Invalid("请选择图标文件，不能是文件夹。");
-            if (!File.Exists(path))
+            if (!FileExistsForCheck(path))
                 return Invalid("找不到图标文件。");
             string extension = Path.GetExtension(path);
             if (!string.Equals(extension, ".ico", StringComparison.OrdinalIgnoreCase)
@@ -578,11 +656,11 @@ namespace SmartZip.Settings
 
         private static PathCheckResult CheckVaultFile(string path)
         {
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
                 return Invalid("密码库位置必须是文件，不能是文件夹。");
             if (string.Equals(Path.GetFileName(path), "SmartZip.ini", StringComparison.OrdinalIgnoreCase))
                 return Invalid("密码库不能使用 SmartZip.ini 文件本身。");
-            if (File.Exists(path))
+            if (FileExistsForCheck(path))
             {
                 try
                 {
@@ -601,55 +679,69 @@ namespace SmartZip.Settings
                 return Valid("密码库文件可读写。");
             }
             string parent = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
+            if (string.IsNullOrEmpty(parent) || !DirectoryExistsForCheck(parent))
                 return Invalid("密码库所在的文件夹不存在。");
             return Valid("文件尚未创建，保存后会在这个位置创建。");
         }
 
         private static PathCheckResult CheckDictionaryFile(string path)
         {
-            if (Directory.Exists(path))
+            if (DirectoryExistsForCheck(path))
                 return Invalid("字典文件必须是文本文件，不能是文件夹。");
-            if (!File.Exists(path))
+            if (!FileExistsForCheck(path))
                 return Invalid("找不到字典文件。");
             return CanReadFile(path) ? Valid("字典文件可读取。") : Invalid("字典文件无法读取，请检查权限。");
         }
 
         private static bool CanReadFile(string path)
         {
-            try
+            int attempts = IsNetworkPathText(path) ? 2 : 1;
+            for (int attempt = 0; attempt < attempts; attempt++)
             {
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                try
                 {
-                    stream.ReadByte();
-                    return true;
+                    using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        stream.ReadByte();
+                        return true;
+                    }
+                }
+                catch (Exception)
+                {
+                    if (attempt + 1 >= attempts)
+                        return false;
+                    Thread.Sleep(NetworkPathRetryDelayMilliseconds);
                 }
             }
-            catch (Exception)
-            {
-                return false;
-            }
+            return false;
         }
 
         private static bool CanListFolder(string path)
         {
-            try
+            int attempts = IsNetworkPathText(path) ? 2 : 1;
+            for (int attempt = 0; attempt < attempts; attempt++)
             {
-                var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
                 try
                 {
-                    entries.MoveNext();
+                    var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+                    try
+                    {
+                        entries.MoveNext();
+                    }
+                    finally
+                    {
+                        entries.Dispose();
+                    }
+                    return true;
                 }
-                finally
+                catch (Exception)
                 {
-                    entries.Dispose();
+                    if (attempt + 1 >= attempts)
+                        return false;
+                    Thread.Sleep(NetworkPathRetryDelayMilliseconds);
                 }
-                return true;
             }
-            catch (Exception)
-            {
-                return false;
-            }
+            return false;
         }
     }
 }

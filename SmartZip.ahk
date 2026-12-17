@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.14.0
 ;@Ahk2Exe-SetProductVersion 4.12.14
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 85
-MainVersion := "4.12.14-candidate39"
+buildVersion := 86
+MainVersion := "4.12.14-candidate40"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/17 23:00:00"
+buileTime := "2026/12/18 00:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -105,6 +105,8 @@ class SmartZip
     testOutput := ""
     prepGui := ""
     prepText := ""
+    extractSucceeded := false
+    emptyExtraction := false
 
     __New(sevenZipDir)
     {
@@ -551,6 +553,8 @@ class SmartZip
         this.wasCancelled := false
         this.completedEntry := ""
         this.commandTasks := []
+        this.extractSucceeded := false
+        this.emptyExtraction := false
         reportsResult := this.commandReportPath || this.childReportPath
         notify := this.commandOptions.values.Get("notify", reportsResult ? "off" : "")
 
@@ -887,6 +891,7 @@ class SmartZip
                 SplitPath(i, , &dir), this.password.Push(RegExReplace(dir, ".+\\"))
             this.failReason := ""
             this.lastErrorLine := ""
+            this.extractSucceeded := false
             this.MarkStage("解压")
             aliasPath := ""
             extractedPassword := ""
@@ -963,12 +968,18 @@ class SmartZip
             }
 
             ; 只有确实没有解出文件时才按内嵌失败归类。回退引擎成功时 failReason 可能残留，
-            ; 不能把成功任务误标成损坏。
-            if (!DirExist(tmpDir) || (this.failReason && this.FileCount(tmpDir) = 0))
+            ; 不能把成功任务误标成损坏。解压引擎本身成功时（例如空压缩包只有空文件夹），
+            ; 结果为空是正常成功，不能当成损坏/失败。
+            if !this.extractSucceeded && (!DirExist(tmpDir) || (this.failReason && this.FileCount(tmpDir) = 0))
                 this.ClassifyEmbeddedFailure()
 
             if !DirExist(tmpDir)	;密码错误以及未输入正确密码
             {
+                if this.extractSucceeded
+                {
+                    this.AddEmptyExtractionSuccess(tmpDir, 0, loopPath != "")
+                    continue
+                }
                 if this.failReason
                     this.AddFailure(i, this.failReason)
                 else
@@ -980,6 +991,7 @@ class SmartZip
             failBefore := this.failures.Length
             loop files tmpDir "\*.*", "RDF"
                 AfterUnzip(A_LoopFileFullPath)
+            this.CleanEmptyFolders(tmpDir)
 
             loop files tmpDir "\*.*", "DF"
             {
@@ -991,6 +1003,11 @@ class SmartZip
             ;解压后没有文件
             if !count
             {
+                if this.extractSucceeded
+                {
+                    this.AddEmptyExtractionSuccess(tmpDir, outputStage, loopPath != "")
+                    continue
+                }
                 this.AddFailure(i, this.failReason ? this.failReason : "解压完成但没有得到任何文件")
                 this.RecycleItem(tmpDir, A_LineNumber, true)
                 this.StageEnd(outputStage, "fail", "没有可整理的产物")
@@ -1303,6 +1320,7 @@ class SmartZip
 
                 if IsSuccess()
                 {
+                    this.extractSucceeded := true
                     extractedPassword := matchedPassword
                     if part != -1
                         return
@@ -1355,6 +1373,7 @@ class SmartZip
                 success := IsSuccess()
                 if success
                 {
+                    this.extractSucceeded := true
                     extractedPassword := matchedPassword
                     if matchedPassword != ""
                         this.taskPassword := matchedPassword
@@ -1375,6 +1394,7 @@ class SmartZip
 
             FallbackSuccess()
             {
+                this.extractSucceeded := true
                 if this.needPass = 0
                     extractedPassword := ""
                 if extractedPassword != ""
@@ -1509,9 +1529,7 @@ class SmartZip
         AfterUnzip(path)
         {
             rules := this.outputRules
-
-            if (isDir := DirExist(path)) && this.fileSystemObject.GetFolder(path).Size = 0	;空文件夹
-                return this.RecycleItem(path, A_LineNumber)
+            isDir := DirExist(path)
 
             SplitPath(path, &name, &dir)
 
@@ -1532,6 +1550,52 @@ class SmartZip
             }
         }
 
+    }
+
+    ; 底向上清理解压结果中的空目录。不能用 FSO Folder.Size = 0 判断：
+    ; 只含 0 字节文件的目录 Size 也是 0，会被误删；这里按目录项是否为空判断。
+    CleanEmptyFolders(dir)
+    {
+        loop files dir "\*.*", "D"
+        {
+            sub := A_LoopFileFullPath
+            if !DirExist(sub)
+                continue
+            this.CleanEmptyFolders(sub)
+            if DirExist(sub) && this.DirIsEmpty(sub)
+                this.RecycleItem(sub, A_LineNumber)
+        }
+    }
+
+    DirIsEmpty(dir)
+    {
+        try
+        {
+            loop files dir "\*.*", "DF"
+                return false
+            return true
+        }
+        catch
+            return false
+    }
+
+    ; 解压引擎已明确成功（7-Zip 退出码 0 / 回退引擎成功），但结果没有文件；
+    ; 空压缩包或只含空文件夹属于正常结果，不能记为失败。
+    AddEmptyExtractionSuccess(tmpDir, outputStage, isNested := false)
+    {
+        if !outputStage
+            outputStage := this.StageBegin("输出整理")
+        this.AddStep("解压完成: 压缩包为空或只包含空文件夹（没有文件）")
+        if !isNested
+        {
+            this.successCount++
+            this.emptyExtraction := true
+            this.extractedFolder := ""
+        }
+        this.exitCode := 0
+        if tmpDir && DirExist(tmpDir)
+            this.RecycleItem(tmpDir, A_LineNumber, true)
+        this.StageEnd(outputStage, "ok", "压缩包为空或只包含空文件夹")
     }
 
     ; ===== 检查压缩包（右键「检查压缩包」/ 命令行 t）=====
@@ -4643,6 +4707,8 @@ class SmartZip
             resultText := "处理失败"
         else if skipped && !success
             resultText := "处理已跳过"
+        else if this.emptyExtraction && !this.outputs.Length
+            resultText := this.copyTo ? "处理成功（压缩包为空或只包含空文件夹，没有可复制的文件）" : "处理成功（压缩包为空或只包含空文件夹）"
         else if this.copyTo && this.mojibakeSkippedCopy
             resultText := "处理成功，但复制未执行（检测到乱码，已调用日文乱码处理软件）"
         else if this.copyTo
@@ -4716,7 +4782,7 @@ class SmartZip
             }
         }
         else
-            msg .= "`n最终产物：无（未解出文件或已被删除）`n"
+            msg .= "`n最终产物：无" ((this.emptyExtraction && !this.outputs.Length) ? "（压缩包为空或只包含空文件夹）" : "（未解出文件或已被删除）") "`n"
 
         msg .= "`n成功 " success " 项 / 失败 " failed " 项 / 跳过 " skipped " 项`n"
         if this.copyWasCancelled && this.copyCleanupText

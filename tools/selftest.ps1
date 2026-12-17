@@ -681,8 +681,8 @@ Run-FailCase 'C18_corrupt_zip' "$arch\corrupt.zip"
 # C19 not an archive
 Run-FailCase 'C19_not_an_archive' "$arch\plain.zip"
 
-# C20 empty zip
-Run-FailCase 'C20_empty_zip' "$arch\empty.zip"
+# C20 empty zip：合法的 0 条目空压缩包解压成功但结果为空，按正常成功处理
+Run-Unzip 'C20_empty_zip' "$arch\empty.zip" @()
 
 # C21 extract same archive twice -> name conflict
 $d = New-Case 'C21_conflict_twice'
@@ -972,7 +972,7 @@ $d = New-Case 'N25_only_empty_dirs'
 Copy-Item "$arch\alldirs.zip" $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'alldirs.zip')) $d 20
 $st = Get-LogStatus $r.Log
-Add-Result 'N25_only_empty_dirs' (($st -eq '失败') -or ($st -eq '成功')) ('log=' + $st)
+Add-Result 'N25_only_empty_dirs' ($r.Exited -and ($r.Code -eq 0) -and ($st -eq '成功')) ('exit=' + $r.Code + ' log=' + $st)
 
 # N26 7z 加密分卷（第一卷）
 $d = New-Case 'N26_encsplit7z_first'
@@ -1389,6 +1389,17 @@ $watchPathTrimCases = [ordered]@{
     'AHK_old_ini_watchDir_fullwidth_space' = 'U21_watch_path_trim_fullwidth_space'
 }
 Invoke-HeadlessScript 'test-watch-path-trim.ps1' 'U21_watch_path_trim' 'U21_' $watchPathTrimCases 'headless-watch-path-trim'
+
+$emptyArchiveCases = [ordered]@{
+    'empty_folder_7z' = 'U24_empty_folder_7z'
+    'empty_folder_zip' = 'U24_empty_folder_zip'
+    'nested_empty_dirs_zip' = 'U24_nested_empty_dirs_zip'
+    'zero_byte_in_folder' = 'U24_zero_byte_in_folder'
+    'zero_byte_top' = 'U24_zero_byte_top'
+    'true_empty_zip' = 'U24_true_empty_zip'
+    'corrupt_still_fails' = 'U24_corrupt_still_fails'
+}
+Invoke-HeadlessScript 'test-empty-archive.ps1' 'U24_empty_archive' 'U24_' $emptyArchiveCases 'headless-empty-archive'
 
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
