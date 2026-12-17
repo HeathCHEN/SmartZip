@@ -926,6 +926,196 @@ try {
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -notmatch '(?m)^\[passwordVault\]' } '关闭密码库保护失败'
     }
 
+    Test-Case 'U22_task_timeline_layout' {
+        # 用合成任务日志定向检查瀑布图：顶部解释行已移除、图例保留、
+        # 「最耗时」徽标在窄窗/深层缩进/超长步骤名场景下仍完整显示。
+        $logPath = Join-Path $workspacePath 'SmartZip.log'
+        $sourceA = Join-Path $workspacePath '合成瀑布图A.7z'
+        $sourceB = Join-Path $workspacePath '合成瀑布图B.7z'
+        $idA = 'a2290001-0000-4000-8000-000000000001'
+        $idB = 'a2290002-0000-4000-8000-000000000002'
+        $longName = '这是一个特别特别长的步骤名称用来验证省略号会优先截断步骤名而不会把最右侧的最耗时徽标裁掉'
+        $blockA = @(
+            "[2026-12-17 12:00:00] $sourceA"
+            '  结果: 成功'
+            "  任务: $idA x"
+            '  计时: 1'
+            '  提交: 1000000000000'
+            '  开始: 1000000000000'
+            '  结束: 1000000015000'
+            '  总耗时: 15000'
+            '  阶段: 1 0 0 200 ok group 嵌套解压'
+            '  阶段: 2 1 0 150 ok normal 读取配置'
+            '  阶段: 3 1 150 3000 ok normal 列目录与加密检测'
+            '  阶段: 4 1 3150 11000 ok normal 自动尝试密码'
+            '  阶段: 5 1 14150 400 ok normal 实际解压'
+            '  阶段: 6 1 14550 450 ok normal 输出整理'
+            "  输入: $sourceA"
+        ) -join $lines
+        $blockB = @(
+            "[2026-12-17 12:01:00] $sourceB"
+            '  结果: 成功'
+            "  任务: $idB x"
+            '  计时: 1'
+            '  提交: 1000000000000'
+            '  开始: 1000000000000'
+            '  结束: 1000000011100'
+            '  总耗时: 11100'
+            '  阶段: 1 0 0 200 ok group 嵌套解压'
+            '  阶段: 2 1 100 500 ok normal 嵌套解压一级'
+            '  阶段: 3 2 600 500 ok normal 嵌套解压二级'
+            '  阶段: 4 3 1100 500 ok normal 嵌套解压三级'
+            "  阶段: 5 4 1600 9000 ok normal $longName"
+            '  阶段: 6 1 10600 500 ok normal 输出整理'
+            "  输入: $sourceB"
+        ) -join $lines
+        $existing = if (Test-Path -LiteralPath $logPath) { [IO.File]::ReadAllText($logPath, [Text.Encoding]::UTF8) } else { '' }
+        $kept = @()
+        foreach ($block in ($existing -split "`n===== SmartZip log =====")) {
+            $trimmed = $block.Trim("`r`n ")
+            if ($trimmed -and $trimmed -notmatch '合成瀑布图[AB]\.7z') { $kept += $trimmed }
+        }
+        $kept += $blockA
+        $kept += $blockB
+        [IO.File]::WriteAllText($logPath, (($kept -join "`n===== SmartZip log =====`n") + "`n===== SmartZip log =====`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+        function Find-TimelineTexts([string]$name) {
+            $match = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+            $found = @()
+            try { $found = @($script:settings.FindAll($types::Descendants, $match)) } catch [Windows.Automation.ElementNotAvailableException] { }
+            return $found
+        }
+        function Select-TimelineRow([string]$filePath) {
+            $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+            $null = Wait-Ui {
+                $nameElement = Find-Element $script:settings $filePath 'TextBlock'
+                while ($nameElement -and $nameElement.Current.ClassName -ne 'DataGridRow') { $nameElement = $walker.GetParent($nameElement) }
+                if ($nameElement) { $nameElement.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); $nameElement }
+            } ('任务列表未显示 ' + $filePath)
+        }
+        function Read-TimelineDetailText {
+            $el = Find-Element $script:settings '任务文字详情'
+            if (!$el) { return '' }
+            $p = $null
+            if ($el.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) {
+                try { return $p.DocumentRange.GetText(-1) } catch { }
+            }
+            $v = $null
+            if ($el.TryGetCurrentPattern($valuePattern, [ref]$v)) {
+                try { return $v.Current.Value } catch { }
+            }
+            return ''
+        }
+        function Assert-TimelineChrome {
+            $stepsLabel = Wait-Ui { Find-Element $script:settings '步骤' 'TextBlock' } '找不到瀑布图步骤表头'
+            $axisStart = Wait-Ui { Find-Element $script:settings '时间轴起点' 'TextBlock' } '找不到时间轴起点'
+            $tab = Wait-Ui { Find-Element $script:settings '显示瀑布图' } '找不到瀑布图页签'
+            foreach ($label in @('成功', '最耗时', '失败', '排队', '等待输入', '进行中', '未测量')) {
+                $ok = $false
+                foreach ($element in @(Find-TimelineTexts $label)) {
+                    try {
+                        $r = $element.Current.BoundingRectangle
+                        if ($r.Top -ge ($tab.Current.BoundingRectangle.Bottom - 2) -and $r.Bottom -le ($stepsLabel.Current.BoundingRectangle.Top + 4)) { $ok = $true; break }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                if (!$ok) { throw ('瀑布图图例缺少「' + $label + '」') }
+            }
+            $all = $script:settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            foreach ($element in $all) {
+                try {
+                    $name = $element.Current.Name
+                    if ($name -and ($name.Contains('条形位置') -or $name.Contains('MSIX 入口时间未计入'))) { throw ('瀑布图顶部仍显示解释文字：' + $name) }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            return @{ Steps = $stepsLabel; Axis = $axisStart }
+        }
+        function Get-LongestBadge($chrome) {
+            $stepsTop = $chrome.Steps.Current.BoundingRectangle.Top
+            foreach ($element in @(Find-TimelineTexts '最耗时')) {
+                try {
+                    $r = $element.Current.BoundingRectangle
+                    if ($r.Top -gt ($stepsTop - 2) -and $r.Width -gt 0) { return $element }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            return $null
+        }
+
+        Select-Page $script:settings '任务列表' '运行与日志'
+        $originalWidth = 0
+        $originalHeight = 0
+        try {
+            $handle = [IntPtr]$script:settings.Current.NativeWindowHandle
+            $originalRect = $script:settings.Current.BoundingRectangle
+            $originalWidth = [int]$originalRect.Width
+            $originalHeight = [int]$originalRect.Height
+
+            # 默认宽度
+            Select-TimelineRow $sourceA
+            $nameA = Wait-Ui { Find-Element $script:settings '自动尝试密码，成功，11.00 秒，最耗时' 'TextBlock' } '瀑布图未显示「自动尝试密码」最耗时行'
+            $chrome = Assert-TimelineChrome
+            $badgeA = Wait-Ui { Get-LongestBadge $chrome } '找不到瀑布图的「最耗时」徽标'
+            $rectA = $badgeA.Current.BoundingRectangle
+            $axisLeft = $chrome.Axis.Current.BoundingRectangle.Left
+            if ($rectA.Width -lt 26) { throw ('默认宽度下「最耗时」徽标宽度不足：' + $rectA.Width) }
+            if ($rectA.Right -gt ($axisLeft + 1)) { throw ('默认宽度下「最耗时」徽标超出步骤列：' + $rectA.Right + ' > ' + $axisLeft) }
+            Save-Window $script:settings 'smartzip-timeline.png'
+
+            # 文字详情仍保留「计时起点」说明
+            $textTab = Wait-Ui { Find-Element $script:settings '显示文字详情' } '找不到文字详情页签'
+            $textTab.GetCurrentPattern($toggle).Toggle()
+            $null = Wait-Ui { (Read-TimelineDetailText) -match '计时起点: 收到启动命令后开始' } '文字详情缺少「计时起点」说明'
+            $waterTab = Wait-Ui { Find-Element $script:settings '显示瀑布图' } '找不到瀑布图页签'
+            $waterTab.GetCurrentPattern($toggle).Toggle()
+            $null = Wait-Ui { Find-Element $script:settings '自动尝试密码，成功，11.00 秒，最耗时' 'TextBlock' } '切回瀑布图失败'
+
+            # 窄窗（窗口最小宽度附近，步骤列触发 MinWidth=132）：徽标仍完整，深层缩进 + 超长步骤名只省略名字
+            [void][SmartZipUiTest]::SetWindowPos($handle, [IntPtr]::Zero, 40, 40, 720, 900, 0x0004)
+            Start-Sleep -Milliseconds 600
+            Select-TimelineRow $sourceA
+            $null = Wait-Ui { Find-Element $script:settings '自动尝试密码，成功，11.00 秒，最耗时' 'TextBlock' } '窄窗下未显示「自动尝试密码」行'
+            $chrome = Assert-TimelineChrome
+            $badgeNarrow = Wait-Ui { Get-LongestBadge $chrome } '窄窗下找不到「最耗时」徽标'
+            $rectNarrow = $badgeNarrow.Current.BoundingRectangle
+            $axisLeftNarrow = $chrome.Axis.Current.BoundingRectangle.Left
+            if ($rectNarrow.Width -lt 26) { throw ('窄窗下「最耗时」徽标宽度不足：' + $rectNarrow.Width) }
+            if ($rectNarrow.Right -gt ($axisLeftNarrow + 1)) { throw ('窄窗下「最耗时」徽标被裁掉：' + $rectNarrow.Right + ' > ' + $axisLeftNarrow) }
+            Save-Window $script:settings 'smartzip-timeline-narrow.png'
+
+            Select-TimelineRow $sourceB
+            $longAutomation = $longName + '，成功，9.00 秒，最耗时'
+            $longElement = Wait-Ui { Find-Element $script:settings $longAutomation 'TextBlock' } '窄窗下未显示超长步骤名的最耗时行'
+            $chrome = Assert-TimelineChrome
+            $badgeLong = Wait-Ui { Get-LongestBadge $chrome } '超长步骤名行找不到「最耗时」徽标'
+            $rectLong = $badgeLong.Current.BoundingRectangle
+            $axisLeftLong = $chrome.Axis.Current.BoundingRectangle.Left
+            if ($rectLong.Width -lt 26) { throw ('超长步骤名下「最耗时」徽标宽度不足：' + $rectLong.Width) }
+            if ($rectLong.Right -gt ($axisLeftLong + 1)) { throw ('超长步骤名把「最耗时」徽标挤出列宽：' + $rectLong.Right + ' > ' + $axisLeftLong) }
+            if ($longElement.Current.BoundingRectangle.Width -ge 80) { throw ('窄窗下超长步骤名没有收缩省略：' + $longElement.Current.BoundingRectangle.Width) }
+            Save-Window $script:settings 'smartzip-timeline-long-narrow.png'
+
+            # 恢复默认宽度，确认超长步骤名正常省略、徽标仍完整
+            [void][SmartZipUiTest]::SetWindowPos($handle, [IntPtr]::Zero, 40, 40, $originalWidth, $originalHeight, 0x0004)
+            Start-Sleep -Milliseconds 600
+            Select-TimelineRow $sourceB
+            $longElement = Wait-Ui { Find-Element $script:settings $longAutomation 'TextBlock' } '默认宽度下未显示超长步骤名的最耗时行'
+            $chrome = Assert-TimelineChrome
+            $badgeLongWide = Wait-Ui { Get-LongestBadge $chrome } '默认宽度下找不到「最耗时」徽标'
+            $rectLongWide = $badgeLongWide.Current.BoundingRectangle
+            $axisLeftWide = $chrome.Axis.Current.BoundingRectangle.Left
+            if ($rectLongWide.Width -lt 26) { throw ('默认宽度下超长步骤名的「最耗时」徽标宽度不足：' + $rectLongWide.Width) }
+            if ($rectLongWide.Right -gt ($axisLeftWide + 1)) { throw ('默认宽度下超长步骤名把「最耗时」徽标挤出列宽：' + $rectLongWide.Right + ' > ' + $axisLeftWide) }
+            if ($longElement.Current.BoundingRectangle.Width -ge 220) { throw ('默认宽度下超长步骤名没有按列宽收缩：' + $longElement.Current.BoundingRectangle.Width) }
+            Save-Window $script:settings 'smartzip-timeline-long.png'
+        } finally {
+            try {
+                $restoreHandle = [IntPtr]$script:settings.Current.NativeWindowHandle
+                if ($originalWidth -gt 0 -and $originalHeight -gt 0) {
+                    [void][SmartZipUiTest]::SetWindowPos($restoreHandle, [IntPtr]::Zero, 40, 40, $originalWidth, $originalHeight, 0x0004)
+                }
+            } catch { }
+        }
+    }
+
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }

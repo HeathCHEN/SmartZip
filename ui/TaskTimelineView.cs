@@ -28,6 +28,9 @@ namespace SmartZip.Settings
     {
         private const int RowHeight = 26;
         private const int DisplayLimit = 400;
+        private const double LabelColumnMinWidth = 132;
+        // 缩进上限：在左侧列最小宽度下仍给展开按钮和「最耗时」徽标留出完整空间。
+        private const double MaxLabelIndent = 48;
 
         private readonly Grid rows = new Grid();
         private readonly ScrollViewer scroll = new ScrollViewer();
@@ -53,7 +56,7 @@ namespace SmartZip.Settings
 
         internal TaskTimelineView()
         {
-            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = 132 });
+            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = LabelColumnMinWidth });
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
             ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 116 });
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -61,15 +64,7 @@ namespace SmartZip.Settings
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             var header = new Grid { Margin = new Thickness(10, 2, 8, 4) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var note = new TextBlock {
-                Text = "条形位置 = 相对收到启动命令的时间，长度 = 真实持续时间；点击到首次打点之前、MSIX 入口时间未计入；点步骤可看文字详情",
-                FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            header.Children.Add(note);
-            var legend = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var legend = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             AddLegend(legend, "成功", "StageOk");
             AddLegend(legend, "最耗时", "StageLongest");
             AddLegend(legend, "失败", "Validation");
@@ -77,14 +72,13 @@ namespace SmartZip.Settings
             AddLegend(legend, "等待输入", "StageWait");
             AddLegend(legend, "进行中", "IconAccent");
             AddLegend(legend, "未测量", "StageUnknown");
-            Grid.SetColumn(legend, 1);
             header.Children.Add(legend);
             Grid.SetRow(header, 0);
             Grid.SetColumnSpan(header, 3);
             Children.Add(header);
 
             var axisRow = new Grid { Margin = new Thickness(0, 0, 0, 2) };
-            axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = 132 });
+            axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = LabelColumnMinWidth });
             axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
             axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 116 });
             var stepLabel = new TextBlock { Text = "步骤", FontSize = 11, Margin = new Thickness(10, 0, 0, 0) };
@@ -117,7 +111,7 @@ namespace SmartZip.Settings
             Grid.SetColumnSpan(axisRow, 3);
             Children.Add(axisRow);
 
-            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = 132 });
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star), MinWidth = LabelColumnMinWidth });
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 116 });
             scroll.Content = rows;
@@ -294,8 +288,14 @@ namespace SmartZip.Settings
             rows.RowDefinitions.Add(row);
             rowHeights[id] = row;
 
-            var tree = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6 + depth * 14, 0, 6, 0) };
+            // 步骤名占据可收缩的星号列，展开按钮和「最耗时」徽标是自动列：
+            // 名字太长时只省略步骤名，徽标始终完整显示。
+            double indent = Math.Min(depth * 14.0, MaxLabelIndent);
+            var tree = new Grid { VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6 + indent, 0, 6, 0) };
+            tree.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tree.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            tree.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             List<int> kids;
             if (children.TryGetValue(id, out kids) && kids.Count > 0)
             {
@@ -322,6 +322,7 @@ namespace SmartZip.Settings
             name.SetResourceReference(TextBlock.ForegroundProperty, stage.Status == "unknown" ? "Muted" : "Ink");
             if (isLongest)
                 name.FontWeight = FontWeights.SemiBold;
+            Grid.SetColumn(name, 1);
             tree.Children.Add(name);
             Border badge = null;
             if (isLongest)
@@ -330,6 +331,7 @@ namespace SmartZip.Settings
                     Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 badge.SetResourceReference(Border.BackgroundProperty, "StageLongest");
                 badge.Child = new TextBlock { Text = "最耗时", FontSize = 10, Foreground = Brushes.White };
+                Grid.SetColumn(badge, 2);
                 tree.Children.Add(badge);
                 AutomationProperties.SetName(badge, "最耗时");
             }
