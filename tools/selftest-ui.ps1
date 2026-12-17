@@ -1,8 +1,9 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Workspace,
-    [string]$ScreenshotDir
+    [string]$ScreenshotDir,
+    [string]$OnlyCase = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,7 @@ $clockFile = Join-Path $workspacePath 'appearance-clock.txt'
 Set-Content -LiteralPath $clockFile -Value '2026-12-11T12:00:00' -Encoding Ascii
 $env:SMARTZIP_CLOCK_FILE = $clockFile
 $env:SMARTZIP_THEME_TICK_MS = '300'
+$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.UiTest.Watch'
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.exe') -Destination $exe
 Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.Settings.exe') -Destination $settingsExe
 
@@ -223,6 +225,7 @@ function Save-Window($window, [string]$name) {
 }
 
 function Test-Case([string]$name, [scriptblock]$test) {
+    if ($OnlyCase -and $name -notlike $OnlyCase) { return }
     try {
         & $test
         Write-Output "CASE|$name|PASS|"
@@ -589,6 +592,108 @@ try {
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=0\s*$' } '关闭自动识别未写入 ini'
         $toggleField.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=1\s*$' } '重新开启自动识别未写入 ini'
+    }
+
+    Test-Case 'U18_watch_path_whitespace_trim' {
+        Select-Page $settings '下载监视' '运行与日志'
+        $watchDir = Join-Path $workspacePath 'downloads\zip'
+        New-Item -ItemType Directory -Path $watchDir -Force | Out-Null
+        $field = Wait-Ui { Find-Element $settings '要监视的文件夹' 'TextBox' } '找不到要监视的文件夹输入框'
+        $watchToggle = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
+        $originalDir = $field.GetCurrentPattern($valuePattern).Current.Value
+        $originalEnabled = $watchToggle.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        try {
+            if (!$originalEnabled) { $watchToggle.GetCurrentPattern($toggle).Toggle() }
+            $fullWidthSpace = [string][char]0x3000
+            $field.GetCurrentPattern($valuePattern).SetValue($fullWidthSpace + $watchDir + '  ')
+            $null = Wait-Ui {
+                Find-Element $settings '要监视的文件夹：文件夹可读取。'
+            } '带首尾空格的监视路径没有显示通过'
+            $null = Wait-Ui {
+                $line = [IO.File]::ReadAllLines($iniPath) | Where-Object { $_ -like 'watchDir=*' } | Select-Object -First 1
+                $line -eq ('watchDir=' + $watchDir)
+            } '手填带空格的监视路径没有按 trim 后保存'
+            $null = Wait-Ui {
+                $field.GetCurrentPattern($valuePattern).Current.Value -eq $watchDir
+            } '手填路径没有在保存后去掉首尾空白'
+            $null = Wait-Ui {
+                $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($element in $all) {
+                    try {
+                        if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $element.Current.Name -like '运行中：*') { return $true }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                return $false
+            } '监视器没有用 trim 后的路径启动'
+            $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            foreach ($element in $all) {
+                try {
+                    if ($element.Current.Name -and $element.Current.Name.Contains('监视文件夹不存在')) { throw '同一路径手填后仍提示监视文件夹不存在' }
+                    if ($element.Current.Name -and $element.Current.Name.Contains('路径前后有空格')) { throw '带首尾空格的路径仍误报红' }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            # 再手动填一遍与选文件夹完全相同的路径（只多了首尾空白），仍应通过且不误报。
+            $field.GetCurrentPattern($valuePattern).SetValue(' ' + $watchDir + [string][char]0x3000)
+            $null = Wait-Ui {
+                Find-Element $settings '要监视的文件夹：文件夹可读取。'
+            } '手填与选文件夹相同的路径时误报'
+            $null = Wait-Ui {
+                $field.GetCurrentPattern($valuePattern).Current.Value -eq $watchDir
+            } '手填同一路径没有去掉首尾空白'
+            Start-Sleep -Milliseconds 1200
+            $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            foreach ($element in $all) {
+                try {
+                    if ($element.Current.Name -and $element.Current.Name.Contains('监视文件夹不存在')) { throw '手填同一路径后出现监视文件夹不存在提示' }
+                    if ($element.Current.Name -and $element.Current.Name.Contains('路径前后有空格')) { throw '手填同一路径仍误报红' }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            $missing = 'Z:\SmartZipMissingWatch\zip'
+            $field.GetCurrentPattern($valuePattern).SetValue('  ' + $missing + $fullWidthSpace)
+            $null = Wait-Ui {
+                Find-Element $settings '要监视的文件夹：找不到这个文件夹。'
+            } '确实不存在的监视路径没有显示红提示'
+            $null = Wait-Ui {
+                $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($element in $all) {
+                    try {
+                        if ($element.Current.Name -eq ('监视文件夹不存在：' + $missing)) { return $true }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                return $false
+            } '不存在的监视路径没有按 trim 后给出顶部提示'
+
+            # 同一套规范化也覆盖设置页其它路径输入框。
+            Select-Page $settings '常规' '解压设置'
+            $zipField = Wait-Ui { Find-Element $settings '7-Zip 安装文件夹' 'TextBox' } '找不到 7-Zip 安装文件夹输入框'
+            $zipDir = Split-Path -Parent $sevenZip
+            $zipOriginal = $zipField.GetCurrentPattern($valuePattern).Current.Value
+            try {
+                $zipField.GetCurrentPattern($valuePattern).SetValue(' ' + $zipDir + $fullWidthSpace)
+                $null = Wait-Ui {
+                    Find-Element $settings '7-Zip 安装文件夹：已找到 7z.exe、7zG.exe、7zFM.exe。'
+                } '其它路径输入框带首尾空白时没有通过'
+                $null = Wait-Ui {
+                    $zipField.GetCurrentPattern($valuePattern).Current.Value -eq $zipDir
+                } '其它路径输入框没有去掉首尾空白'
+            } finally {
+                $zipField.GetCurrentPattern($valuePattern).SetValue($zipOriginal)
+            }
+            Select-Page $settings '下载监视' '运行与日志'
+        } finally {
+            try {
+                Select-Page $settings '下载监视' '运行与日志'
+                $fieldAgain = Wait-Ui { Find-Element $settings '要监视的文件夹' 'TextBox' } '清理时找不到要监视的文件夹输入框' 5
+                $fieldAgain.GetCurrentPattern($valuePattern).SetValue($originalDir)
+                if (!$originalEnabled) {
+                    $toggleAgain = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '清理时找不到启用下载目录监视开关' 5
+                    if ($toggleAgain.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+                        $toggleAgain.GetCurrentPattern($toggle).Toggle()
+                    }
+                    $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^watchEnabled=0\s*$' } '清理时未关闭下载监视' 8
+                }
+            } catch { }
+        }
     }
 
     Test-Case 'U17_appearance_modes_and_auto_boundaries' {

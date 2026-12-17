@@ -148,9 +148,18 @@ namespace SmartZip.Settings
                 var combo = pair.Value as ComboBox;
                 if (number != null && !number.HasValidValue)
                     continue;
-                string value = check != null ? (check.IsChecked == true ? "1" : "0")
-                    : combo != null ? (combo.SelectedItem as string ?? "")
-                    : ((TextBox)pair.Value).Text;
+                string value;
+                if (check != null)
+                    value = check.IsChecked == true ? "1" : "0";
+                else if (combo != null)
+                    value = combo.SelectedItem as string ?? "";
+                else
+                {
+                    var input = (TextBox)pair.Value;
+                    if (pathFields.Contains(pair.Key))
+                        NormalizePathInput(input);
+                    value = input.Text;
+                }
                 if (value != savedFields[pair.Key])
                     changes.Fields.Add(pair.Key, value);
             }

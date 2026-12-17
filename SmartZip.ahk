@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.12.13.0
-;@Ahk2Exe-SetProductVersion 4.12.13
+;@Ahk2Exe-SetFileVersion 4.12.14.0
+;@Ahk2Exe-SetProductVersion 4.12.14
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 82
-MainVersion := "4.12.13"
+buildVersion := 83
+MainVersion := "4.12.14-candidate37"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/16 00:55:00"
+buileTime := "2026/12/17 21:55:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -8752,7 +8752,23 @@ class ini
     }
 }
 
-RelativePath(str) => ExpandEnvVariables(StrReplace(str, "%SmartZipDir%", A_ScriptDir))
+; 路径前后空白按与设置窗口一致的规则去掉：除了 ASCII 空格/制表符，也包括
+; 中文输入法或网页复制常见的全角空格、NBSP 和零宽空白。
+PathWhitespaceChars()
+{
+    return " `t`r`n" Chr(0x85) Chr(0xA0) Chr(0x1680)
+        . Chr(0x2000) Chr(0x2001) Chr(0x2002) Chr(0x2003) Chr(0x2004)
+        . Chr(0x2005) Chr(0x2006) Chr(0x2007) Chr(0x2008) Chr(0x2009)
+        . Chr(0x200A) Chr(0x200B) Chr(0x2028) Chr(0x2029) Chr(0x202F)
+        . Chr(0x205F) Chr(0x3000) Chr(0xFEFF)
+}
+
+TrimPathText(str)
+{
+    return Trim(str, PathWhitespaceChars())
+}
+
+RelativePath(str) => ExpandEnvVariables(StrReplace(TrimPathText(str), "%SmartZipDir%", A_ScriptDir))
 
 ; Windows 命令行参数转义：加引号，并转义参数内部的引号和结尾反斜杠。
 QuoteArg(value)
@@ -9375,7 +9391,7 @@ WriteExternalPasswordLibrary(info)
 SetVaultLocation(newPath, credential := 0)
 {
     oldPath := PasswordVault.ExternalPath()
-    newPath := Trim(newPath)
+    newPath := TrimPathText(newPath)
     if newPath
     {
         newPath := RelativePath(Trim(newPath, '"'))

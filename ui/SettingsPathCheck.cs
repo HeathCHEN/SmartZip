@@ -152,7 +152,7 @@ namespace SmartZip.Settings
                 state.Version++;
                 state.InFlight = false;
                 state.InFlightText = null;
-                if (input.Text.Trim().Length == 0)
+                if (NormalizePathText(input.Text).Length == 0)
                 {
                     ShowPathCheck(state, PathCheckResult.Hidden);
                     return;
@@ -162,6 +162,7 @@ namespace SmartZip.Settings
             };
             input.LostKeyboardFocus += (sender, args) =>
             {
+                NormalizePathInput(input);
                 if (!state.Timer.IsEnabled)
                     return;
                 state.Timer.Stop();
@@ -196,10 +197,49 @@ namespace SmartZip.Settings
             }
         }
 
+        /// <summary>
+        /// Copies pasted/typed paths can carry leading or trailing whitespace, including
+        /// full-width/NBSP characters in Chinese input. Hand-typed and picked paths must be
+        /// normalized the same way before checking or saving.
+        /// </summary>
+        private static bool IsPathTrimChar(char c)
+        {
+            return char.IsWhiteSpace(c) || c == '\uFEFF' || c == '\u200B';
+        }
+
+        private static string NormalizePathText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return "";
+            int start = 0;
+            int end = raw.Length;
+            while (start < end && IsPathTrimChar(raw[start]))
+                start++;
+            while (end > start && IsPathTrimChar(raw[end - 1]))
+                end--;
+            return start == 0 && end == raw.Length ? raw : raw.Substring(start, end - start);
+        }
+
+        private static void NormalizePathInput(TextBox input)
+        {
+            if (input == null)
+                return;
+            string raw = input.Text ?? "";
+            string normalized = NormalizePathText(raw);
+            if (string.Equals(raw, normalized, StringComparison.Ordinal))
+                return;
+            int caret = input.CaretIndex;
+            int removedFromStart = 0;
+            while (removedFromStart < raw.Length && IsPathTrimChar(raw[removedFromStart]))
+                removedFromStart++;
+            input.Text = normalized;
+            input.CaretIndex = Math.Max(0, Math.Min(normalized.Length, caret - removedFromStart));
+        }
+
         private void BeginPathCheck(PathFieldState state)
         {
-            string text = state.Input.Text;
-            if (text.Trim().Length == 0)
+            string text = NormalizePathText(state.Input.Text);
+            if (text.Length == 0)
             {
                 state.Version++;
                 state.InFlight = false;
@@ -259,7 +299,7 @@ namespace SmartZip.Settings
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (state.Version == version && string.Equals(state.Input.Text, text, StringComparison.Ordinal))
+                        if (state.Version == version && string.Equals(NormalizePathText(state.Input.Text), text, StringComparison.Ordinal))
                         {
                             state.InFlight = false;
                             state.InFlightText = null;
@@ -328,11 +368,9 @@ namespace SmartZip.Settings
 
         private static PathCheckResult EvaluatePathCheck(PathCheckKind kind, string raw, string root)
         {
-            string text = raw.Trim();
+            string text = NormalizePathText(raw);
             if (text.Length == 0)
                 return PathCheckResult.Hidden;
-            if (raw != text)
-                return Invalid("路径前后有空格，请删除。");
             if (text.IndexOf('"') >= 0)
                 return Invalid("路径不能带引号，请去掉两侧的引号。");
 

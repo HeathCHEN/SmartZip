@@ -28,6 +28,7 @@ namespace SmartZip.Settings
         private readonly Action<string[]> send;
         private readonly BitmapDecoder brandIcon;
         private readonly Dictionary<string, Control> fields = new Dictionary<string, Control>();
+        private readonly HashSet<string> pathFields = new HashSet<string>();
         private readonly Dictionary<string, RuleField> rules = new Dictionary<string, RuleField>();
         private readonly Dictionary<string, CheckBox[]> menus = new Dictionary<string, CheckBox[]>();
         private CheckBox classicMenuCheck;
@@ -898,6 +899,7 @@ namespace SmartZip.Settings
         {
             var input = new TextBox();
             fields.Add(key, input);
+            pathFields.Add(key);
             return Row(label, description, input, PathStatus(key, label, input),
                 pickers.Select(picker => Button(picker, () => BrowsePath(key, input, picker))).ToArray());
         }
@@ -1064,7 +1066,7 @@ namespace SmartZip.Settings
         {
             if (picker == VaultFile)
             {
-                string current = Environment.ExpandEnvironmentVariables(input.Text.Replace("%SmartZipDir%", parentFolder));
+                string current = Environment.ExpandEnvironmentVariables(NormalizePathText(input.Text).Replace("%SmartZipDir%", parentFolder));
                 string directory = current.Length == 0 ? "" : System.IO.Path.GetDirectoryName(current);
                 var save = new SaveFileDialog {
                     Title = "选择密码库文件", Filter = "密码库文件|*.txt;*.dic;*.lst|所有文件|*.*",
@@ -1081,7 +1083,7 @@ namespace SmartZip.Settings
             {
                 using (var dialog = new Forms.FolderBrowserDialog { Description = "选择文件夹" })
                 {
-                    string current = Environment.ExpandEnvironmentVariables(input.Text.Replace("%SmartZipDir%", parentFolder));
+                    string current = Environment.ExpandEnvironmentVariables(NormalizePathText(input.Text).Replace("%SmartZipDir%", parentFolder));
                     if (System.IO.Directory.Exists(current))
                         dialog.SelectedPath = current;
                     if (dialog.ShowDialog(new DialogOwner(this)) == Forms.DialogResult.OK)
@@ -1100,6 +1102,7 @@ namespace SmartZip.Settings
 
         private string StoredPath(string key, string path)
         {
+            path = NormalizePathText(path);
             string prefix = parentFolder + "\\";
             return key == "mojibakeExe" && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 ? "%SmartZipDir%" + path.Substring(parentFolder.Length) : path;
@@ -1130,8 +1133,11 @@ namespace SmartZip.Settings
                         }
                         else
                         {
-                            ((TextBox)control).Text = data[2];
-                            savedFields[data[1]] = data[2];
+                            string value = data[2] ?? "";
+                            if (pathFields.Contains(data[1]))
+                                value = NormalizePathText(value);
+                            ((TextBox)control).Text = value;
+                            savedFields[data[1]] = value;
                         }
                         // 外观是窗口自身的状态，设置到达时立刻生效（不触发保存）。
                         if (data[1] == "appearance")

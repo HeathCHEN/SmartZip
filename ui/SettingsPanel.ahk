@@ -486,10 +486,15 @@ class SettingsPanel extends SmartZipWindowConnection
             loop Integer(args[offset++])
                 values.Push(args[offset++])
         }
+        ; 路径设置保存前统一去掉首尾空白（含全角空格/NBSP），与设置窗口的规范化一致。
+        for key in ["targetDir", "zipDir", "copyToDir", "bsdtarExe", "winrarDir", "mojibakeExe", "watchDir", "icon", "passDictFile"]
+            if changes.Has(key)
+                changes[key] := TrimPathText(changes[key])
         vaultLocationChanged := false
         if changes.Has("vaultPath")
         {
-            if !(Trim(changes["vaultPath"]) = Trim(ini.vaultPath))
+            changes["vaultPath"] := TrimPathText(changes["vaultPath"])
+            if !(changes["vaultPath"] = TrimPathText(ini.vaultPath))
             {
                 ini.WithWriteLock(() => SetVaultLocation(changes["vaultPath"], this.passwordGrant))
                 this.passwordGrant := 0
