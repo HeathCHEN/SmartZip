@@ -787,6 +787,145 @@ try {
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^appearance=auto\s*$' } '恢复自动档失败'
         if ($autoAgain.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw '恢复自动档后图标没有选中' }
     }
+    Test-Case 'U19_task_password_display_by_protection' {
+        # 起点应为未开启密码库保护（OnlyCase 单独运行与全量运行都一致）。
+        if ([IO.File]::ReadAllText($iniPath) -match '(?m)^\[passwordVault\]') { throw 'U19 需要从关闭密码库保护的状态开始' }
+        function Read-DetailText {
+            $el = Find-Element $script:settings '任务文字详情'
+            if (!$el) { return '' }
+            $p = $null
+            if ($el.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) {
+                try { return $p.DocumentRange.GetText(-1) } catch { }
+            }
+            $v = $null
+            if ($el.TryGetCurrentPattern($valuePattern, [ref]$v)) {
+                try { return $v.Current.Value } catch { }
+            }
+            return ''
+        }
+        function Select-TaskRow([string]$filePath) {
+            $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+            $row = Wait-Ui {
+                $nameElement = Find-Element $script:settings $filePath 'TextBlock'
+                while ($nameElement -and $nameElement.Current.ClassName -ne 'DataGridRow') { $nameElement = $walker.GetParent($nameElement) }
+                if ($nameElement) { $nameElement.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); $nameElement }
+            } ('任务列表未显示 ' + $filePath)
+        }
+        function Find-VisibleButton([string]$name) {
+            $button = Find-Element $script:settings $name 'Button'
+            if (!$button) { return $null }
+            try {
+                if ($button.Current.IsOffscreen) { return $null }
+                $rect = $button.Current.BoundingRectangle
+                if ($rect.Width -le 0 -or $rect.Height -le 0) { return $null }
+            } catch [Windows.Automation.ElementNotAvailableException] { return $null }
+            return $button
+        }
+
+        # 1) 未开启保护：任务详情直接显示明文密码、没有「显示密码」按钮，日志保留明文。
+        $zipU = Join-Path $workspacePath 'unprotected-task.7z'
+        & $sevenZip a -t7z -mhe=on "-p$archivePassword" $zipU (Join-Path $demo '*') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw '无法创建未保护任务密码测试压缩包' }
+        foreach ($f in 'log.txt','cmdLog.txt','SmartZip.log') {
+            $p = Join-Path $workspacePath $f
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+        }
+        $outU = (New-Item -ItemType Directory -Path (Join-Path $workspacePath 'unprotected-out')).FullName
+        $reportU = Join-Path $workspacePath 'unprotected-result.json'
+        Wait-SmartZip (Start-SmartZip @('x', '--notify=off', '--layout=direct', "--output=$outU", "--result=$reportU", $zipU))
+        if (!(Test-Path -LiteralPath (Join-Path $outU '文档\安装指南.txt'))) { throw '未保护任务没有解压产物' }
+        $taskLogU = [IO.File]::ReadAllText((Join-Path $workspacePath 'SmartZip.log'), [Text.Encoding]::UTF8)
+        if ($taskLogU -notmatch ('(?m)^  密码: ' + [regex]::Escape($archivePassword) + '\s*$')) { throw '未开保护时任务记录没有保存明文密码' }
+        $cmdLogU = [IO.File]::ReadAllText((Join-Path $workspacePath 'cmdLog.txt'), [Text.Encoding]::UTF8)
+        $logU = [IO.File]::ReadAllText((Join-Path $workspacePath 'log.txt'), [Text.Encoding]::UTF8)
+        if ($cmdLogU -notmatch [regex]::Escape('-p' + $archivePassword)) { throw '未开保护时 cmdLog 没有保留明文密码' }
+        if ($logU -notmatch [regex]::Escape('-p' + $archivePassword)) { throw '未开保护时 log 没有保留明文密码' }
+        if ($cmdLogU -match '-p\*\*\*' -or $cmdLogU -match '匹配:\s*\*\*\*') { throw '未开保护时 cmdLog 仍被脱敏' }
+        if ($logU -match '-p\*\*\*' -or $logU -match '匹配:\s*\*\*\*') { throw '未开保护时 log 仍被脱敏' }
+        Select-Page $settings '任务列表' '运行与日志'
+        $null = Select-TaskRow $zipU
+        $null = Wait-Ui {
+            $open = Find-Element $script:settings '打开产物' 'Button'
+            $open -and $open.Current.IsEnabled
+        } '未保护任务明细未加载'
+        $detailU = Wait-Ui {
+            $text = Read-DetailText
+            if ($text -match ('密码: ' + [regex]::Escape($archivePassword))) { $text }
+        } '未保护任务详情没有直接显示明文密码'
+        $unexpectedButton = Find-VisibleButton '显示密码'
+        if ($unexpectedButton) { throw ('未开密码库保护时不应出现「显示密码」按钮 offscreen=' + $unexpectedButton.Current.IsOffscreen + ' rect=' + $unexpectedButton.Current.BoundingRectangle.ToString()) }
+        Save-Window $settings 'smartzip-task-unprotected-password.png'
+
+        # 2) 开启保护：任务详情显示「密码: ***」+「显示密码」，输入解锁密码后才能查看；日志脱敏且 cmdLog 禁用。
+        Select-Page $settings '密码库' '解压设置'
+        $protectionToggle = Wait-Ui { Find-Element $settings '密码库保护' 'CheckBox' } '找不到密码库保护开关'
+        $protectionToggle.GetCurrentPattern($toggle).Toggle()
+        $protoDialog = Wait-Window '开启密码库保护'
+        Enter-Password $protoDialog '解锁密码' $vaultPassword
+        Enter-Password $protoDialog '确认解锁密码' $vaultPassword
+        Use-Button $protoDialog '开启保护'
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^\[passwordVault\]' } '密码库保护未开启'
+        $zipP = Join-Path $workspacePath 'protected-task.7z'
+        & $sevenZip a -t7z -mhe=on "-p$archivePassword" $zipP (Join-Path $demo '*') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw '无法创建受保护任务密码测试压缩包' }
+        foreach ($f in 'log.txt','cmdLog.txt','SmartZip.log') {
+            $p = Join-Path $workspacePath $f
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+        }
+        $outP = (New-Item -ItemType Directory -Path (Join-Path $workspacePath 'protected-out')).FullName
+        $reportP = Join-Path $workspacePath 'protected-result.json'
+        $task = Start-SmartZip @('x', '--notify=off', '--layout=direct', "--output=$outP", "--result=$reportP", $zipP)
+        $unlockDialog = Wait-Window 'SmartZip - 解锁密码库'
+        Enter-Password $unlockDialog '密码' $vaultPassword
+        Use-Button $unlockDialog '确定'
+        Wait-SmartZip $task
+        if (!(Test-Path -LiteralPath (Join-Path $outP '文档\安装指南.txt'))) { throw '受保护任务没有解压产物' }
+        $taskLogP = [IO.File]::ReadAllText((Join-Path $workspacePath 'SmartZip.log'), [Text.Encoding]::UTF8)
+        if ($taskLogP.Contains($archivePassword)) { throw '受保护任务记录包含明文密码' }
+        if ($taskLogP -notmatch '(?m)^  密码模式: ask\s*$') { throw '受保护任务记录没有加密保存密码' }
+        $logP = [IO.File]::ReadAllText((Join-Path $workspacePath 'log.txt'), [Text.Encoding]::UTF8)
+        if ($logP.Contains($archivePassword)) { throw '受保护任务 log.txt 包含明文密码' }
+        if ($logP -match [regex]::Escape('-p' + $archivePassword)) { throw '受保护任务 log.txt 的 -p 未脱敏' }
+        $cmdLogPath = Join-Path $workspacePath 'cmdLog.txt'
+        if ((Test-Path -LiteralPath $cmdLogPath) -and [IO.File]::ReadAllBytes($cmdLogPath).Length -gt 0) { throw '开启密码库保护后 cmdLog 应继续禁用' }
+        Select-Page $settings '任务列表' '运行与日志'
+        $null = Select-TaskRow $zipP
+        $null = Wait-Ui {
+            $open = Find-Element $script:settings '打开产物' 'Button'
+            $open -and $open.Current.IsEnabled
+        } '受保护任务明细未加载'
+        $detailP = Wait-Ui {
+            $text = Read-DetailText
+            if ($text -match '密码: \*\*\*') { $text }
+        } '受保护任务详情没有显示「密码: ***」'
+        $null = Wait-Ui { Find-VisibleButton '显示密码' } '受保护任务详情没有显示密码按钮'
+        Use-Button $settings '显示密码'
+        $reveal = Wait-Window '显示任务密码'
+        Enter-Password $reveal '解锁密码' $vaultPassword
+        Use-Button $reveal '显示'
+        $message = Wait-Window '任务密码'
+        $elements = $message.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        $found = $false
+        foreach ($element in $elements) {
+            if ($element.Current.Name -match [regex]::Escape($archivePassword)) { $found = $true }
+        }
+        if (!$found) { throw '受保护任务密码窗口没有显示原始密码' }
+        Save-Window $message 'smartzip-task-protected-password.png'
+        Close-NativeDialog $message
+
+        # 收尾：关闭密码库保护，恢复后续用例需要的状态。
+        Select-Page $settings '密码库' '解压设置'
+        $switch = Wait-Ui {
+            $control = Find-Element $settings '密码库保护' 'CheckBox'
+            if ($control -and $control.Current.IsEnabled) { $control }
+        } '密码库保护开关不可用'
+        $switch.GetCurrentPattern($toggle).Toggle()
+        $offDialog = Wait-Window '关闭密码库保护'
+        Enter-Password $offDialog '解锁密码' $vaultPassword
+        Use-Button $offDialog '关闭保护'
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -notmatch '(?m)^\[passwordVault\]' } '关闭密码库保护失败'
+    }
+
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }

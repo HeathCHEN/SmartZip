@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.12.14.0
 ;@Ahk2Exe-SetProductVersion 4.12.14
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 83
-MainVersion := "4.12.14-candidate37"
+buildVersion := 84
+MainVersion := "4.12.14-candidate38"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/17 21:55:00"
+buileTime := "2026/12/17 22:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -356,10 +356,12 @@ class SmartZip
 
         ExitLog(*)
         {
+            ; 只有开启密码库保护时才脱敏；未开启保护时日志保留明文（保护开启时 cmdLog 已禁用）。
+            protected := this.IsVaultProtectedNow()
             if this.log
-                FileAppend(RedactSecrets(this.log) "`n", A_ScriptDir "\log.txt", "UTF-8")
+                FileAppend((protected ? RedactSecrets(this.log) : this.log) "`n", A_ScriptDir "\log.txt", "UTF-8")
             if this.testLog
-                FileAppend(RedactSecrets(this.testLog) "`n", A_ScriptDir "\cmdLog.txt", "UTF-8")
+                FileAppend((protected ? RedactSecrets(this.testLog) : this.testLog) "`n", A_ScriptDir "\cmdLog.txt", "UTF-8")
         }
 
         SetCodePage()
@@ -3196,6 +3198,9 @@ class SmartZip
     }
 
     ; 返回 { password, continue, reason }。worker 或单核时并发数为 1，等价于原来的串行行为。
+    ; 候选顺序固定：先把密码库候选（上次密码/剪贴板/库内条目/当前文件夹名）按顺序全部试完，
+    ; 只有全部不命中时才开始读字典；字典按文件顺序尝试，不参与使用次数排序。
+    ; 续跑缓存只用于跳过字典里试过且失败的候选，绝不会跳过密码库候选。
     FindPasswordParallel(path, candidates, engine := "7-Zip")
     {
         result := { password: "", continue: false, reason: "" }
@@ -3235,35 +3240,21 @@ class SmartZip
             return result
         }
 
-        ;续跑记录：跳过这个压缩包上已经试过且失败的候选
+        ;续跑记录：只记录并跳过字典里已经试过且失败的候选；密码库候选永远全部先试。
         cache := "", skipped := 0
         try cache := ProbeCache.Open(ProbeCache.ArchiveKey(path), total)
         catch
             cache := ""
 
-        pairs := []
+        vaultQueue := []
         for p in list
-        {
-            hash := ProbeCache.Hash64(p)
-            if cache && ProbeCache.Has(cache, hash)
-                skipped++
-            else
-                pairs.Push({ pass: p, hash: hash })
-        }
-        if skipped
-            this.AddStep("密码续跑: 跳过 " skipped " 个试过的密码")
+            vaultQueue.Push({ pass: p, hash: ProbeCache.Hash64(p) })
 
-        ;按需取下一个候选，避免把大字典整个读进内存
-        NextCandidate(&pass, &hash)
+        ;按需取下一行字典密码，避免把大字典整个读进内存
+        NextDictionaryCandidate(&pass, &hash)
         {
             loop
             {
-                if pairs.Length
-                {
-                    entry := pairs.RemoveAt(1)
-                    pass := entry.pass, hash := entry.hash
-                    return true
-                }
                 if !dict
                     return false
                 if (dict.read >= dict.limit)
@@ -3298,27 +3289,44 @@ class SmartZip
         catch
             outDir := ""
 
-        jobs := [], done := 0, lastGui := 0, found := "", fallback := false, exhausted := false, seq := 0
+        jobs := [], done := 0, lastGui := 0, found := "", fallback := false, dictDone := !dict, seq := 0
         pending := 0, lastFlush := A_TickCount
         try
         {
-            while ((jobs.Length || !exhausted) && !found && !result.continue)
+            while ((jobs.Length || vaultQueue.Length || !dictDone) && !found && !result.continue)
             {
-                while (jobs.Length < limit && !exhausted)
+                ; 密码库阶段：先把密码库候选按顺序全部放入（可并发），此时绝不启动字典。
+                while (jobs.Length < limit && vaultQueue.Length)
                 {
-                    if !NextCandidate(&pass, &hash)
-                    {
-                        exhausted := true
-                        break
-                    }
-                    cmd := QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" pass)
+                    entry := vaultQueue.RemoveAt(1)
+                    seq++
+                    cmd := QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" entry.pass)
                     if this.cmdLog
                         this.testLog .= '`n#####`n' cmd '`n'
-                    seq++
                     out := outDir ? outDir "\" seq ".txt" : ""
                     job := this.StartPasswordProbe(cmd, out)
-                    job.pass := pass, job.hash := hash, job.out := out
+                    job.pass := entry.pass, job.hash := entry.hash, job.out := out, job.isDict := false
                     jobs.Push(job)
+                }
+                ; 只有密码库候选已全部试完、且没有任何密码库探测还在跑时，才进入字典阶段。
+                if !jobs.Length && !vaultQueue.Length && !dictDone
+                {
+                    while (jobs.Length < limit && !dictDone)
+                    {
+                        if !NextDictionaryCandidate(&pass, &hash)
+                        {
+                            dictDone := true
+                            break
+                        }
+                        seq++
+                        cmd := QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" pass)
+                        if this.cmdLog
+                            this.testLog .= '`n#####`n' cmd '`n'
+                        out := outDir ? outDir "\" seq ".txt" : ""
+                        job := this.StartPasswordProbe(cmd, out)
+                        job.pass := pass, job.hash := hash, job.out := out, job.isDict := true
+                        jobs.Push(job)
+                    }
                 }
 
                 if !jobs.Length
@@ -3354,7 +3362,7 @@ class SmartZip
                     this.DescribePasswordProbe(text, result)
                     if this.cmdLog
                         this.testLog .= "[" job.code "] 未匹配`n"
-                    if cache
+                    if cache && job.isDict
                     {
                         ProbeCache.Add(cache, job.hash)
                         pending++
@@ -3402,6 +3410,8 @@ class SmartZip
             this.PassGuiClose()
         }
 
+        if skipped
+            this.AddStep("密码续跑: 跳过 " skipped " 个试过的密码")
         if fallback
             return this.FindPasswordSerial(path, list)
         if !found && !result.reason
@@ -7405,7 +7415,14 @@ class SmartZip
         if !password
             return
         entry.passwordUsed := true
-        if !this.vaultProtected || !this.vaultCredential
+        if !this.vaultProtected
+        {
+            ; 未开启密码库保护：任务记录直接保存明文，任务详情直接显示且不出现「显示密码」按钮。
+            if !InStr(password, "`r") && !InStr(password, "`n")
+                entry.password := password
+            return
+        }
+        if !this.vaultCredential
             return
         try
         {
@@ -7433,10 +7450,22 @@ class SmartZip
     {
         if !entry.password
             throw Error("此任务没有记录可显示的解压密码。")
-        block := "[passwordVault]" Chr(13) Chr(10) "version=1" Chr(13) Chr(10) "mode=" (entry.passwordMode || "ask") Chr(13) Chr(10) "data1=" entry.password Chr(13) Chr(10)
-        vault := PasswordVault.Parse(block)
-        credential := PasswordVault.Unlock(vault, masterPassword)
-        return PasswordVault.Open(vault, credential)
+        if entry.passwordMode
+        {
+            block := "[passwordVault]" Chr(13) Chr(10) "version=1" Chr(13) Chr(10) "mode=" entry.passwordMode Chr(13) Chr(10) "data1=" entry.password Chr(13) Chr(10)
+            vault := PasswordVault.Parse(block)
+            credential := PasswordVault.Unlock(vault, masterPassword)
+            return PasswordVault.Open(vault, credential)
+        }
+        ; 未开保护时任务记录保存的是明文；若之后开启了保护，仍需验证当前密码库解锁密码。
+        if this.IsVaultProtectedNow()
+        {
+            vault := PasswordVault.Read()
+            if !vault
+                throw Error("请先解锁密码库。")
+            PasswordVault.Unlock(vault, masterPassword)
+        }
+        return entry.password
     }
 
     FinishTask(result := "")
@@ -7914,6 +7943,19 @@ class SmartZip
         return (entry.result = "进行中" || entry.result = "排队中") ? this.TaskElapsed(entry) : 0
     }
 
+    ; 实时读取当前密码库保护状态，供任务详情/日志/显示密码统一判断。
+    IsVaultProtectedNow()
+    {
+        try
+        {
+            if PasswordVault.IsExternal()
+                return false
+            return PasswordVault.HasSection(ReadTextFileAuto(ini.path))
+        }
+        catch
+            return false
+    }
+
     FormatLogDetail(entry)
     {
         s := "时间: " entry.time "`n操作: " this.TaskAction(entry) "`n状态: " (entry.result ? entry.result : "成功")
@@ -7931,7 +7973,17 @@ class SmartZip
             if entry.HasProp("endUnknown") && entry.endUnknown
                 s .= "`n结束时间未知: 进程被强制结束，阶段的结束时间只到最后一次记录到的事件"
         }
-        if (entry.password || entry.passwordUsed)
+        if this.IsVaultProtectedNow()
+        {
+            if (entry.password || entry.passwordUsed)
+                s .= "`n密码: ***"
+        }
+        else if entry.password
+        {
+            ; 未开保护且不是旧版加密记录时直接显示明文。
+            s .= "`n密码: " (entry.passwordMode ? "***" : entry.password)
+        }
+        else if entry.passwordUsed
             s .= "`n密码: ***"
         for option in entry.options
             s .= "`n参数: " option
@@ -8248,7 +8300,7 @@ class SmartZip
                     (field[1] = "输入" ? entry.sources : entry.outputs).Push(field[2])
                 else if entry.id && RegExMatch(line, "^  密码使用: 1$")
                     entry.passwordUsed := true
-                else if entry.id && RegExMatch(line, "^  密码: ([A-Za-z0-9+/=]+)$", &field)
+                else if entry.id && RegExMatch(line, "^  密码: (.*)$", &field)
                     entry.password := field[1]
                 else if entry.id && RegExMatch(line, "^  密码模式: (ask|restart)$", &field)
                     entry.passwordMode := field[1]
@@ -8291,7 +8343,12 @@ class SmartZip
         if this.vaultProtected && (level = 3 || level = 4)
             log := "压缩工具命令已执行"
         if this.currentLog
-            this.AddStep(RegExReplace(log, 'i)(?:^|\h)-p(?:"[^"\r\n]*"|[^\s"]*)', " -p***"))
+        {
+            step := log
+            if this.vaultProtected
+                step := RegExReplace(step, 'i)(?:^|\h)-p(?:"[^"\r\n]*"|[^\s"]*)', " -p***")
+            this.AddStep(step)
+        }
         if !this.logLevel || level > this.logLevel
             return
 

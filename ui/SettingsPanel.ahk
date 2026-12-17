@@ -252,7 +252,8 @@ class SettingsPanel extends SmartZipWindowConnection
                 if args[2] = this.generation && this.logRows.Has(args[3])
                 {
                     entry := this.logRows[args[3]]
-                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), entry.password ? "1" : "0"]
+                    protected := this.zip.IsVaultProtectedNow()
+                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), (protected && entry.password) ? "1" : "0"]
                     message.Push(entry.outputs*)
                     this.Send(message*)
                     this.SendTimeline(args[2], args[3], entry)
