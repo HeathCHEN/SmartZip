@@ -1512,6 +1512,15 @@ $item273Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item273-watch-guard.ps1' 'U38_item273_watch_guard' 'U38_' $item273Cases 'headless-item273'
 
+$item274Cases = [ordered]@{
+    'same_name_same_content_two_dirs_independent' = 'U39_same_name_same_content_independent'
+    'same_name_different_content_two_dirs_independent' = 'U39_same_name_different_content_independent'
+    'remove_one_dir_keeps_other_dir_markers' = 'U39_remove_one_dir_keeps_other_markers'
+    'del_source_deletes_both_same_name_sources_by_full_path' = 'U39_del_source_deletes_both_by_path'
+    'delete_failure_logged_and_state_failed' = 'U39_delete_failure_logged_failed'
+}
+Invoke-HeadlessScript 'test-item274-watch-independent-paths.ps1' 'U39_item274_watch_independent_paths' 'U39_' $item274Cases 'headless-item274'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 99
-MainVersion := "4.14-candidate53"
+buildVersion := 100
+MainVersion := "4.14-candidate54"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 04:00:00"
+buileTime := "2026/12/19 06:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -289,6 +289,9 @@ class SmartZip
         this.outputs := []
         this.failures := []
         this.skips := []
+        this.pendingDeleteSources := []
+        this.deletedSources := []
+        this.sourceDeleteFailures := []
         this.usedPasses := []
         this.successCount := 0
         this.failReason := ""
@@ -569,6 +572,9 @@ class SmartZip
         this.extractSucceeded := false
         this.emptyExtraction := false
         this.vaultLockedIssue := false
+        this.pendingDeleteSources := []
+        this.deletedSources := []
+        this.sourceDeleteFailures := []
         reportsResult := this.commandReportPath || this.childReportPath
         notify := this.commandOptions.values.Get("notify", reportsResult ? "off" : "")
 
@@ -787,7 +793,16 @@ class SmartZip
         if isNested || part != -1
             return
         if this.delSource || (pass && this.delWhenHasPass)
+        {
+            if !path
+                return
+            ; 按完整路径去重；不同目录的同名文件是不同的源文件，各自入队、各自删除。
+            key := StrLower(path)
+            for old in this.pendingDeleteSources
+                if StrLower(old) = key
+                    return
             this.pendingDeleteSources.Push(path)
+        }
     }
 
     Unzip(loopPath := "", nestingDepth := 0)
@@ -1139,8 +1154,12 @@ class SmartZip
             if clean
             {
                 for src in this.pendingDeleteSources
-                    if FileExist(src)
-                        this.RecycleItem(src, A_LineNumber)
+                    this.DeleteSourceAfterExtract(src, A_LineNumber)
+            }
+            else
+            {
+                for src in this.pendingDeleteSources
+                    this.AddStep("未删除源文件（本次处理存在失败/跳过/复制问题）: " src)
             }
             this.pendingDeleteSources := []
         }
@@ -4516,11 +4535,14 @@ class SmartZip
         if !path || !FileExist(path)
             return
 
+        path := WatchNormalizePath(path)
+        key := WatchPathKey(path)
         for out in this.outputs
         {
-            if out = path
+            outKey := WatchPathKey(out)
+            if outKey = key
                 return
-            if DirExist(out) && InStr(path "\", out "\") = 1
+            if DirExist(out) && WatchPathIsUnder(key, outKey)
                 return
         }
 
@@ -4528,7 +4550,7 @@ class SmartZip
         {
             kept := []
             for out in this.outputs
-                if !(InStr(out "\", path "\") = 1)
+                if !WatchPathIsUnder(WatchPathKey(out), key)
                     kept.Push(out)
             this.outputs := kept
         }
@@ -6855,6 +6877,36 @@ class SmartZip
                 FileRecycle(souce)
             this.Loging(souce, lineNum, 1)
         }
+    }
+
+    ; delSource 删除源文件：按完整路径逐个删除并检查结果；失败时记录清晰日志/失败项，
+    ; 不静默吞掉，也不把残留源文件当成已完成。
+    DeleteSourceAfterExtract(src, lineNum)
+    {
+        if !src
+            return false
+        if !FileExist(src)
+            return true
+        reason := ""
+        try
+            FileRecycle(src)
+        catch as err
+            reason := err.Message
+        if FileExist(src)
+        {
+            if !reason
+                reason := "未知错误"
+            reason := "回收站操作失败（文件被占用、权限不足或回收站不可用）：" reason
+            this.sourceDeleteFailures.Push({ file: src, reason: reason })
+            this.AddStep("删除源文件失败: " src " / " reason)
+            this.AddFailure(src, "解压完成但删除源文件失败：" reason)
+            try WatchLog("删除源文件失败: " src " / " reason)
+            return false
+        }
+        this.deletedSources.Push(src)
+        this.Loging(src, lineNum, 1)
+        try WatchLog("已删除源文件: " src)
+        return true
     }
 
     CreateArchiveOutputFolder(archive, root, layout, customName)
@@ -10538,6 +10590,45 @@ WatchStatePath() => WatchDataDir() "\watch-state.txt"
 WatchModePath() => WatchDataDir() "\watch-mode.txt"
 WatchRecordsPath() => WatchDataDir() "\watch-records.txt"
 
+; 监视模块里源包/产物身份一律使用完整规范化路径：分隔符统一为反斜杠、折叠重复分隔符、
+; 去掉末尾分隔符（保留盘符/UNC 根）、大小写不敏感。不同目录下的同名文件因此始终是
+; 不同的源包/产物，状态标记、识别缓存、事件清理都只按完整路径精确匹配，绝不按文件名。
+WatchNormalizePath(path)
+{
+    path := TrimPathText(path)
+    if !path
+        return ""
+    path := StrReplace(path, "/", "\")
+    if RegExMatch(path, "^[a-zA-Z]:\\")
+        path := StrReplace(GetFullPathText(path), "/", "\")
+    if SubStr(path, 1, 2) = "\\"
+        path := "\\" RegExReplace(SubStr(path, 3), "\\+", "\")
+    else
+        path := RegExReplace(path, "\\+", "\")
+    if RegExMatch(path, "^[a-zA-Z]:\\$") || path = "\\"
+        return path
+    if RegExMatch(path, "^[a-zA-Z]:$")
+        return path "\"
+    return RTrim(path, "\")
+}
+
+WatchPathKey(path)
+{
+    return StrLower(WatchNormalizePath(path))
+}
+
+; pathKey 等于 rootKey 或位于 rootKey 之下（两者都必须是 WatchPathKey 的结果）。
+WatchPathIsUnder(pathKey, rootKey)
+{
+    if !pathKey || !rootKey
+        return false
+    if pathKey = rootKey
+        return true
+    if SubStr(rootKey, -1) = "\"
+        return InStr(pathKey, rootKey) = 1
+    return InStr(pathKey, rootKey "\") = 1
+}
+
 ; 判别 UNC、映射网络盘等网络位置：这些位置不依赖目录变更通知，自动降级为轮询。
 WatchIsNetworkPath(path)
 {
@@ -10562,14 +10653,14 @@ WatchIsNetworkPath(path)
 ; 保留原始 watch.log 兼容；每条记录字段：时间、完整路径、文件名、来源监视目录、结果、原因、产物。
 WatchSourceDir(path)
 {
-    low := StrLower(RTrim(path, "\"))
+    low := WatchPathKey(path)
     best := "", bestLen := 0
     for dir in WatchDirs()
     {
-        root := StrLower(RTrim(dir, "\"))
+        root := WatchPathKey(dir)
         if !root
             continue
-        if low != root && InStr(low, root "\") != 1
+        if !WatchPathIsUnder(low, root)
             continue
         if StrLen(root) > bestLen
             best := dir, bestLen := StrLen(root)
@@ -10639,9 +10730,10 @@ WatchParseLegacyLog()
         else if RegExMatch(msg, "^解压时发现分卷未到齐，等待后重试:\s*(.+?)\s+/\s*(.+)$", &x)
             path := x[1], reason := x[2], result := "等待"
         else if RegExMatch(msg, "^开始自动解压:\s*(.+)$", &x)
-            started[x[1]] := time
+            started[WatchNormalizePath(x[1])] := time
         if result != ""
         {
+            path := WatchNormalizePath(path)
             if started.Has(path)
                 started.Delete(path)
             SplitPath(path, &name)
@@ -10919,10 +11011,10 @@ WatchAddDir(dirs, seen, raw)
 {
     if TrimPathText(raw) = ""
         return
-    path := RelativePath(raw)
+    path := WatchNormalizePath(RelativePath(raw))
     if !path
         return
-    key := StrLower(RTrim(path, "\"))
+    key := WatchPathKey(path)
     if seen.Has(key)
         return
     seen[key] := true
@@ -11026,6 +11118,7 @@ WatchPathUnavailable(path, dirs)
 {
     if !path
         return false
+    path := WatchNormalizePath(path)
     if RegExMatch(path, "^[a-zA-Z]:\\")
     {
         if !DirExist(SubStr(path, 1, 3))
@@ -11038,9 +11131,9 @@ WatchPathUnavailable(path, dirs)
         if pos && !DirExist("\\" SubStr(rest, 1, pos - 1))
             return true
     }
-    low := StrLower(RTrim(path, "\"))
+    low := WatchPathKey(path)
     for dir in dirs
-        if dir.root && !dir.exists && InStr(low, dir.root "\") = 1
+        if dir.root && !dir.exists && WatchPathIsUnder(low, dir.root)
             return true
     return false
 }
@@ -11054,7 +11147,7 @@ WatchPruneState(state)
         return 0
     dirs := []
     for dir in WatchDirs()
-        dirs.Push({ root: StrLower(RTrim(dir, "\")), exists: DirExist(dir) })
+        dirs.Push({ root: WatchPathKey(dir), exists: DirExist(dir) })
     removed := 0
     for key, item in state.items.Clone()
     {
@@ -11064,7 +11157,7 @@ WatchPruneState(state)
             removed++
             continue
         }
-        path := item.path
+        path := item.path ? WatchNormalizePath(item.path) : ""
         if path && FileExist(path)
             continue
         if path && WatchPathUnavailable(path, dirs)
@@ -11074,7 +11167,7 @@ WatchPruneState(state)
     }
     for key, output in state.outputs.Clone()
     {
-        path := output.path
+        path := output.path ? WatchNormalizePath(output.path) : ""
         if path && FileExist(path)
             continue
         if path && WatchPathUnavailable(path, dirs)
@@ -11099,16 +11192,16 @@ WatchLoadState()
         fields := StrSplit(line, Chr(9))
         if fields.Length >= 6 && fields[1] = "item"
         {
-            itemPath := CacheDecode(fields[2])
+            itemPath := WatchNormalizePath(CacheDecode(fields[2]))
             if itemPath
-                state.items[StrLower(itemPath)] := { path: itemPath, sig: fields[3], status: fields[4],
+                state.items[WatchPathKey(itemPath)] := { path: itemPath, sig: fields[3], status: fields[4],
                     time: fields[5], output: CacheDecode(fields[6]) }
         }
         else if fields.Length >= 3 && fields[1] = "output"
         {
-            outputPath := RTrim(CacheDecode(fields[2]), "\")
+            outputPath := WatchNormalizePath(CacheDecode(fields[2]))
             if outputPath
-                state.outputs[StrLower(outputPath)] := { path: outputPath, time: fields[3] }
+                state.outputs[WatchPathKey(outputPath)] := { path: outputPath, time: fields[3] }
         }
     }
     return state
@@ -11126,7 +11219,7 @@ WatchSaveState(state)
         count++
         if count > 5000
             continue
-        text .= "item" Chr(9) CacheEncode(item.path) Chr(9) item.sig Chr(9) item.status Chr(9) item.time Chr(9) CacheEncode(item.output) Chr(10)
+        text .= "item" Chr(9) CacheEncode(WatchNormalizePath(item.path)) Chr(9) item.sig Chr(9) item.status Chr(9) item.time Chr(9) CacheEncode(item.output) Chr(10)
     }
     count := 0
     for key, output in state.outputs
@@ -11134,7 +11227,7 @@ WatchSaveState(state)
         count++
         if count > 5000
             continue
-        text .= "output" Chr(9) CacheEncode(output.path) Chr(9) output.time Chr(10)
+        text .= "output" Chr(9) CacheEncode(WatchNormalizePath(output.path)) Chr(9) output.time Chr(10)
     }
     try WithConfigFileLock(path, () => WatchWriteStateAtomic(path, text))
     catch
@@ -11201,7 +11294,7 @@ class WatchService
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0,
-            pendingRemoved: [], pendingArrived: [], notifyOverflow: false }
+            pendingRemoved: [], pendingArrived: [], notifyOverflow: false, notifyOverflowRoots: [] }
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
@@ -11243,7 +11336,7 @@ class WatchService
         dirs := []
         for dir in WatchDirs()
             if DirExist(dir)
-                dirs.Push(RTrim(dir, "\"))
+                dirs.Push(WatchNormalizePath(dir))
         recursive := ini.watchRecursive ? 1 : 0
         key := recursive "|" JoinWatchDirs(dirs, "|")
         if !this.ctx.change
@@ -11331,9 +11424,19 @@ class WatchService
             if err = 996 ; ERROR_IO_INCOMPLETE：仍然在等待，保持原读取
                 return true
             ; 缓冲区溢出（ERROR_NOTIFY_ENUM_DIR=1022）等：本次没有文件名可解析，
-            ; 记下来让解压结束后的对账把监视目录内的源标记重新评估，避免永久漏处理。
+            ; 记下发生溢出的具体监视根目录，解压结束后只对该目录范围内的源标记重新评估，
+            ; 不能误清其它监视目录（或其它路径）的标记。
             if (err = 1022) && this.ctx
+            {
                 this.ctx.notifyOverflow := true
+                root := WatchPathKey(entry.path)
+                foundRoot := false
+                for oldRoot in this.ctx.notifyOverflowRoots
+                    if oldRoot = root
+                        foundRoot := true
+                if root && !foundRoot
+                    this.ctx.notifyOverflowRoots.Push(root)
+            }
         }
         removed := [], arrived := []
         if ok
@@ -11350,7 +11453,7 @@ class WatchService
                     if rel
                     {
                         rel := StrReplace(rel, "/", "\")
-                        full := RTrim(entry.path, "\") "\" RTrim(rel, "\")
+                        full := WatchNormalizePath(RTrim(entry.path, "\") "\" RTrim(rel, "\"))
                         ; 1=ADDED, 2=REMOVED, 4=RENAMED_OLD_NAME, 5=RENAMED_NEW_NAME
                         if action = 2 || action = 4
                             removed.Push(full)
@@ -11391,7 +11494,7 @@ class WatchService
         }
     }
 
-    ; 解压结束（或失败/等待分卷）后清空事件队列：批量清理移出/改名/同名重新出现路径的标记，
+    ; 解压结束（或失败/等待分卷）后清空事件队列：批量清理移出/改名/同名新文件重新出现路径的标记，
     ; 并安排一次全量对账扫描，保证阻塞期间挪动过的文件仍会重新进入正常处理流程。
     static FlushNotifyEvents()
     {
@@ -11400,34 +11503,74 @@ class WatchService
         removed := this.ctx.pendingRemoved
         arrived := this.ctx.pendingArrived
         overflow := this.ctx.notifyOverflow
+        overflowRoots := this.ctx.notifyOverflowRoots
         this.ctx.pendingRemoved := []
         this.ctx.pendingArrived := []
         this.ctx.notifyOverflow := false
+        this.ctx.notifyOverflowRoots := []
         if !removed.Length && !arrived.Length && !overflow
             return
-        changed := false
+        changedPaths := []
         if removed.Length || arrived.Length
-            changed := this.ApplyNotifyPaths(removed, arrived)
+            changedPaths := this.ApplyNotifyPaths(removed, arrived)
+        overflowCleared := []
         if overflow
         {
-            ; 缓冲区溢出来不及解析具体文件名：清掉监视目录内仍存在的源 item 标记和识别缓存，
-            ; 让下一轮全量扫描重新评估；保留仍存在的产物 output 标记，避免解开的结果被重复处理。
+            ; 缓冲区溢出来不及解析具体文件名：只清掉发生溢出的监视根目录下仍存在的源 item
+            ; 标记和识别缓存，让下一轮全量扫描重新评估；其它监视目录（即使是同名文件）的
+            ; 标记保持不动，仍存在的产物 output 标记也保留，避免解开的结果被重复处理。
             for key, item in this.ctx.state.items.Clone()
-                if item.path && FileExist(item.path)
-                {
-                    this.ctx.state.items.Delete(key)
-                    changed := true
-                }
+            {
+                if !item.path || !FileExist(item.path)
+                    continue
+                pathKey := WatchPathKey(item.path)
+                underOverflow := false
+                for root in overflowRoots
+                    if WatchPathIsUnder(pathKey, root)
+                        underOverflow := true
+                if !underOverflow
+                    continue
+                this.ctx.state.items.Delete(key)
+                overflowCleared.Push(WatchNormalizePath(item.path))
+            }
             for key, entry in this.ctx.seen.Clone()
-                this.ctx.seen.Delete(key)
+            {
+                underOverflow := false
+                for root in overflowRoots
+                    if WatchPathIsUnder(key, root)
+                        underOverflow := true
+                if underOverflow
+                    this.ctx.seen.Delete(key)
+            }
             for key, entry in this.ctx.content.Clone()
-                this.ctx.content.Delete(key)
-            WatchLog("目录变更通知缓冲区溢出，已安排全量对账")
+            {
+                underOverflow := false
+                for root in overflowRoots
+                    if WatchPathIsUnder(key, root)
+                        underOverflow := true
+                if underOverflow
+                    this.ctx.content.Delete(key)
+            }
+            WatchLog("目录变更通知缓冲区溢出，已安排全量对账: " JoinWatchDirs(overflowRoots, "；"))
         }
-        if changed
+        if changedPaths.Length || overflowCleared.Length
         {
             WatchSaveState(this.ctx.state)
-            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
+            detailPaths := []
+            detailSeen := Map()
+            for path in changedPaths
+            {
+                key := WatchPathKey(path)
+                if !detailSeen.Has(key)
+                    detailSeen[key] := true, detailPaths.Push(WatchNormalizePath(path))
+            }
+            for path in overflowCleared
+            {
+                key := WatchPathKey(path)
+                if !detailSeen.Has(key)
+                    detailSeen[key] := true, detailPaths.Push(path)
+            }
+            WatchLog("清理失效处理标记: 路径已移出/改名/同名新文件出现: " JoinWatchDirs(detailPaths, "；"))
         }
         ; 即使没有旧标记可清，也可能有新文件在解压期间进入等待区；立即唤醒下一轮扫描。
         this.scanRequested := true
@@ -11435,6 +11578,7 @@ class WatchService
 
     ; 事件里发现了移出/改名/新增路径：源压缩包已不存在或已被替换的 item 标记立刻清掉，
     ; 移出/改名的产物 output 标记也清掉；仍存在的产物不会被误清（只有移出事件才清 output）。
+    ; 所有匹配都按完整规范化路径精确进行，不会按文件名误伤其它目录的同名文件。
     ; 正在解压阻塞时只入队，由 FlushNotifyEvents 在当前解压结束后统一应用。
     static InvalidateNotifyPaths(removed, arrived)
     {
@@ -11448,44 +11592,58 @@ class WatchService
                 this.ctx.pendingArrived.Push(path)
             return
         }
-        if this.ApplyNotifyPaths(removed, arrived)
+        changedPaths := this.ApplyNotifyPaths(removed, arrived)
+        if changedPaths.Length
         {
             WatchSaveState(this.ctx.state)
-            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
+            WatchLog("清理失效处理标记: 路径已移出/改名/同名新文件出现: " JoinWatchDirs(changedPaths, "；"))
         }
     }
 
     ; 清理路径标记并保存状态（提取自 InvalidateNotifyPaths，供即时事件与解压后队列共用）。
+    ; 返回发生状态变化的完整路径列表，仅用于日志准确说明清理了哪些路径。
     static ApplyNotifyPaths(removed, arrived)
     {
         if !this.ctx || !this.ctx.state
-            return false
-        changed := false
-        for path in removed
+            return []
+        changedPaths := []
+        changedSeen := Map()
+        for rawPath in removed
         {
-            key := StrLower(path)
+            path := WatchNormalizePath(rawPath)
+            if !path
+                continue
+            key := WatchPathKey(path)
+            hit := false
             if this.ctx.state.items.Has(key)
-                this.ctx.state.items.Delete(key), changed := true
-            outKey := StrLower(RTrim(path, "\"))
-            if this.ctx.state.outputs.Has(outKey)
-                this.ctx.state.outputs.Delete(outKey), changed := true
+                this.ctx.state.items.Delete(key), hit := true
+            if this.ctx.state.outputs.Has(key)
+                this.ctx.state.outputs.Delete(key), hit := true
             if this.ctx.seen && this.ctx.seen.Has(key)
                 this.ctx.seen.Delete(key)
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
+            if hit && !changedSeen.Has(key)
+                changedSeen[key] := true, changedPaths.Push(path)
         }
-        for path in arrived
+        for rawPath in arrived
         {
-            key := StrLower(path)
-            ; 新文件出现在同一路径时不能旧 item 标记挡住；output 标记保持，防止重解产物目录里的压缩包。
+            path := WatchNormalizePath(rawPath)
+            if !path
+                continue
+            key := WatchPathKey(path)
+            hit := false
+            ; 新文件出现在同一完整路径时不能旧 item 标记挡住；output 标记保持，防止重解产物目录里的压缩包。
             if this.ctx.state.items.Has(key)
-                this.ctx.state.items.Delete(key), changed := true
+                this.ctx.state.items.Delete(key), hit := true
             if this.ctx.seen && this.ctx.seen.Has(key)
                 this.ctx.seen.Delete(key)
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
+            if hit && !changedSeen.Has(key)
+                changedSeen[key] := true, changedPaths.Push(path)
         }
-        return changed
+        return changedPaths
     }
 
     static CloseNotifyHandles(notify)
@@ -11733,9 +11891,11 @@ class WatchService
         dirs := []
         for dir in WatchDirs()
             if DirExist(dir)
-                dirs.Push(RTrim(dir, "\"))
+                dirs.Push(WatchNormalizePath(dir))
         this.ctx.watchDirs := dirs
-        ; 每轮目录事件/周期扫描前先清理失效标记，保证后面检查产物目录和前发现文件时用的是最新状态。
+        ; 先应用上一轮目录事件队列/溢出对账（发生在非解压阻塞期时由这里统一清理），
+        ; 再清理失效标记，保证后面检查产物目录和发现文件时用的是最新状态。
+        this.FlushNotifyEvents()
         this.PruneMissingState()
         if !dirs.Length
             return
@@ -11745,8 +11905,8 @@ class WatchService
         {
             loop files dir "\*.*", mode
             {
-                path := A_LoopFileFullPath
-                key := StrLower(path)
+                path := WatchNormalizePath(A_LoopFileFullPath)
+                key := WatchPathKey(path)
                 ; 多个监视目录可能互相嵌套或重复，同一文件本轮只识别一次，避免重复触发。
                 if seenKeys.Has(key)
                     continue
@@ -11801,6 +11961,7 @@ class WatchService
 
     static Candidate(path)
     {
+        path := WatchNormalizePath(path)
         SplitPath(path, &name, , &ext)
         ext := StrLower(ext)
         if this.TempFile(name, ext)
@@ -11812,12 +11973,12 @@ class WatchService
         if !knownName && (!this.ContentRecognitionEnabled() || this.ContentExcludedExt(ext))
             return 0
         vol := ArchiveVolumes(path)
-        if !vol.isFirst || StrLower(vol.first) != StrLower(path)
+        if !vol.isFirst || WatchPathKey(vol.first) != WatchPathKey(path)
             return 0
         if !vol.complete
             return 0
 
-        key := StrLower(path)
+        key := WatchPathKey(path)
         sig := vol.signature
         item := this.ctx.state.items.Get(key, 0)
         if item
@@ -11912,7 +12073,7 @@ class WatchService
     ; 结果按路径+指纹缓存在 this.ctx.content，文件没变化时下一轮不会重复读取。
     static ContentState(path, sig)
     {
-        key := StrLower(path)
+        key := WatchPathKey(path)
         cache := this.ctx.content
         entry := cache.Get(key, 0)
         if entry && entry.sig = sig
@@ -11930,7 +12091,7 @@ class WatchService
 
     static ProbeContentArchive(path, sig)
     {
-        key := StrLower(path)
+        key := WatchPathKey(path)
         cache := this.ctx.content
         probe := EmbeddedArchive.Probe(path)
         archive := IsObject(probe) && probe.found
@@ -11998,9 +12159,9 @@ class WatchService
 
     static UnderOutput(path)
     {
-        low := StrLower(RTrim(path, "\"))
+        low := WatchPathKey(path)
         for key, output in this.ctx.state.outputs
-            if low = key || InStr(low, key "\") = 1
+            if low = key || WatchPathIsUnder(low, key)
                 return true
         return false
     }
@@ -12056,7 +12217,7 @@ class WatchService
         silent := WatchSilent()
         modeName := WatchModeName()
         info := { encrypted: false, incomplete: false }
-        result := { ok: false, reason: "", outputs: [] }
+        result := { ok: false, reason: "", outputs: [], deleteFailures: [] }
         ; 从列目录/预检到解压等待全程视为阻塞期：目录事件持续入队，结束后统一清理标记并全量对账。
         this.ctx.extracting := true
         try
@@ -12074,12 +12235,24 @@ class WatchService
             WatchLog("解压方式: " WatchModeStatusText())
             result := this.Extract(item.path)
 
-            if result.ok
+            if result.ok && !result.deleteFailures.Length
             {
                 this.MarkDone(item, result.outputs)
                 WatchLog("自动解压完成: " item.path)
                 this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
                     result.outputs.Length ? result.outputs[1] : "", modeName)
+            }
+            else if result.ok
+            {
+                ; 解压本身完成但删除源文件失败：不能假装完成，状态标记为 failed 并保留产物标记，
+                ; 记录失败原因与完整源路径，避免源文件残留却显示已解压。
+                details := []
+                for failure in result.deleteFailures
+                    details.Push(failure.file " / " failure.reason)
+                reason := "解压完成但删除源文件失败：" JoinWatchDirs(details, "；")
+                this.MarkDeleteFailed(item, result.outputs)
+                WatchLog("自动解压完成但删除源文件失败: " item.path " / " reason)
+                this.Record(item, "失败", reason, result.outputs.Length ? result.outputs[1] : "", modeName)
             }
             else if this.IncompleteReason(result.reason)
             {
@@ -12150,30 +12323,55 @@ class WatchService
         outputs := []
         for out in zip.outputs
             if FileExist(out)
-                outputs.Push(out)
+                outputs.Push(WatchNormalizePath(out))
+        deleteFailures := zip.HasProp("sourceDeleteFailures") ? zip.sourceDeleteFailures : []
+        otherReason := ""
+        otherFailureCount := 0
+        for failure in zip.failures
+        {
+            isDeleteFailure := false
+            if InStr(failure.reason, "删除源文件失败")
+                isDeleteFailure := true
+            if !isDeleteFailure
+                otherFailureCount++
+            if !isDeleteFailure && !otherReason
+                otherReason := failure.reason
+        }
         reason := ""
-        if zip.failures.Length
-            reason := zip.failures[1].reason
+        if otherReason
+            reason := otherReason
         else if zip.skips.Length
             reason := zip.skips[1].reason
         else if zip.wasCancelled
             reason := "已取消解压或密码输入"
         else if !zip.successCount
             reason := zip.failReason ? zip.failReason : "没有生成解压结果"
-        ok := (zip.successCount > 0) && !zip.failures.Length && !zip.skips.Length && !zip.wasCancelled
-        return { ok: ok, reason: reason, outputs: outputs }
+        ok := (zip.successCount > 0) && otherFailureCount = 0 && !zip.skips.Length && !zip.wasCancelled
+        return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures }
     }
 
     static Mark(item, status)
     {
-        this.ctx.state.items[StrLower(item.path)] := { path: item.path, sig: item.sig, status: status,
+        p := WatchNormalizePath(item.path)
+        this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: status,
             time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: "" }
         WatchSaveState(this.ctx.state)
     }
 
     static MarkDone(item, outputs)
     {
-        this.ctx.state.items[StrLower(item.path)] := { path: item.path, sig: item.sig, status: "done",
+        p := WatchNormalizePath(item.path)
+        this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: "done",
+            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: outputs.Length ? outputs[1] : "" }
+        for out in outputs
+            this.AddOutputRoot(out)
+        WatchSaveState(this.ctx.state)
+    }
+
+    static MarkDeleteFailed(item, outputs)
+    {
+        p := WatchNormalizePath(item.path)
+        this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: "failed",
             time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: outputs.Length ? outputs[1] : "" }
         for out in outputs
             this.AddOutputRoot(out)
@@ -12182,14 +12380,14 @@ class WatchService
 
     static AddOutputRoot(path)
     {
-        path := RTrim(path, "\")
+        path := WatchNormalizePath(path)
         if !path || !FileExist(path)
             return
-        low := StrLower(path)
+        low := WatchPathKey(path)
         for dir in this.ctx.watchDirs
         {
-            root := StrLower(RTrim(dir, "\"))
-            if low = root || InStr(root, low "\") = 1
+            root := WatchPathKey(dir)
+            if !root || WatchPathIsUnder(root, low)
                 return
         }
         this.ctx.state.outputs[low] := { path: path, time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") }
