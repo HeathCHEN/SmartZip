@@ -1505,6 +1505,13 @@ $item271Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item271-watch-content.ps1' 'U37_item271_watch_content' 'U37_' $item271Cases 'headless-item271'
 
+$item273Cases = [ordered]@{
+    'renamed_7z_dat_not_triggered' = 'U38_renamed_7z_dat_not_triggered'
+    'same_kq_root_subdir_roundtrip_reprocessed' = 'U38_same_kq_root_subdir_roundtrip'
+    'moves_during_busy_extract_still_processed' = 'U38_moves_during_busy_extract'
+}
+Invoke-HeadlessScript 'test-item273-watch-guard.ps1' 'U38_item273_watch_guard' 'U38_' $item273Cases 'headless-item273'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

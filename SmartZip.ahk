@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 98
-MainVersion := "4.14-candidate52"
+buildVersion := 99
+MainVersion := "4.14-candidate53"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 02:30:00"
+buileTime := "2026/12/19 04:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -4125,6 +4125,7 @@ class SmartZip
 
         while ProcessExist(pid)
         {
+            WatchService.PumpNotify()
             if cancelled
             {
                 try ProcessClose(pid)
@@ -6672,7 +6673,10 @@ class SmartZip
                 this.AssignPidToKillJob(pid)
                 h := this.OpenProcessForWait(pid)
                 while ProcessExist(pid)
+                {
+                    WatchService.PumpNotify()
                     Sleep(30)
+                }
                 this.exitCode := h ? this.ProcessExitCode(h) : 0
                 if h
                     DllCall("CloseHandle", "Ptr", h)
@@ -6698,7 +6702,10 @@ class SmartZip
                 this.AssignPidToKillJob(pid)
                 h := this.OpenProcessForWait(pid)
                 while ProcessExist(pid)
+                {
+                    WatchService.PumpNotify()
                     Sleep(30)
+                }
                 this.exitCode := h ? this.ProcessExitCode(h) : 0
                 if h
                     DllCall("CloseHandle", "Ptr", h)
@@ -7050,9 +7057,18 @@ class SmartZip
         if this.CMDPID
             this.AssignPidToKillJob(this.CMDPID)
 
+        pumpTick := A_TickCount
         While (this.CMDPID + DllCall("Sleep", "Int", 0)) && DllCall("PeekNamedPipe", "Ptr", hPipeR, "Ptr", 0, "Int", 0, "Ptr", 0, "Ptr", 0, "Ptr", 0)
+        {
+            ; 监视进程在阻塞命令（列目录/预检/探针）期间也持续排空目录变更通知，避免事件丢失。
+            if (A_TickCount - pumpTick) >= 20
+            {
+                pumpTick := A_TickCount
+                WatchService.PumpNotify()
+            }
             While this.CMDPID && !File.AtEOF
                 Line := File.ReadLine(), sOutput .= fn ? Fn.Call(LineNum++ , Line) : this.CheckCMD(LineNum++ , Line)
+        }
 
         this.CMDPID := 0
         hProcess := NumGet(PI, 0, "Ptr")
@@ -11184,7 +11200,8 @@ class WatchService
         this.hidden.Show("Hide")
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
-            extracting: false, watchDirs: [], stableRetryUntil: 0 }
+            extracting: false, watchDirs: [], stableRetryUntil: 0,
+            pendingRemoved: [], pendingArrived: [], notifyOverflow: false }
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
@@ -11313,7 +11330,10 @@ class WatchService
             err := A_LastError
             if err = 996 ; ERROR_IO_INCOMPLETE：仍然在等待，保持原读取
                 return true
-            ; 缓冲区溢出（ERROR_NOTIFY_ENUM_DIR=1022）等情况不解析，先重新发起读取，下一轮完整扫描兜底。
+            ; 缓冲区溢出（ERROR_NOTIFY_ENUM_DIR=1022）等：本次没有文件名可解析，
+            ; 记下来让解压结束后的对账把监视目录内的源标记重新评估，避免永久漏处理。
+            if (err = 1022) && this.ctx
+                this.ctx.notifyOverflow := true
         }
         removed := [], arrived := []
         if ok
@@ -11348,12 +11368,98 @@ class WatchService
         return this.IssueNotifyRead(entry)
     }
 
-    ; 事件里发现了移出/改名/新增路径：源压缩包已不存在或已被替换的 item 标记立刻清掉，
-    ; 移出/改名的产物 output 标记也清掉；仍存在的产物不会被误清（只有移出事件才清 output）。
-    static InvalidateNotifyPaths(removed, arrived)
+    ; 解压阻塞期间由 RunCmd/Run7z 等待循环持续调用：及时读取已经到达的目录变更并重新发起重叠读取，
+    ; 避免内核变更缓冲区溢出丢掉文件名；解析出的路径先入队，等当前解压完成后再统一清理标记和全量对账。
+    static PumpNotify()
+    {
+        if !this.ctx || !this.ctx.extracting || !this.ctx.change
+            return
+        notify := this.ctx.change
+        if !notify.handles || !notify.handles.Length
+            return
+        handles := notify.handles
+        for item in handles
+        {
+            if DllCall("WaitForSingleObject", "Ptr", item.event, "UInt", 0, "UInt") = 0
+            {
+                if !this.ReadNotifyChanges(item)
+                {
+                    this.NotifyWaitFailed()
+                    break
+                }
+            }
+        }
+    }
+
+    ; 解压结束（或失败/等待分卷）后清空事件队列：批量清理移出/改名/同名重新出现路径的标记，
+    ; 并安排一次全量对账扫描，保证阻塞期间挪动过的文件仍会重新进入正常处理流程。
+    static FlushNotifyEvents()
     {
         if !this.ctx || !this.ctx.state || this.ctx.extracting
             return
+        removed := this.ctx.pendingRemoved
+        arrived := this.ctx.pendingArrived
+        overflow := this.ctx.notifyOverflow
+        this.ctx.pendingRemoved := []
+        this.ctx.pendingArrived := []
+        this.ctx.notifyOverflow := false
+        if !removed.Length && !arrived.Length && !overflow
+            return
+        changed := false
+        if removed.Length || arrived.Length
+            changed := this.ApplyNotifyPaths(removed, arrived)
+        if overflow
+        {
+            ; 缓冲区溢出来不及解析具体文件名：清掉监视目录内仍存在的源 item 标记和识别缓存，
+            ; 让下一轮全量扫描重新评估；保留仍存在的产物 output 标记，避免解开的结果被重复处理。
+            for key, item in this.ctx.state.items.Clone()
+                if item.path && FileExist(item.path)
+                {
+                    this.ctx.state.items.Delete(key)
+                    changed := true
+                }
+            for key, entry in this.ctx.seen.Clone()
+                this.ctx.seen.Delete(key)
+            for key, entry in this.ctx.content.Clone()
+                this.ctx.content.Delete(key)
+            WatchLog("目录变更通知缓冲区溢出，已安排全量对账")
+        }
+        if changed
+        {
+            WatchSaveState(this.ctx.state)
+            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
+        }
+        ; 即使没有旧标记可清，也可能有新文件在解压期间进入等待区；立即唤醒下一轮扫描。
+        this.scanRequested := true
+    }
+
+    ; 事件里发现了移出/改名/新增路径：源压缩包已不存在或已被替换的 item 标记立刻清掉，
+    ; 移出/改名的产物 output 标记也清掉；仍存在的产物不会被误清（只有移出事件才清 output）。
+    ; 正在解压阻塞时只入队，由 FlushNotifyEvents 在当前解压结束后统一应用。
+    static InvalidateNotifyPaths(removed, arrived)
+    {
+        if !this.ctx || !this.ctx.state
+            return
+        if this.ctx.extracting
+        {
+            for path in removed
+                this.ctx.pendingRemoved.Push(path)
+            for path in arrived
+                this.ctx.pendingArrived.Push(path)
+            return
+        }
+        if this.ApplyNotifyPaths(removed, arrived)
+        {
+            WatchSaveState(this.ctx.state)
+            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
+        }
+    }
+
+    ; 清理路径标记并保存状态（提取自 InvalidateNotifyPaths，供即时事件与解压后队列共用）。
+    static ApplyNotifyPaths(removed, arrived)
+    {
+        if !this.ctx || !this.ctx.state
+            return false
         changed := false
         for path in removed
         {
@@ -11379,11 +11485,7 @@ class WatchService
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
         }
-        if changed
-        {
-            WatchSaveState(this.ctx.state)
-            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
-        }
+        return changed
     }
 
     static CloseNotifyHandles(notify)
@@ -11786,15 +11888,22 @@ class WatchService
         return value = "" ? true : (Integer(value) != 0)
     }
 
-    ; Office/OpenDocument/EPUB 等文档本质上也是 ZIP 容器，但不是用户要解压的压缩包，
-    ; 后台监视不能因为内容识别把它们当压缩包自动解开。
+    ; 内容识别的排除后缀：已知压缩包扩展名仍走上方的 ArchiveName 白名单路径（照旧处理），
+    ; 这里只限制“改扩展名/未知扩展名按内容识别”的场景，避免把数据/安装器/系统容器和
+    ; Office/OpenDocument/EPUB 等文档容器当成压缩包自动解开。
     static ContentExcludedExt(ext)
     {
         static names := Map("docx", 1, "docm", 1, "dotx", 1, "dotm", 1,
             "xlsx", 1, "xlsm", 1, "xltx", 1, "xltm", 1,
             "pptx", 1, "pptm", 1, "potx", 1, "potm", 1, "ppsx", 1, "ppsm", 1,
             "odt", 1, "ods", 1, "odp", 1, "ott", 1, "ots", 1, "otp", 1,
-            "epub", 1, "xps", 1, "oxps", 1)
+            "epub", 1, "xps", 1, "oxps", 1,
+            "dat", 1, "bin", 1, "msi", 1, "msp", 1, "mst", 1, "msu", 1,
+            "exe", 1, "com", 1, "scr", 1, "dll", 1, "sys", 1, "drv", 1,
+            "ocx", 1, "cpl", 1, "mui", 1, "img", 1, "iso", 1,
+            "vhd", 1, "vhdx", 1, "vmdk", 1, "vdi", 1, "esd", 1, "swm", 1,
+            "db", 1, "sqlite", 1, "sqlite3", 1, "db3", 1, "mdb", 1, "accdb", 1,
+            "resource", 1, "resources", 1, "assets", 1, "cache", 1, "pdb", 1)
         return ext != "" && names.Has(StrLower(ext))
     }
 
@@ -11942,48 +12051,58 @@ class WatchService
     {
         if this.ctx.extracting
             return
+        if !item || !item.path || !FileExist(item.path) || DirExist(item.path)
+            return
         silent := WatchSilent()
         modeName := WatchModeName()
-        info := this.ArchiveInfo(item.path)
-        if info.incomplete
-        {
-            this.Mark(item, "waiting")
-            WatchLog("分卷还没到齐: " item.path)
-            this.Record(item, "等待", "分卷还没到齐", "", modeName)
-            return
-        }
-
+        info := { encrypted: false, incomplete: false }
+        result := { ok: false, reason: "", outputs: [] }
+        ; 从列目录/预检到解压等待全程视为阻塞期：目录事件持续入队，结束后统一清理标记并全量对账。
         this.ctx.extracting := true
-        WatchLog("开始自动解压: " item.path)
-        WatchLog("解压方式: " WatchModeStatusText())
         try
-            result := this.Extract(item.path)
-        finally
-            this.ctx.extracting := false
+        {
+            info := this.ArchiveInfo(item.path)
+            if info.incomplete
+            {
+                this.Mark(item, "waiting")
+                WatchLog("分卷还没到齐: " item.path)
+                this.Record(item, "等待", "分卷还没到齐", "", modeName)
+                return
+            }
 
-        if result.ok
-        {
-            this.MarkDone(item, result.outputs)
-            WatchLog("自动解压完成: " item.path)
-            this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
-                result.outputs.Length ? result.outputs[1] : "", modeName)
+            WatchLog("开始自动解压: " item.path)
+            WatchLog("解压方式: " WatchModeStatusText())
+            result := this.Extract(item.path)
+
+            if result.ok
+            {
+                this.MarkDone(item, result.outputs)
+                WatchLog("自动解压完成: " item.path)
+                this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
+                    result.outputs.Length ? result.outputs[1] : "", modeName)
+            }
+            else if this.IncompleteReason(result.reason)
+            {
+                this.Mark(item, "waiting")
+                WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
+                this.Record(item, "等待", result.reason, "", modeName)
+            }
+            else
+            {
+                ; 与右键「智能解压」一致：展示流程模式已按正常界面提示/等待手动输入，
+                ; 静默模式无法弹窗时如实记录失败原因；不再笼统记为「跳过」。
+                reason := result.reason
+                if silent && info.encrypted && this.PasswordFailure(reason)
+                    reason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
+                this.Mark(item, "failed")
+                WatchLog("自动解压失败: " item.path " / " reason)
+                this.Record(item, "失败", reason, "", modeName)
+            }
         }
-        else if this.IncompleteReason(result.reason)
+        finally
         {
-            this.Mark(item, "waiting")
-            WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
-            this.Record(item, "等待", result.reason, "", modeName)
-        }
-        else
-        {
-            ; 与右键「智能解压」一致：展示流程模式已按正常界面提示/等待手动输入，
-            ; 静默模式无法弹窗时如实记录失败原因；不再笼统记为「跳过」。
-            reason := result.reason
-            if silent && info.encrypted && this.PasswordFailure(reason)
-                reason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
-            this.Mark(item, "failed")
-            WatchLog("自动解压失败: " item.path " / " reason)
-            this.Record(item, "失败", reason, "", modeName)
+            this.ctx.extracting := false
+            this.FlushNotifyEvents()
         }
     }
 
