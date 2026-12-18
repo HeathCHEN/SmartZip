@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 95
-MainVersion := "4.14-candidate49"
+buildVersion := 96
+MainVersion := "4.14-candidate50"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 02:15:00"
+buileTime := "2026/12/19 02:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -11217,7 +11217,9 @@ class WatchService
         this.Cleanup()
     }
 
-    ; 目录变更通知：每个本地监视目录一个 FindFirstChangeNotificationW 句柄；
+    ; 目录变更通知：每个本地监视目录一个 ReadDirectoryChangesW 重叠读取（目录句柄 + 事件句柄）。
+    ; 除了唤醒扫描，还解析被移出/改名/新增的文件名，立即清理被挪走文件的处理标记，
+    ; 这样文件在两次扫描之间快速挪出再挪回时，也不会因为旧标记（同名/同指纹）被跳过。
     ; 网络/UNC 路径或创建句柄失败时列入降级轮询。设置改动（目录/递归）时重建句柄。
     static SyncNotify()
     {
@@ -11243,16 +11245,141 @@ class WatchService
                 notify.degraded.Push(dir)
                 continue
             }
-            ; FILE_NOTIFY_CHANGE_FILE_NAME|DIR_NAME|SIZE|LAST_WRITE|CREATION
-            handle := DllCall("FindFirstChangeNotificationW", "Str", dir, "Int", recursive, "UInt", 0x5B, "Ptr")
-            if !handle || handle = -1
+            entry := this.OpenNotifyEntry(dir, recursive)
+            if !entry
             {
                 notify.degraded.Push(dir)
                 continue
             }
-            notify.handles.Push({ path: dir, handle: handle })
+            notify.handles.Push(entry)
         }
         this.WriteModeFile()
+    }
+
+    static OpenNotifyEntry(dir, recursive)
+    {
+        ; FILE_LIST_DIRECTORY=1, FILE_SHARE_READ|WRITE|DELETE=7, OPEN_EXISTING=3,
+        ; FILE_FLAG_BACKUP_SEMANTICS=0x02000000 | FILE_FLAG_OVERLAPPED=0x40000000
+        handle := DllCall("CreateFileW", "Str", dir, "UInt", 1, "UInt", 7, "Ptr", 0, "UInt", 3,
+            "UInt", 0x42000000, "Ptr", 0, "Ptr")
+        if !handle || handle = -1
+            return 0
+        event := DllCall("CreateEventW", "Ptr", 0, "Int", false, "Int", false, "Ptr", 0, "Ptr")
+        if !event
+        {
+            DllCall("CloseHandle", "Ptr", handle)
+            return 0
+        }
+        buf := Buffer(65536, 0)
+        ovl := Buffer(3 * A_PtrSize + 8, 0)
+        NumPut("Ptr", event, ovl, 2 * A_PtrSize + 8)
+        entry := { path: dir, handle: handle, event: event, buf: buf, ovl: ovl, recursive: recursive }
+        if !this.IssueNotifyRead(entry)
+        {
+            try DllCall("CloseHandle", "Ptr", handle)
+            try DllCall("CloseHandle", "Ptr", event)
+            return 0
+        }
+        return entry
+    }
+
+    static IssueNotifyRead(entry)
+    {
+        ; 重置 OVERLAPPED 的 Internal/InternalHigh/Offset 字段，保留 hEvent。
+        NumPut("Ptr", 0, entry.ovl, 0)
+        NumPut("Ptr", 0, entry.ovl, A_PtrSize)
+        NumPut("UInt", 0, entry.ovl, 2 * A_PtrSize)
+        NumPut("UInt", 0, entry.ovl, 2 * A_PtrSize + 4)
+        DllCall("ResetEvent", "Ptr", entry.event)
+        ; FILE_NOTIFY_CHANGE_FILE_NAME|DIR_NAME|SIZE|LAST_WRITE|CREATION = 0x5B
+        ret := DllCall("ReadDirectoryChangesW", "Ptr", entry.handle, "Ptr", entry.buf.Ptr, "UInt", entry.buf.Size,
+            "Int", entry.recursive, "UInt", 0x5B, "Ptr", 0, "Ptr", entry.ovl.Ptr, "Ptr", 0, "Int")
+        if !ret
+        {
+            ; ERROR_IO_PENDING = 997 表示异步读取已经排队，正常。
+            if A_LastError != 997
+                return false
+        }
+        return true
+    }
+
+    static ReadNotifyChanges(entry)
+    {
+        bytes := 0
+        ok := DllCall("GetOverlappedResult", "Ptr", entry.handle, "Ptr", entry.ovl.Ptr, "UInt*", &bytes := 0,
+            "Int", false, "Int")
+        if !ok
+        {
+            err := A_LastError
+            if err = 996 ; ERROR_IO_INCOMPLETE：仍然在等待，保持原读取
+                return true
+            ; 缓冲区溢出（ERROR_NOTIFY_ENUM_DIR=1022）等情况不解析，先重新发起读取，下一轮完整扫描兜底。
+        }
+        removed := [], arrived := []
+        if ok
+        {
+            offset := 0
+            while bytes >= 12 && offset >= 0 && offset + 12 <= bytes
+            {
+                next := NumGet(entry.buf, offset, "UInt")
+                action := NumGet(entry.buf, offset + 4, "UInt")
+                nameLen := NumGet(entry.buf, offset + 8, "UInt")
+                if nameLen > 0 && offset + 12 + nameLen <= bytes
+                {
+                    rel := StrGet(entry.buf.Ptr + offset + 12, nameLen // 2, "UTF-16")
+                    if rel
+                    {
+                        rel := StrReplace(rel, "/", "\")
+                        full := RTrim(entry.path, "\") "\" RTrim(rel, "\")
+                        ; 1=ADDED, 2=REMOVED, 4=RENAMED_OLD_NAME, 5=RENAMED_NEW_NAME
+                        if action = 2 || action = 4
+                            removed.Push(full)
+                        else if action = 1 || action = 5
+                            arrived.Push(full)
+                    }
+                }
+                if next = 0
+                    break
+                offset += next
+            }
+        }
+        if removed.Length || arrived.Length
+            this.InvalidateNotifyPaths(removed, arrived)
+        return this.IssueNotifyRead(entry)
+    }
+
+    ; 事件里发现了移出/改名/新增路径：源压缩包已不存在或已被替换的 item 标记立刻清掉，
+    ; 移出/改名的产物 output 标记也清掉；仍存在的产物不会被误清（只有移出事件才清 output）。
+    static InvalidateNotifyPaths(removed, arrived)
+    {
+        if !this.ctx || !this.ctx.state || this.ctx.extracting
+            return
+        changed := false
+        for path in removed
+        {
+            key := StrLower(path)
+            if this.ctx.state.items.Has(key)
+                this.ctx.state.items.Delete(key), changed := true
+            outKey := StrLower(RTrim(path, "\"))
+            if this.ctx.state.outputs.Has(outKey)
+                this.ctx.state.outputs.Delete(outKey), changed := true
+            if this.ctx.seen && this.ctx.seen.Has(key)
+                this.ctx.seen.Delete(key)
+        }
+        for path in arrived
+        {
+            key := StrLower(path)
+            ; 新文件出现在同一路径时不能旧 item 标记挡住；output 标记保持，防止重解产物目录里的压缩包。
+            if this.ctx.state.items.Has(key)
+                this.ctx.state.items.Delete(key), changed := true
+            if this.ctx.seen && this.ctx.seen.Has(key)
+                this.ctx.seen.Delete(key)
+        }
+        if changed
+        {
+            WatchSaveState(this.ctx.state)
+            WatchLog("清理失效处理标记: 文件从监视目录移出或同名文件重新出现")
+        }
     }
 
     static CloseNotifyHandles(notify)
@@ -11262,7 +11389,11 @@ class WatchService
         if notify.handles
         {
             for item in notify.handles
-                try DllCall("FindCloseChangeNotification", "Ptr", item.handle)
+            {
+                try DllCall("CancelIoEx", "Ptr", item.handle, "Ptr", 0)
+                try DllCall("CloseHandle", "Ptr", item.handle)
+                try DllCall("CloseHandle", "Ptr", item.event)
+            }
             notify.handles := []
         }
         notify.degraded := []
@@ -11442,13 +11573,13 @@ class WatchService
                 count := handles.Length
                 buf := Buffer(A_PtrSize * count, 0)
                 for i, item in handles
-                    NumPut("Ptr", item.handle, buf, (i - 1) * A_PtrSize)
+                    NumPut("Ptr", item.event, buf, (i - 1) * A_PtrSize)
                 res := DllCall("WaitForMultipleObjects", "UInt", count, "Ptr", buf.Ptr, "Int", false, "UInt", slice, "UInt")
                 if res < count
                 {
-                    ; WAIT_OBJECT_0 + 目录句柄下标：立刻重新武装并进入下一轮扫描
+                    ; WAIT_OBJECT_0 + 目录下标：读取变更明细、清理移出路径标记并立刻重新发起读取
                     item := handles[res + 1]
-                    if !DllCall("FindNextChangeNotification", "Ptr", item.handle, "Int")
+                    if !this.ReadNotifyChanges(item)
                         this.NotifyWaitFailed()
                     Sleep(10)
                     break

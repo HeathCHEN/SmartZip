@@ -1490,6 +1490,7 @@ $item269Cases = [ordered]@{
     'manifest_invalid_entries_cleaned_valid_kept' = 'U36_manifest_invalid_cleaned'
     'moved_out_same_file_reprocessed' = 'U36_moved_out_same_file_reprocessed'
     'renamed_archive_marker_cleaned_and_new_name_processed' = 'U36_renamed_archive_marker_cleaned'
+    'fast_move_out_and_back_same_file_reprocessed' = 'U36_fast_move_out_and_back'
 }
 Invoke-HeadlessScript 'test-item269-watch-state-cleanup.ps1' 'U36_item269_watch_state_cleanup' 'U36_' $item269Cases 'headless-item269'
 

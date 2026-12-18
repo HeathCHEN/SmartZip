@@ -506,4 +506,57 @@ try {
 } catch { Report 'renamed_archive_marker_cleaned_and_new_name_processed' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
+# ---------- 269-8: fast move-out then move-back in the same event window still reprocesses ----------
+try {
+    $d = Join-Path $OutDir 'fast-move-back'
+    $watchDir = Join-Path $d 'downloads'
+    $stage = Join-Path $d 'stage'
+    $parked = Join-Path $d 'parked'
+    New-Item -ItemType Directory -Path $watchDir, "$stage\fastdir", $parked -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $stage 'fastdir\payload.txt') -Value 'fast-269' -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $stage 'fastdir\extra.txt') -Value 'fast-269-extra' -Encoding ASCII
+    New-Zip (Join-Path $stage 'fast.zip') $stage @('fastdir')
+    Write-WatchIni @($watchDir)
+    $wp = Start-Watcher
+    $source = Join-Path $watchDir 'fast.zip'
+    $product = Join-Path $watchDir 'fastdir'
+    Copy-Item -LiteralPath (Join-Path $stage 'fast.zip') $source -Force
+    $firstDone = Wait-Until {
+        $item = Read-StateItem $statePath $source
+        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $product 'payload.txt')) -and (Has-Output $statePath $product))
+    } 25
+    $hashBefore = (Get-FileHash -LiteralPath $source -Algorithm MD5).Hash
+    $mtimeBefore = (Get-Item -LiteralPath $source).LastWriteTimeUtc.ToString('o')
+    $markerBefore = [bool](Read-StateItem $statePath $source) -and (Has-Output $statePath $product)
+    # Move out and immediately back with no wait for an intermediate scan (same event window).
+    Move-Item -LiteralPath $source -Destination (Join-Path $parked 'fast.zip') -Force
+    Move-Item -LiteralPath (Join-Path $parked 'fast.zip') -Destination $source -Force
+    $reprocessed = Wait-Until {
+        $records = @(Get-WatchRecords 'fast.zip')
+        $item = Read-StateItem $statePath $source
+        $doneCount = @($records | Where-Object { $_.Result -eq '已解压' }).Count
+        return ($doneCount -ge 2) -and $item -and $item.Status -eq 'done' -and $item.Output -and (Test-Path -LiteralPath $item.Output)
+    } 30
+    $afterItem = Read-StateItem $statePath $source
+    $hashAfter = (Get-FileHash -LiteralPath $source -Algorithm MD5).Hash
+    $mtimeAfter = (Get-Item -LiteralPath $source).LastWriteTimeUtc.ToString('o')
+    $sameFile = ($hashBefore -eq $hashAfter) -and ($mtimeBefore -eq $mtimeAfter)
+    $newOutputOk = [bool]$afterItem -and $afterItem.Output -and (Test-Path -LiteralPath $afterItem.Output) -and
+        ($afterItem.Output.TrimEnd('\') -ine $product.TrimEnd('\'))
+    $recordsAfter = @(Get-WatchRecords 'fast.zip')
+    # Also move the existing product out and immediately back: its output marker must be invalidated even though it is present again.
+    Move-Item -LiteralPath $product -Destination (Join-Path $parked 'fastdir') -Force
+    Move-Item -LiteralPath (Join-Path $parked 'fastdir') -Destination $product -Force
+    $outputMarkerCleared = Wait-Until { -not (Has-Output $statePath $product) } 12
+    $outputStillThere = Test-Path -LiteralPath (Join-Path $product 'payload.txt')
+    Report 'fast_move_out_and_back_same_file_reprocessed' (
+        $firstDone -and $markerBefore -and $reprocessed -and $sameFile -and $newOutputOk -and
+        $outputMarkerCleared -and $outputStillThere) (
+        "firstDone=" + $firstDone + " markerBefore=" + $markerBefore + " reprocessed=" + $reprocessed +
+        " sameFile=" + $sameFile + " records=" + $recordsAfter.Count +
+        " newOut=" + $(if ($afterItem) { $afterItem.Output } else { '' }) + " newOutputOk=" + $newOutputOk +
+        " outputMarkerCleared=" + $outputMarkerCleared + " outputStillThere=" + $outputStillThere)
+} catch { Report 'fast_move_out_and_back_same_file_reprocessed' $false $_.Exception.Message }
+finally { Stop-ProcessSafe $wp; $wp = $null }
+
 if ($failed -gt 0) { exit 1 }
