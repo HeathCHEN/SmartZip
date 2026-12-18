@@ -816,11 +816,12 @@ try {
                 foreach ($element in $all) {
                     try {
                         if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $element.Current.Name -like '运行中：*' -and
+                            $element.Current.Name.Contains('实时监视') -and
                             $element.Current.Name.Contains($dirA) -and $element.Current.Name.Contains($dirB)) { return $true }
                     } catch [Windows.Automation.ElementNotAvailableException] { }
                 }
                 return $false
-            } '监视状态行没有显示全部监视目录或监视进程未启动'
+            } '监视状态行没有显示实时监视和全部监视目录'
             Save-Window $settings 'smartzip-watch-multi.png'
             $pidPath = Join-Path $env:LOCALAPPDATA 'SmartZip\watch.pid'
             $firstPid = 0
@@ -866,6 +867,27 @@ try {
             $deleteButtons[0].GetCurrentPattern($invoke).Invoke()
             $null = Wait-Ui { @(Read-WatchIniDirs).Count -eq 0 } '清空全部监视文件夹未保存'
             $null = Wait-Ui { Find-Element $settings '已启用，但还没有添加要监视的文件夹。' } '清空监视文件夹后状态行未更新'
+
+            # UNC 路径自动降级为轮询，状态行应明确提示降级轮询
+            $uncLocal = Join-Path $workspacePath 'watch-unc-degraded'
+            New-Item -ItemType Directory -Path $uncLocal -Force | Out-Null
+            $uncPath = '\\localhost\' + $uncLocal.Substring(0, 1) + '$' + $uncLocal.Substring(2)
+            $inputs = @(Get-WatchInputs)
+            $inputs[0].GetCurrentPattern($valuePattern).SetValue($uncPath)
+            $null = Wait-Ui {
+                $values = @(Read-WatchIniDirs)
+                $values.Count -eq 1 -and $values[0] -eq $uncPath
+            } 'UNC 监视文件夹未保存'
+            $null = Wait-Ui {
+                $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($element in $all) {
+                    try {
+                        if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $element.Current.Name -like '运行中：*' -and
+                            $element.Current.Name.Contains('降级轮询') -and $element.Current.Name.Contains($uncPath)) { return $true }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                return $false
+            } 'UNC 路径状态行未显示降级轮询'
         } finally {
             try {
                 Select-Page $settings '下载监视' '运行与日志'

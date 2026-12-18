@@ -1443,6 +1443,21 @@ $item255Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item255-watch-multi.ps1' 'U30_item255_watch_multi' 'U30_' $item255Cases 'headless-item255'
 
+$item256Cases = [ordered]@{
+    'watch_encrypted_zip_vault_hit' = 'U31_watch_encrypted_vault'
+    'watch_encrypted_zip_dict_hit' = 'U31_watch_encrypted_dict'
+    'watch_encrypted_all_fail_manual_prompt' = 'U31_watch_encrypted_manual'
+}
+Invoke-HeadlessScript 'test-item256-watch-passwords.ps1' 'U31_item256_watch_passwords' 'U31_' $item256Cases 'headless-item256'
+
+$item258Cases = [ordered]@{
+    'event_immediate_stability' = 'U32_event_immediate_stability'
+    'unc_degrades_polling' = 'U32_unc_degrades_polling'
+    'mixed_realtime_polling' = 'U32_mixed_realtime_polling'
+    'settings_change_rebuild_and_cleanup' = 'U32_rebuild_and_cleanup'
+}
+Invoke-HeadlessScript 'test-item258-watch-events.ps1' 'U32_item258_watch_events' 'U32_' $item258Cases 'headless-item258'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

@@ -154,6 +154,8 @@ class SmartZip
 
         ;内部参数：并行解压时由主进程传给后台工作进程，普通用户无需关心
         this.worker := false
+        ; 下载监视允许在后台解压加密包时按现有流程弹出密码库解锁窗口（仍保持其他静默行为）。
+        this.watchVaultPrompt := false
         this.resultPath := ""
         this.commandReportPath := ""
         this.childReportPath := ""
@@ -2439,10 +2441,13 @@ class SmartZip
         if !this.vaultProtected || this.vaultPrompted
             return
         this.vaultPrompted := true
+        ; 命令行静默模式（--notify=off/--result/worker）仍不弹解锁窗口；只有下载监视
+        ; 解压加密包时按现有交互流程提示解锁密码库，命中后继续自动解压。
+        interactiveVault := !this.SilentMode() || this.watchVaultPrompt
         try vault := PasswordVault.Read()
         catch as err
         {
-            if this.SilentMode()
+            if !interactiveVault
             {
                 this.vaultLockedIssue := true
                 this.AddStep("密码库已锁定，无可用密码")
@@ -2455,7 +2460,7 @@ class SmartZip
             return
 
         info := 0
-        if this.SilentMode()
+        if !interactiveVault
         {
             ; 静默模式不能弹解锁窗口：只复用本次 Windows 登录期间已记住的解锁凭据，
             ; 没有解锁就跳过密码库并在结果中明确说明“密码库已锁定”。
@@ -10498,6 +10503,55 @@ WatchDataDir()
 WatchPidPath() => WatchDataDir() "\watch.pid"
 WatchLogPath() => WatchDataDir() "\watch.log"
 WatchStatePath() => WatchDataDir() "\watch-state.txt"
+WatchModePath() => WatchDataDir() "\watch-mode.txt"
+
+; 判别 UNC、映射网络盘等网络位置：这些位置不依赖目录变更通知，自动降级为轮询。
+WatchIsNetworkPath(path)
+{
+    if SubStr(path, 1, 2) = "\\" || SubStr(path, 1, 2) = "//"
+        return true
+    if RegExMatch(path, "^[a-zA-Z]:")
+    {
+        root := SubStr(path, 1, 3)
+        if SubStr(root, 3, 1) != "\" && SubStr(root, 3, 1) != "/"
+            root := SubStr(path, 1, 2) "\"
+        try
+        {
+            ; GetDriveTypeW: DRIVE_REMOTE = 4
+            if DllCall("GetDriveTypeW", "Str", root, "UInt") = 4
+                return true
+        }
+    }
+    return false
+}
+
+; 监视进程写入的运行模式（实时监视/降级轮询），供状态行读取。
+WatchModeInfo()
+{
+    info := { mode: "", realtime: 0, polling: 0, degraded: [] }
+    path := WatchModePath()
+    if !FileExist(path)
+        return info
+    try text := FileRead(path, "UTF-8")
+    catch
+        return info
+    for line in StrSplit(text, "`n", "`r")
+    {
+        if SubStr(line, 1, 5) = "mode="
+            info.mode := SubStr(line, 6)
+        else if SubStr(line, 1, 9) = "realtime="
+            info.realtime := Integer(SubStr(line, 10))
+        else if SubStr(line, 1, 8) = "polling="
+            info.polling := Integer(SubStr(line, 9))
+        else if SubStr(line, 1, 9) = "degraded="
+        {
+            for item in StrSplit(SubStr(line, 10), "|")
+                if item != ""
+                    info.degraded.Push(CacheDecode(item))
+        }
+    }
+    return info
+}
 
 WatchEnsureDir()
 {
@@ -10703,7 +10757,24 @@ WatchStatusText()
         return "已启用，但监视文件夹不存在：" JoinWatchDirs(missing)
     if WatchIsRunning()
     {
-        text := "运行中：" JoinWatchDirs(valid) "（每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示") "）"
+        modeInfo := WatchModeInfo()
+        modeLabel := ""
+        detail := "每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示")
+        if modeInfo.mode = "realtime"
+        {
+            modeLabel := "实时监视："
+            detail := "目录变更立即触发，每 " WatchInterval() " 秒兜底扫描；" (ini.watchAuto ? "自动解压" : "发现后提示")
+        }
+        else if modeInfo.mode = "polling"
+            modeLabel := "降级轮询（网络路径或事件通知不可用）："
+        else if modeInfo.mode = "mixed"
+        {
+            modeLabel := "实时监视 + 降级轮询"
+            if modeInfo.degraded.Length
+                modeLabel .= "（降级：" JoinWatchDirs(modeInfo.degraded) "）"
+            modeLabel .= "："
+        }
+        text := "运行中：" modeLabel JoinWatchDirs(valid) "（" detail "）"
         if missing.Length
             text .= "；忽略不存在的文件夹：" JoinWatchDirs(missing)
         return text
@@ -10829,8 +10900,8 @@ class WatchService
         this.hidden.OnEvent("Close", (*) => ExitApp(0))
         this.hidden.Show("Hide")
 
-        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0,
-            extracting: false, watchDirs: [] }
+        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0, change: 0,
+            extracting: false, watchDirs: [], stableRetryUntil: 0 }
         WatchWritePid()
         try
         {
@@ -10845,6 +10916,9 @@ class WatchService
         {
             if !ini.watchEnabled || UpdateLockActive()
                 break
+            try this.SyncNotify()
+            catch as err
+                WatchLog("实时监视初始化失败，已降级为轮询：" err.Message)
             if !this.trayPaused
             {
                 try this.Tick()
@@ -10854,6 +10928,96 @@ class WatchService
             this.WaitNext()
         }
         this.Cleanup()
+    }
+
+    ; 目录变更通知：每个本地监视目录一个 FindFirstChangeNotificationW 句柄；
+    ; 网络/UNC 路径或创建句柄失败时列入降级轮询。设置改动（目录/递归）时重建句柄。
+    static SyncNotify()
+    {
+        dirs := []
+        for dir in WatchDirs()
+            if DirExist(dir)
+                dirs.Push(RTrim(dir, "\"))
+        recursive := ini.watchRecursive ? 1 : 0
+        key := recursive "|" JoinWatchDirs(dirs, "|")
+        if !this.ctx.change
+            this.ctx.change := { key: "", recursive: -1, handles: [], degraded: [] }
+        notify := this.ctx.change
+        if notify.key = key
+            return
+        this.CloseNotifyHandles(notify)
+        notify.key := key
+        notify.recursive := recursive
+        maxHandles := 60
+        for dir in dirs
+        {
+            if WatchIsNetworkPath(dir) || notify.handles.Length >= maxHandles
+            {
+                notify.degraded.Push(dir)
+                continue
+            }
+            ; FILE_NOTIFY_CHANGE_FILE_NAME|DIR_NAME|SIZE|LAST_WRITE|CREATION
+            handle := DllCall("FindFirstChangeNotificationW", "Str", dir, "Int", recursive, "UInt", 0x5B, "Ptr")
+            if !handle || handle = -1
+            {
+                notify.degraded.Push(dir)
+                continue
+            }
+            notify.handles.Push({ path: dir, handle: handle })
+        }
+        this.WriteModeFile()
+    }
+
+    static CloseNotifyHandles(notify)
+    {
+        if !notify
+            return
+        if notify.handles
+        {
+            for item in notify.handles
+                try DllCall("FindCloseChangeNotification", "Ptr", item.handle)
+            notify.handles := []
+        }
+        notify.degraded := []
+    }
+
+    static WriteModeFile()
+    {
+        if !this.ctx || !this.ctx.change
+            return
+        if !WatchEnsureDir()
+            return
+        notify := this.ctx.change
+        mode := notify.handles.Length = 0 ? "polling" : (notify.degraded.Length = 0 ? "realtime" : "mixed")
+        degradedText := ""
+        for dir in notify.degraded
+            degradedText .= (degradedText != "" ? "|" : "") CacheEncode(dir)
+        text := "version=1`nmode=" mode "`nrealtime=" notify.handles.Length "`npolling=" notify.degraded.Length "`ndegraded=" degradedText "`n"
+        path := WatchModePath()
+        temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+        try
+        {
+            file := FileOpen(temp, "w", "UTF-8")
+            try file.Write(text)
+            finally file.Close()
+            FileMove(temp, path, 1)
+        }
+        catch
+            try FileDelete(temp)
+    }
+
+    static NotifyWaitFailed()
+    {
+        WatchLog("目录变更通知等待失败，自动降级为轮询")
+        notify := this.ctx.change
+        if !notify
+            return
+        this.CloseNotifyHandles(notify)
+        notify.key := (ini.watchRecursive ? 1 : 0) "|" JoinWatchDirs(WatchDirs(), "|")
+        for dir in WatchDirs()
+            if DirExist(dir)
+                notify.degraded.Push(RTrim(dir, "\"))
+        this.WriteModeFile()
     }
 
     static SetupTray()
@@ -10924,17 +11088,93 @@ class WatchService
             . "|" ini.watchStable "|" ini.watchEnabled
     }
 
+    ; 尚未处理、正在等待稳定时间的文件距离可处理的剩余毫秒；没有时返回 -1。
+    static PendingStableMs()
+    {
+        if !this.ctx || this.ctx.prompt
+            return -1
+        stableMs := WatchStable() * 1000
+        now := A_TickCount
+        earliest := -1
+        for key, entry in this.ctx.seen
+        {
+            stateItem := this.ctx.state.items.Get(key, 0)
+            if stateItem && stateItem.sig = entry.sig
+            {
+                if !(stateItem.status = "prompted" && ini.watchAuto)
+                    continue
+            }
+            remaining := (entry.since + stableMs) - now
+            if earliest < 0 || remaining < earliest
+                earliest := remaining
+        }
+        return earliest
+    }
+
     static WaitNext()
     {
         interval := Max(3, WatchInterval()) * 1000
         sig := this.WatchSettingsSignature()
-        waited := 0
-        while waited < interval
+        start := A_TickCount
+        while true
         {
             if this.scanRequested || this.stopped || this.WatchSettingsSignature() != sig
                 break
-            Sleep(200)
-            waited += 200
+            now := A_TickCount
+            remaining := interval - (now - start)
+            if remaining <= 0
+                break
+            pending := this.trayPaused ? -1 : this.PendingStableMs()
+            if pending != -1
+            {
+                if pending <= 0
+                {
+                    ; 稳定时间已到，立刻检查；若文件仍被占用等，短暂等待后再检查，避免忙等。
+                    if this.ctx.stableRetryUntil > now
+                    {
+                        retryLeft := this.ctx.stableRetryUntil - now
+                        if retryLeft < remaining
+                            remaining := retryLeft
+                    }
+                    else
+                    {
+                        this.ctx.stableRetryUntil := now + 250
+                        break
+                    }
+                }
+                else if pending < remaining
+                    remaining := pending
+            }
+            slice := Min(200, remaining)
+            notify := this.ctx.change
+            if !this.trayPaused && notify && notify.handles.Length
+            {
+                handles := notify.handles
+                count := handles.Length
+                buf := Buffer(A_PtrSize * count, 0)
+                for i, item in handles
+                    NumPut("Ptr", item.handle, buf, (i - 1) * A_PtrSize)
+                res := DllCall("WaitForMultipleObjects", "UInt", count, "Ptr", buf.Ptr, "Int", false, "UInt", slice, "UInt")
+                if res < count
+                {
+                    ; WAIT_OBJECT_0 + 目录句柄下标：立刻重新武装并进入下一轮扫描
+                    item := handles[res + 1]
+                    if !DllCall("FindNextChangeNotification", "Ptr", item.handle, "Int")
+                        this.NotifyWaitFailed()
+                    Sleep(10)
+                    break
+                }
+                if res = 0xFFFFFFFF
+                {
+                    this.NotifyWaitFailed()
+                    Sleep(10)
+                    break
+                }
+                ; 等超时：Sleep 让 AHK 处理托盘菜单/关闭消息等消息队列
+                Sleep(10)
+            }
+            else
+                Sleep(slice)
         }
         this.scanRequested := false
     }
@@ -10951,10 +11191,13 @@ class WatchService
                 try this.ctx.prompt.gui.Destroy()
             if this.ctx.notify
                 try this.ctx.notify.gui.Destroy()
+            this.CloseNotifyHandles(this.ctx.change)
+            this.ctx.change := 0
         }
         if this.hidden
             try this.hidden.Destroy()
         try FileDelete(WatchPidPath())
+        try FileDelete(WatchModePath())
         WatchLog("目录监视已停止")
         this.ctx := 0
     }
@@ -11166,20 +11409,13 @@ class WatchService
         if this.ctx.extracting
             return
         info := this.ArchiveInfo(item.path)
-        if info.encrypted
-        {
-            this.Mark(item, "skipped")
-            WatchLog("跳过加密压缩包: " item.path)
-            this.Notify("SmartZip - 下载监视", "发现加密压缩包，需要手动解压：" Chr(10) Chr(10) item.path)
-            return
-        }
         if info.incomplete
         {
             this.Mark(item, "waiting")
             WatchLog("分卷还没到齐: " item.path)
             return
         }
-        if info.invalid
+        if info.invalid && !info.encrypted
         {
             this.Mark(item, "failed")
             WatchLog("无法读取压缩包: " item.path)
@@ -11204,12 +11440,29 @@ class WatchService
             this.Mark(item, "waiting")
             WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
         }
+        else if info.encrypted || this.PasswordFailure(result.reason)
+        {
+            ; 已按现有顺序尝试过密码库（受保护的密码库可解锁/提示）和密码表/字典；全部失败才提示手动解压。
+            this.Mark(item, "skipped")
+            WatchLog("跳过加密压缩包（自动尝试密码失败）: " item.path " / " result.reason)
+            this.Notify("SmartZip - 下载监视", "发现加密压缩包，需要手动解压：" Chr(10) Chr(10) item.path)
+        }
         else
         {
             this.Mark(item, "failed")
             WatchLog("自动解压失败: " item.path " / " result.reason)
             this.Notify("SmartZip - 自动解压失败", item.path Chr(10) Chr(10) result.reason)
         }
+    }
+
+    static PasswordFailure(reason)
+    {
+        if !reason
+            return false
+        for text in ["密码库已锁定", "没有可用密码", "密码错误", "压缩包已加密", "需要密码", "加密包无可用密码"]
+            if InStr(reason, text)
+                return true
+        return false
     }
 
     static IncompleteReason(reason)
@@ -11232,6 +11485,8 @@ class WatchService
             return { ok: false, reason: "无法启动解压：" err.Message, outputs: [] }
         zip.setShow := true
         zip.guiShow := true
+        ; 加密包沿用现有提取流程：允许受保护的密码库弹出解锁提示，但保持其他静默行为。
+        zip.watchVaultPrompt := true
         try zip.Exec()
         catch as err
             return { ok: false, reason: "解压异常：" err.Message, outputs: [] }
