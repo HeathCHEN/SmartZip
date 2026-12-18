@@ -1494,6 +1494,16 @@ $item269Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item269-watch-state-cleanup.ps1' 'U36_item269_watch_state_cleanup' 'U36_' $item269Cases 'headless-item269'
 
+$item271Cases = [ordered]@{
+    'renamed_kq_zip_moved_in_auto_extracted' = 'U37_renamed_kq_zip_auto_extracted'
+    'pre_existing_kq_zip_processed_on_startup' = 'U37_pre_existing_kq_zip_processed'
+    'embedded_offset_kq_zip_extracted' = 'U37_embedded_offset_kq_extracted'
+    'non_archive_renamed_not_triggered' = 'U37_non_archive_not_triggered'
+    'rename_event_triggers_content_scan' = 'U37_rename_event_content_scan'
+    'nested_renamed_silent_flow_preserved' = 'U37_nested_renamed_silent_flow'
+}
+Invoke-HeadlessScript 'test-item271-watch-content.ps1' 'U37_item271_watch_content' 'U37_' $item271Cases 'headless-item271'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

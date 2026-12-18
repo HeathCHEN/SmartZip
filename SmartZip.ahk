@@ -7,8 +7,8 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 96
-MainVersion := "4.14-candidate50"
+buildVersion := 97
+MainVersion := "4.14-candidate51"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/19 02:30:00"
 app := "SmartZip"
@@ -11183,7 +11183,7 @@ class WatchService
         this.hidden.OnEvent("Close", (*) => ExitApp(0))
         this.hidden.Show("Hide")
 
-        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0, change: 0,
+        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0 }
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
@@ -11365,6 +11365,8 @@ class WatchService
                 this.ctx.state.outputs.Delete(outKey), changed := true
             if this.ctx.seen && this.ctx.seen.Has(key)
                 this.ctx.seen.Delete(key)
+            if this.ctx.content && this.ctx.content.Has(key)
+                this.ctx.content.Delete(key)
         }
         for path in arrived
         {
@@ -11374,6 +11376,8 @@ class WatchService
                 this.ctx.state.items.Delete(key), changed := true
             if this.ctx.seen && this.ctx.seen.Has(key)
                 this.ctx.seen.Delete(key)
+            if this.ctx.content && this.ctx.content.Has(key)
+                this.ctx.content.Delete(key)
         }
         if changed
         {
@@ -11656,6 +11660,12 @@ class WatchService
                 stale.Push(key)
         for key in stale
             this.ctx.seen.Delete(key)
+        staleContent := []
+        for key, entry in this.ctx.content
+            if !seenKeys.Has(key)
+                staleContent.Push(key)
+        for key in staleContent
+            this.ctx.content.Delete(key)
         if !ready.Length
             return
         if ini.watchAuto
@@ -11693,16 +11703,16 @@ class WatchService
         ext := StrLower(ext)
         if this.TempFile(name, ext)
             return 0
-        if !this.ArchiveName(name, ext)
-            return 0
         if this.UnderOutput(path)
+            return 0
+        knownName := this.ArchiveName(name, ext)
+        ; 内容识别开关与右键「智能解压」一致：关闭 embeddedAuto 时仍兼容已知压缩后缀。
+        if !knownName && !this.ContentRecognitionEnabled()
             return 0
         vol := ArchiveVolumes(path)
         if !vol.isFirst || StrLower(vol.first) != StrLower(path)
             return 0
         if !vol.complete
-            return 0
-        if !this.ctx.zip.IsArchiveFile(path)
             return 0
 
         key := StrLower(path)
@@ -11721,6 +11731,40 @@ class WatchService
                 this.ctx.state.items.Delete(key)
         }
 
+        if knownName
+        {
+            if !this.ctx.zip.IsArchiveFile(path)
+                return 0
+        }
+        else
+        {
+            ; 非扩展名白名单文件按内容识别（与右键「智能解压」同一套判定）：
+            ; 先做只读头部/尾部且带结构确认的快判；疑似内嵌包等稳定后再按需扫描一次并缓存。
+            contentState := this.ContentState(path, sig)
+            if contentState = "no"
+                return 0
+            if contentState = "pending"
+            {
+                entry := this.ctx.seen.Get(key, 0)
+                now := A_TickCount
+                if !entry || entry.sig != sig
+                {
+                    this.ctx.seen[key] := { sig: sig, since: now }
+                    return 0
+                }
+                if (now - entry.since) < WatchStable() * 1000
+                    return 0
+                if this.FileLocked(path)
+                    return 0
+                if !this.ProbeContentArchive(path, sig)
+                {
+                    this.ctx.seen.Delete(key)
+                    return 0
+                }
+                return { path: path, vol: vol, sig: sig }
+            }
+        }
+
         entry := this.ctx.seen.Get(key, 0)
         now := A_TickCount
         if !entry || entry.sig != sig
@@ -11733,6 +11777,44 @@ class WatchService
         if this.FileLocked(path)
             return 0
         return { path: path, vol: vol, sig: sig }
+    }
+
+    ; 与右键「智能解压」一致：老配置缺 embeddedAuto 字段时按开启处理。
+    static ContentRecognitionEnabled()
+    {
+        value := ini.embeddedAuto
+        return value = "" ? true : (Integer(value) != 0)
+    }
+
+    ; 内容识别快判（不整文件扫描）：yes=确认是压缩包，no=确认不是，pending=可能是内嵌包，
+    ; 需等文件稳定后调用 ProbeContentArchive() 复用 EmbeddedArchive.Probe 按需探测。
+    ; 结果按路径+指纹缓存在 this.ctx.content，文件没变化时下一轮不会重复读取。
+    static ContentState(path, sig)
+    {
+        key := StrLower(path)
+        cache := this.ctx.content
+        entry := cache.Get(key, 0)
+        if entry && entry.sig = sig
+            return entry.state
+        state := "pending"
+        if EmbeddedArchive.NativeAtZero(path)
+            state := "yes"
+        else if (EmbeddedArchive.NativeMagic(path) != "")
+            state := "pending"
+        else if this.ctx.zip.IsArchiveFile(path)
+            state := "yes"
+        cache[key] := { sig: sig, state: state }
+        return state
+    }
+
+    static ProbeContentArchive(path, sig)
+    {
+        key := StrLower(path)
+        cache := this.ctx.content
+        probe := EmbeddedArchive.Probe(path)
+        archive := IsObject(probe) && probe.found
+        cache[key] := { sig: sig, state: archive ? "yes" : "no" }
+        return archive
     }
 
     static ArchiveName(name, ext)
