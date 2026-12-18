@@ -169,6 +169,9 @@ namespace SmartZip.Settings
                 if (!ruleValues.SequenceEqual(savedRules[pair.Key]))
                     changes.Rules.Add(pair.Key, ruleValues.ToArray());
             }
+            var watchFolders = CollectWatchFolders();
+            if (!watchFolders.SequenceEqual(savedWatchFolders, StringComparer.OrdinalIgnoreCase))
+                changes.Rules.Add(WatchFoldersKey, watchFolders);
 
             if (changes.Fields.Count == 0 && changes.Rules.Count == 0)
             {
@@ -203,7 +206,12 @@ namespace SmartZip.Settings
             foreach (var field in pendingSave.Fields)
                 savedFields[field.Key] = field.Value;
             foreach (var rule in pendingSave.Rules)
-                savedRules[rule.Key] = rule.Value;
+            {
+                if (rule.Key == WatchFoldersKey)
+                    savedWatchFolders = rule.Value;
+                else
+                    savedRules[rule.Key] = rule.Value;
+            }
             pendingSave = null;
             if (status.Text.StartsWith("保存设置失败", StringComparison.Ordinal))
                 SetStatus("");

@@ -172,7 +172,8 @@ class SettingsPanel extends SmartZipWindowConnection
     updateState := "idle"
     updateRelease := ""
     sections := Map("ext", 1, "extExp", 1, "extForOpen", 1, "renameExt", 1,
-        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1, "compressExclude", 1)
+        "renameName", 1, "renameExp", 1, "excludeExt", 1, "excludeName", 1, "deleteExp", 1, "compressExclude", 1,
+        "watchDirs", 1)
     menuKeys := ["openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName", "unZipToName", "unZipHereName"]
     menuCommands := ["o", "x", "a", "xc", "", "preview", "t", "xto", "xhere"]
     menuVerbs := ["OpenZip", "UnZip", "AddZip", "UnZipCP", "Panel", "Preview", "CheckZip", "UnZipTo", "UnZipHere"]
@@ -340,12 +341,8 @@ class SettingsPanel extends SmartZipWindowConnection
         this.Send(contexts*)
         this.Send(shortcuts*)
 
-        if ini.watchEnabled
-        {
-            watchDir := RelativePath(ini.watchDir)
-            if watchDir && DirExist(watchDir) && !WatchIsRunning()
-                StartWatcher()
-        }
+        if ini.watchEnabled && !WatchIsRunning() && WatchHasExistingDir()
+            StartWatcher()
         this.Send("watch-status", WatchStatusText())
 
         this.zip.logMax := this.ReadLogLimit()
@@ -508,11 +505,16 @@ class SettingsPanel extends SmartZipWindowConnection
                 ini.setWrite(key, value)
         for section, values in sections
             this.SaveRuleSection(section, values)
+        ; 多目录保存后清掉旧版单目录键，避免旧键在后续读取时被回退使用。
+        if sections.Has("watchDirs")
+            ini.Write("", "watchDir", "set")
 
         watchChanged := false
-        for key in ["watchEnabled", "watchDir", "watchAuto", "watchRecursive", "watchInterval", "watchStable"]
+        for key in ["watchEnabled", "watchAuto", "watchRecursive", "watchInterval", "watchStable"]
             if changes.Has(key)
                 watchChanged := true
+        if sections.Has("watchDirs")
+            watchChanged := true
         if watchChanged
             this.ApplyWatchSettings()
 
@@ -634,6 +636,11 @@ class SettingsPanel extends SmartZipWindowConnection
             if imported != "" && imported != current
                 danger.Push(key "=" imported)
         }
+        importedWatchDirs := this.ReadIniSectionValues(path, "watchDirs")
+        currentWatchDirs := this.ReadIniSectionValues(ini.path, "watchDirs")
+        watchDirsChanged := !this.SameStringList(importedWatchDirs, currentWatchDirs)
+        if watchDirsChanged
+            danger.Push("watchDirs=" this.JoinText(importedWatchDirs, "；"))
         if danger.Length
         {
             msg := "导入的配置还会改变以下会移动/删除文件或自动处理的设置：`n`n"
@@ -646,12 +653,16 @@ class SettingsPanel extends SmartZipWindowConnection
                     try IniText.Write(ini.Read(key, "", "set"), path, "set", key)
                 for key in ["watchDir", "copyToDir"]
                     try IniText.Write(ini.Read(key, "", "set"), path, "set", key)
+                if watchDirsChanged
+                    this.WriteIniSectionValues(path, "watchDirs", currentWatchDirs)
             }
         }
     }
 
     SaveRuleSection(section, values)
     {
+        if section = "watchDirs"
+            values := this.CleanWatchDirValues(values)
         loop
         {
             index := values.Length + A_Index
@@ -665,6 +676,63 @@ class SettingsPanel extends SmartZipWindowConnection
         ; An explicitly cleared list is different from a missing section in an older INI.
         if !values.Length
             ini.Write("", 1, section)
+    }
+
+    CleanWatchDirValues(values)
+    {
+        out := [], seen := Map()
+        for raw in values
+        {
+            value := TrimPathText(raw)
+            if value = ""
+                continue
+            key := StrLower(RTrim(value, "\/"))
+            if seen.Has(key)
+                continue
+            seen[key] := true
+            out.Push(value)
+        }
+        return out
+    }
+
+    ReadIniSectionValues(path, section)
+    {
+        values := []
+        loop
+        {
+            index := A_Index
+            if !IniText.Has(path, section, index)
+                break
+            value := TrimPathText(IniText.Read(path, section, index, ""))
+            if value != ""
+                values.Push(value)
+        }
+        return values
+    }
+
+    WriteIniSectionValues(path, section, values)
+    {
+        loop
+        {
+            if !IniText.Has(path, section, A_Index)
+                break
+            IniText.Delete(path, section, A_Index)
+        }
+        if !values.Length
+            IniText.Write("", path, section, 1)
+        else
+            for index, value in values
+                IniText.Write(value, path, section, index)
+    }
+
+    SameStringList(a, b)
+    {
+        if a.Length != b.Length
+            return false
+        for index, value in a
+            if !(value == b[index])
+                return false
+        return true
     }
 
     ReadLogLimit()
@@ -1047,10 +1115,18 @@ class SettingsPanel extends SmartZipWindowConnection
     ApplyWatchSettings()
     {
         enabled := ini.watchEnabled
-        dir := RelativePath(ini.watchDir)
+        dirs := WatchDirs()
+        hasExisting := false, missing := []
+        for dir in dirs
+        {
+            if DirExist(dir)
+                hasExisting := true
+            else
+                missing.Push(dir)
+        }
         try
         {
-            if enabled && dir && DirExist(dir)
+            if enabled && hasExisting
             {
                 SetWatchAutostart(true)
                 ; 监视文件夹/间隔/自动解压/递归/稳定时间等任一变化都要让新设置立刻生效，
@@ -1065,7 +1141,7 @@ class SettingsPanel extends SmartZipWindowConnection
                 if WatchIsRunning()
                     StopWatcher()
                 if enabled
-                    this.Send("status", dir ? "监视文件夹不存在：" dir : "请先选择要监视的文件夹。")
+                    this.Send("status", dirs.Length ? "监视文件夹不存在：" JoinWatchDirs(missing) : "请先选择要监视的文件夹。")
             }
         }
         catch as err
@@ -1086,12 +1162,8 @@ class SettingsPanel extends SmartZipWindowConnection
                 state.items.Delete(key), changed := true
         if changed
             WatchSaveState(state)
-        if ini.watchEnabled
-        {
-            dir := RelativePath(ini.watchDir)
-            if dir && DirExist(dir)
-                StartWatcher()
-        }
+        if ini.watchEnabled && WatchHasExistingDir()
+            StartWatcher()
         this.Send("status", "已重置未完成记录，下次扫描会重新检查失败、跳过或提示过的文件。")
         this.Send("watch-status", WatchStatusText())
     }
@@ -1101,14 +1173,10 @@ class SettingsPanel extends SmartZipWindowConnection
         if WatchIsRunning()
             StopWatcher()
         Sleep(200)
-        if ini.watchEnabled
+        if ini.watchEnabled && WatchHasExistingDir()
         {
-            dir := RelativePath(ini.watchDir)
-            if dir && DirExist(dir)
-            {
-                SetWatchAutostart(true)
-                StartWatcher()
-            }
+            SetWatchAutostart(true)
+            StartWatcher()
         }
         this.Send("watch-status", WatchStatusText())
     }

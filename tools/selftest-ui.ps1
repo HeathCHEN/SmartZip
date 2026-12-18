@@ -618,8 +618,8 @@ try {
                 Find-Element $settings '要监视的文件夹：文件夹可读取。'
             } '带首尾空格的监视路径没有显示通过'
             $null = Wait-Ui {
-                $line = [IO.File]::ReadAllLines($iniPath) | Where-Object { $_ -like 'watchDir=*' } | Select-Object -First 1
-                $line -eq ('watchDir=' + $watchDir)
+                $text = [IO.File]::ReadAllText($iniPath)
+                $text -match ('(?ms)^\[watchDirs\]\s*\r?\n1=' + [regex]::Escape($watchDir) + '\s*(?:\r?\n|$)')
             } '手填带空格的监视路径没有按 trim 后保存'
             $null = Wait-Ui {
                 $field.GetCurrentPattern($valuePattern).Current.Value -eq $watchDir
@@ -700,6 +700,201 @@ try {
                     }
                     $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^watchEnabled=0\s*$' } '清理时未关闭下载监视' 8
                 }
+            } catch { }
+        }
+    }
+
+    Test-Case 'U29_watch_multi_dirs_ui' {
+        Select-Page $settings '下载监视' '运行与日志'
+        $watchToggle = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
+        $addWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 添加' 'Button' } '找不到添加监视文件夹按钮'
+        $pickWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 选文件夹' 'Button' } '找不到选择监视文件夹按钮'
+        if (!$pickWatchButton.Current.IsEnabled) { throw '选文件夹按钮不可用' }
+        $dirA = Join-Path $workspacePath 'watch-multi-a'
+        $dirB = Join-Path $workspacePath 'watch-multi-b'
+        $dirC = Join-Path $workspacePath 'watch-multi-c'
+        New-Item -ItemType Directory -Path $dirA, $dirB, $dirC -Force | Out-Null
+        function Get-WatchInputs {
+            $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            $list = @()
+            foreach ($element in $all) {
+                try {
+                    if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $element.Current.Name -eq '要监视的文件夹') { $list += $element }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            return $list
+        }
+        function Get-WatchDeleteButtons {
+            $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            $list = @()
+            foreach ($element in $all) {
+                try {
+                    if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $element.Current.Name -eq '删除监视文件夹') { $list += $element }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
+            }
+            return $list
+        }
+        function Read-WatchIniText {
+            # 配置保存使用原子替换，轮询时可能刚好遇到替换间隙，短暂重试避免误报。
+            for ($attempt = 0; $attempt -lt 10; $attempt++) {
+                try { return [IO.File]::ReadAllText($iniPath) } catch { Start-Sleep -Milliseconds 20 }
+            }
+            throw '无法读取 SmartZip.ini'
+        }
+        function Read-WatchIniDirs {
+            $text = Read-WatchIniText
+            $section = [regex]::Match($text, '(?ms)^\[watchDirs\]\s*\r?\n(.*?)(?=^\[|\z)')
+            if (!$section.Success) { return @() }
+            $entries = @{}
+            foreach ($line in ($section.Groups[1].Value -split '\r?\n')) {
+                if ($line -match '^\s*(\d+)\s*=(.*)$') { $entries[[int]$Matches[1]] = $Matches[2].Trim() }
+            }
+            $result = @()
+            foreach ($key in ($entries.Keys | Sort-Object)) {
+                if ($entries[$key] -ne '') { $result += $entries[$key] }
+            }
+            return $result
+        }
+        $originalDirs = @(Read-WatchIniDirs)
+        $originalEnabled = $watchToggle.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        try {
+            # 清空原有条目，从干净状态开始（仅定向场景也应保持可重复）
+            $inputs = @(Wait-Ui { $list = @(Get-WatchInputs); if ($list.Count -ge 1) { $list } } '找不到要监视的文件夹输入框')
+            foreach ($input in $inputs) { $input.GetCurrentPattern($valuePattern).SetValue('') }
+            while (@(Get-WatchInputs).Count -gt 1) {
+                $deleteButtons = @(Get-WatchDeleteButtons)
+                if ($deleteButtons.Count -eq 0) { break }
+                $deleteButtons[-1].GetCurrentPattern($invoke).Invoke()
+                Start-Sleep -Milliseconds 150
+            }
+            $null = Wait-Ui { @(Read-WatchIniDirs).Count -eq 0 } '无法清空原有监视文件夹'
+            if ($originalEnabled) {
+                $watchToggle.GetCurrentPattern($toggle).Toggle()
+                $null = Wait-Ui { (Read-WatchIniText) -match '(?m)^watchEnabled=0\s*$' } '无法关闭原有下载监视'
+            }
+
+            # 手工输入第一条，添加按钮追加第二条；空条目忽略、重复路径去重
+            $inputs = @(Get-WatchInputs)
+            $inputs[0].GetCurrentPattern($valuePattern).SetValue($dirA)
+            $null = Wait-Ui {
+                $values = @(Read-WatchIniDirs)
+                $values.Count -eq 1 -and $values[0] -eq $dirA
+            } '第一条监视文件夹未保存'
+            Use-Button $settings '要监视的文件夹 · 添加'
+            $null = Wait-Ui { @(Get-WatchInputs).Count -eq 2 } '添加按钮没有追加空条目'
+            $inputs = @(Get-WatchInputs)
+            $inputs[-1].GetCurrentPattern($valuePattern).SetValue(' ' + $dirB + '  ')
+            $null = Wait-Ui {
+                $values = @(Read-WatchIniDirs)
+                $values.Count -eq 2 -and $values[0] -eq $dirA -and $values[1] -eq $dirB
+            } '第二条监视文件夹未按 trim 后保存'
+            Use-Button $settings '要监视的文件夹 · 添加'
+            Use-Button $settings '要监视的文件夹 · 添加'
+            $null = Wait-Ui { @(Get-WatchInputs).Count -eq 4 } '连续添加空条目失败'
+            $inputs = @(Get-WatchInputs)
+            $inputs[-1].GetCurrentPattern($valuePattern).SetValue($dirA)
+            Start-Sleep -Milliseconds 1000
+            $values = @(Read-WatchIniDirs)
+            if ($values.Count -ne 2 -or $values[0] -ne $dirA -or $values[1] -ne $dirB) {
+                throw ('空条目或重复路径未忽略：' + ($values -join ' | '))
+            }
+            # 删除单条（最后一条重复路径）
+            $deleteButtons = @(Get-WatchDeleteButtons)
+            if ($deleteButtons.Count -ne 4) { throw ('删除按钮数量不正确：' + $deleteButtons.Count) }
+            $deleteButtons[-1].GetCurrentPattern($invoke).Invoke()
+            $null = Wait-Ui { @(Get-WatchInputs).Count -eq 3 } '删除单条后行数没有减少'
+            $values = @(Read-WatchIniDirs)
+            if ($values.Count -ne 2 -or $values[0] -ne $dirA -or $values[1] -ne $dirB) { throw '删除空/重复行后改动了已保存目录' }
+
+            # 启用监视：状态行应列出全部目录，并随保存启动监视进程
+            if ($watchToggle.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+                $watchToggle.GetCurrentPattern($toggle).Toggle()
+            }
+            $null = Wait-Ui { (Read-WatchIniText) -match '(?m)^watchEnabled=1\s*$' } '无法开启下载监视'
+            $null = Wait-Ui {
+                $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($element in $all) {
+                    try {
+                        if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $element.Current.Name -like '运行中：*' -and
+                            $element.Current.Name.Contains($dirA) -and $element.Current.Name.Contains($dirB)) { return $true }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                return $false
+            } '监视状态行没有显示全部监视目录或监视进程未启动'
+            Save-Window $settings 'smartzip-watch-multi.png'
+            $pidPath = Join-Path $env:LOCALAPPDATA 'SmartZip\watch.pid'
+            $firstPid = 0
+            $null = Wait-Ui {
+                if (!(Test-Path -LiteralPath $pidPath)) { return $false }
+                try { $script:U29Pid = [int]([IO.File]::ReadAllText($pidPath).Trim()) } catch { return $false }
+                return $script:U29Pid -gt 0
+            } '监视进程没有写入 PID'
+            $firstPid = $script:U29Pid
+
+            # 编辑其中一条：保存后应立即重启监视进程，状态行同步更新
+            $inputs = @(Get-WatchInputs)
+            $inputs[1].GetCurrentPattern($valuePattern).SetValue($dirC)
+            $null = Wait-Ui {
+                $values = @(Read-WatchIniDirs)
+                $values.Count -eq 2 -and $values[0] -eq $dirA -and $values[1] -eq $dirC
+            } '编辑后的监视文件夹未保存'
+            $null = Wait-Ui {
+                if (!(Test-Path -LiteralPath $pidPath)) { return $false }
+                try { $script:U29Pid = [int]([IO.File]::ReadAllText($pidPath).Trim()) } catch { return $false }
+                return $script:U29Pid -gt 0 -and $script:U29Pid -ne $firstPid
+            } '修改监视文件夹后没有重启监视进程'
+            $null = Wait-Ui {
+                $all = $settings.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($element in $all) {
+                    try {
+                        if ($element.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $element.Current.Name -like '运行中：*' -and
+                            $element.Current.Name.Contains($dirA) -and $element.Current.Name.Contains($dirC) -and
+                            -not $element.Current.Name.Contains($dirB)) { return $true }
+                    } catch [Windows.Automation.ElementNotAvailableException] { }
+                }
+                return $false
+            } '监视状态行没有随目录修改更新'
+
+            # 清空全部条目：状态行提示还没有添加文件夹，监视进程停止
+            $deleteButtons = @(Get-WatchDeleteButtons)
+            $deleteButtons[1].GetCurrentPattern($invoke).Invoke()
+            $null = Wait-Ui {
+                $values = @(Read-WatchIniDirs)
+                $values.Count -eq 1 -and $values[0] -eq $dirA
+            } '删除单条有效目录未保存'
+            $deleteButtons = @(Get-WatchDeleteButtons)
+            $deleteButtons[0].GetCurrentPattern($invoke).Invoke()
+            $null = Wait-Ui { @(Read-WatchIniDirs).Count -eq 0 } '清空全部监视文件夹未保存'
+            $null = Wait-Ui { Find-Element $settings '已启用，但还没有添加要监视的文件夹。' } '清空监视文件夹后状态行未更新'
+        } finally {
+            try {
+                Select-Page $settings '下载监视' '运行与日志'
+                $toggleAgain = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '清理时找不到下载监视开关' 5
+                if (!$originalEnabled -and $toggleAgain.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+                    $toggleAgain.GetCurrentPattern($toggle).Toggle()
+                    $null = Wait-Ui { (Read-WatchIniText) -match '(?m)^watchEnabled=0\s*$' } '清理时未关闭下载监视' 8
+                }
+                while (@(Get-WatchInputs).Count -gt 1) {
+                    $deleteButtons = @(Get-WatchDeleteButtons)
+                    if ($deleteButtons.Count -eq 0) { break }
+                    $deleteButtons[-1].GetCurrentPattern($invoke).Invoke()
+                    Start-Sleep -Milliseconds 150
+                }
+                $inputs = @(Get-WatchInputs)
+                if ($inputs.Count -eq 0) {
+                    Use-Button $settings '要监视的文件夹 · 添加'
+                    $inputs = @(Get-WatchInputs)
+                }
+                $inputs[0].GetCurrentPattern($valuePattern).SetValue($(if ($originalDirs.Count -gt 0) { $originalDirs[0] } else { '' }))
+                for ($i = 1; $i -lt $originalDirs.Count; $i++) {
+                    Use-Button $settings '要监视的文件夹 · 添加'
+                    $inputs = @(Get-WatchInputs)
+                    $inputs[-1].GetCurrentPattern($valuePattern).SetValue($originalDirs[$i])
+                }
+                if ($originalEnabled -and $toggleAgain.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+                    $toggleAgain.GetCurrentPattern($toggle).Toggle()
+                }
+                Start-Sleep -Milliseconds 500
             } catch { }
         }
     }

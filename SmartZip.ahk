@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.13.0.0
-;@Ahk2Exe-SetProductVersion 4.13.0
+;@Ahk2Exe-SetFileVersion 4.14.0.0
+;@Ahk2Exe-SetProductVersion 4.14
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 88
-MainVersion := "4.13"
+buildVersion := 89
+MainVersion := "4.14-candidate43"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/18 01:15:00"
+buileTime := "2026/12/18 02:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -8922,7 +8922,6 @@ class ini
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             watchEnabled: [0, "set"],
-            watchDir: ["", "set"],
             watchAuto: [0, "set"],
             watchRecursive: [1, "set"],
             watchInterval: [15, "set"],
@@ -10092,7 +10091,8 @@ IniCreate()
         ini.setWrite("previewCacheMaxFiles", 200)
         ini.setWrite("mojibakeFix", 1)
         ini.setWrite("watchEnabled", 0)
-        ini.setWrite("watchDir")
+        ini.Write("", "watchDir", "set")
+        ini.Write(, 1, "watchDirs")
         ini.setWrite("watchAuto", 0)
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
@@ -10226,7 +10226,7 @@ IniCreate()
         if ini.Read("watchEnabled", , "set") = ""
             ini.setWrite("watchEnabled", 0)
         if ini.Read("watchDir", , "set") = ""
-            ini.setWrite("watchDir")
+            ini.Write("", "watchDir", "set")
         if ini.Read("watchAuto", , "set") = ""
             ini.setWrite("watchAuto", 0)
         if ini.Read("watchRecursive", , "set") = ""
@@ -10235,6 +10235,16 @@ IniCreate()
             ini.setWrite("watchInterval", 15)
         if ini.Read("watchStable", , "set") = ""
             ini.setWrite("watchStable", 15)
+        ; 旧版单目录 watchDir 自动迁移到多目录 [watchDirs]，保留用户原路径。
+        if !IniText.Has(ini.path, "watchDirs", 1)
+        {
+            legacyWatchDir := TrimPathText(ini.Read("watchDir", "", "set"))
+            if legacyWatchDir != ""
+            {
+                ini.Write(legacyWatchDir, 1, "watchDirs")
+                ini.Write("", "watchDir", "set")
+            }
+        }
         if ini.Read("openZipName", , "menu") = ""
             ini.setWrite("openZipName", "用7-Zip打开")
         if ini.Read("unZipName", , "menu") = ""
@@ -10603,16 +10613,101 @@ SetWatchAutostart(enabled)
     }
 }
 
+; 多目录监视：从缓存的 ini 文本解析 [watchDirs] 的数字键（1..N），空条目忽略；
+; 兼容旧版单个 watchDir（仅在 [watchDirs] 整个节不存在时回退读取），解析后去重。
+WatchDirs()
+{
+    dirs := [], seen := Map(), entries := Map(), present := false
+    text := IniText.LoadCached(ini.path)
+    if text != ""
+    {
+        current := ""
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+            {
+                current := StrLower(Trim(m[1]))
+                continue
+            }
+            if current != "watchdirs"
+                continue
+            if RegExMatch(line, "i)^\s*(\d+)\s*=(.*)$", &m)
+            {
+                present := true
+                entries[Integer(m[1])] := Trim(m[2], " `t")
+            }
+        }
+    }
+    if present
+    {
+        numbers := []
+        for number, raw in entries
+            numbers.Push(number)
+        SortNumbers(numbers)
+        for number in numbers
+            WatchAddDir(dirs, seen, entries[number])
+    }
+    else
+    {
+        legacy := ini.Read("watchDir", "", "set")
+        WatchAddDir(dirs, seen, legacy)
+    }
+    return dirs
+}
+
+WatchAddDir(dirs, seen, raw)
+{
+    if TrimPathText(raw) = ""
+        return
+    path := RelativePath(raw)
+    if !path
+        return
+    key := StrLower(RTrim(path, "\"))
+    if seen.Has(key)
+        return
+    seen[key] := true
+    dirs.Push(path)
+}
+
+WatchHasExistingDir()
+{
+    for dir in WatchDirs()
+        if DirExist(dir)
+            return true
+    return false
+}
+
+JoinWatchDirs(dirs, separator := "；")
+{
+    text := ""
+    for dir in dirs
+        text .= (text != "" ? separator : "") dir
+    return text
+}
+
 WatchStatusText()
 {
     enabled := ini.watchEnabled
-    dir := RelativePath(ini.watchDir)
+    dirs := WatchDirs()
     if !enabled
         return "未启用。开启并保存后，登录 Windows 时会自动在后台监视。"
-    if !dir || !DirExist(dir)
-        return "已启用，但监视文件夹不存在：" (dir ? dir : "(未填写)")
+    if !dirs.Length
+        return "已启用，但还没有添加要监视的文件夹。"
+    valid := [], missing := []
+    for dir in dirs
+        if DirExist(dir)
+            valid.Push(dir)
+        else
+            missing.Push(dir)
+    if !valid.Length
+        return "已启用，但监视文件夹不存在：" JoinWatchDirs(missing)
     if WatchIsRunning()
-        return "运行中：" dir "（每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示") "）"
+    {
+        text := "运行中：" JoinWatchDirs(valid) "（每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示") "）"
+        if missing.Length
+            text .= "；忽略不存在的文件夹：" JoinWatchDirs(missing)
+        return text
+    }
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
 }
 
@@ -10735,7 +10830,7 @@ class WatchService
         this.hidden.Show("Hide")
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0,
-            extracting: false, watchDir: "" }
+            extracting: false, watchDirs: [] }
         WatchWritePid()
         try
         {
@@ -10825,7 +10920,7 @@ class WatchService
 
     static WatchSettingsSignature()
     {
-        return WatchInterval() "|" ini.watchDir "|" ini.watchAuto "|" ini.watchRecursive
+        return WatchInterval() "|" JoinWatchDirs(WatchDirs(), "|") "|" ini.watchAuto "|" ini.watchRecursive
             . "|" ini.watchStable "|" ini.watchEnabled
     }
 
@@ -10866,19 +10961,29 @@ class WatchService
 
     static Tick()
     {
-        dir := RTrim(RelativePath(ini.watchDir), "\")
-        if !dir || !DirExist(dir)
+        dirs := []
+        for dir in WatchDirs()
+            if DirExist(dir)
+                dirs.Push(RTrim(dir, "\"))
+        if !dirs.Length
             return
-        this.ctx.watchDir := dir
+        this.ctx.watchDirs := dirs
         ready := [], seenKeys := Map()
         mode := ini.watchRecursive ? "R" : "F"
-        loop files dir "\*.*", mode
+        for dir in dirs
         {
-            path := A_LoopFileFullPath
-            seenKeys[StrLower(path)] := true
-            item := this.Candidate(path)
-            if item
-                ready.Push(item)
+            loop files dir "\*.*", mode
+            {
+                path := A_LoopFileFullPath
+                key := StrLower(path)
+                ; 多个监视目录可能互相嵌套或重复，同一文件本轮只识别一次，避免重复触发。
+                if seenKeys.Has(key)
+                    continue
+                seenKeys[key] := true
+                item := this.Candidate(path)
+                if item
+                    ready.Push(item)
+            }
         }
         stale := []
         for key, entry in this.ctx.seen
@@ -11162,9 +11267,12 @@ class WatchService
         if !path || !FileExist(path)
             return
         low := StrLower(path)
-        root := StrLower(RTrim(this.ctx.watchDir, "\"))
-        if low = root || InStr(root, low "\") = 1
-            return
+        for dir in this.ctx.watchDirs
+        {
+            root := StrLower(RTrim(dir, "\"))
+            if low = root || InStr(root, low "\") = 1
+                return
+        }
         this.ctx.state.outputs[low] := { path: path, time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") }
     }
 

@@ -1435,6 +1435,14 @@ $item234Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item234-fixes.ps1' 'U28_item234_fixes' 'U28_' $item234Cases 'headless-item234'
 
+$item255Cases = [ordered]@{
+    'legacy_watchDir_migrates_to_watchDirs' = 'U30_legacy_watchdir_migration'
+    'multi_watch_dirs_watch_both' = 'U30_multi_watch_dirs_both'
+    'overlapping_dirs_single_trigger' = 'U30_overlapping_dirs_single_trigger'
+    'watchDirs_change_wakes_sleeper' = 'U30_watchdirs_change_wakes'
+}
+Invoke-HeadlessScript 'test-item255-watch-multi.ps1' 'U30_item255_watch_multi' 'U30_' $item255Cases 'headless-item255'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

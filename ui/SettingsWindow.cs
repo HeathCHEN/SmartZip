@@ -365,16 +365,15 @@ namespace SmartZip.Settings
                 Section("监视下载文件夹",
                     Check("watchEnabled", "启用下载目录监视",
                         "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。"),
-                    PathField("watchDir", "要监视的文件夹",
-                        "请选择一个已存在的文件夹。下载完成的压缩包和解压后的结果都会出现在这里。", Folder),
+                    WatchFoldersField("可添加多个已存在的文件夹。下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。"),
                     Check("watchAuto", "自动解压新下载的压缩包",
                         "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按当前解压设置自动处理，并在完成后记录状态。"),
                     Check("watchRecursive", "同时检查子文件夹",
-                        "递归查找下载目录里新出现的压缩包。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。"),
+                        "递归查找所有监视文件夹里新出现的压缩包。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。"),
                     Number("watchInterval", "检查间隔（秒）", 3600,
-                        "每隔多少秒扫描一次监视文件夹。填 3 到 3600，默认 15 秒。"),
+                        "每隔多少秒扫描一次全部监视文件夹。填 3 到 3600，默认 15 秒。"),
                     Number("watchStable", "文件稳定多久才算下载完成（秒）", 3600,
-                        "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。"),
+                        "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。"),
                     watchStatus),
                 Section("监视维护",
                     ButtonRow(Button("重启监视", () => Send("watch-restart")),
@@ -1147,6 +1146,11 @@ namespace SmartZip.Settings
                     }
                     break;
                 case "rules":
+                    if (data.Length > 1 && data[1] == WatchFoldersKey)
+                    {
+                        LoadWatchFolders(data);
+                        break;
+                    }
                     var field = rules[data[1]];
                     for (int i = 2; i < data.Length; i += 2)
                         field.Append(data[i]);
@@ -1288,7 +1292,8 @@ namespace SmartZip.Settings
                     watchStatus.Text = data[1];
                     // 修正监视文件夹后，「监视文件夹不存在」的旧提示会一直留在上方状态条；
                     // 监视状态变为运行中或已关闭时清除这条过期提示。
-                    if ((data[1].StartsWith("运行中", StringComparison.Ordinal) || data[1].StartsWith("未启用", StringComparison.Ordinal))
+                    if ((data[1].StartsWith("运行中", StringComparison.Ordinal) || data[1].StartsWith("未启用", StringComparison.Ordinal)
+                            || data[1].StartsWith("已启用，但还没有添加", StringComparison.Ordinal))
                         && (status.Text.StartsWith("监视文件夹不存在", StringComparison.Ordinal)
                             || status.Text.StartsWith("请先选择要监视的文件夹", StringComparison.Ordinal)))
                         SetStatus("");
