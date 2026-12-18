@@ -931,12 +931,13 @@ try {
         $table = Wait-Ui { Find-Element $settings '监视记录' 'DataGrid' } '下载监视页没有内嵌监视记录表格' 12
         $null = Wait-Ui { Find-Element $settings '打开数据目录' 'Button' } '内嵌监视记录区没有打开数据目录按钮' 8
         $recordsHeading = Wait-Ui { Find-Element $settings '监视记录' 'TextBlock' } '找不到监视记录标题' 8
-        $maintHeading = Wait-Ui { Find-Element $settings '监视维护' 'TextBlock' } '找不到监视维护区块' 8
+        $clear = Wait-Ui { Find-Element $settings '清空记录' 'Button' } '找不到清空记录按钮' 8
         $restart = Wait-Ui { Find-Element $settings '重启监视' 'Button' } '找不到重启监视按钮' 8
         $retry = Wait-Ui { Find-Element $settings '重试未完成项' 'Button' } '找不到重试未完成项按钮' 8
-        if ($maintHeading.Current.BoundingRectangle.Top -lt $table.Current.BoundingRectangle.Bottom - 1) { throw '监视维护没有位于监视记录下方' }
-        if ($maintHeading.Current.BoundingRectangle.Top -le $recordsHeading.Current.BoundingRectangle.Top) { throw '监视维护没有排在监视记录之后' }
-        if ($restart.Current.BoundingRectangle.Top -lt $table.Current.BoundingRectangle.Bottom - 1) { throw '重启监视按钮不在监视记录下方' }
+        if (Find-Element $settings '监视维护' 'TextBlock') { throw '监视维护单独区块应已移除' }
+        if ([Math]::Abs($restart.Current.BoundingRectangle.Top - $clear.Current.BoundingRectangle.Top) -gt 12) { throw '重启监视按钮没有和监视记录工具栏按钮在同一行' }
+        if ([Math]::Abs($retry.Current.BoundingRectangle.Top - $clear.Current.BoundingRectangle.Top) -gt 12) { throw '重试未完成项按钮没有和监视记录工具栏按钮在同一行' }
+        if ($restart.Current.BoundingRectangle.Bottom -gt $table.Current.BoundingRectangle.Top + 1) { throw '重启监视按钮不在监视记录表格上方工具栏' }
         if (Find-Element $settings '打开监视记录' 'Button') { throw '打开监视记录按钮应已移除' }
         if (Read-Window 'SmartZip - 监视记录') { throw '监视记录不应弹出独立窗口' }
     }

@@ -40,10 +40,14 @@ namespace SmartZip.Settings
         private string lastStamp = "";
         private bool refreshing;
         private bool applying;
+        private readonly Action restartWatch;
+        private readonly Action retryWatch;
 
-        internal WatchLogView(string dataDir = null)
+        internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null)
         {
             this.dataDir = string.IsNullOrEmpty(dataDir) ? DefaultDataDir() : dataDir;
+            this.restartWatch = restartWatch;
+            this.retryWatch = retryWatch;
             Content = BuildContent();
             Loaded += (sender, args) =>
             {
@@ -90,6 +94,10 @@ namespace SmartZip.Settings
             toolbar.Children.Add(searchRow);
             toolbar.Children.Add(ToolButton("清空记录", ClearRecords, "清空监视记录历史；已处理文件状态保留，不会重复解压。"));
             toolbar.Children.Add(ToolButton("打开数据目录", OpenDataDirectory, "打开保存监视记录和原始日志的文件夹"));
+            if (restartWatch != null)
+                toolbar.Children.Add(ToolButton("重启监视", () => restartWatch(), "重启后台下载监视进程，让设置立即生效"));
+            if (retryWatch != null)
+                toolbar.Children.Add(ToolButton("重试未完成项", () => retryWatch(), "清空失败、跳过或已提示的记录，下次扫描会重新检查这些文件"));
             countText.Margin = new Thickness(10, 0, 0, 0);
             countText.VerticalAlignment = VerticalAlignment.Center;
             countText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");

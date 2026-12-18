@@ -1,9 +1,8 @@
-﻿# Targeted interactive VM check for item 265: download-watch settings layout.
-# Verifies "监视维护" moved below "监视记录" at the bottom of the page, only keeps the
-# "重启监视" and "重试未完成项" buttons, the "打开监视记录" button is gone, the tray menu
-# no longer has "打开监视记录" while keeping its other entries, 900x700 layout scrolls
-# without overlap, and the embedded records table still displays and auto-refreshes.
-# Uses synthetic data only.
+﻿# Targeted interactive VM check for download-watch records/toolbar layout.
+# Verifies "重启监视" and "重试未完成项" live in the records toolbar above the table (with
+# "清空记录"/"打开数据目录"), the separate "监视维护" section is gone, the "打开监视记录"
+# button is gone, the tray menu has no "打开监视记录", 900x700 layout scrolls without overlap,
+# and the embedded records table still displays and auto-refreshes. Uses synthetic data only.
 param(
     [Parameter(Mandatory)][string]$Package,
     [string]$OutDir = '',
@@ -279,54 +278,49 @@ try {
     $table = Wait-Ui { Find-ByName $win '监视记录' ([Windows.Automation.ControlType]::DataGrid) } '下载监视页没有嵌入监视记录表格'
     $null = Wait-Ui { Find-Text $win 'good.zip' } '表格没有显示 good.zip 记录'
 
-    # Scroll to the bottom of the page at 900x700: records section stays usable and maintenance is last.
+    # Scroll to the bottom of the page at 900x700: records section stays usable and the
+    # maintenance buttons live in the records toolbar (same row as 清空记录/打开数据目录).
     $scrollPattern = Set-PageScrollBottom $win
-    $null = Wait-Ui { Is-OnScreen $win (Find-Text $win '监视维护') } '900x700 滚动到底部后看不到监视维护区块' 8
     $recordsHeading = Wait-Ui { Find-Text $win '监视记录' } '找不到监视记录标题'
-    $maintHeading = Find-Text $win '监视维护'
-    $restartBtn = Find-ByName $win '重启监视' $buttonType
-    $retryBtn = Find-ByName $win '重试未完成项' $buttonType
+    $clearBtn = Wait-Ui { Find-ByName $win '清空记录' $buttonType } '找不到清空记录按钮' 8
+    $openDirBtn = Wait-Ui { Find-ByName $win '打开数据目录' $buttonType } '找不到打开数据目录按钮' 8
+    $restartBtn = Wait-Ui { Find-ByName $win '重启监视' $buttonType } '找不到重启监视按钮' 8
+    $retryBtn = Wait-Ui { Find-ByName $win '重试未完成项' $buttonType } '找不到重试未完成项按钮' 8
     $openLogBtn = Find-ByName $win '打开监视记录' $buttonType
+    $maintHeading = Find-Text $win '监视维护'
     $tableRect = Rect $table
     $recordsHeadingRect = Rect $recordsHeading
-    $maintHeadingRect = Rect $maintHeading
+    $clearRect = Rect $clearBtn
+    $openDirRect = Rect $openDirBtn
     $restartRect = Rect $restartBtn
     $retryRect = Rect $retryBtn
     $winRect = $win.Current.BoundingRectangle
-    $orderOk = $maintHeadingRect.Top -ge ($tableRect.Bottom - 1) -and $maintHeadingRect.Top -gt $recordsHeadingRect.Top
-    $buttonsBelow = $restartRect.Top -ge ($tableRect.Bottom - 1) -and $retryRect.Top -ge ($tableRect.Bottom - 1)
-    $noOverlap = -not (Overlaps $restartRect $retryRect) -and -not (Overlaps $maintHeadingRect $restartRect)
+    # At 900x700 the WrapPanel may wrap the last toolbar button to a second line; every button
+    # must still stay in the toolbar area above the records table.
+    $sameRow = ([Math]::Abs($restartRect.Top - $clearRect.Top) -le 12) -and
+        ([Math]::Abs($openDirRect.Top - $clearRect.Top) -le 12)
+    $toolbarAboveTable = $restartRect.Bottom -le ($tableRect.Top + 1) -and $retryRect.Bottom -le ($tableRect.Top + 1) -and
+        $clearRect.Bottom -le ($tableRect.Top + 1) -and $retryRect.Top -ge ($clearRect.Top - 2)
+    $noOverlap = -not (Overlaps $restartRect $retryRect) -and -not (Overlaps $restartRect $clearRect) -and
+        -not (Overlaps $restartRect $openDirRect) -and -not (Overlaps $retryRect $openDirRect) -and
+        -not (Overlaps $retryRect $clearRect)
     $insideWindow = $restartRect.Right -le ($winRect.Right + 0.5) -and $retryRect.Right -le ($winRect.Right + 0.5) -and
+        $clearRect.Right -le ($winRect.Right + 0.5) -and $openDirRect.Right -le ($winRect.Right + 0.5) -and
         $restartRect.Left -ge ($winRect.Left - 0.5) -and $retryRect.Left -ge ($winRect.Left - 0.5)
-    $bothOnScreen = (Is-OnScreen $win $restartBtn) -and (Is-OnScreen $win $retryBtn) -and (Is-OnScreen $win $table)
+    $bothOnScreen = (Is-OnScreen $win $restartBtn) -and (Is-OnScreen $win $retryBtn) -and
+        (Is-OnScreen $win $clearBtn) -and (Is-OnScreen $win $openDirBtn) -and (Is-OnScreen $win $table)
     $scrollOk = $scrollPattern -and $scrollPattern.Current.VerticallyScrollable -and
         $scrollPattern.Current.VerticalScrollPercent -ge 99 -and $scrollPattern.Current.VerticalViewSize -lt 100
-    # Buttons in the maintenance section (below the maintenance heading, inside the content pane)
-    # must be exactly the two remaining ones.
-    $allButtons = @($win.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, $buttonType)))
-    $contentLeft = $tableRect.Left - 12
-    $maintenanceNames = @()
-    foreach ($b in $allButtons) {
-        try {
-            if (!(Is-OnScreen $win $b)) { continue }
-            $r = $b.Current.BoundingRectangle
-            if ($r.Left -ge $contentLeft -and [Math]::Abs($r.Top - $restartRect.Top) -le 4 -and $b.Current.Name) {
-                $maintenanceNames += $b.Current.Name
-            }
-        } catch { }
-    }
-    $belowTableNames = @($maintenanceNames | Sort-Object -Unique)
-    $expectedNames = @('重启监视', '重试未完成项')
-    $buttonSetOk = ($belowTableNames.Count -eq 2) -and
-        (@(Compare-Object $belowTableNames $expectedNames -SyncWindow 0).Count -eq 0) -and
-        (-not $openLogBtn) -and (-not (Find-ByName $win '打开监视记录' $buttonType))
-    Save-Window $win 'smartzip-watch-maintenance-bottom.png'
-    Report 'watch_maintenance_below_records' (
-        $orderOk -and $buttonsBelow -and $noOverlap -and $insideWindow -and $bothOnScreen -and $scrollOk -and $buttonSetOk) (
-        "tableBottom=" + $tableRect.Bottom + " maintTop=" + $maintHeadingRect.Top + " order=" + $orderOk +
-        " buttonsBelow=" + $buttonsBelow + " noOverlap=" + $noOverlap + " inside=" + $insideWindow +
-        " onScreen=" + $bothOnScreen + " scroll=" + $scrollOk + " buttons=[" + ($belowTableNames -join ',') + "]" +
-        " openLogAbsent=" + (-not $openLogBtn))
+    $headingGone = -not $maintHeading
+    $noOpenLog = (-not $openLogBtn) -and (-not (Find-ByName $win '打开监视记录' $buttonType))
+    $layoutOk = $sameRow -and $toolbarAboveTable -and $noOverlap -and $insideWindow -and $bothOnScreen -and
+        $scrollOk -and $headingGone -and $noOpenLog
+    Save-Window $win 'smartzip-watch-records-refreshed.png'
+    Report 'watch_toolbar_maintenance_buttons' $layoutOk (
+        "tableTop=" + $tableRect.Top + " clearTop=" + $clearRect.Top + " restartTop=" + $restartRect.Top +
+        " retryTop=" + $retryRect.Top + " sameRow=" + $sameRow + " aboveTable=" + $toolbarAboveTable +
+        " noOverlap=" + $noOverlap + " inside=" + $insideWindow + " onScreen=" + $bothOnScreen +
+        " scroll=" + $scrollOk + " mHeadingGone=" + $headingGone + " noOpenLog=" + $noOpenLog)
 
     # Records still display details and auto-refresh new rows.
     Select-RowWithText $win 'c.zip'

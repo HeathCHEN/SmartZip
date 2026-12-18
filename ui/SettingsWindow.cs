@@ -379,10 +379,7 @@ namespace SmartZip.Settings
                     Number("watchStable", "文件稳定多久才算下载完成（秒）", 3600,
                         "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。"),
                     watchStatus),
-                WatchRecordsSection(),
-                Section("监视维护",
-                    ButtonRow(Button("重启监视", () => Send("watch-restart")),
-                        Button("重试未完成项", () => Send("watch-clear")))));
+                WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "运行与日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
 
             BuildCommandPage();
@@ -740,14 +737,14 @@ namespace SmartZip.Settings
 
         private FrameworkElement WatchRecordsSection()
         {
-            watchLogView = new WatchLogView();
+            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"));
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
             var heading = Text("监视记录", 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);
             heading.Tag = "section";
             AutomationProperties.SetName(heading, "监视记录");
             section.Children.Add(heading);
-            var hint = Hint("记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索和清空；旧版只有 watch.log 时也会兼容显示。");
+            var hint = Hint("记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视或重试未完成项；旧版只有 watch.log 时也会兼容显示。");
             hint.Margin = new Thickness(0, -2, 0, 7);
             section.Children.Add(hint);
             var card = Card(watchLogView, "Surface");
