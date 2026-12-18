@@ -1,4 +1,4 @@
-Setting()
+Setting(focus := "")
 {
     if FileExist(UpdateFailedPath())
     {
@@ -24,11 +24,19 @@ Setting()
                 continue
             if runningExe = exe
             {
+                if WinGetMinMax(window) = -1
+                    WinRestore(window)
                 WinActivate(window)
+                if focus
+                {
+                    msg := DllCall("RegisterWindowMessageW", "Str", "SmartZip.Settings.ShowWatchRecords", "UInt")
+                    if msg
+                        DllCall("PostMessageW", "Ptr", hwnd, "UInt", msg, "Ptr", 1, "Ptr", 0)
+                }
                 ExitApp(0)
             }
         }
-        zip.settingsPanel := SettingsPanel(zip, exe)
+        zip.settingsPanel := SettingsPanel(zip, exe, focus)
     }
     catch as err
     {
@@ -168,6 +176,7 @@ class SettingsPanel extends SmartZipWindowConnection
     importFile := ""
     passwordGrant := 0
     ready := false
+    startupFocus := ""
     restartAfterClose := false
     updateState := "idle"
     updateRelease := ""
@@ -185,9 +194,10 @@ class SettingsPanel extends SmartZipWindowConnection
     ; SmartZip.Shell 的包内 COM 类；包名可能随版本变化，用 CLSID 判断更稳
     shellPackageClsid := "{3F6B8BCA-6016-4335-B782-95770A6EB705}"
 
-    __New(zip, exe)
+    __New(zip, exe, focus := "")
     {
         this.zip := zip
+        this.startupFocus := focus
         ; 把 ini 里的外观带到设置窗口命令行，窗口构造时就已经是目标明暗。
         super.__New(exe, "settings", ini.appearance)
         zip.setShow := true
@@ -319,7 +329,7 @@ class SettingsPanel extends SmartZipWindowConnection
             this.Send(message*)
         }
         this.Send("meta", MainVersion, buileTime, A_ScriptDir, !!FileExist(A_ScriptDir "\log.txt"), !!FileExist(A_ScriptDir "\cmdLog.txt"),
-            A_IsCompiled ? A_ScriptFullPath : A_AhkPath, A_IsCompiled ? "" : A_ScriptFullPath)
+            A_IsCompiled ? A_ScriptFullPath : A_AhkPath, A_IsCompiled ? "" : A_ScriptFullPath, this.startupFocus)
         this.SendMenuLabels()
         this.Send("classic-menu-status", this.ClassicMenuActive() ? "1" : "0")
         contexts := ["menu", "context"]
@@ -1595,17 +1605,6 @@ class SettingsPanel extends SmartZipWindowConnection
             Run("https://github.com/HeathCHEN/SmartZip")
         else if key = "feedback"
             Run("https://github.com/HeathCHEN/SmartZip/issues/new/choose")
-        else if key = "watch-log"
-        {
-            try
-            {
-                WatchRecordsEnsureMigrated()
-                exe := SmartZipWindowConnection.ExecutablePath()
-                Run('"' exe '" --watch-log ' QuoteArg(WatchDataDir()) ' ' QuoteArg(ini.appearance), A_ScriptDir)
-            }
-            catch as err
-                this.Send("status", "打开监视记录失败：" err.Message)
-        }
         else if files.Has(key)
         {
             path := A_ScriptDir "\" files[key]

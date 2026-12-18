@@ -921,14 +921,17 @@ try {
         }
     }
 
-    Test-Case 'U30_watch_log_button_opens_table' {
+    Test-Case 'U30_watch_log_embedded_records_locate' {
         Select-Page $settings '下载监视' '运行与日志'
         $button = Wait-Ui { Find-Element $settings '打开监视记录' 'Button' } '找不到打开监视记录按钮'
         $button.GetCurrentPattern($invoke).Invoke()
-        $watchWindow = Wait-Ui { Read-Window 'SmartZip - 监视记录' } '打开监视记录没有弹出表格窗口' 12
-        $null = Wait-Ui { Find-Element $watchWindow '打开数据目录' 'Button' } '监视记录窗口没有打开数据目录按钮' 8
-        Use-Button $watchWindow '关闭'
-        $null = Wait-Ui { -not (Read-Window 'SmartZip - 监视记录') } '监视记录窗口没有关闭' 8
+        $table = Wait-Ui {
+            $element = Find-Element $settings '监视记录' 'DataGrid'
+            if ($element -and -not $element.Current.IsOffscreen) { $element }
+        } '下载监视页底部没有定位到内嵌监视记录表格' 12
+        $null = Wait-Ui { Find-Element $settings '打开数据目录' 'Button' } '内嵌监视记录区没有打开数据目录按钮' 8
+        if (Read-Window 'SmartZip - 监视记录') { throw '打开监视记录不应再弹出独立窗口' }
+        if ([bool](Find-Element $settings '打开监视记录' 'Button') -eq $false) { throw '打开监视记录按钮消失' }
     }
 
     Test-Case 'U17_appearance_modes_and_auto_boundaries' {

@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 89
-MainVersion := "4.14-candidate43"
+buildVersion := 90
+MainVersion := "4.14-candidate44"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/18 02:30:00"
+buileTime := "2026/12/19 00:20:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -84,7 +84,9 @@ if UpdateLockActive()
     ExitApp
 }
 
-if A_Args.Length
+if A_Args.Length && A_Args[1] = "--show-watch-log"
+    Setting("watch-log")
+else if A_Args.Length
     zip.Init(A_Args).Exec()
 else
     Setting
@@ -11219,10 +11221,15 @@ class WatchService
         return A_ScriptFullPath
     }
 
-    static OpenSettings()
+    static LaunchSettings(extraArgs := "")
     {
         exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
-        try Run(exe, A_ScriptDir)
+        Run(exe extraArgs, A_ScriptDir)
+    }
+
+    static OpenSettings()
+    {
+        try this.LaunchSettings()
     }
 
     static OpenLog()
@@ -11230,8 +11237,7 @@ class WatchService
         try
         {
             WatchRecordsEnsureMigrated()
-            exe := SmartZipWindowConnection.ExecutablePath()
-            Run('"' exe '" --watch-log ' QuoteArg(WatchDataDir()) ' ' QuoteArg(ini.appearance), A_ScriptDir)
+            this.LaunchSettings(" --show-watch-log")
         }
         catch as err
             TrayTip("打开监视记录失败：" err.Message, "SmartZip 下载监视", 1)

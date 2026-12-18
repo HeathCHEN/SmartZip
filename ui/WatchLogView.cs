@@ -15,13 +15,13 @@ using System.Windows.Threading;
 namespace SmartZip.Settings
 {
     /// <summary>
-    /// Standalone watch-history window opened by the tray menu / settings button. Reuses the
-    /// task list's LogTable/DataGrid column styles and detail-pane interaction, reading the
-    /// structured watch-records.txt (with legacy watch.log fallback) directly from the data dir.
+    /// Embedded watch-history view shown at the bottom of the download-watch settings page.
+    /// Reuses the task list's LogTable/DataGrid column styles and detail-pane interaction,
+    /// reading the structured watch-records.txt (with legacy watch.log fallback) directly
+    /// from the data dir, and refreshes automatically while visible.
     /// </summary>
-    internal sealed class WatchLogWindow
+    internal sealed class WatchLogView : UserControl
     {
-        internal readonly Window Window;
         private readonly string dataDir;
         private readonly DataGrid table = new DataGrid();
         private readonly TextBox search = new TextBox { MinWidth = 200 };
@@ -41,31 +41,43 @@ namespace SmartZip.Settings
         private bool refreshing;
         private bool applying;
 
-        internal WatchLogWindow(string dataDir)
+        internal WatchLogView(string dataDir = null)
         {
-            this.dataDir = string.IsNullOrEmpty(dataDir)
-                ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartZip")
-                : dataDir;
-            var frame = SettingsBackdrop.Create(null, "SmartZip - 监视记录", 1040, true, true, true);
-            Window = frame.Window;
-            double width = Math.Min(1040, Math.Max(760, SystemParameters.WorkArea.Width - 60));
-            double height = Math.Min(700, Math.Max(480, SystemParameters.WorkArea.Height - 60));
-            Window.Width = width;
-            Window.Height = height;
-            Window.MinWidth = Math.Min(760, width);
-            Window.MinHeight = Math.Min(480, height);
-            frame.Body.Content = BuildContent();
-            Window.Loaded += (sender, args) => { Refresh(true); timer.Start(); };
-            Window.Activated += (sender, args) => Refresh(false);
-            Window.Closed += (sender, args) => timer.Stop();
+            this.dataDir = string.IsNullOrEmpty(dataDir) ? DefaultDataDir() : dataDir;
+            Content = BuildContent();
+            Loaded += (sender, args) =>
+            {
+                Refresh(true);
+                timer.Start();
+            };
+            Unloaded += (sender, args) => timer.Stop();
             timer.Tick += (sender, args) => Refresh(false);
+        }
+
+        private static string DefaultDataDir()
+        {
+            // Match the watcher's WatchDataDir(): honor LOCALAPPDATA first so isolated test
+            // workspaces and redirected profiles read the same file the watcher writes.
+            string dir = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (string.IsNullOrEmpty(dir))
+                dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return System.IO.Path.Combine(dir, "SmartZip");
+        }
+
+        internal void Locate()
+        {
+            Refresh(true);
+            if (!IsLoaded)
+                return;
+            search.Focus();
+            search.SelectAll();
         }
 
         private FrameworkElement BuildContent()
         {
-            var root = new Grid { Margin = new Thickness(18, 8, 18, 14) };
+            var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -134,7 +146,7 @@ namespace SmartZip.Settings
             emptyText.HorizontalAlignment = HorizontalAlignment.Center;
             emptyText.VerticalAlignment = VerticalAlignment.Center;
             emptyText.IsHitTestVisible = false;
-            var tableContent = new Grid();
+            var tableContent = new Grid { Height = 212 };
             tableContent.Children.Add(table);
             tableContent.Children.Add(emptyText);
             var tableCard = Card(tableContent, "Surface");
@@ -164,7 +176,7 @@ namespace SmartZip.Settings
             detailText.Padding = new Thickness(0);
             detailText.TextWrapping = TextWrapping.Wrap;
             detailText.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            detailText.Height = 112;
+            detailText.Height = 104;
             detailText.SetResourceReference(Control.ForegroundProperty, "Ink");
             AutomationProperties.SetName(detailText, "记录详情");
             detailText.Text = "选择一条记录查看详情。";

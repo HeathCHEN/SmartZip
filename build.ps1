@@ -80,7 +80,7 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
     (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\SettingsPathCheck.cs'),
     (Join-Path $repo 'ui\SettingsWatchFolders.cs'), (Join-Path $repo 'ui\WatchLogStore.cs'),
-    (Join-Path $repo 'ui\WatchLogWindow.cs'),
+    (Join-Path $repo 'ui\WatchLogView.cs'),
     (Join-Path $repo 'ui\SettingsTheme.cs'), (Join-Path $repo 'ui\SettingsAppearance.cs'), (Join-Path $repo 'ui\SettingsBackdrop.cs'),
     (Join-Path $repo 'ui\SettingsControlFrame.cs'), (Join-Path $repo 'ui\TaskTimelineView.cs'),
     (Join-Path $repo 'ui\SettingsKeyboardFocus.cs'),

@@ -16,6 +16,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -64,6 +65,12 @@ namespace SmartZip.Settings
         private Button aboutCheckUpdateButton;
         private readonly TextBlock watchStatus = Hint("正在读取监视状态…");
         private bool updateAvailable;
+        private WatchLogView watchLogView;
+        private FrameworkElement watchLogSection;
+        private string startupFocus = "";
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint RegisterWindowMessageW(string name);
+        private static readonly uint ShowWatchRecordsMessage = RegisterWindowMessageW("SmartZip.Settings.ShowWatchRecords");
         private readonly DataGrid logTable = new DataGrid();
         private readonly RichTextBox logDetail = new RichTextBox();
         private readonly Run taskDetailText = new Run();
@@ -207,9 +214,22 @@ namespace SmartZip.Settings
 
         private bool micaEnabled;
 
+        private IntPtr SettingsWndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (ShowWatchRecordsMessage != 0 && (uint)message == ShowWatchRecordsMessage && wParam != IntPtr.Zero)
+            {
+                handled = true;
+                Dispatcher.BeginInvoke(new Action(ShowWatchRecords));
+            }
+            return IntPtr.Zero;
+        }
+
         private void ConfigureNativeFrame()
         {
             windowHandle = new WindowInteropHelper(this).Handle;
+            var source = HwndSource.FromHwnd(windowHandle);
+            if (source != null)
+                source.AddHook(SettingsWndProc);
             // Enable 会在确认 DWM 已经合成出 Mica 之后再把背景换成透明；
             // 在那之前保持主题不透明底色，第一次可见的帧不会闪黑。
             micaEnabled = SettingsBackdrop.Enable(this);
@@ -377,8 +397,9 @@ namespace SmartZip.Settings
                     watchStatus),
                 Section("监视维护",
                     ButtonRow(Button("重启监视", () => Send("watch-restart")),
-                        Button("打开监视记录", () => Send("open", "watch-log")),
-                        Button("重试未完成项", () => Send("watch-clear")))));
+                        Button("打开监视记录", ShowWatchRecords, "定位到本页底部的监视记录表格"),
+                        Button("重试未完成项", () => Send("watch-clear")))),
+                WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "运行与日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
 
             BuildCommandPage();
@@ -732,6 +753,67 @@ namespace SmartZip.Settings
         private void AddPage(string title, string group, string glyph, params FrameworkElement[] content)
         {
             pages.Add(new SettingsPage(title, group, glyph, ScrollablePage(title, content)));
+        }
+
+        private FrameworkElement WatchRecordsSection()
+        {
+            watchLogView = new WatchLogView();
+            var section = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
+            var heading = Text("监视记录", 16, FontWeights.Medium);
+            heading.Margin = new Thickness(0, 0, 0, 7);
+            heading.Tag = "section";
+            AutomationProperties.SetName(heading, "监视记录");
+            section.Children.Add(heading);
+            var hint = Hint("记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索和清空；旧版只有 watch.log 时也会兼容显示。");
+            hint.Margin = new Thickness(0, -2, 0, 7);
+            section.Children.Add(hint);
+            var card = Card(watchLogView, "Surface");
+            card.Padding = new Thickness(10, 8, 10, 8);
+            section.Children.Add(card);
+            AutomationProperties.SetName(section, "监视记录区");
+            watchLogSection = section;
+            return section;
+        }
+
+        private void ShowWatchRecords()
+        {
+            var page = pages.FirstOrDefault(item => item.Title == "下载监视");
+            if (page == null || watchLogView == null)
+                return;
+            if (activePage != page)
+                SelectPage(page);
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                ScrollWatchRecordsIntoView();
+                watchLogView.Locate();
+            }));
+        }
+
+        private void ScrollWatchRecordsIntoView()
+        {
+            if (watchLogSection == null)
+                return;
+            DependencyObject current = watchLogSection;
+            while (current != null)
+            {
+                var viewer = current as ScrollViewer;
+                if (viewer != null)
+                {
+                    try
+                    {
+                        Point point = watchLogSection.TranslatePoint(new Point(0, 0), viewer);
+                        double target = viewer.VerticalOffset + point.Y - 6;
+                        viewer.ScrollToVerticalOffset(Math.Max(0, Math.Min(viewer.ScrollableHeight, target)));
+                        return;
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
+                current = VisualTreeHelper.GetParent(current);
+            }
+            watchLogSection.BringIntoView();
         }
 
         private static FrameworkElement ScrollablePage(string title, params FrameworkElement[] content)
@@ -1189,6 +1271,7 @@ namespace SmartZip.Settings
                     RefreshPathChecks();
                     commandExecutable = data.Length > 6 ? data[6] : parentFolder + "\\SmartZip.exe";
                     commandScript = data.Length > 7 ? data[7] : "";
+                    startupFocus = data.Length > 8 ? data[8] : "";
                     optionalButtons["debug"].Visibility = data[4] == "1" ? Visibility.Visible : Visibility.Collapsed;
                     optionalButtons["command"].Visibility = data[5] == "1" ? Visibility.Visible : Visibility.Collapsed;
                     PopulateReleaseNotes(data[1]);
@@ -1202,6 +1285,11 @@ namespace SmartZip.Settings
                     settingsReady = body.IsEnabled = true;
                     if (IsPasswordLibraryOpen)
                         EnterPasswordLibrary();
+                    if (startupFocus == "watch-log")
+                    {
+                        startupFocus = "";
+                        ShowWatchRecords();
+                    }
                     break;
                 case "tasks":
                     LoadTasks(data);
