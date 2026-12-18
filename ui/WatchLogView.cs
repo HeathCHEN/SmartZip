@@ -64,15 +64,6 @@ namespace SmartZip.Settings
             return System.IO.Path.Combine(dir, "SmartZip");
         }
 
-        internal void Locate()
-        {
-            Refresh(true);
-            if (!IsLoaded)
-                return;
-            search.Focus();
-            search.SelectAll();
-        }
-
         private FrameworkElement BuildContent()
         {
             var root = new Grid();

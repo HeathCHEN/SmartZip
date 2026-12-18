@@ -1,8 +1,8 @@
-﻿# Targeted interactive VM check for item 262: watch records embedded at the bottom of the
-# download-watch settings page. Verifies layout/scroll, records table, row selection/details,
-# copy path, auto-refresh on new records, search/clear/empty state, legacy watch.log fallback,
-# and that the settings button + --show-watch-log entry (tray equivalent) locate the embedded
-# records without opening a standalone window. Uses synthetic data only.
+﻿# Targeted interactive VM check for item 262 (updated for item 265 layout): watch records
+# embedded at the bottom of the download-watch settings page. Verifies layout/scroll, records
+# table, row selection/details, copy path, auto-refresh on new records, search/clear/empty
+# state, legacy watch.log fallback, and single settings-window reuse without opening a
+# standalone records window. Uses synthetic data only.
 param(
     [Parameter(Mandatory)][string]$Package,
     [string]$OutDir = '',
@@ -96,7 +96,6 @@ function Wait-Settings([int]$seconds = 12) {
         if ($candidate) {
             foreach ($probe in @(
                 @('导出配置', [Windows.Automation.ControlType]::Button),
-                @('打开监视记录', [Windows.Automation.ControlType]::Button),
                 @('启用下载目录监视', [Windows.Automation.ControlType]::CheckBox)
             )) {
                 $control = Find-ByName $candidate $probe[0] $probe[1]
@@ -254,12 +253,13 @@ try {
         ($tableRect.Width -ge 300) -and ($tableRect.Top -ge $toggleRect.Top)
     $offscreenBeforeLocate = -not (Is-OnScreen $win $table)
 
-    # "打开监视记录" must scroll/locate the embedded records in the same window, not open a window.
-    Use-Button $win '打开监视记录'
+    # Scroll to the bottom of the page; the embedded records must be locatable in the same window.
+    if ($scroll) {
+        try { $scroll.GetCurrentPattern($scrollPattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
+    }
     $null = Wait-RecordsLocated $win 12
-    if (Read-Window 'SmartZip - 监视记录') { throw '设置页按钮仍然弹出了独立监视记录窗口' }
+    if (Read-Window 'SmartZip - 监视记录') { throw '记录区不应弹出独立监视记录窗口' }
     if ((SettingsProcessCount) -ne 1) { throw ('设置窗口数量异常：' + (SettingsProcessCount)) }
-    $locatedByButton = -not (Read-Window 'SmartZip - 监视记录')
     Save-Window $win 'smartzip-watch-records-embedded.png'
 
     $null = Wait-Ui { Find-Text $win 'locked.zip' } '表格没有显示 locked.zip 记录'
@@ -271,8 +271,8 @@ try {
     $resultsOk = (Find-Text $win '已解压') -and (Find-Text $win '跳过') -and (Find-Text $win '失败')
     $emptyHidden = -not (Is-VisibleElement (Find-Text $win '暂无监视记录'))
     $countOk = [bool](Find-Text $win '共 3 条记录')
-    Report 'watch_records_embedded_layout' ($layoutBasic -and $locatedByButton -and $headersOk -and $resultsOk -and $emptyHidden -and $countOk) (
-        "tableHeight=" + $tableRect.Height + " tableWidth=" + $tableRect.Width + " located=" + $locatedByButton +
+    Report 'watch_records_embedded_layout' ($layoutBasic -and $headersOk -and $resultsOk -and $emptyHidden -and $countOk) (
+        "tableHeight=" + $tableRect.Height + " tableWidth=" + $tableRect.Width +
         " offscreenBefore=" + $offscreenBeforeLocate + " headers=" + $headersOk + " results=" + $resultsOk +
         " emptyHidden=" + $emptyHidden + " count=" + $countOk)
 
@@ -345,11 +345,16 @@ try {
 "@ + "`r`n"
     [IO.File]::WriteAllText((Join-Path $dataDir 'watch.log'), $legacyLog, $enc)
 
-    # Fresh launch via the tray-entry command opens settings directly at the embedded records area.
-    $proc = Start-SmartZip @('--show-watch-log')
+    # Fresh launch: the embedded records area shows legacy watch.log entries too.
+    $proc = Start-SmartZip
     $win = Wait-Settings 15
+    Select-Page $win '下载监视' '运行与日志'
+    $legacyScroll = Find-ByName $win '下载监视设置'
+    if ($legacyScroll) {
+        try { $legacyScroll.GetCurrentPattern($scrollPattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
+    }
     $null = Wait-RecordsLocated $win 12
-    if (Read-Window 'SmartZip - 监视记录') { throw '--show-watch-log 仍然打开了独立监视记录窗口' }
+    if (Read-Window 'SmartZip - 监视记录') { throw '记录区不应弹出独立监视记录窗口' }
     $null = Wait-Ui { Find-Text $win 'legacy-a.zip' } '旧日志 fallback 没有显示 legacy-a.zip' 8
     $null = Wait-Ui { Find-Text $win 'legacy-b.zip' } '旧日志 fallback 没有显示 legacy-b.zip' 8
     $null = Wait-Ui { Find-Text $win 'legacy-c.zip' } '旧日志 fallback 没有显示 legacy-c.zip' 8
@@ -362,11 +367,10 @@ try {
     Save-Window $win 'smartzip-watch-records-legacy.png'
     Report 'watch_records_legacy_fresh_entry' ($legacyResults -and [bool]$detailLegacy) ("results=" + $legacyResults + " detail=" + [bool]$detailLegacy)
 
-    # Existing settings window on another page: second --show-watch-log must reuse it and locate records.
+    # Existing settings window on another page: a second launch reuses it instead of adding a window.
     Select-Page $win '主页'
     $null = Wait-Ui { -not (Get-RecordsTable $win) } '切换到主页后记录表格仍残留'
-    $second = Start-SmartZip @('--show-watch-log')
-    $null = Wait-RecordsLocated $win 12
+    $second = Start-SmartZip
     $secondExited = $second.WaitForExit(6000)
     if (!$secondExited) { try { $second.Kill() } catch { } }
     $singleWindowOk = ((SettingsProcessCount) -eq 1) -and -not (Read-Window 'SmartZip - 监视记录')

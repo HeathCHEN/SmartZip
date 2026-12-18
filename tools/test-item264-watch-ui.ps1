@@ -178,7 +178,6 @@ function Wait-Settings([int]$seconds = 12) {
         if ($candidate) {
             foreach ($probe in @(
                 @('导出配置', [Windows.Automation.ControlType]::Button),
-                @('打开监视记录', [Windows.Automation.ControlType]::Button),
                 @('启用下载目录监视', [Windows.Automation.ControlType]::CheckBox)
             )) {
                 $control = Find-ByName $candidate $probe[0] $probe[1]
@@ -408,7 +407,10 @@ try {
         if ($r) { $r }
     } '静默模式没有写入正确记录' 10
     $null = Wait-Ui { Find-Text $window 'silent-ui.zip' } '记录表格没有自动刷新新记录' 10
-    Use-Button $window '打开监视记录'
+    $pageViewer = Find-ByName $window '下载监视设置'
+    if ($pageViewer) {
+        try { $pageViewer.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
+    }
     Start-Sleep -Milliseconds 600
     Select-RowWithText $window 'display-ui.zip'
     $flowDetail = Wait-Ui {
