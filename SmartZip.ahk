@@ -5,7 +5,7 @@
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
-;@Ahk2Exe-SetProductVersion 4.14
+;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
 buildVersion := 89
 MainVersion := "4.14-candidate43"
