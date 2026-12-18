@@ -409,4 +409,101 @@ try {
 } catch { Report 'manifest_invalid_entries_cleaned_valid_kept' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
+# ---------- 269-6: moved-out same file (same name/MD5/mtime) is reprocessed when moved back ----------
+try {
+    $d = Join-Path $OutDir 'roundtrip-same-file'
+    $watchDir = Join-Path $d 'downloads'
+    $stage = Join-Path $d 'stage'
+    $parked = Join-Path $d 'parked'
+    New-Item -ItemType Directory -Path $watchDir, "$stage\roundtripdir", $parked -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $stage 'roundtripdir\payload.txt') -Value 'roundtrip-269' -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $stage 'roundtripdir\extra.txt') -Value 'roundtrip-269-extra' -Encoding ASCII
+    New-Zip (Join-Path $stage 'roundtrip.zip') $stage @('roundtripdir')
+    Write-WatchIni @($watchDir)
+    $wp = Start-Watcher
+    $source = Join-Path $watchDir 'roundtrip.zip'
+    $product = Join-Path $watchDir 'roundtripdir'
+    Copy-Item -LiteralPath (Join-Path $stage 'roundtrip.zip') $source -Force
+    $firstDone = Wait-Until {
+        $item = Read-StateItem $statePath $source
+        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $product 'payload.txt')) -and (Has-Output $statePath $product))
+    } 25
+    $hashBefore = (Get-FileHash -LiteralPath $source -Algorithm MD5).Hash
+    $mtimeBefore = (Get-Item -LiteralPath $source).LastWriteTimeUtc.ToString('o')
+    $lengthBefore = (Get-Item -LiteralPath $source).Length
+    $markerBefore = [bool](Read-StateItem $statePath $source) -and (Has-Output $statePath $product)
+    # Move both source archive and extracted product away; live event/periodic scan must clear both markers.
+    $parkedSource = Join-Path $parked 'roundtrip.zip'
+    Move-Item -LiteralPath $source -Destination $parkedSource -Force
+    Move-Item -LiteralPath $product -Destination (Join-Path $parked 'roundtripdir') -Force
+    $cleared = Wait-Until {
+        return (-not (Read-StateItem $statePath $source)) -and (-not (Has-Output $statePath $product))
+    } 12
+    $parkedHash = (Get-FileHash -LiteralPath $parkedSource -Algorithm MD5).Hash
+    $parkedMtime = (Get-Item -LiteralPath $parkedSource).LastWriteTimeUtc.ToString('o')
+    # Move the exact same file (same name, content MD5, size and mtime; mtime not touched) back into watch dir.
+    Move-Item -LiteralPath $parkedSource -Destination $source -Force
+    $secondDone = Wait-Until {
+        $item = Read-StateItem $statePath $source
+        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $product 'payload.txt')) -and
+            (Test-Path -LiteralPath (Join-Path $product 'extra.txt')))
+    } 30
+    Start-Sleep -Milliseconds 400
+    $hashAfter = (Get-FileHash -LiteralPath $source -Algorithm MD5).Hash
+    $mtimeAfter = (Get-Item -LiteralPath $source).LastWriteTimeUtc.ToString('o')
+    $lengthAfter = (Get-Item -LiteralPath $source).Length
+    $sameFile = ($hashBefore -eq $hashAfter) -and ($hashBefore -eq $parkedHash) -and ($mtimeBefore -eq $mtimeAfter) -and
+        ($mtimeBefore -eq $parkedMtime) -and ($lengthBefore -eq $lengthAfter)
+    $secondContent = Read-Text (Join-Path $product 'payload.txt')
+    $records = @(Get-WatchRecords 'roundtrip.zip')
+    $recordOk = ($records.Count -ge 2) -and (@($records | Where-Object { $_.Result -eq '已解压' }).Count -ge 2)
+    $itemAfter = Read-StateItem $statePath $source
+    $markerAfter = [bool]$itemAfter -and (Has-Output $statePath $product)
+    Report 'moved_out_same_file_reprocessed' (
+        $firstDone -and $markerBefore -and $cleared -and $secondDone -and $sameFile -and
+        ($secondContent.Trim() -eq 'roundtrip-269') -and $recordOk -and $markerAfter) (
+        "firstDone=" + $firstDone + " markerBefore=" + $markerBefore + " cleared=" + $cleared +
+        " secondDone=" + $secondDone + " sameFile=" + $sameFile + " hashBefore=" + $hashBefore +
+        " hashAfter=" + $hashAfter + " mtimeSame=" + ($mtimeBefore -eq $mtimeAfter) +
+        " records=" + $records.Count + " recordOk=" + $recordOk + " markerAfter=" + $markerAfter)
+} catch { Report 'moved_out_same_file_reprocessed' $false $_.Exception.Message }
+finally { Stop-ProcessSafe $wp; $wp = $null }
+
+# ---------- 269-7: rename inside watch dir clears old marker and new name is processed ----------
+try {
+    $d = Join-Path $OutDir 'renamed-source'
+    $watchDir = Join-Path $d 'downloads'
+    $stage = Join-Path $d 'stage'
+    New-Item -ItemType Directory -Path $watchDir, "$stage\renamedout" -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $stage 'renamedout\payload.txt') -Value 'renamed-269' -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $stage 'renamedout\extra.txt') -Value 'renamed-269-extra' -Encoding ASCII
+    New-Zip (Join-Path $stage 'renamed.zip') $stage @('renamedout')
+    Write-WatchIni @($watchDir)
+    $wp = Start-Watcher
+    $oldSource = Join-Path $watchDir 'before-rename.zip'
+    $newSource = Join-Path $watchDir 'after-rename.zip'
+    $oldProduct = Join-Path $watchDir 'renamedout'
+    Copy-Item -LiteralPath (Join-Path $stage 'renamed.zip') $oldSource -Force
+    $firstDone = Wait-Until {
+        $item = Read-StateItem $statePath $oldSource
+        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $oldProduct 'payload.txt')) -and (Has-Output $statePath $oldProduct))
+    } 25
+    Rename-Item -LiteralPath $oldSource -NewName 'after-rename.zip'
+    $oldPruned = Wait-Until { -not (Read-StateItem $statePath $oldSource) } 12
+    $newDone = Wait-Until {
+        $item = Read-StateItem $statePath $newSource
+        return ($item -and $item.Status -eq 'done' -and $item.Output -and (Test-Path -LiteralPath $item.Output))
+    } 30
+    $newItem = Read-StateItem $statePath $newSource
+    $recordsNew = @(Get-WatchRecords 'after-rename.zip')
+    $recordOk = (@($recordsNew | Where-Object { $_.Result -eq '已解压' }).Count -ge 1)
+    $oldProductKept = Test-Path -LiteralPath (Join-Path $oldProduct 'payload.txt')
+    Report 'renamed_archive_marker_cleaned_and_new_name_processed' (
+        $firstDone -and $oldPruned -and $newDone -and [bool]$newItem -and $recordOk -and $oldProductKept) (
+        "firstDone=" + $firstDone + " oldMarkerPruned=" + $oldPruned + " newDone=" + $newDone +
+        " out=" + $(if ($newItem) { $newItem.Output } else { '' }) + " recordsNew=" + $recordsNew.Count +
+        " recordOk=" + $recordOk + " oldProductKept=" + $oldProductKept)
+} catch { Report 'renamed_archive_marker_cleaned_and_new_name_processed' $false $_.Exception.Message }
+finally { Stop-ProcessSafe $wp; $wp = $null }
+
 if ($failed -gt 0) { exit 1 }
