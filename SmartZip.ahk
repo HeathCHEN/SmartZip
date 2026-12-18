@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 100
-MainVersion := "4.14-candidate54"
+buildVersion := 101
+MainVersion := "4.14-candidate55"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 06:00:00"
+buileTime := "2026/12/19 05:40:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -156,6 +156,8 @@ class SmartZip
         this.worker := false
         ; 下载监视按右键「智能解压」流程执行：展示流程模式仍走交互 UI，静默模式由 --notify=off 统一静默。
         this.watchVaultPrompt := false
+        ; 下载监视把源文件临时改名（xxx.解压中）时，用原路径生成正确的输出名/后缀/冲突编号。
+        this.sourceAliasPath := ""
         this.resultPath := ""
         this.commandReportPath := ""
         this.childReportPath := ""
@@ -877,6 +879,9 @@ class SmartZip
                     this.arr[A_Index] := vol.first
                 part := 1
             }
+            ; 下载监视会把源文件临时改名为“原名.解压中”：磁盘读取仍用带后缀的实际路径，
+            ; 但输出文件夹名、扩展名识别和冲突命名必须按去掉后缀的原文件名计算。
+            displayI := this.DisplayArchivePath(i)
 
             this.currentSize := FileGetSize(i)
             hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
@@ -892,7 +897,7 @@ class SmartZip
             if !loopPath && !this.embeddedAuto && part = -1 && !DirExist(i)
                 && !this.commandOptions.values.Has("as-ext")
             {
-                SplitPath(i, , , &inputExt)
+                SplitPath(displayI, , , &inputExt)
                 if !this.IsArchiveExt(inputExt)
                 {
                     this.AddFailure(i, "不是压缩包，或后缀不在压缩包扩展名列表里（「自动识别后缀伪装的压缩包」已关闭，可用 --as-ext 手动指定后缀）")
@@ -1064,7 +1069,7 @@ class SmartZip
             archiveFolder := ""
             if !loopPath && (this.outputLayout != "smart" || this.outputFolderName)
             {
-                archiveFolder := this.CreateArchiveOutputFolder(i, A_WorkingDir, this.outputLayout, this.outputFolderName)
+                archiveFolder := this.CreateArchiveOutputFolder(displayI, A_WorkingDir, this.outputLayout, this.outputFolderName)
                 if !archiveFolder
                 {
                     this.AddFailure(i, "无法创建同名文件夹：" A_WorkingDir)
@@ -1086,7 +1091,7 @@ class SmartZip
             {
                 source := tmpDir
                 isDir := true
-                SplitPath(i, , , , &nameNoExt)
+                SplitPath(displayI, , , , &nameNoExt)
                 dest := archiveFolder ? archiveFolder : A_WorkingDir "\" nameNoExt
             }
 
@@ -1159,7 +1164,7 @@ class SmartZip
             else
             {
                 for src in this.pendingDeleteSources
-                    this.AddStep("未删除源文件（本次处理存在失败/跳过/复制问题）: " src)
+                    this.AddStep("未删除源文件（本次处理存在失败/跳过/复制问题）: " WatchStripInProgressSuffix(src))
             }
             this.pendingDeleteSources := []
         }
@@ -6885,6 +6890,7 @@ class SmartZip
     {
         if !src
             return false
+        displaySrc := WatchStripInProgressSuffix(src)
         if !FileExist(src)
             return true
         reason := ""
@@ -6897,15 +6903,15 @@ class SmartZip
             if !reason
                 reason := "未知错误"
             reason := "回收站操作失败（文件被占用、权限不足或回收站不可用）：" reason
-            this.sourceDeleteFailures.Push({ file: src, reason: reason })
-            this.AddStep("删除源文件失败: " src " / " reason)
-            this.AddFailure(src, "解压完成但删除源文件失败：" reason)
-            try WatchLog("删除源文件失败: " src " / " reason)
+            this.sourceDeleteFailures.Push({ file: displaySrc, reason: reason })
+            this.AddStep("删除源文件失败: " displaySrc " / " reason)
+            this.AddFailure(displaySrc, "解压完成但删除源文件失败：" reason)
+            try WatchLog("删除源文件失败: " displaySrc " / " reason)
             return false
         }
-        this.deletedSources.Push(src)
-        this.Loging(src, lineNum, 1)
-        try WatchLog("已删除源文件: " src)
+        this.deletedSources.Push(displaySrc)
+        this.Loging(displaySrc, lineNum, 1)
+        try WatchLog("已删除源文件: " displaySrc)
         return true
     }
 
@@ -6921,6 +6927,16 @@ class SmartZip
         name := customName || layout = "archive-file-name" ? (customName ? customName : archiveName)
             : RTrim(RegExReplace(archiveName, "i)\.(?:tar\.(?:gz|bz2|xz|zst|lzma)|(?:zip|7z|rar)\.\d+|part\d+\.rar|[^.]+)$"), " .")
         return name ? name : archiveName
+    }
+
+    DisplayArchivePath(path)
+    {
+        if !this.HasProp("sourceAliasPath") || !this.sourceAliasPath
+            return path
+        if WatchIsInProgressPath(path)
+            && StrLower(WatchStripInProgressSuffix(path)) = StrLower(this.sourceAliasPath)
+            return this.sourceAliasPath
+        return path
     }
 
     IsSingleOutput(topLevelCount, fileCount) => topLevelCount = 1 || fileCount = 1
@@ -10629,6 +10645,39 @@ WatchPathIsUnder(pathKey, rootKey)
     return InStr(pathKey, rootKey "\") = 1
 }
 
+; 下载监视解压占用期间给源文件加的临时后缀（源文件临时改名为“原名.解压中”，
+; 完成/失败后恢复原名或按 delSource 删除）。状态标记始终以去掉后缀的原路径为身份。
+WatchInProgressSuffix() => ".解压中"
+
+WatchIsInProgressPath(path)
+{
+    if !path
+        return false
+    suffix := ".解压中"
+    len := StrLen(suffix)
+    return StrLen(path) > len && SubStr(path, -len) = suffix
+}
+
+WatchStripInProgressSuffix(path)
+{
+    if WatchIsInProgressPath(path)
+        return SubStr(path, 1, StrLen(path) - StrLen(".解压中"))
+    return path
+}
+
+; 恢复遗留 .解压中 文件时若原名已被占用，生成一个保留原扩展名的唯一路径，避免覆盖或残留后缀。
+WatchUniqueRecoverPath(path)
+{
+    SplitPath(path, , &dir, &ext, &nameNoExt)
+    loop
+    {
+        candidate := dir "\" nameNoExt "_" A_Index (ext ? "." ext : "")
+        if !FileExist(candidate) && !DirExist(candidate)
+            return candidate
+    }
+    return path
+}
+
 ; 判别 UNC、映射网络盘等网络位置：这些位置不依赖目录变更通知，自动降级为轮询。
 WatchIsNetworkPath(path)
 {
@@ -11294,7 +11343,8 @@ class WatchService
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0,
-            pendingRemoved: [], pendingArrived: [], notifyOverflow: false, notifyOverflowRoots: [] }
+            pendingRemoved: [], pendingArrived: [], notifyOverflow: false, notifyOverflowRoots: [],
+            ignoreNotifyKeys: Map() }
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
@@ -11524,6 +11574,8 @@ class WatchService
                 if !item.path || !FileExist(item.path)
                     continue
                 pathKey := WatchPathKey(item.path)
+                if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(pathKey)
+                    continue
                 underOverflow := false
                 for root in overflowRoots
                     if WatchPathIsUnder(pathKey, root)
@@ -11535,6 +11587,8 @@ class WatchService
             }
             for key, entry in this.ctx.seen.Clone()
             {
+                if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
+                    continue
                 underOverflow := false
                 for root in overflowRoots
                     if WatchPathIsUnder(key, root)
@@ -11544,6 +11598,8 @@ class WatchService
             }
             for key, entry in this.ctx.content.Clone()
             {
+                if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
+                    continue
                 underOverflow := false
                 for root in overflowRoots
                     if WatchPathIsUnder(key, root)
@@ -11614,6 +11670,10 @@ class WatchService
             if !path
                 continue
             key := WatchPathKey(path)
+            ; 解压期间源文件自己改名成 .解压中 / 恢复原名 / 被 delSource 删除产生的事件
+            ; 不能当成外部挪走，否则会把刚写入的完成/失败标记误清并造成重复触发。
+            if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
+                continue
             hit := false
             if this.ctx.state.items.Has(key)
                 this.ctx.state.items.Delete(key), hit := true
@@ -11632,6 +11692,8 @@ class WatchService
             if !path
                 continue
             key := WatchPathKey(path)
+            if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
+                continue
             hit := false
             ; 新文件出现在同一完整路径时不能旧 item 标记挡住；output 标记保持，防止重解产物目录里的压缩包。
             if this.ctx.state.items.Has(key)
@@ -11899,13 +11961,19 @@ class WatchService
         this.PruneMissingState()
         if !dirs.Length
             return
-        ready := [], seenKeys := Map()
+        ready := [], seenKeys := Map(), inProgressFound := []
         mode := ini.watchRecursive ? "R" : "F"
         for dir in dirs
         {
             loop files dir "\*.*", mode
             {
                 path := WatchNormalizePath(A_LoopFileFullPath)
+                if WatchIsInProgressPath(path)
+                {
+                    ; 上次异常中断遗留的 .解压中 文件：不当作新压缩包，稍后恢复原名再处理。
+                    inProgressFound.Push(path)
+                    continue
+                }
                 key := WatchPathKey(path)
                 ; 多个监视目录可能互相嵌套或重复，同一文件本轮只识别一次，避免重复触发。
                 if seenKeys.Has(key)
@@ -11916,6 +11984,8 @@ class WatchService
                     ready.Push(item)
             }
         }
+        for markedPath in inProgressFound
+            this.RecoverInProgressFile(markedPath)
         stale := []
         for key, entry in this.ctx.seen
             if !seenKeys.Has(key)
@@ -11962,6 +12032,8 @@ class WatchService
     static Candidate(path)
     {
         path := WatchNormalizePath(path)
+        if WatchIsInProgressPath(path)
+            return 0
         SplitPath(path, &name, , &ext)
         ext := StrLower(ext)
         if this.TempFile(name, ext)
@@ -12218,64 +12290,241 @@ class WatchService
         modeName := WatchModeName()
         info := { encrypted: false, incomplete: false }
         result := { ok: false, reason: "", outputs: [], deleteFailures: [] }
+        progress := 0
+        outcome := ""
+        failureReason := ""
         ; 从列目录/预检到解压等待全程视为阻塞期：目录事件持续入队，结束后统一清理标记并全量对账。
         this.ctx.extracting := true
         try
         {
             info := this.ArchiveInfo(item.path)
             if info.incomplete
-            {
-                this.Mark(item, "waiting")
-                WatchLog("分卷还没到齐: " item.path)
-                this.Record(item, "等待", "分卷还没到齐", "", modeName)
-                return
-            }
-
-            WatchLog("开始自动解压: " item.path)
-            WatchLog("解压方式: " WatchModeStatusText())
-            result := this.Extract(item.path)
-
-            if result.ok && !result.deleteFailures.Length
-            {
-                this.MarkDone(item, result.outputs)
-                WatchLog("自动解压完成: " item.path)
-                this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
-                    result.outputs.Length ? result.outputs[1] : "", modeName)
-            }
-            else if result.ok
-            {
-                ; 解压本身完成但删除源文件失败：不能假装完成，状态标记为 failed 并保留产物标记，
-                ; 记录失败原因与完整源路径，避免源文件残留却显示已解压。
-                details := []
-                for failure in result.deleteFailures
-                    details.Push(failure.file " / " failure.reason)
-                reason := "解压完成但删除源文件失败：" JoinWatchDirs(details, "；")
-                this.MarkDeleteFailed(item, result.outputs)
-                WatchLog("自动解压完成但删除源文件失败: " item.path " / " reason)
-                this.Record(item, "失败", reason, result.outputs.Length ? result.outputs[1] : "", modeName)
-            }
-            else if this.IncompleteReason(result.reason)
-            {
-                this.Mark(item, "waiting")
-                WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
-                this.Record(item, "等待", result.reason, "", modeName)
-            }
+                outcome := "incomplete"
             else
             {
-                ; 与右键「智能解压」一致：展示流程模式已按正常界面提示/等待手动输入，
-                ; 静默模式无法弹窗时如实记录失败原因；不再笼统记为「跳过」。
-                reason := result.reason
-                if silent && info.encrypted && this.PasswordFailure(reason)
-                    reason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
-                this.Mark(item, "failed")
-                WatchLog("自动解压失败: " item.path " / " reason)
-                this.Record(item, "失败", reason, "", modeName)
+                ; 解压占用期间把源文件改名为“原名.解压中”，让用户一眼看到正在解压；
+                ; 状态/标记仍以原路径管理，自己改名产生的事件由 ignoreNotifyKeys 屏蔽。
+                progress := this.BeginInProgress(item)
+                if progress
+                {
+                    this.ctx.ignoreNotifyKeys[WatchPathKey(progress.original)] := true
+                    this.ctx.ignoreNotifyKeys[WatchPathKey(progress.marked)] := true
+                    ; 立刻排空“改名为 .解压中”自己产生的事件并重新发起目录变更读取，
+                    ; 保证进入解压阶段时目录通知始终处于监听状态，不丢期间的外部挪动事件。
+                    this.DrainNotifyNow()
+                }
+                WatchLog("开始自动解压: " item.path)
+                WatchLog("解压方式: " WatchModeStatusText())
+                result := this.Extract(progress ? progress.marked : item.path, item.path)
+
+                if result.ok && !result.deleteFailures.Length
+                    outcome := "done"
+                else if result.ok
+                {
+                    ; 解压本身完成但删除源文件失败：不能假装完成，状态标记为 failed 并保留产物标记，
+                    ; 记录失败原因与完整源路径，避免源文件残留却显示已解压。
+                    outcome := "deleteFailed"
+                    details := []
+                    for failure in result.deleteFailures
+                        details.Push(failure.file " / " failure.reason)
+                    failureReason := "解压完成但删除源文件失败：" JoinWatchDirs(details, "；")
+                }
+                else if this.IncompleteReason(result.reason)
+                {
+                    outcome := "waitIncomplete"
+                    failureReason := result.reason
+                }
+                else
+                {
+                    ; 与右键「智能解压」一致：展示流程模式已按正常界面提示/等待手动输入，
+                    ; 静默模式无法弹窗时如实记录失败原因；不再笼统记为「跳过」。
+                    outcome := "failed"
+                    failureReason := result.reason
+                    if silent && info.encrypted && this.PasswordFailure(failureReason)
+                        failureReason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
+                }
             }
         }
         finally
         {
+            ; 先恢复占用后缀（成功未删源/失败/删除失败都恢复原名），再排空这次改名/删除
+            ; 自己产生的目录事件并统一应用，最后才解除忽略，避免把自己的改名当成外部移出。
+            if progress
+                this.RestoreInProgressSource(progress)
+            this.DrainNotifyNow()
             this.ctx.extracting := false
             this.FlushNotifyEvents()
+            if progress
+            {
+                this.ctx.ignoreNotifyKeys.Delete(WatchPathKey(progress.original))
+                this.ctx.ignoreNotifyKeys.Delete(WatchPathKey(progress.marked))
+            }
+        }
+        ; 等占用后缀恢复、目录事件处理完并解除忽略后再写入最终状态和记录，
+        ; 这样用户/测试看到完成或失败标记后立即挪动源文件，事件不会被误忽略。
+        if outcome = "incomplete"
+        {
+            this.Mark(item, "waiting")
+            WatchLog("分卷还没到齐: " item.path)
+            this.Record(item, "等待", "分卷还没到齐", "", modeName)
+        }
+        else if outcome = "done"
+        {
+            this.MarkDone(item, result.outputs)
+            WatchLog("自动解压完成: " item.path)
+            this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
+                result.outputs.Length ? result.outputs[1] : "", modeName)
+        }
+        else if outcome = "deleteFailed"
+        {
+            this.MarkDeleteFailed(item, result.outputs)
+            WatchLog("自动解压完成但删除源文件失败: " item.path " / " failureReason)
+            this.Record(item, "失败", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName)
+        }
+        else if outcome = "waitIncomplete"
+        {
+            this.Mark(item, "waiting")
+            WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " failureReason)
+            this.Record(item, "等待", failureReason, "", modeName)
+        }
+        else if outcome = "failed"
+        {
+            this.Mark(item, "failed")
+            WatchLog("自动解压失败: " item.path " / " failureReason)
+            this.Record(item, "失败", failureReason, "", modeName)
+        }
+    }
+
+    ; 开始解压前把单个源文件临时改名为“原名.解压中”。分卷源文件不改名（改名会破坏
+    ; 7-Zip 的分卷序号识别）；改名失败时保持原名继续解压，不影响正常流程。
+    static BeginInProgress(item)
+    {
+        if !item || !item.path
+            return 0
+        src := WatchNormalizePath(item.path)
+        if !FileExist(src) || DirExist(src)
+            return 0
+        if item.HasProp("vol") && item.vol && item.vol.kind != "single"
+            return 0
+        marked := src WatchInProgressSuffix()
+        if FileExist(marked) || DirExist(marked)
+        {
+            WatchLog("跳过 .解压中 改名（目标已存在）: " marked)
+            return 0
+        }
+        try FileMove(src, marked, 0)
+        catch as err
+        {
+            WatchLog("源文件改名 .解压中 失败: " src " / " err.Message)
+            return 0
+        }
+        if FileExist(marked) && !FileExist(src)
+            return { original: src, marked: marked }
+        return 0
+    }
+
+    ; 去掉临时占用后缀：正常恢复原名；若原名已被新文件占用，则另存为保留扩展名的唯一名称，
+    ; 不覆盖用户文件，也不留下 .解压中 残留。
+    static RestoreInProgressSource(progress)
+    {
+        if !progress || !progress.marked
+            return
+        marked := progress.marked
+        if !FileExist(marked) || DirExist(marked)
+            return
+        original := progress.original
+        target := original
+        if FileExist(target) || DirExist(target)
+        {
+            target := WatchUniqueRecoverPath(original)
+            WatchLog("恢复源文件名时原名已存在，已另存为: " marked " -> " target)
+        }
+        try FileMove(marked, target, 0)
+        catch as err
+        {
+            WatchLog("恢复源文件名失败: " marked " -> " target " / " err.Message)
+            return
+        }
+        if FileExist(target)
+            WatchLog("恢复源文件名: " marked " -> " target)
+    }
+
+    ; 启动/扫描时发现上次异常中断遗留的 .解压中 文件：不当作新包，也不让它永久卡住；
+    ; 恢复为原名（或唯一名称）并清掉旧标记/缓存，下一轮扫描按正常流程重新处理。
+    static RecoverInProgressFile(markedPath)
+    {
+        if !this.ctx || !markedPath
+            return false
+        marked := WatchNormalizePath(markedPath)
+        if !FileExist(marked) || DirExist(marked)
+            return false
+        original := WatchStripInProgressSuffix(marked)
+        if !original || original = marked
+            return false
+        target := original
+        if FileExist(target) || DirExist(target)
+        {
+            target := WatchUniqueRecoverPath(original)
+            WatchLog("发现遗留 .解压中 文件且原名已存在，已另存为: " marked " -> " target)
+        }
+        try FileMove(marked, target, 0)
+        catch as err
+        {
+            WatchLog("恢复遗留 .解压中 文件失败: " marked " / " err.Message)
+            return false
+        }
+        if !FileExist(target)
+        {
+            WatchLog("恢复遗留 .解压中 文件未生效: " marked)
+            return false
+        }
+        WatchLog("恢复遗留 .解压中 文件: " marked " -> " target)
+        changed := false
+        for p in [marked, target]
+        {
+            key := WatchPathKey(p)
+            if this.ctx.state && this.ctx.state.items.Has(key)
+                this.ctx.state.items.Delete(key), changed := true
+            if this.ctx.state && this.ctx.state.outputs.Has(key)
+                this.ctx.state.outputs.Delete(key), changed := true
+            if this.ctx.seen && this.ctx.seen.Has(key)
+                this.ctx.seen.Delete(key)
+            if this.ctx.content && this.ctx.content.Has(key)
+                this.ctx.content.Delete(key)
+        }
+        if changed
+            WatchSaveState(this.ctx.state)
+        return true
+    }
+
+    ; 在解除 extracting 之前把已经到达的目录事件读空（此时仍按阻塞期入队），
+    ; 这样本次自己改名/恢复/删除源文件产生的事件会在 ignoreNotifyKeys 生效期间被处理，
+    ; 不会拖到解压结束后才被当成外部移出而误清标记。
+    static DrainNotifyNow()
+    {
+        if !this.ctx || !this.ctx.change
+            return
+        notify := this.ctx.change
+        if !notify.handles || !notify.handles.Length
+            return
+        loop 4
+        {
+            found := false
+            for item in notify.handles
+            {
+                if DllCall("WaitForSingleObject", "Ptr", item.event, "UInt", 0, "UInt") = 0
+                {
+                    found := true
+                    if !this.ReadNotifyChanges(item)
+                    {
+                        this.NotifyWaitFailed()
+                        return
+                    }
+                }
+            }
+            if !found
+                break
+            Sleep(5)
         }
     }
 
@@ -12297,7 +12546,7 @@ class WatchService
         return false
     }
 
-    static Extract(path)
+    static Extract(path, originalPath := "")
     {
         zip := this.ctx.zip
         silent := WatchSilent()
@@ -12311,14 +12560,16 @@ class WatchService
         args.Push(path)
         try zip.Init(args)
         catch as err
-            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [] }
+            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [] }
+        ; .解压中 只是磁盘占用后缀：输出文件夹名、扩展名识别与冲突编号按原始源路径计算。
+        zip.sourceAliasPath := originalPath ? originalPath : ""
         zip.setShow := true
         zip.guiShow := false
         ; 静默模式不能弹密码库解锁窗口；展示流程模式可像右键一样解锁/提示。
         zip.watchVaultPrompt := false
         try zip.Exec()
         catch as err
-            return { ok: false, reason: "解压异常：" err.Message, outputs: [] }
+            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [] }
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径。
         outputs := []
         for out in zip.outputs

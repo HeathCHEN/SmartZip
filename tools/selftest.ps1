@@ -1521,6 +1521,15 @@ $item274Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item274-watch-independent-paths.ps1' 'U39_item274_watch_independent_paths' 'U39_' $item274Cases 'headless-item274'
 
+$item275Cases = [ordered]@{
+    'in_progress_suffix_visible_then_restored_no_duplicate' = 'U40_inprogress_suffix_visible_restored'
+    'output_folder_and_conflict_numbering_ignore_suffix' = 'U40_output_conflict_ignore_suffix'
+    'del_source_deletes_marked_source_without_residue' = 'U40_del_source_deletes_marked'
+    'failure_restores_name_and_does_not_repeat' = 'U40_failure_restores_no_repeat'
+    'leftover_inprogress_recovered_and_processed' = 'U40_leftover_inprogress_recovered'
+}
+Invoke-HeadlessScript 'test-item275-watch-inprogress-suffix.ps1' 'U40_item275_watch_inprogress_suffix' 'U40_' $item275Cases 'headless-item275'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application
