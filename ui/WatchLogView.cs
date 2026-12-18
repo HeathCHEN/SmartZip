@@ -131,6 +131,10 @@ namespace SmartZip.Settings
                 ElementStyle = (Style)Application.Current.FindResource("LogTrimmedText")
             });
             table.Columns.Add(new DataGridTextColumn {
+                Header = "方式", Binding = new Binding("Mode"), Width = DataGridLength.Auto,
+                ElementStyle = (Style)Application.Current.FindResource("LogTrimmedText")
+            });
+            table.Columns.Add(new DataGridTextColumn {
                 Header = "结果", Binding = new Binding("Result"), Width = DataGridLength.Auto,
                 ElementStyle = (Style)Application.Current.FindResource("WatchResultText")
             });
@@ -288,7 +292,7 @@ namespace SmartZip.Settings
             if (searchTerms.Length == 0)
                 return true;
             string text = entry.Time + " " + entry.Name + " " + entry.Path + " " + entry.SourceDir + " " +
-                entry.Result + " " + entry.Reason + " " + entry.Output;
+                entry.Mode + " " + entry.Result + " " + entry.Reason + " " + entry.Output;
             foreach (string term in searchTerms)
                 if (text.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)
                     return false;
@@ -312,6 +316,7 @@ namespace SmartZip.Settings
             text.AppendLine("时间：" + row.Time);
             text.AppendLine("文件：" + row.File);
             text.AppendLine("来源目录：" + row.SourceDir);
+            text.AppendLine("方式：" + (string.IsNullOrEmpty(row.Mode) ? "—" : row.Mode));
             text.AppendLine("结果：" + row.Result);
             text.AppendLine("原因：" + (string.IsNullOrEmpty(row.Reason) ? "—" : row.Reason));
             text.Append("产物：" + (string.IsNullOrEmpty(row.Output) ? "—" : row.Output));
@@ -429,6 +434,7 @@ namespace SmartZip.Settings
             public string Name { get; set; }
             public string File { get; set; }
             public string SourceDir { get; set; }
+            public string Mode { get; set; }
             public string Result { get; set; }
             public string Reason { get; set; }
             public string Output { get; set; }
@@ -440,6 +446,7 @@ namespace SmartZip.Settings
                 Name = entry.Name;
                 File = entry.Path;
                 SourceDir = entry.SourceDir;
+                Mode = entry.Mode;
                 Result = entry.Result;
                 Reason = entry.Reason;
                 Output = entry.Output;

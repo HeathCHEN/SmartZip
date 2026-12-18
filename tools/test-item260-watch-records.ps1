@@ -96,14 +96,14 @@ function Read-Records([string]$path) {
         $fields = $line -split "`t"
         if ($fields.Count -lt 8 -or $fields[0] -ne 'record') { continue }
         $decoded = @()
-        for ($i = 1; $i -le 7; $i++) {
-            $v = $fields[$i]
+        for ($i = 1; $i -le 8; $i++) {
+            $v = if ($i -lt $fields.Count) { $fields[$i] } else { '' }
             $v = $v.Replace('%0A', "`n").Replace('%0D', "`r").Replace('%09', "`t").Replace('%25', '%')
             $decoded += $v
         }
         $records += [pscustomobject]@{
             Time = $decoded[0]; Path = $decoded[1]; Name = $decoded[2]; SourceDir = $decoded[3]
-            Result = $decoded[4]; Reason = $decoded[5]; Output = $decoded[6]
+            Result = $decoded[4]; Reason = $decoded[5]; Output = $decoded[6]; Mode = $decoded[7]
         }
     }
     return $records
@@ -136,7 +136,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $src 'good.zip'), (Join-Path $src 'locked.zip') $watchDir -Force
     $handled = Wait-Until {
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
-        return ((Test-Path -LiteralPath (Join-Path $watchDir 'good.txt')) -and ($state -match '\tskipped\t'))
+        return ((Test-Path -LiteralPath (Join-Path $watchDir 'good.txt')) -and ($state -match '\tfailed\t'))
     } 25
     Start-Sleep -Milliseconds 600
     $recordsPath = Join-Path $local 'SmartZip\watch-records.txt'
@@ -146,10 +146,11 @@ try {
     $rawLog = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $goodOk = $good.Count -ge 1 -and $good[0].Result -eq '已解压' -and $good[0].Path -eq (Join-Path $watchDir 'good.zip') -and
         $good[0].SourceDir -eq $watchDir -and $good[0].Output -eq (Join-Path $watchDir 'good.txt') -and
-        $good[0].Time -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
-    $lockedOk = $locked.Count -ge 1 -and $locked[0].Result -eq '跳过' -and
-        $locked[0].Reason -match '密码|加密' -and $locked[0].SourceDir -eq $watchDir
-    $rawOk = $rawLog -match '目录监视已启动' -and $rawLog -match '自动解压完成' -and $rawLog -match '跳过加密压缩包'
+        $good[0].Time -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$' -and $good[0].Mode -eq '静默后台'
+    $lockedOk = $locked.Count -ge 1 -and $locked[0].Result -eq '失败' -and
+        $locked[0].Reason -match '密码|加密' -and $locked[0].Mode -eq '静默后台' -and $locked[0].SourceDir -eq $watchDir
+    $rawOk = $rawLog -match '目录监视已启动' -and $rawLog -match '自动解压完成' -and
+        $rawLog -match '自动解压失败' -and $rawLog -notmatch '跳过加密压缩包'
     $ok = $handled -and $goodOk -and $lockedOk -and $rawOk
     Report 'structured_records_written' $ok ("handled=" + $handled + " goodOk=" + $goodOk + " lockedOk=" + $lockedOk + " rawLogOk=" + $rawOk + " records=" + $records.Count)
 } catch { Report 'structured_records_written' $false $_.Exception.Message }

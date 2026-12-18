@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 90
-MainVersion := "4.14-candidate44"
+buildVersion := 91
+MainVersion := "4.14-candidate45"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 00:20:00"
+buileTime := "2026/12/19 00:32:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -156,7 +156,7 @@ class SmartZip
 
         ;内部参数：并行解压时由主进程传给后台工作进程，普通用户无需关心
         this.worker := false
-        ; 下载监视允许在后台解压加密包时按现有流程弹出密码库解锁窗口（仍保持其他静默行为）。
+        ; 下载监视按右键「智能解压」流程执行：展示流程模式仍走交互 UI，静默模式由 --notify=off 统一静默。
         this.watchVaultPrompt := false
         this.resultPath := ""
         this.commandReportPath := ""
@@ -2443,8 +2443,8 @@ class SmartZip
         if !this.vaultProtected || this.vaultPrompted
             return
         this.vaultPrompted := true
-        ; 命令行静默模式（--notify=off/--result/worker）仍不弹解锁窗口；只有下载监视
-        ; 解压加密包时按现有交互流程提示解锁密码库，命中后继续自动解压。
+        ; 命令行/静默模式（--notify=off/--result/worker/下载监视静默后台）不弹解锁窗口；
+        ; 交互模式与下载监视「展示解压流程」模式按现有交互流程提示解锁密码库。
         interactiveVault := !this.SilentMode() || this.watchVaultPrompt
         try vault := PasswordVault.Read()
         catch as err
@@ -8930,6 +8930,8 @@ class ini
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             watchEnabled: [0, "set"],
             watchAuto: [0, "set"],
+            ; 下载监视解压时是否静默后台运行（1 不弹窗不显示流程，0 按右键智能解压流程展示界面）。
+            watchSilent: [1, "set"],
             watchRecursive: [1, "set"],
             watchInterval: [15, "set"],
             watchStable: [15, "set"],
@@ -10101,6 +10103,7 @@ IniCreate()
         ini.Write("", "watchDir", "set")
         ini.Write(, 1, "watchDirs")
         ini.setWrite("watchAuto", 0)
+        ini.setWrite("watchSilent", 1)
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
         ini.setWrite("watchStable", 15)
@@ -10236,6 +10239,9 @@ IniCreate()
             ini.Write("", "watchDir", "set")
         if ini.Read("watchAuto", , "set") = ""
             ini.setWrite("watchAuto", 0)
+        ; 新增下载监视静默选项；老配置保持原有的后台静默行为。
+        if ini.Read("watchSilent", , "set") = ""
+            ini.setWrite("watchSilent", 1)
         if ini.Read("watchRecursive", , "set") = ""
             ini.setWrite("watchRecursive", 1)
         if ini.Read("watchInterval", , "set") = ""
@@ -10550,9 +10556,11 @@ WatchSourceDir(path)
     return parent
 }
 
-WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "")
+WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
 {
-    return "record" Chr(9) CacheEncode(String(time)) Chr(9) CacheEncode(String(path)) Chr(9) CacheEncode(String(name)) Chr(9) CacheEncode(String(sourceDir)) Chr(9) CacheEncode(String(result)) Chr(9) CacheEncode(String(reason)) Chr(9) CacheEncode(String(output))
+    line := "record" Chr(9) CacheEncode(String(time)) Chr(9) CacheEncode(String(path)) Chr(9) CacheEncode(String(name)) Chr(9) CacheEncode(String(sourceDir)) Chr(9) CacheEncode(String(result)) Chr(9) CacheEncode(String(reason)) Chr(9) CacheEncode(String(output))
+    ; 第 9 列记录本次实际采用的方式（静默后台 / 展示解压流程）；旧记录没有该列也能正常读取。
+    return mode = "" ? line : line Chr(9) CacheEncode(String(mode))
 }
 
 WatchWriteTextAtomic(path, text)
@@ -10614,7 +10622,7 @@ WatchParseLegacyLog()
                 started.Delete(path)
             SplitPath(path, &name)
             records.Push({ time: time, path: path, name: name, sourceDir: WatchSourceDir(path),
-                result: result, reason: reason, output: "" })
+                result: result, reason: reason, output: "", mode: "" })
         }
     }
     ; 旧日志里只有开始、没有结束记录的条目也保留展示为“处理中”。
@@ -10622,7 +10630,7 @@ WatchParseLegacyLog()
     {
         SplitPath(path, &name)
         records.Push({ time: time, path: path, name: name, sourceDir: WatchSourceDir(path),
-            result: "处理中", reason: "", output: "" })
+            result: "处理中", reason: "", output: "", mode: "" })
     }
     return records
 }
@@ -10637,7 +10645,7 @@ WatchRecordsEnsureMigrated()
     records := WatchParseLegacyLog()
     text := "version" Chr(9) "1" Chr(10)
     for rec in records
-        text .= WatchRecordLine(rec.time, rec.path, rec.name, rec.sourceDir, rec.result, rec.reason, rec.output) Chr(10)
+        text .= WatchRecordLine(rec.time, rec.path, rec.name, rec.sourceDir, rec.result, rec.reason, rec.output, rec.mode) Chr(10)
     try
         WithConfigFileLock(path, () => WatchWriteMigratedLocked(path, text))
     catch
@@ -10651,12 +10659,12 @@ WatchWriteMigratedLocked(path, text)
         WatchWriteTextAtomic(path, text)
 }
 
-WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "")
+WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
 {
     recPath := WatchRecordsPath()
     if !WatchEnsureDir()
         return
-    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output) Chr(10)
+    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output, mode) Chr(10)
     try
         WithConfigFileLock(recPath, () => WatchAppendRecordLocked(recPath, line))
     catch
@@ -10933,11 +10941,12 @@ WatchStatusText()
     {
         modeInfo := WatchModeInfo()
         modeLabel := ""
-        detail := "每 " WatchInterval() " 秒检查；" (ini.watchAuto ? "自动解压" : "发现后提示")
+        autoText := ini.watchAuto ? ("自动解压：" WatchModeStatusText()) : ("发现后提示；确认后：" WatchModeStatusText())
+        detail := "每 " WatchInterval() " 秒检查；" autoText
         if modeInfo.mode = "realtime"
         {
             modeLabel := "实时监视："
-            detail := "目录变更立即触发，每 " WatchInterval() " 秒兜底扫描；" (ini.watchAuto ? "自动解压" : "发现后提示")
+            detail := "目录变更立即触发，每 " WatchInterval() " 秒兜底扫描；" autoText
         }
         else if modeInfo.mode = "polling"
             modeLabel := "降级轮询（网络路径或事件通知不可用）："
@@ -10954,6 +10963,25 @@ WatchStatusText()
         return text
     }
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
+}
+
+; 下载监视解压方式：1 = 静默后台（不弹窗、不显示流程）；0 = 按右键「智能解压」正常流程展示界面。
+WatchSilent()
+{
+    value := ini.watchSilent
+    if value = ""
+        return 1
+    return Integer(value) ? 1 : 0
+}
+
+WatchModeName()
+{
+    return WatchSilent() ? "静默后台" : "展示解压流程"
+}
+
+WatchModeStatusText()
+{
+    return WatchSilent() ? "静默后台解压（不弹窗、不显示流程）" : "按正常流程展示解压流程"
 }
 
 WatchInterval()
@@ -11068,7 +11096,7 @@ class WatchService
             return
         }
         zip.setShow := true
-        zip.guiShow := true
+        zip.guiShow := false
 
         this.hidden := Gui("-Caption +ToolWindow", "SmartZip 目录监视")
         this.hidden.OnEvent("Close", (*) => ExitApp(0))
@@ -11243,10 +11271,12 @@ class WatchService
             TrayTip("打开监视记录失败：" err.Message, "SmartZip 下载监视", 1)
     }
 
-    static Record(item, result, reason := "", output := "")
+    static Record(item, result, reason := "", output := "", mode := "")
     {
         SplitPath(item.path, &name)
-        WatchAppendRecord(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), item.path, name, WatchSourceDir(item.path), result, reason, output)
+        if mode = ""
+            mode := WatchModeName()
+        WatchAppendRecord(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), item.path, name, WatchSourceDir(item.path), result, reason, output, mode)
     }
 
     static TogglePause()
@@ -11271,8 +11301,8 @@ class WatchService
 
     static WatchSettingsSignature()
     {
-        return WatchInterval() "|" JoinWatchDirs(WatchDirs(), "|") "|" ini.watchAuto "|" ini.watchRecursive
-            . "|" ini.watchStable "|" ini.watchEnabled
+        return WatchInterval() "|" JoinWatchDirs(WatchDirs(), "|") "|" ini.watchAuto "|" WatchSilent()
+            . "|" ini.watchRecursive "|" ini.watchStable "|" ini.watchEnabled
     }
 
     ; 尚未处理、正在等待稳定时间的文件距离可处理的剩余毫秒；没有时返回 -1。
@@ -11423,15 +11453,18 @@ class WatchService
             this.ctx.seen.Delete(key)
         if !ready.Length
             return
-        TrayTip(ini.watchAuto ? "开始自动解压 " ready.Length " 个压缩包" : "发现 " ready.Length " 个可解压的压缩包",
-            "SmartZip 下载监视", 1)
         if ini.watchAuto
         {
+            if !WatchSilent()
+                TrayTip("开始自动解压 " ready.Length " 个压缩包", "SmartZip 下载监视", 1)
             for item in ready
                 this.Process(item)
         }
         else
+        {
+            TrayTip("发现 " ready.Length " 个可解压的压缩包", "SmartZip 下载监视", 1)
             this.ShowPrompt(ready)
+        }
     }
 
     static Candidate(path)
@@ -11595,25 +11628,20 @@ class WatchService
     {
         if this.ctx.extracting
             return
+        silent := WatchSilent()
+        modeName := WatchModeName()
         info := this.ArchiveInfo(item.path)
         if info.incomplete
         {
             this.Mark(item, "waiting")
             WatchLog("分卷还没到齐: " item.path)
-            this.Record(item, "等待", "分卷还没到齐")
-            return
-        }
-        if info.invalid && !info.encrypted
-        {
-            this.Mark(item, "failed")
-            WatchLog("无法读取压缩包: " item.path)
-            this.Record(item, "失败", "无法读取压缩包")
-            this.Notify("SmartZip - 下载监视", "无法读取这个压缩包：" Chr(10) Chr(10) item.path)
+            this.Record(item, "等待", "分卷还没到齐", "", modeName)
             return
         }
 
         this.ctx.extracting := true
         WatchLog("开始自动解压: " item.path)
+        WatchLog("解压方式: " WatchModeStatusText())
         try
             result := this.Extract(item.path)
         finally
@@ -11624,28 +11652,24 @@ class WatchService
             this.MarkDone(item, result.outputs)
             WatchLog("自动解压完成: " item.path)
             this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
-                result.outputs.Length ? result.outputs[1] : "")
+                result.outputs.Length ? result.outputs[1] : "", modeName)
         }
         else if this.IncompleteReason(result.reason)
         {
             this.Mark(item, "waiting")
             WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
-            this.Record(item, "等待", result.reason)
-        }
-        else if info.encrypted || this.PasswordFailure(result.reason)
-        {
-            ; 已按现有顺序尝试过密码库（受保护的密码库可解锁/提示）和密码表/字典；全部失败才提示手动解压。
-            this.Mark(item, "skipped")
-            WatchLog("跳过加密压缩包（自动尝试密码失败）: " item.path " / " result.reason)
-            this.Record(item, "跳过", result.reason)
-            this.Notify("SmartZip - 下载监视", "发现加密压缩包，需要手动解压：" Chr(10) Chr(10) item.path)
+            this.Record(item, "等待", result.reason, "", modeName)
         }
         else
         {
+            ; 与右键「智能解压」一致：展示流程模式已按正常界面提示/等待手动输入，
+            ; 静默模式无法弹窗时如实记录失败原因；不再笼统记为「跳过」。
+            reason := result.reason
+            if silent && info.encrypted && this.PasswordFailure(reason)
+                reason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
             this.Mark(item, "failed")
-            WatchLog("自动解压失败: " item.path " / " result.reason)
-            this.Record(item, "失败", result.reason)
-            this.Notify("SmartZip - 自动解压失败", item.path Chr(10) Chr(10) result.reason)
+            WatchLog("自动解压失败: " item.path " / " reason)
+            this.Record(item, "失败", reason, "", modeName)
         }
     }
 
@@ -11670,17 +11694,22 @@ class WatchService
     static Extract(path)
     {
         zip := this.ctx.zip
+        silent := WatchSilent()
         zip.setShow := true
-        ; 自动监视只继续解压“单个内层压缩包”的情况。多文件产物里夹带的压缩包通常已经是最终内容，
-        ; 再套用全局 nestingMuilt 会把它们解开，造成过度解压。单个内层解压仍尊重常规页的开关。
-        nestedMode := ini.nesting ? "single" : "off"
-        try zip.Init(["x", "--notify=off", "--open-folder=off", "--nested=" nestedMode, path])
+        ; 复用右键「智能解压」同一套完整流水线：自动改名避免冲突、密码库/密码表/字典、
+        ; 嵌套和分卷、副本/整理规则全部一致。静默模式只通过 --notify=off 关闭界面；
+        ; 展示流程模式不传静默参数，保留与右键相同的进度、密码提示和结果通知。
+        args := ["x"]
+        if silent
+            args.Push("--notify=off", "--open-folder=off")
+        args.Push(path)
+        try zip.Init(args)
         catch as err
             return { ok: false, reason: "无法启动解压：" err.Message, outputs: [] }
         zip.setShow := true
-        zip.guiShow := true
-        ; 加密包沿用现有提取流程：允许受保护的密码库弹出解锁提示，但保持其他静默行为。
-        zip.watchVaultPrompt := true
+        zip.guiShow := false
+        ; 静默模式不能弹密码库解锁窗口；展示流程模式可像右键一样解锁/提示。
+        zip.watchVaultPrompt := false
         try zip.Exec()
         catch as err
             return { ok: false, reason: "解压异常：" err.Message, outputs: [] }
@@ -11688,9 +11717,13 @@ class WatchService
         reason := ""
         if zip.failures.Length
             reason := zip.failures[1].reason
+        else if zip.skips.Length
+            reason := zip.skips[1].reason
+        else if zip.wasCancelled
+            reason := "已取消解压或密码输入"
         else if !zip.successCount
-            reason := "没有生成解压结果"
-        ok := (zip.successCount > 0) && !zip.failures.Length && !zip.wasCancelled
+            reason := zip.failReason ? zip.failReason : "没有生成解压结果"
+        ok := (zip.successCount > 0) && !zip.failures.Length && !zip.skips.Length && !zip.wasCancelled
         return { ok: ok, reason: reason, outputs: outputs }
     }
 

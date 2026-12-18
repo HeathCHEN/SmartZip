@@ -520,7 +520,7 @@ class SettingsPanel extends SmartZipWindowConnection
             ini.Write("", "watchDir", "set")
 
         watchChanged := false
-        for key in ["watchEnabled", "watchAuto", "watchRecursive", "watchInterval", "watchStable"]
+        for key in ["watchEnabled", "watchAuto", "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
             if changes.Has(key)
                 watchChanged := true
         if sections.Has("watchDirs")

@@ -139,6 +139,7 @@ passProbe=1
 passProbeThreads=0
 watchEnabled=1
 watchAuto=1
+watchSilent=0
 watchRecursive=0
 watchInterval=3600
 watchStable=3

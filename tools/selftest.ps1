@@ -1446,7 +1446,7 @@ Invoke-HeadlessScript 'test-item255-watch-multi.ps1' 'U30_item255_watch_multi' '
 $item256Cases = [ordered]@{
     'watch_encrypted_zip_vault_hit' = 'U31_watch_encrypted_vault'
     'watch_encrypted_zip_dict_hit' = 'U31_watch_encrypted_dict'
-    'watch_encrypted_all_fail_manual_prompt' = 'U31_watch_encrypted_manual'
+    'watch_encrypted_all_fail_recorded' = 'U31_watch_encrypted_all_fail_recorded'
 }
 Invoke-HeadlessScript 'test-item256-watch-passwords.ps1' 'U31_item256_watch_passwords' 'U31_' $item256Cases 'headless-item256'
 
@@ -1463,6 +1463,16 @@ $item260Cases = [ordered]@{
     'legacy_log_migrates' = 'U33_legacy_log_migrates'
 }
 Invoke-HeadlessScript 'test-item260-watch-records.ps1' 'U33_item260_watch_records' 'U33_' $item260Cases 'headless-item260'
+
+$item264Cases = [ordered]@{
+    'watch_silent_encrypted_conflict_rename' = 'U34_watch_silent_encrypted_conflict'
+    'watch_silent_folder_conflict_rename' = 'U34_watch_silent_folder_conflict'
+    'watch_nested_full_smart_flow' = 'U34_watch_nested_full_flow'
+    'watch_split_volume_smart_flow' = 'U34_watch_split_volume_flow'
+    'watch_display_flow_shows_ui' = 'U34_watch_display_flow_ui'
+    'watch_silent_no_vault_popup' = 'U34_watch_silent_no_vault_popup'
+}
+Invoke-HeadlessScript 'test-item264-watch-flow.ps1' 'U34_item264_watch_flow' 'U34_' $item264Cases 'headless-item264'
 
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {

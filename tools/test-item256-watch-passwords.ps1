@@ -60,6 +60,27 @@ function Read-Text([string]$path) {
     if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) }
     return ''
 }
+function Read-Records([string]$path) {
+    $records = @()
+    if (!(Test-Path -LiteralPath $path)) { return $records }
+    $text = Read-Text $path
+    if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    foreach ($line in ($text -split '\r?\n')) {
+        if (!$line) { continue }
+        $fields = $line -split "`t"
+        if ($fields.Count -lt 8 -or $fields[0] -ne 'record') { continue }
+        $decoded = @()
+        for ($i = 1; $i -le 8; $i++) {
+            $v = if ($i -lt $fields.Count) { $fields[$i] } else { '' }
+            $decoded += $v.Replace('%0A', "`n").Replace('%0D', "`r").Replace('%09', "`t").Replace('%25', '%')
+        }
+        $records += [pscustomobject]@{
+            Time = $decoded[0]; Path = $decoded[1]; Name = $decoded[2]; SourceDir = $decoded[3]
+            Result = $decoded[4]; Reason = $decoded[5]; Output = $decoded[6]; Mode = $decoded[7]
+        }
+    }
+    return $records
+}
 function Write-WatchIni([string]$watchDir, [string]$extra = '') {
     $ini = @"
 [set]
@@ -155,9 +176,13 @@ lastPass=
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'vault-ok.txt')) -and ($log -match '自动解压完成'))
     } 20
+    Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
-    $ok = $done -and ($log -notmatch '跳过加密压缩包')
-    Report 'watch_encrypted_zip_vault_hit' $ok ("done=" + $done + " manualLog=" + [bool]($log -match '跳过加密压缩包'))
+    $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
+    $hit = @($records | Where-Object { $_.Name -eq 'vault-hit.zip' }) | Select-Object -First 1
+    $recordOk = $hit -and $hit.Result -eq '已解压' -and $hit.Mode -eq '静默后台' -and $hit.Reason -match '加密压缩包'
+    $ok = $done -and ($log -notmatch '跳过加密压缩包') -and $recordOk
+    Report 'watch_encrypted_zip_vault_hit' $ok ("done=" + $done + " manualLog=" + [bool]($log -match '跳过加密压缩包') + " recordOk=" + [bool]$recordOk)
 } catch { Report 'watch_encrypted_zip_vault_hit' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
@@ -187,13 +212,17 @@ lastPass=
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'dict-ok.txt')) -and ($log -match '自动解压完成'))
     } 25
+    Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
-    $ok = $done -and ($log -notmatch '跳过加密压缩包')
-    Report 'watch_encrypted_zip_dict_hit' $ok ("done=" + $done + " completedLog=" + [bool]($log -match '自动解压完成'))
+    $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
+    $hit = @($records | Where-Object { $_.Name -eq 'dict-hit.zip' }) | Select-Object -First 1
+    $recordOk = $hit -and $hit.Result -eq '已解压' -and $hit.Mode -eq '静默后台' -and $hit.Reason -match '加密压缩包'
+    $ok = $done -and ($log -notmatch '跳过加密压缩包') -and $recordOk
+    Report 'watch_encrypted_zip_dict_hit' $ok ("done=" + $done + " completedLog=" + [bool]($log -match '自动解压完成') + " recordOk=" + [bool]$recordOk)
 } catch { Report 'watch_encrypted_zip_dict_hit' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
-# ---------- 256-3: all candidates fail -> skip and show manual extraction notification ----------
+# ---------- 256-3: all candidates fail in silent mode -> record real failure reason, no popup/UI, never skip ----------
 try {
     $d = Join-Path $OutDir 'all-fail'
     $watchDir = Join-Path $d 'downloads'
@@ -216,19 +245,30 @@ lastPass=
 "@
     $wp = Start-Watcher
     Copy-Item -LiteralPath (Join-Path $src 'locked.zip') (Join-Path $watchDir 'locked.zip') -Force
-    $notified = Wait-Until {
-        $titles = @([SzWin256]::VisibleTitles([uint32]$wp.Id))
-        return ($titles -contains 'SmartZip - 下载监视')
+    $recorded = Wait-Until {
+        $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
+        $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
+        return (($log -match '自动解压失败') -and ($state -match '\tfailed\t'))
     } 25
+    $seenPopup = $false
+    for ($i = 0; $i -lt 10; $i++) {
+        $titles = @([SzWin256]::VisibleTitles([uint32]$wp.Id))
+        if ($titles -contains 'SmartZip - 下载监视') { $seenPopup = $true; break }
+        Start-Sleep -Milliseconds 80
+    }
     Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
-    $manualLog = $log -match '跳过加密压缩包（自动尝试密码失败）'
+    $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
+    $locked = @($records | Where-Object { $_.Name -eq 'locked.zip' }) | Select-Object -First 1
+    $manualLog = $log -match '跳过加密压缩包'
     $stateSkipped = $state -match '\tskipped\t'
+    $stateFailed = $state -match '\tfailed\t'
+    $recordOk = $locked -and $locked.Result -eq '失败' -and $locked.Reason -match '密码|加密' -and $locked.Mode -eq '静默后台'
     $notExtracted = -not (Test-Path -LiteralPath (Join-Path $watchDir 'locked.txt'))
-    $ok = $notified -and $manualLog -and $stateSkipped -and $notExtracted
-    Report 'watch_encrypted_all_fail_manual_prompt' $ok ("notified=" + $notified + " manualLog=" + $manualLog + " skipped=" + $stateSkipped + " notExtracted=" + $notExtracted)
-} catch { Report 'watch_encrypted_all_fail_manual_prompt' $false $_.Exception.Message }
+    $ok = $recorded -and (-not $seenPopup) -and (-not $manualLog) -and (-not $stateSkipped) -and $stateFailed -and $recordOk -and $notExtracted
+    Report 'watch_encrypted_all_fail_recorded' $ok ("recorded=" + $recorded + " popup=" + $seenPopup + " manualLog=" + $manualLog + " skipped=" + $stateSkipped + " failed=" + $stateFailed + " recordOk=" + [bool]$recordOk + " notExtracted=" + $notExtracted)
+} catch { Report 'watch_encrypted_all_fail_recorded' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
 if ($failed -gt 0) { exit 1 }
