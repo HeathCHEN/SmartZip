@@ -1474,6 +1474,14 @@ $item264Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item264-watch-flow.ps1' 'U34_item264_watch_flow' 'U34_' $item264Cases 'headless-item264'
 
+$item266Cases = [ordered]@{
+    'watch_nested_renamed_chain' = 'U35_watch_nested_renamed_chain'
+    'watch_nested_renamed_folder' = 'U35_watch_nested_renamed_folder'
+    'watch_nested_depth_limit_truthful' = 'U35_watch_nested_depth_limit'
+    'cli_nested_renamed_smart_extract' = 'U35_cli_nested_renamed'
+}
+Invoke-HeadlessScript 'test-item266-watch-nested.ps1' 'U35_item266_watch_nested' 'U35_' $item266Cases 'headless-item266'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

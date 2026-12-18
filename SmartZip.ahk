@@ -10,7 +10,7 @@
 buildVersion := 92
 MainVersion := "4.14-candidate46"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 00:40:00"
+buileTime := "2026/12/19 01:08:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -790,7 +790,7 @@ class SmartZip
             this.pendingDeleteSources.Push(path)
     }
 
-    Unzip(loopPath := "")
+    Unzip(loopPath := "", nestingDepth := 0)
     {
         if !loopPath
         {
@@ -921,7 +921,7 @@ class SmartZip
                         throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
                     aliasPath := this.CreateArchiveAlias(i, asExt)
                 }
-                else if !loopPath
+                else
                 {
                     if this.embeddedAuto
                     {
@@ -951,7 +951,7 @@ class SmartZip
                         scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
                         this.StageEnd(scanStage, scanCancelled ? "cancel" : "ok", scanDetail)
                     }
-                    else
+                    else if !loopPath
                     {
                         scanStage := this.StageBegin("格式识别与内嵌扫描")
                         this.ReportNativeArchiveOffset(i)
@@ -1106,11 +1106,11 @@ class SmartZip
             if !isDir
             {
                 if this.nesting
-                    UnZipNesting(outFile, ext)
+                    UnZipNesting(outFile, ext, nestingDepth + 1)
             }
             else if this.nestingMuilt
                 loop files outFile "\*.*", "F"
-                    UnZipNesting(A_LoopFileFullPath, A_LoopFileExt)
+                    UnZipNesting(A_LoopFileFullPath, A_LoopFileExt, nestingDepth + 1)
             if !loopPath
                 this.CopyOutputs()
             }
@@ -1173,12 +1173,12 @@ class SmartZip
                 {
                     if items.Length = 1 && this.nestingMuilt
                         loop files path "\*.*", "F"
-                            UnZipNesting(A_LoopFileFullPath, A_LoopFileExt)
+                            UnZipNesting(A_LoopFileFullPath, A_LoopFileExt, nestingDepth + 1)
                 }
                 else if (items.Length = 1 ? this.nesting : this.nestingMuilt)
                 {
                     SplitPath(path, , , &ext)
-                    UnZipNesting(path, ext)
+                    UnZipNesting(path, ext, nestingDepth + 1)
                 }
             }
         }
@@ -1520,17 +1520,27 @@ class SmartZip
         }
 
         ;解压嵌套
-        UnZipNesting(path, ext)
+        UnZipNesting(path, ext, depth := 1)
         {
-            if !this.IsArchiveExt(ext) || !this.IsArchiveFile(path) || !(part := this.IsPart(path))
+            ; 压缩包后缀或内容识别到压缩包都继续解（改扩展名/内嵌偏移 0 的包也按智能解压流程续解）；
+            ; 关闭内容识别时仍只按压缩后缀续解。
+            if (!this.IsArchiveExt(ext) && !this.embeddedAuto) || !this.IsArchiveFile(path) || !(part := this.IsPart(path))
                 return
+            maxDepth := 8
+            if depth > maxDepth
+            {
+                reason := "嵌套层数超过上限（" maxDepth " 层），未继续解压：" this.BaseName(path)
+                this.AddStep("嵌套超过上限: " path)
+                this.AddFailure(path, reason)
+                return
+            }
             this.MarkStage("嵌套解压")
             this.AddStep("嵌套: " path)
 
             nestingStage := this.StageBegin("嵌套解压", "group")
             timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
             this.exitCode := -1
-            this.Unzip(path)
+            this.Unzip(path, depth)
             this.Loging("解压嵌套 <--> " path, A_LineNumber)
             this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
                 this.BaseName(path))
@@ -11437,6 +11447,7 @@ class WatchService
                 stale.Push(key)
         for key in stale
             this.ctx.seen.Delete(key)
+        this.PruneMissingState()
         if !ready.Length
             return
         if ini.watchAuto
@@ -11451,6 +11462,44 @@ class WatchService
             TrayTip("发现 " ready.Length " 个可解压的压缩包", "SmartZip 下载监视", 1)
             this.ShowPrompt(ready)
         }
+    }
+
+    ; 已从监视目录移走/删除的文件不再保留处理状态：挪走后再放回按新文件重新处理，
+    ; 即使大小和修改时间与之前相同。监视目录本身不可用（如网络盘离线）时保留状态。
+    static PruneMissingState()
+    {
+        if !this.ctx || !this.ctx.state
+            return
+        dirs := []
+        for dir in WatchDirs()
+            dirs.Push({ root: StrLower(RTrim(dir, "\")), exists: DirExist(dir) })
+        changed := false
+        for key, item in this.ctx.state.items.Clone()
+        {
+            path := item.path
+            if path && FileExist(path)
+                continue
+            matched := false, available := false
+            if path
+            {
+                low := StrLower(RTrim(path, "\"))
+                for dir in dirs
+                {
+                    if dir.root && InStr(low, dir.root "\") = 1
+                    {
+                        matched := true
+                        if dir.exists
+                            available := true
+                    }
+                }
+            }
+            if matched && !available
+                continue
+            this.ctx.state.items.Delete(key)
+            changed := true
+        }
+        if changed
+            WatchSaveState(this.ctx.state)
     }
 
     static Candidate(path)
@@ -11699,7 +11748,11 @@ class WatchService
         try zip.Exec()
         catch as err
             return { ok: false, reason: "解压异常：" err.Message, outputs: [] }
-        outputs := zip.outputs.Clone()
+        ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径。
+        outputs := []
+        for out in zip.outputs
+            if FileExist(out)
+                outputs.Push(out)
         reason := ""
         if zip.failures.Length
             reason := zip.failures[1].reason
