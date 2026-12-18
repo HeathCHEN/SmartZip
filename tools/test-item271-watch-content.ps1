@@ -268,6 +268,32 @@ try {
 } catch { Report 'non_archive_renamed_not_triggered' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
+# ---------- 271-4b: ZIP-based document (docx) must not be auto-extracted as an archive ----------
+try {
+    $d = Join-Path $OutDir 'docx-container'
+    $watchDir = Join-Path $d 'downloads'
+    $stage = Join-Path $d 'stage'
+    $doc = Join-Path $stage 'docx_src'
+    New-Item -ItemType Directory -Path $watchDir, $stage, "$doc\word" -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $doc 'word\document.xml') -Value '<w:document>docx-271</w:document>' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $doc '[Content_Types].xml') -Value '<Types/>' -Encoding UTF8
+    New-Zip (Join-Path $stage 'manual.docx') $doc @('word', '[Content_Types].xml')
+    Write-WatchIni $watchDir
+    $wp = Start-Watcher
+    Start-Sleep -Milliseconds 800
+    Copy-Item -LiteralPath (Join-Path $stage 'manual.docx') (Join-Path $watchDir 'manual.docx') -Force
+    Start-Sleep -Seconds 10
+    $alive = -not $wp.HasExited
+    $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
+    $recCount = @($records | Where-Object { $_.Name -eq 'manual.docx' }).Count
+    $state = Read-StateItem (Join-Path $local 'SmartZip\watch-state.txt') (Join-Path $watchDir 'manual.docx')
+    $folderCreated = Test-Path -LiteralPath (Join-Path $watchDir 'manual')
+    $wordsCreated = Test-Path -LiteralPath (Join-Path $watchDir 'word\document.xml')
+    Report 'zip_based_document_not_triggered' ($alive -and ($recCount -eq 0) -and (-not $state) -and (-not $folderCreated) -and (-not $wordsCreated)) (
+        "alive=$alive records=$recCount state=$([bool]$state) folder=$folderCreated wordXml=$wordsCreated")
+} catch { Report 'zip_based_document_not_triggered' $false $_.Exception.Message }
+finally { Stop-ProcessSafe $wp; $wp = $null }
+
 # ---------- 271-5: rename event to a non-archive extension triggers the content-aware scan ----------
 try {
     $d = Join-Path $OutDir 'rename-event'

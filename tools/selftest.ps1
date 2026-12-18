@@ -1499,6 +1499,7 @@ $item271Cases = [ordered]@{
     'pre_existing_kq_zip_processed_on_startup' = 'U37_pre_existing_kq_zip_processed'
     'embedded_offset_kq_zip_extracted' = 'U37_embedded_offset_kq_extracted'
     'non_archive_renamed_not_triggered' = 'U37_non_archive_not_triggered'
+    'zip_based_document_not_triggered' = 'U37_zip_document_not_triggered'
     'rename_event_triggers_content_scan' = 'U37_rename_event_content_scan'
     'nested_renamed_silent_flow_preserved' = 'U37_nested_renamed_silent_flow'
 }

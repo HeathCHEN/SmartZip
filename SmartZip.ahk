@@ -7,8 +7,8 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 97
-MainVersion := "4.14-candidate51"
+buildVersion := 98
+MainVersion := "4.14-candidate52"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
 buileTime := "2026/12/19 02:30:00"
 app := "SmartZip"
@@ -11707,7 +11707,7 @@ class WatchService
             return 0
         knownName := this.ArchiveName(name, ext)
         ; 内容识别开关与右键「智能解压」一致：关闭 embeddedAuto 时仍兼容已知压缩后缀。
-        if !knownName && !this.ContentRecognitionEnabled()
+        if !knownName && (!this.ContentRecognitionEnabled() || this.ContentExcludedExt(ext))
             return 0
         vol := ArchiveVolumes(path)
         if !vol.isFirst || StrLower(vol.first) != StrLower(path)
@@ -11784,6 +11784,18 @@ class WatchService
     {
         value := ini.embeddedAuto
         return value = "" ? true : (Integer(value) != 0)
+    }
+
+    ; Office/OpenDocument/EPUB 等文档本质上也是 ZIP 容器，但不是用户要解压的压缩包，
+    ; 后台监视不能因为内容识别把它们当压缩包自动解开。
+    static ContentExcludedExt(ext)
+    {
+        static names := Map("docx", 1, "docm", 1, "dotx", 1, "dotm", 1,
+            "xlsx", 1, "xlsm", 1, "xltx", 1, "xltm", 1,
+            "pptx", 1, "pptm", 1, "potx", 1, "potm", 1, "ppsx", 1, "ppsm", 1,
+            "odt", 1, "ods", 1, "odp", 1, "ott", 1, "ots", 1, "otp", 1,
+            "epub", 1, "xps", 1, "oxps", 1)
+        return ext != "" && names.Has(StrLower(ext))
     }
 
     ; 内容识别快判（不整文件扫描）：yes=确认是压缩包，no=确认不是，pending=可能是内嵌包，
