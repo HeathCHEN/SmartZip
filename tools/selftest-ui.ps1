@@ -921,6 +921,16 @@ try {
         }
     }
 
+    Test-Case 'U30_watch_log_button_opens_table' {
+        Select-Page $settings '下载监视' '运行与日志'
+        $button = Wait-Ui { Find-Element $settings '打开监视记录' 'Button' } '找不到打开监视记录按钮'
+        $button.GetCurrentPattern($invoke).Invoke()
+        $watchWindow = Wait-Ui { Read-Window 'SmartZip - 监视记录' } '打开监视记录没有弹出表格窗口' 12
+        $null = Wait-Ui { Find-Element $watchWindow '打开数据目录' 'Button' } '监视记录窗口没有打开数据目录按钮' 8
+        Use-Button $watchWindow '关闭'
+        $null = Wait-Ui { -not (Read-Window 'SmartZip - 监视记录') } '监视记录窗口没有关闭' 8
+    }
+
     Test-Case 'U17_appearance_modes_and_auto_boundaries' {
         Select-Page $settings '常规' '解压设置'
         $lightButton = Wait-Ui { Find-Element $settings '外观：白天' } '找不到白天档'

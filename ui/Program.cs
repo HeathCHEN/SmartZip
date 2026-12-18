@@ -20,6 +20,11 @@ namespace SmartZip.Settings
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length >= 1 && args[0] == "--watch-log")
+            {
+                RunWatchLogStandalone(args);
+                return;
+            }
             uint hostId;
             if ((args.Length < 2 || args.Length > 4) || !uint.TryParse(args[1], out hostId))
             {
@@ -48,6 +53,26 @@ namespace SmartZip.Settings
             catch (Exception error)
             {
                 MessageBox.Show(error.Message, "SmartZip 设置", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void RunWatchLogStandalone(string[] args)
+        {
+            try
+            {
+                string dataDir = args.Length > 1 && args[1].Length > 0
+                    ? args[1]
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartZip");
+                string appearance = args.Length > 2 ? args[2] : "";
+                var app = LoadApplication();
+                SettingsTheme.SetMode(SettingsTheme.ParseMode(appearance));
+                SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
+                var watchLog = new WatchLogWindow(dataDir);
+                app.Run(watchLog.Window);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(error.Message, "SmartZip 监视记录", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

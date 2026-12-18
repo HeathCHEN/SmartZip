@@ -437,4 +437,26 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="LogTrimmedText" TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+    <Style x:Key="WatchResultText" TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Result}" Value="已解压">
+                <Setter Property="Foreground" Value="{DynamicResource StatusOk}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Result}" Value="失败">
+                <Setter Property="Foreground" Value="{DynamicResource Validation}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Result}" Value="等待">
+                <Setter Property="Foreground" Value="{DynamicResource IconAccent}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Result}" Value="处理中">
+                <Setter Property="Foreground" Value="{DynamicResource IconAccent}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
 </ResourceDictionary>

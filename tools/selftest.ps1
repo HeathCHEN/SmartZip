@@ -1458,6 +1458,12 @@ $item258Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item258-watch-events.ps1' 'U32_item258_watch_events' 'U32_' $item258Cases 'headless-item258'
 
+$item260Cases = [ordered]@{
+    'structured_records_written' = 'U33_structured_records_written'
+    'legacy_log_migrates' = 'U33_legacy_log_migrates'
+}
+Invoke-HeadlessScript 'test-item260-watch-records.ps1' 'U33_item260_watch_records' 'U33_' $item260Cases 'headless-item260'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

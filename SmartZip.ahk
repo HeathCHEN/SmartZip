@@ -10504,6 +10504,7 @@ WatchPidPath() => WatchDataDir() "\watch.pid"
 WatchLogPath() => WatchDataDir() "\watch.log"
 WatchStatePath() => WatchDataDir() "\watch-state.txt"
 WatchModePath() => WatchDataDir() "\watch-mode.txt"
+WatchRecordsPath() => WatchDataDir() "\watch-records.txt"
 
 ; 判别 UNC、映射网络盘等网络位置：这些位置不依赖目录变更通知，自动降级为轮询。
 WatchIsNetworkPath(path)
@@ -10523,6 +10524,177 @@ WatchIsNetworkPath(path)
         }
     }
     return false
+}
+
+; 监视记录（结构化）保存在 %LOCALAPPDATA%\SmartZip\watch-records.txt，
+; 保留原始 watch.log 兼容；每条记录字段：时间、完整路径、文件名、来源监视目录、结果、原因、产物。
+WatchSourceDir(path)
+{
+    low := StrLower(RTrim(path, "\"))
+    best := "", bestLen := 0
+    for dir in WatchDirs()
+    {
+        root := StrLower(RTrim(dir, "\"))
+        if !root
+            continue
+        if low != root && InStr(low, root "\") != 1
+            continue
+        if StrLen(root) > bestLen
+            best := dir, bestLen := StrLen(root)
+    }
+    if best
+        return best
+    SplitPath(path, , &parent)
+    return parent
+}
+
+WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "")
+{
+    return "record" Chr(9) CacheEncode(String(time)) Chr(9) CacheEncode(String(path)) Chr(9) CacheEncode(String(name)) Chr(9) CacheEncode(String(sourceDir)) Chr(9) CacheEncode(String(result)) Chr(9) CacheEncode(String(reason)) Chr(9) CacheEncode(String(output))
+}
+
+WatchWriteTextAtomic(path, text)
+{
+    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+    try
+    {
+        f := FileOpen(temp, "w", "UTF-8-RAW")
+        try f.Write(text)
+        finally f.Close()
+        FileMove(temp, path, 1)
+    }
+    catch
+        try FileDelete(temp)
+}
+
+WatchParseLegacyLog()
+{
+    records := []
+    logPath := WatchLogPath()
+    if !FileExist(logPath)
+        return records
+    try text := FileRead(logPath, "UTF-8")
+    catch
+        return records
+    if SubStr(text, 1, 1) = Chr(0xFEFF)
+        text := SubStr(text, 2)
+    started := Map()
+    for line in StrSplit(text, "`n", "`r")
+    {
+        if !RegExMatch(line, "^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s*(.*)$", &m)
+            continue
+        time := m[1], msg := m[2]
+        path := "", result := "", reason := ""
+        if RegExMatch(msg, "^自动解压完成:\s*(.+)$", &x)
+            path := x[1], result := "已解压"
+        else if RegExMatch(msg, "^跳过加密压缩包(?:（自动尝试密码失败）)?:\s*(.+)$", &x)
+        {
+            rest := x[1], reason := "加密压缩包"
+            if RegExMatch(rest, "^(.+?)\s+/\s+(.+)$", &y)
+                path := y[1], reason := y[2]
+            else
+                path := rest
+            result := "跳过"
+        }
+        else if RegExMatch(msg, "^自动解压失败:\s*(.+?)\s+/\s*(.+)$", &x)
+            path := x[1], reason := x[2], result := "失败"
+        else if RegExMatch(msg, "^无法读取压缩包:\s*(.+)$", &x)
+            path := x[1], reason := "无法读取压缩包", result := "失败"
+        else if RegExMatch(msg, "^分卷还没到齐:\s*(.+)$", &x)
+            path := x[1], reason := "分卷还没到齐", result := "等待"
+        else if RegExMatch(msg, "^解压时发现分卷未到齐，等待后重试:\s*(.+?)\s+/\s*(.+)$", &x)
+            path := x[1], reason := x[2], result := "等待"
+        else if RegExMatch(msg, "^开始自动解压:\s*(.+)$", &x)
+            started[x[1]] := time
+        if result != ""
+        {
+            if started.Has(path)
+                started.Delete(path)
+            SplitPath(path, &name)
+            records.Push({ time: time, path: path, name: name, sourceDir: WatchSourceDir(path),
+                result: result, reason: reason, output: "" })
+        }
+    }
+    ; 旧日志里只有开始、没有结束记录的条目也保留展示为“处理中”。
+    for path, time in started
+    {
+        SplitPath(path, &name)
+        records.Push({ time: time, path: path, name: name, sourceDir: WatchSourceDir(path),
+            result: "处理中", reason: "", output: "" })
+    }
+    return records
+}
+
+WatchRecordsEnsureMigrated()
+{
+    path := WatchRecordsPath()
+    if FileExist(path)
+        return
+    if !WatchEnsureDir()
+        return
+    records := WatchParseLegacyLog()
+    text := "version" Chr(9) "1" Chr(10)
+    for rec in records
+        text .= WatchRecordLine(rec.time, rec.path, rec.name, rec.sourceDir, rec.result, rec.reason, rec.output) Chr(10)
+    try
+        WithConfigFileLock(path, () => WatchWriteMigratedLocked(path, text))
+    catch
+    {
+    }
+}
+
+WatchWriteMigratedLocked(path, text)
+{
+    if !FileExist(path)
+        WatchWriteTextAtomic(path, text)
+}
+
+WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "")
+{
+    recPath := WatchRecordsPath()
+    if !WatchEnsureDir()
+        return
+    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output) Chr(10)
+    try
+        WithConfigFileLock(recPath, () => WatchAppendRecordLocked(recPath, line))
+    catch
+        return
+    try
+    {
+        if FileExist(recPath) && FileGetSize(recPath) > 1048576
+            WithConfigFileLock(recPath, () => WatchTrimRecordsLocked(recPath))
+    }
+    catch
+        return
+}
+
+WatchAppendRecordLocked(recPath, line)
+{
+    if !FileExist(recPath)
+        FileAppend("version" Chr(9) "1" Chr(10), recPath, "UTF-8-RAW")
+    FileAppend(line, recPath, "UTF-8-RAW")
+}
+
+WatchTrimRecordsLocked(recPath)
+{
+    text := FileRead(recPath, "UTF-8")
+    header := "", records := []
+    for item in StrSplit(text, "`n", "`r")
+    {
+        if SubStr(item, 1, 7) = "record" Chr(9)
+            records.Push(item)
+        else if header = "" && item != ""
+            header := item
+    }
+    keep := 1000
+    if records.Length > keep
+    {
+        out := (header ? header : "version" Chr(9) "1") "`n"
+        for i, item in records
+            if i > records.Length - keep
+                out .= item "`n"
+        WatchWriteTextAtomic(recPath, out)
+    }
 }
 
 ; 监视进程写入的运行模式（实时监视/降级轮询），供状态行读取。
@@ -10902,6 +11074,7 @@ class WatchService
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0 }
+        WatchRecordsEnsureMigrated()
         WatchWritePid()
         try
         {
@@ -11054,12 +11227,20 @@ class WatchService
 
     static OpenLog()
     {
-        if FileExist(WatchLogPath())
+        try
         {
-            try Run(WatchLogPath())
+            WatchRecordsEnsureMigrated()
+            exe := SmartZipWindowConnection.ExecutablePath()
+            Run('"' exe '" --watch-log ' QuoteArg(WatchDataDir()) ' ' QuoteArg(ini.appearance), A_ScriptDir)
         }
-        else
-            TrayTip("还没有监视记录", "SmartZip 下载监视", 1)
+        catch as err
+            TrayTip("打开监视记录失败：" err.Message, "SmartZip 下载监视", 1)
+    }
+
+    static Record(item, result, reason := "", output := "")
+    {
+        SplitPath(item.path, &name)
+        WatchAppendRecord(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), item.path, name, WatchSourceDir(item.path), result, reason, output)
     }
 
     static TogglePause()
@@ -11413,12 +11594,14 @@ class WatchService
         {
             this.Mark(item, "waiting")
             WatchLog("分卷还没到齐: " item.path)
+            this.Record(item, "等待", "分卷还没到齐")
             return
         }
         if info.invalid && !info.encrypted
         {
             this.Mark(item, "failed")
             WatchLog("无法读取压缩包: " item.path)
+            this.Record(item, "失败", "无法读取压缩包")
             this.Notify("SmartZip - 下载监视", "无法读取这个压缩包：" Chr(10) Chr(10) item.path)
             return
         }
@@ -11434,23 +11617,28 @@ class WatchService
         {
             this.MarkDone(item, result.outputs)
             WatchLog("自动解压完成: " item.path)
+            this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
+                result.outputs.Length ? result.outputs[1] : "")
         }
         else if this.IncompleteReason(result.reason)
         {
             this.Mark(item, "waiting")
             WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " result.reason)
+            this.Record(item, "等待", result.reason)
         }
         else if info.encrypted || this.PasswordFailure(result.reason)
         {
             ; 已按现有顺序尝试过密码库（受保护的密码库可解锁/提示）和密码表/字典；全部失败才提示手动解压。
             this.Mark(item, "skipped")
             WatchLog("跳过加密压缩包（自动尝试密码失败）: " item.path " / " result.reason)
+            this.Record(item, "跳过", result.reason)
             this.Notify("SmartZip - 下载监视", "发现加密压缩包，需要手动解压：" Chr(10) Chr(10) item.path)
         }
         else
         {
             this.Mark(item, "failed")
             WatchLog("自动解压失败: " item.path " / " result.reason)
+            this.Record(item, "失败", result.reason)
             this.Notify("SmartZip - 自动解压失败", item.path Chr(10) Chr(10) result.reason)
         }
     }
@@ -11586,7 +11774,10 @@ class WatchService
         PopupStyle.Forget(prompt.gui)
         try prompt.gui.Destroy()
         for item in prompt.items
+        {
             this.Mark(item, "prompted")
+            this.Record(item, "已提示", "已选择稍后")
+        }
         WatchLog("已提示，稍后手动处理: " prompt.items.Length " 项")
     }
 

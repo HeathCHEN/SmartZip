@@ -1597,11 +1597,14 @@ class SettingsPanel extends SmartZipWindowConnection
             Run("https://github.com/HeathCHEN/SmartZip/issues/new/choose")
         else if key = "watch-log"
         {
-            path := WatchLogPath()
-            if FileExist(path)
-                Run('"' path '"')
-            else
-                this.Send("notice", "还没有监视记录。")
+            try
+            {
+                WatchRecordsEnsureMigrated()
+                exe := SmartZipWindowConnection.ExecutablePath()
+                Run('"' exe '" --watch-log ' QuoteArg(WatchDataDir()) ' ' QuoteArg(ini.appearance), A_ScriptDir)
+            }
+            catch as err
+                this.Send("status", "打开监视记录失败：" err.Message)
         }
         else if files.Has(key)
         {
