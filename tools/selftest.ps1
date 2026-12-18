@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Package = 'E:\localRepo\SmartZip\Releases\SmartZip_4.9.6',
     [switch]$Keep,
     [switch]$Interactive
@@ -1481,6 +1481,15 @@ $item266Cases = [ordered]@{
     'cli_nested_renamed_smart_extract' = 'U35_cli_nested_renamed'
 }
 Invoke-HeadlessScript 'test-item266-watch-nested.ps1' 'U35_item266_watch_nested' 'U35_' $item266Cases 'headless-item266'
+
+$item269Cases = [ordered]@{
+    'moved_output_and_missing_archive_markers_cleaned' = 'U36_moved_output_markers_cleaned'
+    'deleted_output_marker_cleaned' = 'U36_deleted_output_marker_cleaned'
+    'same_path_new_archive_processed_again' = 'U36_same_path_new_archive'
+    'existing_output_marker_kept_and_not_reextracted' = 'U36_existing_output_safe'
+    'manifest_invalid_entries_cleaned_valid_kept' = 'U36_manifest_invalid_cleaned'
+}
+Invoke-HeadlessScript 'test-item269-watch-state-cleanup.ps1' 'U36_item269_watch_state_cleanup' 'U36_' $item269Cases 'headless-item269'
 
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {

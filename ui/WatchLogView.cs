@@ -42,12 +42,14 @@ namespace SmartZip.Settings
         private bool applying;
         private readonly Action restartWatch;
         private readonly Action retryWatch;
+        private readonly Action pruneWatch;
 
-        internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null)
+        internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null, Action pruneWatch = null)
         {
             this.dataDir = string.IsNullOrEmpty(dataDir) ? DefaultDataDir() : dataDir;
             this.restartWatch = restartWatch;
             this.retryWatch = retryWatch;
+            this.pruneWatch = pruneWatch;
             Content = BuildContent();
             Loaded += (sender, args) =>
             {
@@ -98,6 +100,8 @@ namespace SmartZip.Settings
                 toolbar.Children.Add(ToolButton("重启监视", () => restartWatch(), "重启后台下载监视进程，让设置立即生效"));
             if (retryWatch != null)
                 toolbar.Children.Add(ToolButton("重试未完成项", () => retryWatch(), "清空失败、跳过或已提示的记录，下次扫描会重新检查这些文件"));
+            if (pruneWatch != null)
+                toolbar.Children.Add(ToolButton("清理失效标记", () => pruneWatch(), "移除源压缩包或产物已不存在的处理标记（含旧版跳过状态）；仍存在的产物不会重复解压"));
             countText.Margin = new Thickness(10, 0, 0, 0);
             countText.VerticalAlignment = VerticalAlignment.Center;
             countText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");

@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 93
-MainVersion := "4.14-candidate47"
+buildVersion := 94
+MainVersion := "4.14-candidate48"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 01:20:00"
+buileTime := "2026/12/19 02:05:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -11004,13 +11004,78 @@ WatchStable()
     return value < 3 ? 3 : (value > 3600 ? 3600 : value)
 }
 
+; 标记路径所在卷/监视目录当前不可用（网络盘或移动盘离线）时返回 true，
+; 避免临时读不到路径就把有效标记误清，导致恢复后重复处理。
+WatchPathUnavailable(path, dirs)
+{
+    if !path
+        return false
+    if RegExMatch(path, "^[a-zA-Z]:\\")
+    {
+        if !DirExist(SubStr(path, 1, 3))
+            return true
+    }
+    else if SubStr(path, 1, 2) = "\\"
+    {
+        rest := SubStr(path, 3)
+        pos := InStr(rest, "\")
+        if pos && !DirExist("\\" SubStr(rest, 1, pos - 1))
+            return true
+    }
+    low := StrLower(RTrim(path, "\"))
+    for dir in dirs
+        if dir.root && !dir.exists && InStr(low, dir.root "\") = 1
+            return true
+    return false
+}
+
+; 清理失效处理标记：源压缩包或产物路径已不存在（删除、挪走、改名）时移除对应标记；
+; 旧版遗留的 skipped 状态新流程已不再产生，一并移除让新流程重新检查一次（失败会写回 failed）。
+; 仍存在的源文件/产物保持不动，避免重复解压。返回移除的标记条数。
+WatchPruneState(state)
+{
+    if !state || !state.items || !state.outputs
+        return 0
+    dirs := []
+    for dir in WatchDirs()
+        dirs.Push({ root: StrLower(RTrim(dir, "\")), exists: DirExist(dir) })
+    removed := 0
+    for key, item in state.items.Clone()
+    {
+        if item.status = "skipped"
+        {
+            state.items.Delete(key)
+            removed++
+            continue
+        }
+        path := item.path
+        if path && FileExist(path)
+            continue
+        if path && WatchPathUnavailable(path, dirs)
+            continue
+        state.items.Delete(key)
+        removed++
+    }
+    for key, output in state.outputs.Clone()
+    {
+        path := output.path
+        if path && FileExist(path)
+            continue
+        if path && WatchPathUnavailable(path, dirs)
+            continue
+        state.outputs.Delete(key)
+        removed++
+    }
+    return removed
+}
+
 WatchLoadState()
 {
     state := { items: Map(), outputs: Map() }
     path := WatchStatePath()
     if !FileExist(path)
         return state
-    try text := FileRead(path, "UTF-8")
+    try text := WithConfigFileLock(path, () => FileRead(path, "UTF-8"))
     catch
         return state
     for line in StrSplit(text, Chr(10), Chr(13))
@@ -11055,6 +11120,14 @@ WatchSaveState(state)
             continue
         text .= "output" Chr(9) CacheEncode(output.path) Chr(9) output.time Chr(10)
     }
+    try WithConfigFileLock(path, () => WatchWriteStateAtomic(path, text))
+    catch
+    {
+    }
+}
+
+WatchWriteStateAtomic(path, text)
+{
     temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
     try
     {
@@ -11112,6 +11185,9 @@ class WatchService
 
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0 }
+        ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
+        ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
+        this.PruneMissingState()
         WatchRecordsEnsureMigrated()
         WatchWritePid()
         try
@@ -11421,9 +11497,11 @@ class WatchService
         for dir in WatchDirs()
             if DirExist(dir)
                 dirs.Push(RTrim(dir, "\"))
+        this.ctx.watchDirs := dirs
+        ; 每轮目录事件/周期扫描前先清理失效标记，保证后面检查产物目录和前发现文件时用的是最新状态。
+        this.PruneMissingState()
         if !dirs.Length
             return
-        this.ctx.watchDirs := dirs
         ready := [], seenKeys := Map()
         mode := ini.watchRecursive ? "R" : "F"
         for dir in dirs
@@ -11447,7 +11525,6 @@ class WatchService
                 stale.Push(key)
         for key in stale
             this.ctx.seen.Delete(key)
-        this.PruneMissingState()
         if !ready.Length
             return
         if ini.watchAuto
@@ -11464,42 +11541,19 @@ class WatchService
         }
     }
 
-    ; 已从监视目录移走/删除的文件不再保留处理状态：挪走后再放回按新文件重新处理，
-    ; 即使大小和修改时间与之前相同。监视目录本身不可用（如网络盘离线）时保留状态。
+    ; 已从监视目录移走/删除的源文件、已删除/挪走的产物目录都不再保留处理标记：
+    ; 挪走后再放回按新文件重新处理，即使大小和修改时间与之前相同；仍存在的产物继续
+    ; 由 output 标记排除，避免重复解压。监视目录或所在卷本身不可用（如网络盘离线）时保留状态。
     static PruneMissingState()
     {
-        if !this.ctx || !this.ctx.state
+        if !this.ctx || !this.ctx.state || this.ctx.extracting
             return
-        dirs := []
-        for dir in WatchDirs()
-            dirs.Push({ root: StrLower(RTrim(dir, "\")), exists: DirExist(dir) })
-        changed := false
-        for key, item in this.ctx.state.items.Clone()
+        removed := WatchPruneState(this.ctx.state)
+        if removed
         {
-            path := item.path
-            if path && FileExist(path)
-                continue
-            matched := false, available := false
-            if path
-            {
-                low := StrLower(RTrim(path, "\"))
-                for dir in dirs
-                {
-                    if dir.root && InStr(low, dir.root "\") = 1
-                    {
-                        matched := true
-                        if dir.exists
-                            available := true
-                    }
-                }
-            }
-            if matched && !available
-                continue
-            this.ctx.state.items.Delete(key)
-            changed := true
-        }
-        if changed
             WatchSaveState(this.ctx.state)
+            WatchLog("清理失效处理标记: " removed " 项")
+        }
     }
 
     static Candidate(path)

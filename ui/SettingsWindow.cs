@@ -737,14 +737,14 @@ namespace SmartZip.Settings
 
         private FrameworkElement WatchRecordsSection()
         {
-            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"));
+            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"), () => Send("watch-prune"));
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
             var heading = Text("监视记录", 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);
             heading.Tag = "section";
             AutomationProperties.SetName(heading, "监视记录");
             section.Children.Add(heading);
-            var hint = Hint("记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视或重试未完成项；旧版只有 watch.log 时也会兼容显示。");
+            var hint = Hint("记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视、重试未完成项或清理失效标记；旧版只有 watch.log 时也会兼容显示。");
             hint.Margin = new Thickness(0, -2, 0, 7);
             section.Children.Add(hint);
             var card = Card(watchLogView, "Surface");

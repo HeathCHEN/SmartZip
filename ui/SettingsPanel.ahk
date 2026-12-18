@@ -248,6 +248,7 @@ class SettingsPanel extends SmartZipWindowConnection
             case "rollback-update": this.RollbackUpdate()
             case "watch-restart": this.RestartWatcher()
             case "watch-clear": this.ClearWatchState()
+            case "watch-prune": this.PruneWatchState()
             case "open-cache": this.OpenCache()
             case "clear-cache": this.ClearCache()
             case "clear-log": this.zip.ClearLog()
@@ -1156,17 +1157,47 @@ class SettingsPanel extends SmartZipWindowConnection
     {
         if WatchIsRunning()
             StopWatcher()
-        ; 保留已完成的记录和产物目录，只重试失败/跳过/已提示的项，避免重新解压旧产物
+        ; 保留已完成的记录和仍存在的产物目录，只重试失败/跳过/已提示的项，避免重新解压旧产物
         state := WatchLoadState()
         changed := false
         for key, item in state.items.Clone()
             if item.status != "done"
                 state.items.Delete(key), changed := true
+        ; 顺带清理源压缩包/产物已不存在的失效标记
+        if WatchPruneState(state)
+            changed := true
         if changed
             WatchSaveState(state)
         if ini.watchEnabled && WatchHasExistingDir()
             StartWatcher()
         this.Send("status", "已重置未完成记录，下次扫描会重新检查失败、跳过或提示过的文件。")
+        this.Send("watch-status", WatchStatusText())
+    }
+
+    ; 手动清理源压缩包或产物路径已不存在的处理标记（以及旧版 skipped 状态）。
+    ; 先停后台监视再读写 state，避免与监视线程内存状态互相覆盖；清理后仍存在的产物标记保留。
+    PruneWatchState()
+    {
+        if WatchIsRunning()
+            StopWatcher()
+        removed := 0, error := ""
+        try
+        {
+            state := WatchLoadState()
+            removed := WatchPruneState(state)
+            if removed
+                WatchSaveState(state)
+        }
+        catch as err
+            error := err.Message
+        if ini.watchEnabled && WatchHasExistingDir()
+            StartWatcher()
+        if error
+            this.Send("status", "清理失效处理标记失败：" error)
+        else if removed
+            this.Send("status", "已清理 " removed " 条失效处理标记，仍存在的产物标记已保留。")
+        else
+            this.Send("status", "没有需要清理的失效处理标记。")
         this.Send("watch-status", WatchStatusText())
     }
 
