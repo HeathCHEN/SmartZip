@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.14（build 102）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.14-candidate56（build 103）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -239,6 +239,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
 - 成功且 `delSource=1` 时直接删除 `.解压中` 文件，不留残留。
 - 扫描不会把 `.解压中` 当作新压缩包重复触发，也不会因自己改名/恢复/删除产生的目录事件误清标记；输出文件夹名、冲突编号、扩展名识别、内嵌探测和嵌套续解都按去掉 `.解压中` 的原文件名计算。
 - 启动或扫描发现上次异常中断遗留的 `.解压中` 文件会自动恢复原名（原名已存在时另存唯一名称），清理旧标记后按正常流程重新处理。
+- 改名、恢复原名、`delSource=1` 删除源文件以及产物文件/目录创建后会主动向 Windows Shell（资源管理器）发送精确变更通知（`SHCNE_RENAMEITEM` / `SHCNE_DELETE` / `SHCNE_CREATE` / `SHCNE_MKDIR` / `SHCNE_UPDATEDIR`，并使用 `SHCNF_FLUSH` 让通知立即处理）；已打开的文件夹窗口无需手动按 F5 即可看到 `原名.解压中`、恢复后的原名和最新产物，且只刷新本次操作涉及的文件和所在文件夹，不刷新无关目录。
 
 ### 内容识别与排除项
 
@@ -568,10 +569,10 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tools\selftest-ui
   -Package .\Releases\SmartZip_4.14 -Workspace .\build\ui-test -OnlyCase 'U30*'
 ```
 
-- `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U40 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
+- `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U41 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
 - `tools\selftest-ui.ps1`：WPF 界面自动化回归，必须传 `-Package` 和 `-Workspace`（临时隔离工作区），可用 `-OnlyCase` 定向、`-ScreenshotDir` 保存截图；需要交互式桌面会话（Windows PowerShell STA）。
 - 定向专项脚本（均使用合成夹具/合成密码/合成密码库，不读取真实用户数据）：
-  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）。
+  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）。
   - 其他：`test-embedded.ps1`（内嵌扫描/切片/端到端）、`test-empty-archive.ps1`、`test-preview-auto.ps1`（预览自动密码/选中样式）、`test-rar-fallback.ps1`、`test-theme-icons.ps1`、`test-vault-priority.ps1`、`test-watch-path-trim.ps1`、`test-item233-fixes.ps1`、`test-item234-fixes.ps1`、`test-probecache.ahk`。
 - **定向 vs 全量**：日常改动只做覆盖改动路径和边界的定向验证；只有用户明确要求「发布前做全量回归」或正式发版时才跑全量 `selftest.ps1` 与 `selftest-ui.ps1`；例行部署不触发全量。已经跑过且包未变化的结果可以复用。
 - **Win11 测试机约定**：全量回归和界面用例在交互式 Win11 测试机（例如发布说明中的 `SmartZipTest11` / `tester` 会话）使用隔离工作区和合成配置运行；GitHub 托管 runner 通过 `SMARTZIP_SELFTEST_SKIP_UI=1` 跳过原生保存对话框相关的界面用例，发版前仍应在本地/测试机跑完整 `selftest-ui.ps1`。无头专项脚本一般 `-Package <包目录> -OutDir <隔离目录>` 运行，UI 脚本需要可交互桌面。

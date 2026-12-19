@@ -1552,6 +1552,15 @@ $item275Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item275-watch-inprogress-suffix.ps1' 'U40_item275_watch_inprogress_suffix' 'U40_' $item275Cases 'headless-item275'
 
+$item280Cases = [ordered]@{
+    'inprogress_rename_restore_output_notify_shell' = 'U41_watch_shell_notify_rename_restore'
+    'del_source_notifies_shell_delete' = 'U41_watch_shell_notify_delete'
+    'failure_restore_notifies_shell' = 'U41_watch_shell_notify_failure'
+    'leftover_recovery_notifies_shell' = 'U41_watch_shell_notify_leftover'
+    'file_output_notifies_create_without_unrelated_refresh' = 'U41_watch_shell_notify_output'
+}
+Invoke-HeadlessScript 'test-item280-watch-shell-notify.ps1' 'U41_item280_watch_shell_notify' 'U41_' $item280Cases 'headless-item280'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

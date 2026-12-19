@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 102
-MainVersion := "4.14"
+buildVersion := 103
+MainVersion := "4.14-candidate56"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 12:55:00"
+buileTime := "2026/12/19 23:58:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -5477,10 +5477,10 @@ class SmartZip
         if !DirExist(dir)
             return
 
-        try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x0005, "Str", dir, "Ptr", 0)	;SHCNE_UPDATEDIR + SHCNF_PATHW
+        try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x1005, "Str", dir, "Ptr", 0)	;SHCNE_UPDATEDIR + SHCNF_PATHW | SHCNF_FLUSH
         SplitPath(dir, , &parent)
         if parent
-            try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x0005, "Str", parent, "Ptr", 0)
+            try DllCall("Shell32\SHChangeNotify", "Int", 0x00001000, "UInt", 0x1005, "Str", parent, "Ptr", 0)	;SHCNE_UPDATEDIR + SHCNF_PATHW | SHCNF_FLUSH
 
         ;只发送系统目录变更通知，让资源管理器自己异步更新；
         ;不再强制调用打开窗口的 Refresh()，避免正在重排的窗口被清空
@@ -6913,6 +6913,7 @@ class SmartZip
         }
         this.deletedSources.Push(displaySrc)
         this.Loging(displaySrc, lineNum, 1)
+        ShellNotifyDeleted(src)
         try WatchLog("已删除源文件: " displaySrc)
         return true
     }
@@ -10680,6 +10681,63 @@ WatchUniqueRecoverPath(path)
     return path
 }
 
+; 主动通知 Windows Shell（资源管理器）本次文件操作，让已打开的资源管理器窗口无需手动 F5 即可刷新。
+; 只发送与本次操作精确相关的事件：改名 SHCNE_RENAMEITEM、新建 SHCNE_CREATE/SHCNE_MKDIR、
+; 删除 SHCNE_DELETE，并只刷新对应文件/目录的父文件夹，避免误刷新无关目录或大量通知噪音。
+; 使用 SHCNF_FLUSH 让通知立即处理，避免连续改名/恢复/产物通知被 Shell 合并或延迟而漏掉刷新。
+ShellNotifyChange(eventId, item1, item2 := "")
+{
+    if !item1
+        return
+    try
+    {
+        if item2
+            DllCall("Shell32\SHChangeNotify", "Int", eventId, "UInt", 0x1005, "Str", item1, "Str", item2) ; SHCNF_PATHW | SHCNF_FLUSH
+        else
+            DllCall("Shell32\SHChangeNotify", "Int", eventId, "UInt", 0x1005, "Str", item1, "Ptr", 0) ; SHCNF_PATHW | SHCNF_FLUSH
+    }
+}
+
+ShellNotifyParentDir(path)
+{
+    if !path
+        return
+    SplitPath(path, , &dir)
+    if dir && DirExist(dir)
+        ShellNotifyChange(0x00001000, dir) ; SHCNE_UPDATEDIR
+}
+
+ShellNotifyRenamed(oldPath, newPath)
+{
+    if !oldPath || !newPath || StrLower(oldPath) = StrLower(newPath)
+        return
+    if DirExist(oldPath) || DirExist(newPath)
+        ShellNotifyChange(0x00010000, oldPath, newPath) ; SHCNE_RENAMEFOLDER
+    else
+        ShellNotifyChange(0x00000001, oldPath, newPath) ; SHCNE_RENAMEITEM
+    ShellNotifyParentDir(newPath)
+}
+
+ShellNotifyCreated(path, updateParent := true)
+{
+    if !path
+        return
+    if DirExist(path)
+        ShellNotifyChange(0x00000008, path) ; SHCNE_MKDIR
+    else if FileExist(path)
+        ShellNotifyChange(0x00000002, path) ; SHCNE_CREATE
+    if updateParent
+        ShellNotifyParentDir(path)
+}
+
+ShellNotifyDeleted(path)
+{
+    if !path
+        return
+    ShellNotifyChange(0x00000004, path) ; SHCNE_DELETE
+    ShellNotifyParentDir(path)
+}
+
 ; 判别 UNC、映射网络盘等网络位置：这些位置不依赖目录变更通知，自动降级为轮询。
 WatchIsNetworkPath(path)
 {
@@ -12421,7 +12479,10 @@ class WatchService
             return 0
         }
         if FileExist(marked) && !FileExist(src)
+        {
+            ShellNotifyRenamed(src, marked)
             return { original: src, marked: marked }
+        }
         return 0
     }
 
@@ -12448,7 +12509,10 @@ class WatchService
             return
         }
         if FileExist(target)
+        {
             WatchLog("恢复源文件名: " marked " -> " target)
+            ShellNotifyRenamed(marked, target)
+        }
     }
 
     ; 启动/扫描时发现上次异常中断遗留的 .解压中 文件：不当作新包，也不让它永久卡住；
@@ -12481,6 +12545,7 @@ class WatchService
             return false
         }
         WatchLog("恢复遗留 .解压中 文件: " marked " -> " target)
+        ShellNotifyRenamed(marked, target)
         changed := false
         for p in [marked, target]
         {
@@ -12574,9 +12639,24 @@ class WatchService
             return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [] }
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径。
         outputs := []
+        notifiedDirs := Map()
         for out in zip.outputs
             if FileExist(out)
-                outputs.Push(WatchNormalizePath(out))
+            {
+                normalized := WatchNormalizePath(out)
+                outputs.Push(normalized)
+                ShellNotifyCreated(normalized, false)
+                SplitPath(normalized, , &outDir)
+                if outDir
+                {
+                    dirKey := StrLower(outDir)
+                    if !notifiedDirs.Has(dirKey) && DirExist(outDir)
+                    {
+                        notifiedDirs[dirKey] := true
+                        ShellNotifyChange(0x00001000, outDir) ; SHCNE_UPDATEDIR
+                    }
+                }
+            }
         deleteFailures := zip.HasProp("sourceDeleteFailures") ? zip.sourceDeleteFailures : []
         otherReason := ""
         otherFailureCount := 0

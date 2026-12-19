@@ -2,6 +2,16 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.14-candidate56（build 103）
+==================================================
+【修复】
+- 修复下载监视自动解压把源文件改名为 `原名.解压中` 后已打开的资源管理器文件夹窗口不自动刷新的问题：改名、恢复原名（含失败恢复、启动/扫描遗留恢复）、`delSource=1` 删除源文件以及产物文件/目录创建后，主动向 Windows Shell 发送精确的 `SHChangeNotify` 通知（`SHCNE_RENAMEITEM`、`SHCNE_DELETE`、`SHCNE_CREATE`/`SHCNE_MKDIR`、`SHCNE_UPDATEDIR`），并使用 `SHCNF_FLUSH` 让通知立即处理，避免连续改名/恢复/产物通知被 Shell 合并或延迟；只刷新本次操作涉及的文件和所在文件夹，不刷新无关目录。已打开的文件夹窗口无需按 F5 即可显示 `.解压中`、恢复后的原名和最新产物。
+- `RefreshExplorer` 的目录刷新通知同样改为 `SHCNF_FLUSH`，保证解压/复制收尾的目录更新及时送达。
+【验证】
+- 新增 tools/test-item280-watch-shell-notify.ps1（5 项，接入 selftest.ps1 U41_*）：独立监听进程记录真实 Shell 事件，验证 `.解压中` 改名/恢复、产物目录 MKDIR/文件 CREATE、delSource DELETE、失败恢复、启动遗留恢复都会主动通知 Shell，且无关目录收不到通知；在 Win11 测试机 SmartZipTest11 使用合成夹具定向 5/5 通过。
+- 新增 tools/test-item280-explorer-refresh.ps1：在 Win11 测试机 SmartZipTest11 打开真实资源管理器窗口并用 UI 自动化 + 截图确认，构建监视开始改名后窗口无需 F5 即自动显示 `sample-big.zip.解压中`，完成后自动显示恢复后的原名和 `bigout` 产物文件夹，证据截图 01-baseline.png / 02-inprogress.png / 03-output.png / 04-final-no-f5.png / ui-timeline.tsv。
+- 相关回归：在 Win11 测试机 SmartZipTest11 运行全量无头回归 tools/selftest.ps1（合成夹具）：TOTAL=200 PASS=187 FAIL=0 SKIP=13（SKIP 为静默模式 UI 用例、VM 未安装 WinRAR/Python 的既有跳过项；含新增 U41 5/5 与 item275 U40 5/5）；定向复跑 item256 3/3 通过。
+==================================================
 SmartZip 4.14
 ==================================================
 【新增与增强】
