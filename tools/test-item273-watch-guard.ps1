@@ -43,8 +43,20 @@ function New-7z([string]$archive, [string]$sourceDir, [string[]]$items) {
     } finally { Pop-Location }
 }
 function Read-Text([string]$path) {
-    if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) }
-    return ''
+    if (!(Test-Path -LiteralPath $path)) { return '' }
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+            $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+            try {
+                $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+                try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+        } catch [IO.IOException] {
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
 }
 function Decode-Cache([string]$value) {
     return $value.Replace('%0A', "`n").Replace('%0D', "`r").Replace('%09', "`t").Replace('%25', '%')

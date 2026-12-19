@@ -242,7 +242,9 @@ if (-not $NoDeploy) {
     }
     try {
         Get-ChildItem -LiteralPath $DeployDir -Directory -Filter 'backup_before_*' |
-            Sort-Object Name -Descending |
+            Sort-Object @{ Expression = {
+                if ($_.Name -match '_(\d{8}_\d{6})$') { $Matches[1] } else { '' }
+            } }, @{ Expression = { $_.LastWriteTime } }, @{ Expression = { $_.Name } } -Descending |
             Select-Object -Skip 3 |
             ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
     } catch {}

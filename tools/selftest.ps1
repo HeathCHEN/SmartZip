@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Package = 'E:\localRepo\SmartZip\Releases\SmartZip_4.9.6',
     [switch]$Keep,
     [switch]$Interactive
@@ -7,6 +7,18 @@ param(
 $ErrorActionPreference = 'Stop'
 # 默认静默：不显示进度窗、通知、失败弹框和设置界面；需要观察窗口时加 -Interactive。
 $script:silent = -not $Interactive
+# Windows PowerShell 5.1 子进程如果继承 PowerShell 7 的 PSModulePath，会优先加载 7 版模块，
+# 导致 Get-FileHash 等系统自带命令不可用；启动子进程前临时只保留 Windows PowerShell 自带模块路径。
+function Use-WindowsPowerShellModulePath {
+    if ($PSVersionTable.PSEdition -ne 'Core') { return $null }
+    $saved = $env:PSModulePath
+    $paths = @(
+        (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'),
+        (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+    $env:PSModulePath = ($paths -join ';')
+    return $saved
+}
 $nl = [string][char]13 + [string][char]10
 $root = Join-Path ([IO.Path]::GetTempPath()) ('szst_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 $app = Join-Path $root 'app'
@@ -1296,8 +1308,13 @@ if ($script:silent) {
     Add-Skip 'UI_suite' '静默模式跳过界面用例（需要时加 -Interactive）'
 } elseif ((Test-Path -LiteralPath $settingsExe) -and (!$env:SMARTZIP_SELFTEST_SKIP_UI)) {
     $uiSuite = Join-Path $PSScriptRoot 'selftest-ui.ps1'
-    $uiOutput = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $uiSuite -Package $app -Workspace (Join-Path $root 'UI')
-    $uiExit = $LASTEXITCODE
+    $savedModulePath = Use-WindowsPowerShellModulePath
+    try {
+        $uiOutput = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $uiSuite -Package $app -Workspace (Join-Path $root 'UI')
+        $uiExit = $LASTEXITCODE
+    } finally {
+        if ($null -ne $savedModulePath) { $env:PSModulePath = $savedModulePath }
+    }
     $uiCount = 0
     foreach ($line in $uiOutput) {
         if ($line -match '^CASE\|([^|]+)\|(PASS|FAIL)\|(.*)$') {
@@ -1347,7 +1364,12 @@ function Invoke-HeadlessScript([string]$scriptName, [string]$groupCase, [string]
     $stdout = Join-Path $root ($outName + '.out')
     $stderr = Join-Path $root ($outName + '.err')
     $argLine = (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Package', $pkg, '-OutDir', $outDir) | ForEach-Object { Quote-Arg $_ }) -join ' '
-    $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+    $savedModulePath = Use-WindowsPowerShellModulePath
+    try {
+        $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+    } finally {
+        if ($null -ne $savedModulePath) { $env:PSModulePath = $savedModulePath }
+    }
     $code = $proc.ExitCode
     $outText = ''
     if (Test-Path -LiteralPath $stdout) { $outText = [IO.File]::ReadAllText($stdout) }

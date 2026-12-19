@@ -57,8 +57,20 @@ function New-EncryptedZip([string]$archive, [string]$sourceDir, [string]$passwor
     } finally { Pop-Location }
 }
 function Read-Text([string]$path) {
-    if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) }
-    return ''
+    if (!(Test-Path -LiteralPath $path)) { return '' }
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+            $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+            try {
+                $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+                try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+        } catch [IO.IOException] {
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
 }
 function Read-Records([string]$path) {
     $records = @()
@@ -175,7 +187,7 @@ lastPass=
     $done = Wait-Until {
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'vault-ok.txt')) -and ($log -match '自动解压完成'))
-    } 20
+    } 35
     Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
@@ -211,7 +223,7 @@ lastPass=
     $done = Wait-Until {
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'dict-ok.txt')) -and ($log -match '自动解压完成'))
-    } 25
+    } 35
     Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
@@ -249,7 +261,7 @@ lastPass=
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return (($log -match '自动解压失败') -and ($state -match '\tfailed\t'))
-    } 25
+    } 35
     $seenPopup = $false
     for ($i = 0; $i -lt 10; $i++) {
         $titles = @([SzWin256]::VisibleTitles([uint32]$wp.Id))

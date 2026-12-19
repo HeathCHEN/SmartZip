@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 101
-MainVersion := "4.14-candidate55"
+buildVersion := 102
+MainVersion := "4.14"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 05:40:00"
+buileTime := "2026/12/19 12:55:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -2037,7 +2037,9 @@ class SmartZip
         ; 分卷包按原文件名交给 7-Zip 直读，扫描单卷拿不到完整结束位置。
         if part != -1
             return ""
-        SplitPath(path, , , &ext)
+        ; 下载监视的 .解压中 占用后缀只是磁盘改名，后缀判断仍按去掉后缀的原文件名，
+        ; 否则已知压缩包会被误当成“非压缩后缀的内嵌包”，失败原因也会被改写成内嵌分类。
+        SplitPath(this.DisplayArchivePath(path), , , &ext)
         ext := StrLower(ext)
 
         native := EmbeddedArchive.NativeAtZero(path)
