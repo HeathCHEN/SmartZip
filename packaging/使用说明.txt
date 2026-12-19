@@ -1,10 +1,10 @@
-SmartZip 4.8 使用说明
+SmartZip 4.14 使用说明
 
 完整功能用法、示例和实际效果见同目录的 功能说明.md。
 
-1. 本包已内置 7-Zip，位于 7-zip 文件夹。
-   当前 SmartZip.ini 的 zipDir 为 C:\Program Files\7-Zip\；
-   如果该路径不存在，请在设置里改成包内的 7-zip 文件夹。
+1. 本包已内置 7-Zip ZS，位于 7-zip 文件夹，默认 zipDir 为 %SmartZipDir%\7-zip。
+   如果自己改过 zipDir，请确认该文件夹存在且包含 7z.exe、7zG.exe、7zFM.exe；
+   不存在时请在「解压设置 → 常规」改回包内的 7-zip 文件夹。
 2. 双击 SmartZip.exe 打开设置界面。
    - 「解压设置」分组包含「常规」「复制结果」「密码库」：
      - 解压路径：留空则解压到压缩包所在文件夹。
@@ -45,10 +45,13 @@ SmartZip 4.8 使用说明
    - 左下角的「关于」可手动检查更新。
 3. 命令行 / 右键：
    - 智能解压：SmartZip.exe x 文件1 文件2 ...
+   - 解压前预览：SmartZip.exe preview 文件
    - 手动指定代码页：SmartZip.exe xc 文件1 ...
    - 用 7-Zip 打开：SmartZip.exe o 文件
    - 检查压缩包：SmartZip.exe t 文件1 ...
    - 压缩：SmartZip.exe a 文件1 ...
+   - 独立复制：SmartZip.exe copy --to=目标目录 源路径 ...
+   完整选项、--result JSON 和 PowerShell 示例见同目录的 SmartZip-Agent.md 与 README.md。
 4. 智能解压失败或无法识别时会弹框说明原因，例如：
    - 分卷压缩包不完整（缺少 .z02/.z03… 或文件未下载完整）
    - 不是压缩包 / 格式不支持 / 文件损坏
