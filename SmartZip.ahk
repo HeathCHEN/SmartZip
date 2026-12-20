@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 103
-MainVersion := "4.14-candidate56"
+buildVersion := 104
+MainVersion := "4.14-candidate57"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/19 23:58:00"
+buileTime := "2026/12/20 21:20:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -853,14 +853,14 @@ class SmartZip
                 reason := ""
                 if !vol.firstExists
                 {
-                    reason := "找不到第一卷（" this.BaseName(i) " 是后续分卷）：" vol.first
+                    reason := "分卷不齐全，停止解压：找不到第一卷（" this.BaseName(i) " 是后续分卷）：" vol.first
                     if vol.missing.Length
                         reason .= "`n缺少分卷：" this.JoinFileNames(vol.missing, 8)
                 }
                 else if vol.missing.Length
-                    reason := "分卷不连续，缺少：" this.JoinFileNames(vol.missing, 8)
+                    reason := "分卷不齐全，停止解压：分卷不连续，缺少：" this.JoinFileNames(vol.missing, 8)
                 else if vol.zero.Length
-                    reason := "分卷为空，可能未下载完整：" this.JoinFileNames(vol.zero, 8)
+                    reason := "分卷不齐全，停止解压：分卷为空，可能未下载完整：" this.JoinFileNames(vol.zero, 8)
                 if reason
                 {
                     this.AddFailure(i, reason)
@@ -878,6 +878,17 @@ class SmartZip
                 if !loopPath
                     this.arr[A_Index] := vol.first
                 part := 1
+            }
+            ; 分卷不齐全时立即停止：不再扫描内嵌/列目录/试密码/递归解压，
+            ; 也不把分卷当损坏包处理。外层不是分卷时仍按正常流程先解开外层。
+            splitState := this.InspectSplitVolume(i)
+            if splitState.isVolume && !splitState.complete
+            {
+                reason := splitState.reason
+                this.AddFailure(i, reason)
+                if !loopPath && !this.SilentMode()
+                    this.ShowVolumeNotices([reason])
+                continue
             }
             ; 下载监视会把源文件临时改名为“原名.解压中”：磁盘读取仍用带后缀的实际路径，
             ; 但输出文件夹名、扩展名识别和冲突命名必须按去掉后缀的原文件名计算。
@@ -1548,8 +1559,46 @@ class SmartZip
         {
             ; 压缩包后缀或内容识别到压缩包都继续解（改扩展名/内嵌偏移 0 的包也按智能解压流程续解）；
             ; 关闭内容识别时仍只按压缩后缀续解。
-            if (!this.IsArchiveExt(ext) && !this.embeddedAuto) || !this.IsArchiveFile(path) || !(part := this.IsPart(path))
+            if (!this.IsArchiveExt(ext) && !this.embeddedAuto)
                 return
+            if !this.IsArchiveExt(ext) && !this.IsArchiveFile(path)
+                return
+
+            ; 分卷成员先做完整性判定：不齐全立即停止，不再继续扫描内嵌/列目录/试密码/递归；
+            ; 齐全时从第一卷正常续解（同一组内多卷出现在同一目录时只续解一次）。
+            splitState := this.InspectSplitVolume(path)
+            if splitState.isVolume
+            {
+                if !splitState.complete
+                {
+                    this.AddFailure(path, splitState.reason)
+                    return
+                }
+                entry := splitState.first ? splitState.first : path
+                if !this.IsArchiveFile(entry)
+                    return
+                if !this.HasOwnProp("nestedVolumeDone")
+                    this.nestedVolumeDone := Map()
+                volKey := StrLower(entry)
+                if this.nestedVolumeDone.Has(volKey)
+                    return
+                this.nestedVolumeDone[volKey] := true
+                if StrLower(entry) != StrLower(path)
+                    this.AddStep("分卷齐全，从第一卷继续嵌套解压: " this.BaseName(entry))
+                path := entry
+                SplitPath(path, , , &ext)
+                part := this.IsPart(path)
+                if part = -1
+                    part := 1
+            }
+            else
+            {
+                if !this.IsArchiveFile(path)
+                    return
+                part := this.IsPart(path)
+                if !part
+                    return
+            }
             maxDepth := 8
             if depth > maxDepth
             {
@@ -2672,6 +2721,152 @@ class SmartZip
             return 1
         this.Loging("可能是分卷包  <--> " path, A_LineNumber, 5)
         return 0
+    }
+
+    ; 判断文件是否属于分卷压缩包，以及整组分卷是否齐全。
+    ; 文件名识别（ArchiveVolumes）+ 内容识别（EmbeddedArchive）合并：
+    ; - 只拿到分卷之一（如单独 .zip 末卷、只有 .7z.001/.part01.rar、只有 .z01）时
+    ;   complete=false 并给出明确的“分卷不齐全，停止解压”原因；
+    ; - 同组分卷齐全时 complete=true，first 指向应从哪一卷开始解压；
+    ; - 普通单卷压缩包/普通文件 isVolume=false，行为保持原样。
+    InspectSplitVolume(path)
+    {
+        vol := ArchiveVolumes(path)
+        content := EmbeddedArchive.SplitVolumeInfo(path)
+        isVol := (vol.kind != "single")
+        missing := vol.missing.Clone()
+        zero := vol.zero.Clone()
+        first := vol.first
+        firstExists := vol.firstExists
+        extraReason := ""
+        SplitPath(path, &name, &dir)
+        if !dir
+            dir := A_WorkingDir
+        base := name
+        if RegExMatch(name, "i)^(.*)\.zip$", &m)
+            base := m[1]
+        else if RegExMatch(name, "i)^(.*)\.z\d\d$", &m)
+            base := m[1]
+
+        ; 文件名看起来是单卷（尤其是 .zip 末卷），但 ZIP EOCD 的磁盘号/每盘条目数
+        ; 表明它其实是多卷 ZIP 的一部分。
+        if !isVol && content.detected && content.kind = "zip-split"
+        {
+            isVol := true
+            expected := content.volumeIndex
+            if expected < 1
+                expected := 1
+            loop expected
+            {
+                zname := base ".z" PadNumber(A_Index, 2)
+                if !FileExist(dir "\" zname) && !this.HasFileName(missing, zname)
+                    missing.Push(zname)
+            }
+            first := dir "\" base ".zip"
+            firstExists := FileExist(first) ? true : false
+            if !firstExists && !this.HasFileName(missing, base ".zip")
+                missing.Push(base ".zip")
+        }
+
+        ; 按文件名已经是 zip 分卷组时，再用现存 .zip 末卷的 EOCD 核对 .z01/.z02… 是否齐全。
+        if isVol && vol.kind = "zip-split"
+        {
+            zipVol := vol.firstExists ? vol.first : path
+            zinfo := content
+            if (!zinfo.detected || zinfo.kind != "zip-split") && StrLower(zipVol) != StrLower(path)
+                zinfo := EmbeddedArchive.SplitVolumeInfo(zipVol)
+            SplitPath(zipVol, &zname, &zdir)
+            if !zdir
+                zdir := dir
+            zbase := RegExReplace(zname, "i)\.zip$", "")
+            if zinfo.detected && zinfo.kind = "zip-split" && zinfo.volumeIndex > 0
+            {
+                loop zinfo.volumeIndex
+                {
+                    wn := zbase ".z" PadNumber(A_Index, 2)
+                    if !FileExist(zdir "\" wn) && !this.HasFileName(missing, wn)
+                        missing.Push(wn)
+                }
+            }
+        }
+
+        ; 文件名是单卷 .rar（或任意后缀），但 RAR 主头带卷标记：说明这是分卷包的一员，
+        ; 却没发现同组其他分卷。
+        if !isVol && content.detected && content.isVolume && content.kind ~= "^rar"
+        {
+            isVol := true
+            first := path
+            firstExists := true
+            if !this.HasFileName(missing, "其余分卷")
+                missing.Push("其余分卷")
+        }
+
+        if !isVol
+            return { isVolume: false, complete: false, first: path, firstExists: true
+                , kind: "single", missing: [], zero: [], reason: "", content: content }
+
+        ; 命名分卷组：分卷号可能只到当前最大卷，文件内容才能判断“后面还有没有卷”。
+        if firstExists && !missing.Length && !zero.Length
+        {
+            if vol.kind = "numeric" && vol.volumes.Length
+            {
+                firstVol := vol.firstExists ? vol.first : vol.volumes[1]
+                expected := EmbeddedArchive.SevenZipTotalSize(firstVol)
+                if expected > 0
+                {
+                    total := 0
+                    for vp in vol.volumes
+                        total += FileGetSize(vp)
+                    if total < expected
+                        extraReason := "分卷不齐全，停止解压：" this.BaseName(firstVol) " 之后缺少后续分卷（现有 " vol.volumes.Length " 卷总大小不足）"
+                }
+                else if EmbeddedArchive.IsZipStart(firstVol)
+                {
+                    lastVol := vol.volumes[vol.volumes.Length]
+                    if !EmbeddedArchive.HasZipEndRecord(lastVol)
+                        extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
+                }
+            }
+            else if vol.kind = "rar-part" || vol.kind = "rar-old"
+            {
+                lastVol := vol.volumes[vol.volumes.Length]
+                rarInfo := EmbeddedArchive.SplitVolumeInfo(lastVol)
+                if rarInfo.format ~= "^RAR"
+                {
+                    if rarInfo.headerEncrypted
+                    {
+                        ; 加密头读不到卷标记：只有第一卷且找不到后续卷时按不齐全处理。
+                        if vol.kind = "rar-part" && vol.volumes.Length = 1
+                            extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
+                    }
+                    else if rarInfo.isVolume && rarInfo.needsMoreVolumes
+                        extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
+                }
+            }
+        }
+
+        complete := firstExists && !missing.Length && !zero.Length && !extraReason
+        reason := ""
+        if !complete
+        {
+            if extraReason
+                reason := extraReason
+            else if !firstExists
+                reason := "分卷不齐全，停止解压：找不到第一卷（" this.BaseName(first) "）"
+            else if zero.Length
+            {
+                names := []
+                for zp in zero
+                    names.Push(this.BaseName(zp))
+                reason := "分卷不齐全，停止解压：分卷为空（" this.JoinFileNames(names, 8) "）"
+            }
+            else if missing.Length
+                reason := "分卷不齐全，停止解压：缺少 " this.JoinFileNames(missing, 8)
+            else
+                reason := "分卷不齐全，停止解压：" this.BaseName(path)
+        }
+        return { isVolume: true, complete: complete, first: first, firstExists: firstExists
+            , kind: vol.kind, missing: missing, zero: zero, reason: reason, content: content }
     }
 
     PasswordSort()
@@ -12389,6 +12584,13 @@ class WatchService
                         details.Push(failure.file " / " failure.reason)
                     failureReason := "解压完成但删除源文件失败：" JoinWatchDirs(details, "；")
                 }
+                else if this.SplitVolumesIncompleteReason(result.reason)
+                {
+                    ; 嵌套解压出来的最终产物是缺卷的分卷之一：外层已正常解开，按跳过记录并保留
+                    ; 源文件与分卷，不记为结构损坏，也不进入等待/无效重试。
+                    outcome := "splitIncomplete"
+                    failureReason := result.reason
+                }
                 else if this.IncompleteReason(result.reason)
                 {
                     outcome := "waitIncomplete"
@@ -12446,6 +12648,13 @@ class WatchService
             this.Mark(item, "waiting")
             WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " failureReason)
             this.Record(item, "等待", failureReason, "", modeName)
+        }
+        else if outcome = "splitIncomplete"
+        {
+            ; 保留 failed 标记便于用户补齐分卷后“重试未完成项”，记录结果写“跳过”和明确原因。
+            this.Mark(item, "failed")
+            WatchLog("分卷不齐全，停止解压: " item.path " / " failureReason)
+            this.Record(item, "跳过", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName)
         }
         else if outcome = "failed"
         {
@@ -12611,6 +12820,12 @@ class WatchService
             if InStr(reason, text)
                 return true
         return false
+    }
+
+    ; 嵌套解压结束后最终产物是缺卷的分卷：外层成功，但后续不再强行解压。
+    static SplitVolumesIncompleteReason(reason)
+    {
+        return reason && InStr(reason, "分卷不齐全，停止解压") > 0
     }
 
     static Extract(path, originalPath := "")

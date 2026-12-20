@@ -974,6 +974,440 @@ class EmbeddedArchive
         return this.Crc32(h.buf, 12, 20) = NumGet(h.buf, 8, "UInt")
     }
 
+    ; ---------- 分卷识别（内容层面） ----------
+    ; 识别“这个文件本身是不是多卷压缩包的一卷”，不依赖文件名：
+    ; - ZIP：EOCD（含 ZIP64）里的磁盘号/本盘条目数表明它是分卷，返回卷序号和总卷数；
+    ; - RAR4/RAR5：主头带 VOLUME 标记，并尽量读出末卷标记/END 头判断后面是否还需要分卷；
+    ; - 7z 原始分卷（.7z.001/.002）：由头部的下一头偏移/长度给出整包应有总大小，供上层比对。
+    ; 找不到时 detected=false，保持普通单卷/损坏包的既有判定。
+    static SplitVolumeInfo(path)
+    {
+        result := { detected: false, kind: "", format: "", volumeIndex: -1, totalVolumes: 0
+            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
+        if !path || !FileExist(path) || DirExist(path)
+            return result
+        try size := FileGetSize(path)
+        catch
+            return result
+        if (size < 8)
+            return result
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return result
+            head := this.ReadAt(f, 0, 8)
+            if (head.len < 8)
+                return result
+            if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00])
+                return this.Rar4VolumeInfo(f, size)
+            if this.Matches(head.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00])
+                return this.Rar5VolumeInfo(f, size)
+            return this.ZipSplitInfo(f, size)
+        }
+        catch as err
+        {
+            result.error := err.Message
+            return result
+        }
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    static ZipSplitInfo(f, size)
+    {
+        result := { detected: false, kind: "", format: "ZIP", volumeIndex: -1, totalVolumes: 0
+            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
+        if (size < 22)
+            return result
+        tailLen := Min(size, 65557)
+        tail := this.ReadAt(f, size - tailLen, tailLen)
+        if (tail.len != tailLen)
+            return result
+        found := -1
+        i := tailLen - 22
+        while (i >= 0)
+        {
+            if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+            {
+                commentLen := NumGet(tail.buf, i + 20, "UShort")
+                if (i + 22 + commentLen <= tailLen)
+                {
+                    found := i
+                    break
+                }
+            }
+            i--
+        }
+        if (found < 0)
+            return result
+        disk := NumGet(tail.buf, found + 4, "UShort")
+        cdDisk := NumGet(tail.buf, found + 6, "UShort")
+        entDisk := NumGet(tail.buf, found + 8, "UShort")
+        entTotal := NumGet(tail.buf, found + 10, "UShort")
+        cdSize := NumGet(tail.buf, found + 12, "UInt")
+        cdOff := NumGet(tail.buf, found + 16, "UInt")
+        if (disk = 0xFFFF || cdDisk = 0xFFFF || entDisk = 0xFFFF || entTotal = 0xFFFF
+            || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF)
+        {
+            ; ZIP64：定位器紧挨在普通 EOCD 前面 20 字节。
+            eocdAbs := size - tailLen + found
+            if (eocdAbs >= 20)
+            {
+                loc := this.ReadAt(f, eocdAbs - 20, 20)
+                if (loc.len = 20 && NumGet(loc.buf, 0, "UInt") = 0x07064B50)
+                {
+                    z64Off := NumGet(loc.buf, 8, "Int64")
+                    if (z64Off >= 0 && z64Off + 56 <= size)
+                    {
+                        z := this.ReadAt(f, z64Off, 56)
+                        if (z.len = 56 && NumGet(z.buf, 0, "UInt") = 0x06064B50)
+                        {
+                            disk := NumGet(z.buf, 16, "UInt")
+                            cdDisk := NumGet(z.buf, 20, "UInt")
+                            entDisk := NumGet(z.buf, 24, "Int64")
+                            entTotal := NumGet(z.buf, 32, "Int64")
+                        }
+                    }
+                }
+            }
+        }
+        isSplit := (disk > 0) || (cdDisk > 0) || (entTotal > 0 && entDisk != entTotal)
+        if !isSplit
+            return result
+        result.detected := true
+        result.kind := "zip-split"
+        result.isVolume := true
+        result.volumeIndex := disk > 0 ? disk : (cdDisk > 0 ? cdDisk : 0)
+        maxDisk := Max(disk, cdDisk)
+        result.totalVolumes := maxDisk + 1
+        result.needsMoreVolumes := result.volumeIndex > 0
+        return result
+    }
+
+    static Rar4VolumeInfo(f, size)
+    {
+        result := { detected: false, kind: "rar4", format: "RAR4", volumeIndex: -1, totalVolumes: 0
+            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
+        if (size < 8)
+            return result
+        marker := this.ReadAt(f, 0, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+            return result
+        pos := 7
+        sawMain := false
+        isVolume := false
+        more := false
+        endFound := false
+        loop
+        {
+            if (pos + 7 > size)
+                break
+            head := this.ReadAt(f, pos, 7)
+            if (head.len != 7)
+                break
+            crc16 := NumGet(head.buf, 0, "UShort")
+            type := NumGet(head.buf, 2, "UChar")
+            flags := NumGet(head.buf, 3, "UShort")
+            headSize := NumGet(head.buf, 5, "UShort")
+            if (headSize < 7 || headSize > this.MaxHeader || pos + headSize > size)
+                break
+            block := this.ReadAt(f, pos, headSize)
+            if (block.len != headSize)
+                break
+            if (crc16 != 0 && (this.Crc32(block.buf, 2, headSize - 2) & 0xFFFF) != crc16)
+                break
+            dataSize := 0
+            if (type = 0x73)
+            {
+                sawMain := true
+                if (headSize < 13)
+                    break
+                isVolume := (flags & 0x0001) != 0
+                if !isVolume
+                    break
+            }
+            else if (type = 0x74)
+            {
+                if (headSize < 32)
+                    break
+                packSize := NumGet(block.buf, 7, "UInt")
+                nameLen := NumGet(block.buf, 26, "UShort")
+                if (nameLen < 1 || nameLen > 4096 || 32 + nameLen > headSize || packSize > size)
+                    break
+                ; RAR4 文件头：0x0001 = SPLIT_BEFORE，0x0002 = SPLIT_AFTER。
+                if (flags & 0x0002)
+                    more := true
+                dataSize := packSize
+            }
+            else if (type = 0x7B)
+            {
+                endFound := true
+                ; RAR4 END 头：flags 0x0001 表示后面还有下一卷。
+                if (flags & 0x0001)
+                    more := true
+                break
+            }
+            else if (flags & 0x8000)
+            {
+                if (headSize < 11)
+                    break
+                dataSize := NumGet(block.buf, 7, "UInt")
+            }
+            nextPos := pos + headSize + dataSize
+            if (nextPos <= pos || nextPos > size)
+                break
+            pos := nextPos
+        }
+        if (sawMain && isVolume)
+        {
+            result.detected := true
+            result.isVolume := true
+            result.volumeIndex := 0
+            result.needsMoreVolumes := more || !endFound
+        }
+        return result
+    }
+
+    static Rar5VolumeInfo(f, size)
+    {
+        result := { detected: false, kind: "rar5", format: "RAR5", volumeIndex: -1, totalVolumes: 0
+            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
+        if (size < 8)
+            return result
+        marker := this.ReadAt(f, 0, 8)
+        if (marker.len != 8 || !this.Matches(marker.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]))
+            return result
+        pos := 8
+        sawMain := false
+        isVolume := false
+        more := false
+        endFound := false
+        steps := 0
+        loop
+        {
+            steps++
+            if (steps > 2000)
+                break
+            if (pos + 6 > size)
+                break
+            prefix := this.ReadAt(f, pos, Min(16, size - pos))
+            if (prefix.len < 6)
+                break
+            crc := NumGet(prefix.buf, 0, "UInt")
+            headSize := this.ReadVint(prefix.buf, 4, prefix.len)
+            if !headSize
+                break
+            headerStart := pos + 4
+            headerEnd := headerStart + headSize.len + headSize.value
+            if (headSize.value < 3 || headSize.value > this.MaxHeader || headerEnd > size)
+                break
+            body := this.ReadAt(f, headerStart, headerEnd - headerStart)
+            if (body.len != headerEnd - headerStart || this.Crc32(body.buf, 0, body.len) != crc)
+                break
+            cur := headSize.len
+            typeValue := this.ReadVint(body.buf, cur, body.len)
+            if !typeValue
+                break
+            type := typeValue.value
+            cur += typeValue.len
+            flagsValue := this.ReadVint(body.buf, cur, body.len)
+            if !flagsValue
+                break
+            flags := flagsValue.value
+            cur += flagsValue.len
+            dataSize := 0
+            if (flags & 0x0001)
+            {
+                extra := this.ReadVint(body.buf, cur, body.len)
+                if !extra
+                    break
+                cur += extra.len
+            }
+            if (flags & 0x0002)
+            {
+                data := this.ReadVint(body.buf, cur, body.len)
+                if !data
+                    break
+                dataSize := data.value
+                cur += data.len
+            }
+            if (type = 4 && !sawMain)
+            {
+                ; 头加密（-hp）：只能确认是 RAR5 头加密分卷候选，读不到卷标记。
+                result.headerEncrypted := true
+                return result
+            }
+            if (type = 1)
+            {
+                sawMain := true
+                archiveFlags := this.ReadVint(body.buf, cur, body.len)
+                if !archiveFlags
+                    break
+                cur += archiveFlags.len
+                isVolume := (archiveFlags.value & 0x0001) != 0
+                volumeIndex := 0
+                if (archiveFlags.value & 0x0002)
+                {
+                    volNum := this.ReadVint(body.buf, cur, body.len)
+                    if volNum
+                    {
+                        volumeIndex := volNum.value
+                        cur += volNum.len
+                    }
+                    else
+                        volumeIndex := -1
+                }
+                result.isVolume := isVolume
+                result.volumeIndex := volumeIndex
+                if !isVolume
+                    return result
+                result.detected := true
+                result.kind := "rar5"
+                result.format := "RAR5"
+            }
+            else if (type = 2)
+            {
+                ; RAR5 公共头 flags：0x0008 = SPLIT_BEFORE，0x0010 = SPLIT_AFTER。
+                if (flags & 0x0010)
+                    more := true
+            }
+            else if (type = 5)
+            {
+                endFound := true
+                if sawMain
+                {
+                    endFlags := this.ReadVint(body.buf, cur, body.len)
+                    ; END 头 end flags 0x0001 表示后面还有下一卷。
+                    if (endFlags && (endFlags.value & 0x0001))
+                        more := true
+                }
+                break
+            }
+            else if (type != 3 && type != 4)
+                break
+            nextPos := headerEnd + dataSize
+            if (nextPos <= pos || nextPos > size)
+                break
+            pos := nextPos
+        }
+        if (sawMain && isVolume)
+        {
+            result.detected := true
+            result.needsMoreVolumes := more || !endFound
+        }
+        return result
+    }
+
+    ; 7z 起始头记录的整包应有字节数（32 + NextHeaderOffset + NextHeaderSize）；
+    ; 不是 7z 或头部无效时返回 0。用于判断 .7z.001 后是否缺后续分卷。
+    static SevenZipTotalSize(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return 0
+        f := 0
+        try
+        {
+            size := FileGetSize(path)
+            if (size < 32)
+                return 0
+            f := FileOpen(path, "r")
+            if !f
+                return 0
+            h := this.ReadAt(f, 0, 32)
+            if (h.len != 32 || !this.Matches(h.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]))
+                return 0
+            if (NumGet(h.buf, 6, "UChar") != 0 || NumGet(h.buf, 7, "UChar") > 4)
+                return 0
+            if (this.Crc32(h.buf, 12, 20) != NumGet(h.buf, 8, "UInt"))
+                return 0
+            nextOff := NumGet(h.buf, 12, "Int64")
+            nextSize := NumGet(h.buf, 20, "Int64")
+            if (nextOff < 0 || nextSize < 1)
+                return 0
+            total := 32 + nextOff + nextSize
+            if (total < 32)
+                return 0
+            return total
+        }
+        catch
+            return 0
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    static IsZipStart(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return false
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            h := this.ReadAt(f, 0, 4)
+            if (h.len != 4)
+                return false
+            magic := NumGet(h.buf, 0, "UInt")
+            return magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    ; 文件尾部是否存在 ZIP EOCD 记录（原始分卷 .zip.001/.002 的最后一卷应带 EOCD）。
+    static HasZipEndRecord(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return false
+        f := 0
+        try
+        {
+            size := FileGetSize(path)
+            if (size < 22)
+                return false
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            tailLen := Min(size, 65557)
+            tail := this.ReadAt(f, size - tailLen, tailLen)
+            if (tail.len != tailLen)
+                return false
+            i := tailLen - 22
+            while (i >= 0)
+            {
+                if (NumGet(tail.buf, i, "UInt") = 0x06054B50)
+                {
+                    commentLen := NumGet(tail.buf, i + 20, "UShort")
+                    if (i + 22 + commentLen <= tailLen)
+                        return true
+                }
+                i--
+            }
+            return false
+        }
+        catch
+            return false
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
     ; ---------- 基础工具 ----------
 
     static ReadAt(f, pos, count)

@@ -1561,6 +1561,19 @@ $item280Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item280-watch-shell-notify.ps1' 'U41_item280_watch_shell_notify' 'U41_' $item280Cases 'headless-item280'
 
+$item281Cases = [ordered]@{
+    'encrypted_embedded_nested_split_zip_incomplete_stops' = 'U42_nested_split_zip_embedded_incomplete'
+    'encrypted_nested_split_zip_incomplete_stops' = 'U42_nested_encrypted_split_zip_incomplete'
+    'nested_split7z_first_volume_only_stops' = 'U42_nested_split7z_first_only'
+    'nested_split7z_complete_volumes_continues' = 'U42_nested_split7z_complete'
+    'nested_split_zip_complete_volumes_continues' = 'U42_nested_split_zip_complete'
+    'nested_split_zip_z01_only_stops' = 'U42_nested_split_zip_z01_only'
+    'nested_rar5_volume_incomplete_stops' = 'U42_nested_rar5_volume_incomplete'
+    'nested_normal_zip_still_extracts' = 'U42_nested_normal_zip'
+    'watch_encrypted_nested_incomplete_volume_records_skip' = 'U42_watch_nested_volume_skip'
+}
+Invoke-HeadlessScript 'test-item281-nested-volume.ps1' 'U42_item281_nested_volume' 'U42_' $item281Cases 'headless-item281'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

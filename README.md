@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.14-candidate56（build 103）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.14-candidate57（build 104）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -131,7 +131,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
 - **继续解压单个内层压缩包**（`nesting`）：解出的单个文件如果是压缩包，继续解压；
 - **继续解压结果文件夹顶层的压缩包**（`nestingMuilt`）：解出结果是文件夹时，检查该文件夹顶层的压缩包，子文件夹里的压缩包保留。
 
-嵌套续解支持按内容识别：解出的文件即使被改了扩展名，或本身是内嵌 ZIP（偏移 0），只要内容识别为压缩包就会继续按嵌套规则解到底并删除中间层压缩包，最多 **8 层**。超过上限时保留剩余中间包，并如实记录「嵌套层数超过上限（8 层），未继续解压」，不会标成成功。
+嵌套续解支持按内容识别：解出的文件即使被改了扩展名，或本身是内嵌 ZIP（偏移 0），只要内容识别为压缩包就会继续按嵌套规则解到底并删除中间层压缩包，最多 **8 层**。超过上限时保留剩余中间包，并如实记录「嵌套层数超过上限（8 层），未继续解压」，不会标成成功。解出的文件如果识别为分卷压缩包的其中一卷：整组分卷齐全时继续按分卷规则从第一卷解压；分卷不齐全（例如只拿到 `.zip` 末卷、`.7z.001` 第一卷或 `.part1.rar` 而缺其余卷）时立即停止，不再做内嵌扫描、列目录、试密码或递归解压，保留源文件与已解出的分卷，并在结果/日志里写明「分卷不齐全，停止解压」原因，不误报为结构损坏。
 
 ### 内嵌与伪装后缀压缩包
 
@@ -203,7 +203,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
 - **自动解压新下载的压缩包**（`watchAuto`，默认关闭）：关闭时只弹「发现可解压的文件」提示，由你选择「立即解压」或「稍后」；开启后复用右键「智能解压」同一套完整流水线（自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷、同名文件夹、复制/整理规则），并记录最终结果和原因。
 - **静默后台解压**（`watchSilent`，默认开启）：「静默后台解压（不弹窗、不显示流程）」。开启时不显示 7-Zip 进度窗、试密码窗、密码库解锁/手动密码输入和结果弹窗；加密包自动尝试密码库/密码表/字典，全部失败时如实记录失败原因，不弹手动提示。关闭后按右键「智能解压」正常流程展示进度、密码提示和结果界面，并遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。
 - **加密包**：静默模式命中后自动解压，全部失败记录真实原因；展示流程模式在候选全部未命中时像右键一样弹出 7-Zip 手动密码输入，取消或失败也如实记录原因。
-- **嵌套与分卷**：与右键一致；解出的文件即使改扩展名或本身是内嵌 ZIP（偏移 0）也按内容识别继续解到底并删除中间层，最多 8 层；超限时保留中间包并记录原因，不标成功。分卷未到齐记为「等待」，后续扫描重试。
+- **嵌套与分卷**：与右键一致；解出的文件即使改扩展名或本身是内嵌 ZIP（偏移 0）也按内容识别继续解到底并删除中间层，最多 8 层；超限时保留中间包并记录原因，不标成功。分卷未到齐记为「等待」，后续扫描重试；嵌套解出缺卷分卷时立即停止并记录为「跳过」与「分卷不齐全，停止解压」原因，保留源文件/分卷且不反复无效重试。
 - **删除源文件（`delSource`）**：按每个源文件自己的完整路径逐个删除并写日志；删除失败会记录原因，把监视状态和记录标为失败（不再显示已解压），同时保留产物标记避免重复解压。`delSource=0` 时保留源文件。
 - **复制结果（`copyTo`）**：下载监视自动解压同样遵循「复制结果」页的自动复制、仅保留副本、取消清理等设置，并记录产物路径。
 
@@ -569,10 +569,10 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tools\selftest-ui
   -Package .\Releases\SmartZip_4.14 -Workspace .\build\ui-test -OnlyCase 'U30*'
 ```
 
-- `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U41 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
+- `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U42 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
 - `tools\selftest-ui.ps1`：WPF 界面自动化回归，必须传 `-Package` 和 `-Workspace`（临时隔离工作区），可用 `-OnlyCase` 定向、`-ScreenshotDir` 保存截图；需要交互式桌面会话（Windows PowerShell STA）。
 - 定向专项脚本（均使用合成夹具/合成密码/合成密码库，不读取真实用户数据）：
-  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）。
+  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）、`test-item281-nested-volume.ps1`（嵌套解出分卷齐全继续/缺卷立即停止）。
   - 其他：`test-embedded.ps1`（内嵌扫描/切片/端到端）、`test-empty-archive.ps1`、`test-preview-auto.ps1`（预览自动密码/选中样式）、`test-rar-fallback.ps1`、`test-theme-icons.ps1`、`test-vault-priority.ps1`、`test-watch-path-trim.ps1`、`test-item233-fixes.ps1`、`test-item234-fixes.ps1`、`test-probecache.ahk`。
 - **定向 vs 全量**：日常改动只做覆盖改动路径和边界的定向验证；只有用户明确要求「发布前做全量回归」或正式发版时才跑全量 `selftest.ps1` 与 `selftest-ui.ps1`；例行部署不触发全量。已经跑过且包未变化的结果可以复用。
 - **Win11 测试机约定**：全量回归和界面用例在交互式 Win11 测试机（例如发布说明中的 `SmartZipTest11` / `tester` 会话）使用隔离工作区和合成配置运行；GitHub 托管 runner 通过 `SMARTZIP_SELFTEST_SKIP_UI=1` 跳过原生保存对话框相关的界面用例，发版前仍应在本地/测试机跑完整 `selftest-ui.ps1`。无头专项脚本一般 `-Package <包目录> -OutDir <隔离目录>` 运行，UI 脚本需要可交互桌面。
