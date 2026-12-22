@@ -71,6 +71,9 @@ $settingsArgs = @(
     "/resource:$(Join-Path $repo 'ui\SettingsStyles.xaml'),SettingsStyles.xaml",
     "/resource:$(Join-Path $repo 'ui\SettingsControls.xaml'),SettingsControls.xaml",
     "/resource:$(Join-Path $repo 'packaging\更新说明.txt'),ReleaseNotes.txt",
+    "/resource:$(Join-Path $repo 'packaging\ReleaseNotes.en.txt'),ReleaseNotes.en.txt",
+    "/resource:$(Join-Path $repo 'ui\LocalizationStrings.tsv'),LocalizationStrings.tsv",
+    "/resource:$(Join-Path $repo 'ui\LocalizationExtra.tsv'),LocalizationExtra.tsv",
     "/r:$(Join-Path $framework 'WPF\WindowsBase.dll')",
     "/r:$(Join-Path $framework 'WPF\PresentationCore.dll')",
     "/r:$(Join-Path $framework 'WPF\PresentationFramework.dll')",
@@ -84,6 +87,7 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\SettingsTheme.cs'), (Join-Path $repo 'ui\SettingsAppearance.cs'), (Join-Path $repo 'ui\SettingsBackdrop.cs'),
     (Join-Path $repo 'ui\SettingsControlFrame.cs'), (Join-Path $repo 'ui\TaskTimelineView.cs'),
     (Join-Path $repo 'ui\SettingsKeyboardFocus.cs'),
+    (Join-Path $repo 'ui\Localization.cs'), (Join-Path $repo 'ui\SettingsLocalization.cs'),
     (Join-Path $repo 'ui\ToolWindows.cs')
 )
 & (Join-Path $framework 'csc.exe') @settingsArgs

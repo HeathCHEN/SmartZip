@@ -206,7 +206,7 @@ namespace SmartZip.Settings
         {
             var chooser = Button("选择文件", () =>
             {
-                var dialog = new OpenFileDialog { Title = "选择要解压的文件", Multiselect = true };
+                var dialog = new OpenFileDialog { Title = Localization.T("选择要解压的文件"), Multiselect = true };
                 if (dialog.ShowDialog(this) == true)
                     SendAfterSaving(new[] { "drop" }.Concat(dialog.FileNames).ToArray());
             });
@@ -281,7 +281,7 @@ namespace SmartZip.Settings
                 if ((args.PreviousSize.Width >= 625) != (args.NewSize.Width >= 625))
                     arrange(args.NewSize.Width >= 625);
             };
-            return ScrollablePage("主页", BuildHomeVersion(), hero, display, cards);
+            return ScrollablePage("主页", BuildHomeVersion(), hero, display, cards, BuildLanguageSwitch());
         }
 
         private FrameworkElement BuildHomeVersion()
@@ -410,6 +410,29 @@ namespace SmartZip.Settings
                 IndexSettings(child, page, targets);
         }
 
+        private string LocalizedSearchLabel(SearchEntry entry)
+        {
+            if (entry.Target != null)
+            {
+                string name = AutomationProperties.GetName(entry.Target);
+                if (!string.IsNullOrEmpty(name))
+                    return name;
+            }
+            return Localization.T(entry.Label);
+        }
+
+        private string LocalizedSearchHint(SearchEntry entry)
+        {
+            if (entry.Target != null)
+            {
+                string help = AutomationProperties.GetHelpText(entry.Target) ?? "";
+                string tip = entry.Target.ToolTip as string ?? "";
+                if (help.Length > 0 || tip.Length > 0)
+                    return help + " " + tip;
+            }
+            return Localization.T(entry.Hint);
+        }
+
         private void RefreshSearch()
         {
             string query = settingsSearch.Text.Trim();
@@ -421,28 +444,29 @@ namespace SmartZip.Settings
             }
             var terms = query.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
             var matches = searchIndex
-                .Where(entry => terms.All(term => (entry.Label + " " + pages[entry.Page].Title + " " + entry.Hint)
+                .Where(entry => terms.All(term => (LocalizedSearchLabel(entry) + " " + Localization.T(pages[entry.Page].Title) + " " + LocalizedSearchHint(entry))
                     .IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0))
-                .OrderByDescending(entry => entry.Label.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(entry => LocalizedSearchLabel(entry).StartsWith(query, StringComparison.OrdinalIgnoreCase))
                 .Take(8);
             foreach (var match in matches)
             {
                 var text = new DockPanel();
+                string label = LocalizedSearchLabel(match);
                 if (match.Target != null)
                 {
-                    var pageTag = Hint(pages[match.Page].Title);
+                    var pageTag = Hint(Localization.T(pages[match.Page].Title));
                     pageTag.Margin = new Thickness(8, 0, 0, 0);
                     DockPanel.SetDock(pageTag, Dock.Right);
                     text.Children.Add(pageTag);
                 }
-                text.Children.Add(Text(match.Label));
+                text.Children.Add(Text(label));
                 var result = new ListBoxItem { Content = text, Tag = match };
-                AutomationProperties.SetName(result, match.Label);
+                AutomationProperties.SetName(result, label);
                 searchResults.Items.Add(result);
             }
             if (searchResults.Items.Count == 0)
             {
-                var notice = Hint("没有找到匹配的设置");
+                var notice = Hint(Localization.T("没有找到匹配的设置"));
                 notice.Margin = new Thickness(12, 8, 12, 8);
                 searchResults.Items.Add(new ListBoxItem { Content = notice, IsEnabled = false });
             }

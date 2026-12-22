@@ -1,0 +1,160 @@
+要添加的文件夹	Folder to add
+语言	Language
+语言切换	Language switch
+界面语言	Interface language
+切换设置界面语言	Switch settings interface language
+语言：简体中文	Language: 简体中文
+语言：English	Language: English
+应用右键菜单设置	Apply context menu settings
+应用发送到菜单设置	Apply Send To menu settings
+已注册发送到菜单	Registered Send To menu
+已删除发送到菜单	Removed Send To menu
+压缩	Compress
+复制	Copy
+日志	Log
+部分成功	Partial success
+已跳过	Skipped
+已中断	Interrupted
+排队中	Queued
+排队等待	Waiting in queue
+已提示	Prompted
+静默后台	Silent background
+展示解压流程	Show extraction flow
+静默后台解压（不弹进度/结果窗口）	Silent background extraction (no progress/result windows)
+按正常流程展示解压流程	Show extraction flow normally
+SmartZip 下载监视	SmartZip Download Watch
+SmartZip 下载监视（已暂停）	SmartZip Download Watch (paused)
+打开 SmartZip 设置	Open SmartZip Settings
+暂停监视	Pause watching
+立即扫描	Scan now
+退出下载监视	Exit Download Watch
+下载监视已启动	Download watch started
+已暂停扫描	Scanning paused
+已继续扫描	Scanning resumed
+正在扫描监视文件夹…	Scanning watched folders…
+未知原因	unknown reason
+原因未知	reason unknown
+未启用。开启并保存后，登录 Windows 时会自动在后台监视。	Disabled. Enable and save to watch in the background on Windows sign-in.
+已启用，但监视进程未运行。保存设置或重新登录后会启动。	Enabled, but the watcher is not running. It will start after saving settings or signing in again.
+已启用，但监视文件夹不存在	Enabled, but watch folder does not exist
+实时监视：	Real-time watch: 
+降级轮询（网络路径或事件通知不可用）：	Fallback polling (network path or file notifications unavailable): 
+实时监视 + 降级轮询	Real-time watch + fallback polling
+自动解压：	Auto-extract: 
+发现后提示；确认后：	Prompt when found; after confirmation: 
+运行中：	Running: 
+；忽略不存在的文件夹：	; ignoring missing folders: 
+（降级：	 (fallback: 
+目录变更立即触发，每 	directory changes trigger immediately, full fallback scan every 
+ 秒兜底扫描；	  seconds; 
+每 	every 
+ 秒检查；	  seconds; 
+静态后台	Silent background
+静默后台解压（不弹进度/结果窗口）	Silent background extraction (no progress/result windows)
+按正常流程展示解压流程	Show extraction flow normally
+SmartZip - 解锁密码库	SmartZip - Unlock password library
+SmartZip - 输入压缩包密码	SmartZip - Enter archive password
+SmartZip - 输入密码	SmartZip - Enter password
+此压缩包已加密，请输入密码以解压所选文件。	This archive is encrypted. Enter its password to extract the selected files.
+SmartZip - 解压前预览	SmartZip - Preview before extraction
+SmartZip - 正在检查压缩包	SmartZip - Checking archive
+SmartZip - 检查压缩包	SmartZip - Check archive
+SmartZip - 解压结果通知	SmartZip - Extraction result
+SmartZip - 智能解压	SmartZip - Smart Extract
+SmartZip - 取消任务	SmartZip - Cancel task
+SmartZip - 回滚更新	SmartZip - Roll back update
+SmartZip - 导入配置	SmartZip - Import settings
+SmartZip - 密码库	SmartZip - Password library
+SmartZip - 正在更新	SmartZip - Updating
+SmartZip - 任务失败	SmartZip - Task failed
+SmartZip - 更新未完成	SmartZip - Update incomplete
+SmartZip - 分卷检查	SmartZip - Volume check
+SmartZip - 乱码文件名	SmartZip - Garbled filenames
+SmartZip - 复制确认	SmartZip - Copy confirmation
+读取配置	Read settings
+格式识别与内嵌扫描	Format detection and embedded scan
+解压	Extract
+输出整理	Organize output
+预检	Precheck
+检查	Check
+嵌套解压	Nested extraction
+列目录与加密检测	List and encryption check
+自动尝试密码	Auto-try passwords
+等待输入密码	Waiting for password
+启动 7-Zip	Start 7-Zip
+启动与交接	Start and handoff
+继续解压	Continue extraction
+复制到目标	Copy to destination
+改名	Rename
+备用工具回退	Fallback tool
+读取目录与校验	Read contents and verify
+排队等待（不计入解压步骤）	Waiting in queue (not counted as extraction step)
+知道了	Got it
+已选择稍后	Chose later
+请在「解压设置」中填写 7-Zip 安装文件夹，关闭设置窗口后重新打开 SmartZip。	Set the 7-Zip installation folder on General settings, then close and reopen SmartZip.
+请在解压完成后回滚。	Roll back after extraction finishes.
+没有可回滚的更新备份。	No update backup available to roll back.
+未找到 Update.ps1，无法回滚。	Update.ps1 not found; cannot roll back.
+请选择 .ini 配置文件。	Choose an .ini configuration file.
+请选择程序当前使用的 SmartZip.ini 以外的文件。	Choose a file other than the SmartZip.ini currently used by SmartZip.
+请等当前任务结束后再导入配置。	Wait for the current task to finish before importing settings.
+这个文件缺少 SmartZip 的配置项。请选择 SmartZip.ini 或导出的配置备份。	This file has no SmartZip settings. Choose SmartZip.ini or an exported settings backup.
+配置已导出	Settings exported
+请选择有效的解锁方式。	Choose a valid unlock mode.
+请等当前任务结束后再更改密码库保护。	Wait for the current task to finish before changing password library protection.
+使用指定位置时，密码库以明文保存，不能开启密码库保护。	A custom location stores passwords in plain text and cannot be protected.
+请先解锁密码库。	Unlock the password library first.
+请设置至少 8 个字符的解锁密码。	Use at least 8 characters for the unlock password.
+这个分类已被移除，请重新选择。	This category was removed; select another.
+这个分类已被移除，列表已刷新。	This category was removed; list refreshed.
+这个分类还有密码。请先移走或删除其中的密码。	This category still has passwords. Move or delete them first.
+未知分类操作。	Unknown category operation.
+请输入 1 到 40 个字符的分类名称。	Enter a category name of 1 to 40 characters.
+这个分类名称已被使用。	This category name is already in use.
+请选择 .txt、.dic 或 .lst 字典文件保存密码。	Choose a .txt, .dic, or .lst dictionary file to save passwords.
+密码库为空，没有可导出的密码。	Password library is empty; nothing to export.
+请通过主页的「导入配置」恢复加密的密码库。	Restore the encrypted password library via Import settings on Home.
+文件里没有可导入的密码。	No passwords found in the file.
+请输入 1 到 256 个有效字符的密码。	Enter a valid password of 1 to 256 characters.
+密码库里已经有这条密码。	This password is already in the library.
+请先选择要监视的文件夹。	Choose folders to watch first.
+已重置未完成记录，下次扫描会重新检查失败、跳过或提示过的文件。	Reset unfinished records; the next scan will recheck failed, skipped, or prompted files.
+没有需要清理的失效处理标记。	No stale markers to clean.
+找不到右键菜单程序。	Context menu helper program not found.
+已切换为经典右键菜单，资源管理器已重启。	Switched to classic context menu; Explorer restarted.
+已恢复 Windows 11 默认右键菜单，资源管理器已重启。	Restored the default Windows 11 context menu; Explorer restarted.
+处理中…	Processing…
+处理完成	Completed
+处理失败	Failed
+已重新启动任务	Task restarted
+已复制产物路径	Output path copied
+已复制源路径	Source path copied
+已删除 SmartZip 静态右键子菜单。	Deleted the static SmartZip context submenu.
+已解锁，Windows 未能保留本次解锁。	Unlocked, but Windows could not remember this unlock.
+解锁方式已保存，Windows 未能保留本次解锁。	Unlock mode saved, but Windows could not remember this unlock.
+已更新 SmartZip 右键设置。Windows 11 一级菜单包已安装：文件项由它提供，静态文件子菜单已隐藏；目录项保留静态 SmartZip 子菜单，「显示更多选项」里也只有一份。	SmartZip context menu updated. The Windows 11 top-level menu package is installed: file entries come from it and the static file submenu is hidden; folder entries keep the static SmartZip submenu with a single entry in Show more options.
+已更新 SmartZip 右键子菜单。Windows 10 直接显示在一级菜单；Windows 11 默认在「显示更多选项」里，可在上方启用经典菜单。	SmartZip context submenu updated. Windows 10 shows it directly in the top-level menu; Windows 11 puts it under Show more options by default; enable the classic menu above if preferred.
+文件级联未改写：同名 SmartZip 菜单键不属于本程序，已原样保留。	File cascade not rewritten: the SmartZip menu key with the same name is not owned by this app and was kept unchanged.
+上次更新到 	Last update to 
+ 没有完成，SmartZip 已继续使用当前版本。	 did not complete; SmartZip continued with the current version.
+可在「关于」页重新检查更新，或用「回滚到上一版本」恢复更新前的程序文件。	Recheck for updates on About, or use Roll back to previous version to restore the files from before the update.
+详细记录见程序目录的 update.log。	See update.log in the program folder for details.
+将把程序文件恢复到更新前的备份：	Restore program files from the pre-update backup:
+SmartZip 会退出，回滚完成后自动重新打开。继续吗？	SmartZip will exit and reopen automatically after rollback. Continue?
+导入的配置包含程序路径，继续后 SmartZip 可能执行这些位置的文件：	The imported settings contain program paths; after continuing SmartZip may run files from these locations:
+选择“否”将保留当前程序路径，只导入其余设置。	Choose No to keep current program paths and import the remaining settings.
+导入的配置还会改变以下会移动/删除文件或自动处理的设置：	The imported settings also change options that move/delete files or process downloads automatically:
+选择“否”将保留当前值，只导入其余设置。	Choose No to keep current values and import the remaining settings.
+SmartZip - 发现可解压的文件	SmartZip - Ready to extract
+监视文件夹里有下载完成、可以解压的内容：	New archives are ready to extract in watched folders:
+立即解压	Extract now
+稍后	Later
+……另有 	… and 
+实际解压	Extract files
+加密压缩包已自动匹配密码	Encrypted archive matched password automatically
+
+选择设置界面语言；切换后立即生效并保存到 SmartZip.ini，不丢失当前页面、设置和外观。	Choose the Settings language. The change applies immediately and is saved to SmartZip.ini without losing the current page, settings, or appearance.
+
+===== SmartZip 命令行参考（英文摘要）=====	===== SmartZip CLI reference (English summary) =====
+detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/期望卷数、内嵌/隐藏压缩包偏移，可选 --verify/--encoding/--precheck/--deep；JSON 输出到 stdout 或 --result=<绝对 .json 路径>；退出码 0/1/2/3。	detect: per-input real format, split volume completeness/missing volumes/expected count, embedded/hidden archive offset, optional --verify/--encoding/--precheck/--deep; stdout JSON or --result=<absolute .json path>; exit codes 0/1/2/3.
+完整参考见程序目录的 SmartZip-Agent.md（简体中文）。	See SmartZip-Agent.md in the program folder for the complete reference (Simplified Chinese).

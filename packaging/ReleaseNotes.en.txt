@@ -1,0 +1,43 @@
+SmartZip release notes
+Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
+
+==================================================
+SmartZip 4.14-candidate64 (build 111)
+==================================================
+[New]
+- Settings interface language: choose Simplified Chinese or English from the language switch at the bottom-right of Home. The choice is saved to SmartZip.ini as [set] language=zh-CN|en (default zh-CN) and takes effect immediately without restarting, keeping the current page, settings, and light/dark appearance.
+- Complete English and Simplified Chinese localization for all Settings pages, navigation, cards, toggles, descriptions, tooltips, status messages, search, dialogs, task list, download watch, command line reference, preview/password/code-page tool windows, tray menu, download-watch notifications, and default context-menu labels.
+- The Command line reference page translates titles, groups, hints, example labels, and copy feedback while keeping command examples executable; the copy guide uses English text in English mode.
+[Changes]
+- New Settings pages and controls are translated at runtime through ui/LocalizationStrings.tsv + ui/LocalizationExtra.tsv resources, preserving existing Chinese text as the default.
+- Existing ini files without a language key migrate to zh-CN and keep all other settings unchanged.
+
+==================================================
+SmartZip 4.14-candidate63 (build 110)
+==================================================
+[New]
+- Unified archive detection module (ArchiveDetect.ahk) and headless detect command: real format, extension mismatch, split-volume completeness/missing/expected volumes, embedded/hidden archives, optional --verify/--encoding/--precheck/--deep, JSON output with --result, exit codes 0/1/2/3, no dialogs/logs/password persistence.
+
+==================================================
+SmartZip 4.14-candidate62 (build 109)
+==================================================
+[Changes]
+- Settings Command line reference page updated with read-only/headless info/plan/list/t checks/--password examples, xhere/xto, safety notes and copy guide updates.
+
+==================================================
+SmartZip 4.14-candidate61 (build 108)
+==================================================
+[New]
+- Rewritten SmartZip-Agent.md AI CLI reference; exposed headless info/plan/list commands, --password for x/t/list, t result checks, and fixed missing-input error exit code 2.
+
+==================================================
+SmartZip 4.14-candidate60 (build 107)
+==================================================
+[Fixes]
+- Task list table header top corners rounded to match watch records header; shared DataGridHeaderRounding helper.
+
+==================================================
+SmartZip 4.13 and earlier
+==================================================
+[Other]
+- Earlier release history is available in the Chinese release notes and on GitHub Releases.

@@ -14,10 +14,11 @@ namespace SmartZip.Settings
         private static readonly Regex ReleaseHeading = new Regex(
             @"(?m)^={3,}[ \t]*\nSmartZip[ \t]+(?<version>\d[^\n]*)\n={3,}[ \t]*(?:\n|$)");
         private static readonly Regex VersionKey = new Regex(@"^\d+(?:\.\d+)?");
-        private static readonly Regex CategoryHeading = new Regex(@"^【(?<category>新增|修复|调整|其他)】$");
+        private static readonly Regex CategoryHeading = new Regex(@"^(?:【(?<category>新增|修复|调整|其他)】|\[(?<categoryEn>New|Fixes|Changes|Other)\])$");
         private static readonly string[] NoteCategories = { "新增", "修复", "调整", "其他" };
         private static readonly Dictionary<string, string> NoteTags = new Dictionary<string, string> {
-            { "新增", "新增" }, { "修复", "修复" }, { "优化", "调整" }, { "调整", "调整" }, { "其他", "其他" }
+            { "新增", "新增" }, { "修复", "修复" }, { "优化", "调整" }, { "调整", "调整" }, { "其他", "其他" },
+            { "New", "新增" }, { "Fixes", "修复" }, { "Changes", "调整" }, { "Other", "其他" }
         };
         private static readonly string[] FixLeads = { "修复", "修正", "解决", "纠正", "修好", "避免", "防止" };
         private static readonly string[] FeatureLeads = {
@@ -46,7 +47,9 @@ namespace SmartZip.Settings
         {
             releaseNotes.Children.Clear();
             string source;
-            using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("ReleaseNotes.txt"))
+            string resourceName = Localization.IsEnglish ? "ReleaseNotes.en.txt" : "ReleaseNotes.txt";
+            using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream(resourceName)
+                ?? typeof(SettingsWindow).Assembly.GetManifestResourceStream("ReleaseNotes.txt"))
             {
                 if (stream == null)
                 {
@@ -171,7 +174,9 @@ namespace SmartZip.Settings
                 Match heading = CategoryHeading.Match(trimmed);
                 if (heading.Success)
                 {
-                    category = heading.Groups["category"].Value;
+                    category = heading.Groups["category"].Success
+                        ? heading.Groups["category"].Value
+                        : CanonicalCategory(heading.Groups["categoryEn"].Value);
                     continue;
                 }
                 bool bullet = trimmed.StartsWith("- ", StringComparison.Ordinal);
@@ -200,6 +205,18 @@ namespace SmartZip.Settings
             return notes;
         }
 
+        private static string CanonicalCategory(string value)
+        {
+            switch (value)
+            {
+                case "New": return "新增";
+                case "Fixes": return "修复";
+                case "Changes": return "调整";
+                case "Other": return "其他";
+            }
+            return value;
+        }
+
         private static bool TagCategory(string text, out string body, out string category)
         {
             body = text;
@@ -209,7 +226,8 @@ namespace SmartZip.Settings
                 string prefix = tag.Key + "：";
                 if (!text.StartsWith(prefix, StringComparison.Ordinal) && !text.StartsWith(tag.Key + ":", StringComparison.Ordinal))
                     continue;
-                body = text.Substring(prefix.Length).TrimStart();
+                string matchedPrefix = text.StartsWith(prefix, StringComparison.Ordinal) ? prefix : tag.Key + ":";
+                body = text.Substring(matchedPrefix.Length).TrimStart();
                 category = tag.Value;
                 return true;
             }

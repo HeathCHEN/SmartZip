@@ -32,6 +32,7 @@ namespace SmartZip.Settings
         private readonly HashSet<string> pathFields = new HashSet<string>();
         private readonly Dictionary<string, RuleField> rules = new Dictionary<string, RuleField>();
         private readonly Dictionary<string, CheckBox[]> menus = new Dictionary<string, CheckBox[]>();
+        private static readonly string[] MenuFieldKeys = { "openZipName", "unZipName", "addZipName", "unZipCPName", "panelName", "previewName", "checkZipName", "unZipToName", "unZipHereName" };
         private CheckBox classicMenuCheck;
         private Button classicMenuButton;
         private static readonly Tuple<string, string>[] MenuActions = {
@@ -94,6 +95,9 @@ namespace SmartZip.Settings
         private bool updatingLogs;
         private string[] searchTerms = new string[0];
         private string parentFolder = "";
+        private string installedVersion = "";
+        private string taskDetailOriginal = "";
+        private bool isUpdatingMenuFields;
 
         internal string ExitCommand { get; private set; }
 
@@ -173,9 +177,11 @@ namespace SmartZip.Settings
             BuildPages();
             pages.Insert(0, new SettingsPage("主页", "", "\uE80F", BuildHome()));
             InitializeAppearance();
+            InitializeLanguageField();
             AddNavigation(shell);
             AddTitleBar(shell);
             ConfigureAutoSave();
+            InitializeLocalization();
 
             windowOutline.Style = (Style)Application.Current.FindResource("WindowOutline");
             Grid.SetRowSpan(windowOutline, shell.RowDefinitions.Count);
@@ -249,6 +255,9 @@ namespace SmartZip.Settings
         private void BuildPages()
         {
             AddPage("常规", "解压设置", "\uE713",
+                Section("界面语言",
+                    Hint("选择设置界面语言；切换后立即生效并保存到 SmartZip.ini，不丢失当前页面、设置和外观。"),
+                    new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
                 Section("解压行为",
                     Check("extractToSameNameFolder", "为每个压缩包创建同名文件夹",
                         "例如，将「资料.zip」的所有解压结果放进新建的「资料」文件夹，包括继续解压内层压缩包得到的文件。已存在同名文件夹时，使用「资料_1」这样的新名称。"),
@@ -518,11 +527,12 @@ namespace SmartZip.Settings
 
         private void CopyAgentCommands()
         {
+            bool english = Localization.IsEnglish;
             var lines = new List<string> {
-                "在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。",
-                "命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。",
-                "解压/检查/列目录/检测可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON；detect 不写任务日志/不保存密码）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。",
-                "exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。",
+                Localization.T("在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。"),
+                Localization.T("命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。"),
+                Localization.T("解压/检查/列目录/检测可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON；detect 不写任务日志/不保存密码）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。"),
+                Localization.T("exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。"),
                 ""
             };
             foreach (var command in DestinationCommands.Concat(ExtractionCommands).Concat(ReadOnlyCommands).Concat(DetectCommands).Concat(ArchiveCommands))
@@ -533,7 +543,7 @@ namespace SmartZip.Settings
                     || command.Item2.StartsWith("detect ", StringComparison.Ordinal)
                     || command.Item2.StartsWith("plan ", StringComparison.Ordinal) || command.Item2.StartsWith("info", StringComparison.Ordinal);
                 string arguments = string.IsNullOrEmpty(commandScript) ? command.Item2 : "\"" + commandScript + "\" " + command.Item2;
-                lines.Add(command.Item1);
+                lines.Add(Localization.T(command.Item1));
                 lines.Add("Start-Process -FilePath " + PowerShellLiteral(commandExecutable) +
                     " -ArgumentList " + PowerShellLiteral(arguments) + (wait ? " -Wait" : ""));
                 lines.Add("");
@@ -543,7 +553,17 @@ namespace SmartZip.Settings
                 string doc = parentFolder + "\\SmartZip-Agent.md";
                 if (!System.IO.File.Exists(doc))
                     doc = parentFolder + "\\packaging\\SmartZip-Agent.md";
-                if (System.IO.File.Exists(doc))
+                if (english)
+                {
+                    lines.Add(Localization.T("===== SmartZip 命令行参考（英文摘要）====="));
+                    lines.Add("");
+                    lines.Add(Localization.T("公共无头只读命令：info（环境/版本元数据）、plan（分卷归一计划）、list（列目录，支持 --password/--code-page/--limit）。"));
+                    lines.Add(Localization.T("解压/检查/列目录可用 --password=本次密码；t --result 的 tasks[].checks 给出逐项检查结果；list 含 tasks[].listing.entries。"));
+                    lines.Add(Localization.T("无头安全：加 --result=尚不存在的 .json 绝对路径（父目录须存在），或 --notify=off --open-folder=off --mojibake=off；不要用 o/preview/xto/未带 --code-page 的 xc。"));
+                    lines.Add(Localization.T("detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/期望卷数、内嵌/隐藏压缩包偏移，可选 --verify/--encoding/--precheck/--deep；JSON 输出到 stdout 或 --result=<绝对 .json 路径>；退出码 0/1/2/3。"));
+                    lines.Add(Localization.T("完整参考见程序目录的 SmartZip-Agent.md（简体中文）。"));
+                }
+                else if (System.IO.File.Exists(doc))
                 {
                     lines.Add("===== SmartZip-Agent.md（完整 AI 命令行参考）=====");
                     lines.Add("");
@@ -616,7 +636,7 @@ namespace SmartZip.Settings
             logTable.CanUserResizeRows = false;
             logTable.Style = (Style)Application.Current.FindResource("LogTable");
             logTable.Columns.Add(new DataGridTextColumn {
-                Header = "时间", Binding = new Binding("Time"), Width = DataGridLength.Auto,
+                Header = "时间", Binding = new Binding("Time"), Width = DataGridLength.Auto, MinWidth = 150,
                 ElementStyle = (Style)Application.Current.FindResource("LogTimeText")
             });
             logTable.Columns.Add(new DataGridTextColumn {
@@ -624,10 +644,10 @@ namespace SmartZip.Settings
                 ElementStyle = (Style)Application.Current.FindResource("LogFileText")
             });
             logTable.Columns.Add(new DataGridTextColumn {
-                Header = "操作", Binding = new Binding("Action"), Width = DataGridLength.Auto
+                Header = "操作", Binding = new Binding("Action"), Width = DataGridLength.Auto, MinWidth = 82
             });
             logTable.Columns.Add(new DataGridTextColumn {
-                Header = "状态", Binding = new Binding("Result"), Width = DataGridLength.Auto,
+                Header = "状态", Binding = new Binding("Result"), Width = DataGridLength.Auto, MinWidth = 88,
                 ElementStyle = (Style)Application.Current.FindResource("LogResultText")
             });
             AutomationProperties.SetName(logTable, "最近任务");
@@ -909,7 +929,7 @@ namespace SmartZip.Settings
             string message = enable
                 ? "将把整个资源管理器的右键菜单切换为 Windows 10 经典样式，并重启资源管理器。\n\n此改动影响所有程序；Windows 更新后可能需要重新设置。\n\n继续吗？"
                 : "将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？";
-            if (MessageBox.Show(this, message, "经典右键菜单", MessageBoxButton.YesNo,
+            if (MessageBox.Show(this, Localization.T(message), Localization.T("经典右键菜单"), MessageBoxButton.YesNo,
                     MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             classicMenuButton.IsEnabled = false;
@@ -1146,8 +1166,8 @@ namespace SmartZip.Settings
                 string current = Environment.ExpandEnvironmentVariables(NormalizePathText(input.Text).Replace("%SmartZipDir%", parentFolder));
                 string directory = current.Length == 0 ? "" : System.IO.Path.GetDirectoryName(current);
                 var save = new SaveFileDialog {
-                    Title = "选择密码库文件", Filter = "密码库文件|*.txt;*.dic;*.lst|所有文件|*.*",
-                    FileName = current.Length == 0 ? "SmartZip-密码库.txt" : System.IO.Path.GetFileName(current),
+                    Title = Localization.T("选择密码库文件"), Filter = Localization.T("密码库文件|*.txt;*.dic;*.lst|所有文件|*.*"),
+                    FileName = current.Length == 0 ? Localization.T("SmartZip-密码库.txt") : System.IO.Path.GetFileName(current),
                     DefaultExt = ".txt", AddExtension = true, CheckPathExists = false, OverwritePrompt = false
                 };
                 if (directory != null && System.IO.Directory.Exists(directory))
@@ -1158,7 +1178,7 @@ namespace SmartZip.Settings
             }
             if (picker == Folder)
             {
-                using (var dialog = new Forms.FolderBrowserDialog { Description = "选择文件夹" })
+                using (var dialog = new Forms.FolderBrowserDialog { Description = Localization.T("选择文件夹") })
                 {
                     string current = Environment.ExpandEnvironmentVariables(NormalizePathText(input.Text).Replace("%SmartZipDir%", parentFolder));
                     if (System.IO.Directory.Exists(current))
@@ -1169,9 +1189,9 @@ namespace SmartZip.Settings
                 return;
             }
             var file = new OpenFileDialog {
-                Filter = picker == IconFile ? "图标或程序|*.ico;*.exe"
+                Filter = Localization.T(picker == IconFile ? "图标或程序|*.ico;*.exe"
                     : picker == DictionaryFile ? "密码字典|*.txt;*.dic;*.lst|所有文件|*.*"
-                    : key == "winrarDir" ? "WinRAR|WinRAR.exe" : "程序|*.exe"
+                    : key == "winrarDir" ? "WinRAR|WinRAR.exe" : "程序|*.exe")
             };
             if (file.ShowDialog(this) == true)
                 input.Text = StoredPath(key, file.FileName);
@@ -1216,10 +1236,14 @@ namespace SmartZip.Settings
                             ((TextBox)control).Text = value;
                             savedFields[data[1]] = value;
                         }
-                        // 外观是窗口自身的状态，设置到达时立刻生效（不触发保存）。
+                        // 外观和语言是窗口自身的状态，设置到达时立刻生效（不触发保存）。
                         if (data[1] == "appearance")
                         {
                             OnAppearanceSettingReceived(data[2]);
+                        }
+                        else if (data[1] == "language")
+                        {
+                            OnLanguageSettingReceived(data[2]);
                         }
                     }
                     break;
@@ -1252,12 +1276,34 @@ namespace SmartZip.Settings
                             var action = MenuActions[i];
                             string menuName = data[i + 1];
                             string description = action.Item2;
-                            if (!string.IsNullOrWhiteSpace(menuName) && menuName != action.Item1)
+                            string displayDefault = Localization.T(action.Item1);
+                            if (!string.IsNullOrWhiteSpace(menuName) && menuName != action.Item1 && menuName != displayDefault)
                                 description += " 菜单名称设为「" + menuName + "」。";
                             SetToggleLabel(group[i], action.Item1, description);
                         }
+                    if (isUpdatingMenuFields)
+                        break;
+                    isUpdatingMenuFields = true;
+                    try
+                    {
+                        for (int i = 0; i < MenuFieldKeys.Length && i + 1 < data.Length; i++)
+                        {
+                            Control menuControl;
+                            var input = fields.TryGetValue(MenuFieldKeys[i], out menuControl) ? menuControl as TextBox : null;
+                            if (input == null)
+                                continue;
+                            savedFields[MenuFieldKeys[i]] = data[i + 1];
+                            if (input.Text != data[i + 1])
+                                input.Text = data[i + 1];
+                        }
+                    }
+                    finally
+                    {
+                        isUpdatingMenuFields = false;
+                    }
                     break;
                 case "meta":
+                    installedVersion = data[1];
                     version.Text = "SmartZip " + data[1];
                     homeVersion.Text = "当前版本 " + data[1];
                     buildTime.Text = "修改时间 " + data[2];
@@ -1288,8 +1334,10 @@ namespace SmartZip.Settings
                     var row = logTable.SelectedItem as LogRow;
                     if (row != null && data[1] == logGeneration && data[2] == row.Key)
                     {
-                        if (taskDetailText.Text != data[3])
-                            taskDetailText.Text = data[3];
+                        taskDetailOriginal = data[3];
+                        string localizedDetail = Localization.TranslateDetail(taskDetailOriginal);
+                        if (taskDetailText.Text != localizedDetail)
+                            taskDetailText.Text = localizedDetail;
                         taskHasPassword = data.Length > 4 && data[4] == "1";
                         showPassword.Visibility = taskHasPassword ? Visibility.Visible : Visibility.Collapsed;
                         taskOutputs = data.Skip(5).ToArray();
@@ -1300,17 +1348,17 @@ namespace SmartZip.Settings
                     LoadTimeline(data);
                     break;
                 case "task-password":
-                    MessageBox.Show(this, "此任务使用的密码：\n\n" + data[1], "任务密码",
+                    MessageBox.Show(this, Localization.T("此任务使用的密码：\n\n") + data[1], Localization.T("任务密码"),
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 case "import-preview":
                     // data[2] 为 1 时首行是 SmartZip 以前导出的标题，直接跳过。
                     bool knownHeader = data.Length > 2 && data[2] == "1";
                     string preview = knownHeader
-                        ? "文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n" + data[1] + "\n\n是否继续导入？"
-                        : "文件第一行是：\n\n" + data[1] + "\n\n如果这是标题行，选择「是」跳过它。\n" +
-                          "如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。";
-                    var choice = MessageBox.Show(this, preview, "导入密码",
+                        ? Localization.T("文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n") + data[1] + Localization.T("\n\n是否继续导入？")
+                        : Localization.T("文件第一行是：\n\n") + data[1] + Localization.T("\n\n如果这是标题行，选择「是」跳过它。\n") +
+                          Localization.T("如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。");
+                    var choice = MessageBox.Show(this, preview, Localization.T("导入密码"),
                         knownHeader ? MessageBoxButton.YesNo : MessageBoxButton.YesNoCancel,
                         MessageBoxImage.Question, knownHeader ? MessageBoxResult.Yes : MessageBoxResult.No);
                     if (choice == MessageBoxResult.Yes)
@@ -1337,7 +1385,7 @@ namespace SmartZip.Settings
                     CompletePasswordWrite();
                     break;
                 case "password-error":
-                    MessageBox.Show(this, data[1], "密码库", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(this, Localization.T(data[1]), Localization.T("密码库"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     // 列表一直没送到时不能停在“正在读取密码库…”，提示重新进入本页再试。
                     if (!passwordListLoaded && passwordViewUnlocked)
                     {
@@ -1354,7 +1402,7 @@ namespace SmartZip.Settings
                     break;
                 case "config-import-error":
                     RestoreAfterConfigurationImport();
-                    MessageBox.Show(this, data[1], "导入配置失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(this, Localization.T(data[1]), Localization.T("导入配置失败"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     SaveChanges();
                     break;
                 case "saved":
@@ -1371,41 +1419,60 @@ namespace SmartZip.Settings
                     // 修正监视文件夹后，「监视文件夹不存在」的旧提示会一直留在上方状态条；
                     // 监视状态变为运行中或已关闭时清除这条过期提示。
                     if ((data[1].StartsWith("运行中", StringComparison.Ordinal) || data[1].StartsWith("未启用", StringComparison.Ordinal)
-                            || data[1].StartsWith("已启用，但还没有添加", StringComparison.Ordinal))
+                            || data[1].StartsWith("已启用，但还没有添加", StringComparison.Ordinal)
+                            || data[1].StartsWith("Running", StringComparison.Ordinal) || data[1].StartsWith("Disabled", StringComparison.Ordinal)
+                            || data[1].StartsWith("Enabled, but no folders", StringComparison.Ordinal))
                         && (status.Text.StartsWith("监视文件夹不存在", StringComparison.Ordinal)
-                            || status.Text.StartsWith("请先选择要监视的文件夹", StringComparison.Ordinal)))
+                            || status.Text.StartsWith("请先选择要监视的文件夹", StringComparison.Ordinal)
+                            || status.Text.StartsWith("Watch folder does not exist", StringComparison.Ordinal)
+                            || status.Text.StartsWith("Choose folders to watch first", StringComparison.Ordinal)))
                         SetStatus("");
                     break;
                 case "notice":
-                    MessageBox.Show(this, data[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 case "error":
-                    MessageBox.Show(this, data[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
                     break;
             }
         }
 
+        private string updateState = "";
+        private string updateVersion = "";
+        private string updateDetail = "";
+
         private void SetUpdateStatus(string state, string latestVersion, string detail)
         {
+            updateState = state;
+            updateVersion = latestVersion ?? "";
+            updateDetail = detail ?? "";
+            RenderUpdateStatus();
+        }
+
+        private void RenderUpdateStatus()
+        {
+            string state = updateState;
+            string latestVersion = updateVersion;
+            string detail = updateDetail;
             updateAvailable = state == "available";
             string text;
             switch (state)
             {
-                case "checking": text = "正在检查更新…"; break;
-                case "latest": text = "已是最新版本"; break;
+                case "checking": text = Localization.T("正在检查更新…"); break;
+                case "latest": text = Localization.T("已是最新版本"); break;
                 case "available":
-                    text = "可更新至 " + latestVersion;
+                    text = Localization.T("可更新至 ") + latestVersion;
                     if (detail.Length > 0)
-                        text += " · " + detail;
+                        text += " · " + Localization.T(detail);
                     break;
-                case "installing": text = "正在启动更新…"; break;
-                case "unavailable": text = detail; break;
-                default: text = "检查更新失败"; break;
+                case "installing": text = Localization.T("正在启动更新…"); break;
+                case "unavailable": text = Localization.T(detail); break;
+                default: text = Localization.T("检查更新失败"); break;
             }
 
             homeUpdateStatus.Text = aboutUpdateStatus.Text = text;
-            homeUpdateStatus.ToolTip = aboutUpdateStatus.ToolTip = state == "error" ? detail : null;
-            homeUpdateButton.Content = updateAvailable ? "立即更新" : "检查更新";
+            homeUpdateStatus.ToolTip = aboutUpdateStatus.ToolTip = state == "error" ? Localization.T(detail) : null;
+            homeUpdateButton.Content = Localization.T(updateAvailable ? "立即更新" : "检查更新");
             if (updateAvailable)
                 homeUpdateButton.Style = (Style)Application.Current.FindResource("PrimaryButton");
             else
@@ -1530,6 +1597,7 @@ namespace SmartZip.Settings
             if (detailKey != key)
             {
                 detailKey = key;
+                taskDetailOriginal = "";
                 taskDetailText.Text = "";
                 timelineView.Clear();
                 taskTotal.Text = "";
@@ -1559,8 +1627,8 @@ namespace SmartZip.Settings
             var row = logTable.SelectedItem as LogRow;
             if (row == null || !row.CanControl)
                 return;
-            if (MessageBox.Show(this, "取消会结束这个任务，已经写出的文件会保留。继续吗？",
-                "SmartZip - 取消任务", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, Localization.T("取消会结束这个任务，已经写出的文件会保留。继续吗？"),
+                Localization.T("SmartZip - 取消任务"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             Send("cancel-task", row.Key);
             SetStatus("正在取消任务…");

@@ -40,6 +40,7 @@ namespace SmartZip.Settings
                         try { writer.WriteLine(Encode(values)); }
                         catch (IOException) { }
                     });
+                    Localization.Attach(preview.Window);
                     StartToolReader(reader, preview.Window, preview.Receive);
                     app.Run(preview.Window);
                     return;
@@ -136,11 +137,14 @@ namespace SmartZip.Settings
             actions.Margin = new Thickness(0, 14, 0, 0);
             body.Children.Add(actions);
             frame.Body.Content = body;
+            Localization.Attach(window);
             window.Loaded += (sender, args) => Keyboard.Focus(first);
         }
 
         private static string ShowPasswordPrompt(string title, string description, Window owner, Action<Window> onReady = null)
         {
+            title = Localization.T(title);
+            description = Localization.T(description);
             var frame = SettingsBackdrop.Create(owner, title, 440, false, false, false);
             var window = frame.Window;
             var body = new StackPanel { Margin = new Thickness(18) };
@@ -169,7 +173,7 @@ namespace SmartZip.Settings
 
         private static string[] ShowCodePagePrompt(IEnumerable<string> saved, Action<Window> onReady)
         {
-            const string title = "请选择或输入你需要的代码页";
+            string title = Localization.T("请选择或输入你需要的代码页");
             var presets = new[] {
                 new CodePageChoice { Name = "简体中文（GBK）", Code = "936" },
                 new CodePageChoice { Name = "繁体中文（大五码）", Code = "950" },
@@ -832,7 +836,7 @@ namespace SmartZip.Settings
                         batchPending = false;
                         fileStatus.Text = fields[1];
                         UpdateFileButtons();
-                        MessageBox.Show(Window, fields[1], "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show(Window, Localization.T(fields[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
                         break;
                 }
             }

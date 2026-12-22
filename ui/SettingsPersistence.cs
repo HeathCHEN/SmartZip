@@ -26,11 +26,11 @@ namespace SmartZip.Settings
         private void ImportConfiguration()
         {
             var file = new OpenFileDialog {
-                Title = "导入 SmartZip 配置", Filter = ConfigurationFileFilter, DefaultExt = ".ini"
+                Title = Localization.T("导入 SmartZip 配置"), Filter = Localization.T(ConfigurationFileFilter), DefaultExt = ".ini"
             };
             if (file.ShowDialog(this) != true || MessageBox.Show(this,
-                "导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。",
-                "导入配置", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                Localization.T("导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。"),
+                Localization.T("导入配置"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
 
             configurationImportPending = true;
@@ -41,8 +41,8 @@ namespace SmartZip.Settings
         private void ExportConfiguration()
         {
             var file = new SaveFileDialog {
-                Title = "导出 SmartZip 配置", Filter = ConfigurationFileFilter,
-                FileName = "SmartZip-配置备份.ini", DefaultExt = ".ini", AddExtension = true, CheckPathExists = true
+                Title = Localization.T("导出 SmartZip 配置"), Filter = Localization.T(ConfigurationFileFilter),
+                FileName = Localization.T("SmartZip-配置备份.ini"), DefaultExt = ".ini", AddExtension = true, CheckPathExists = true
             };
             if (file.ShowDialog(this) == true)
                 SendAfterSaving("export-config", file.FileName);
@@ -50,8 +50,8 @@ namespace SmartZip.Settings
 
         private void ConfigurationImported(string backupName)
         {
-            MessageBox.Show(this, "配置已导入。原配置已备份到程序目录中的「" + backupName + "」。",
-                "导入配置", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Localization.T("配置已导入。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"),
+                Localization.T("导入配置"), MessageBoxButton.OK, MessageBoxImage.Information);
             Send("restart-settings");
         }
 
@@ -213,7 +213,8 @@ namespace SmartZip.Settings
                     savedRules[rule.Key] = rule.Value;
             }
             pendingSave = null;
-            if (status.Text.StartsWith("保存设置失败", StringComparison.Ordinal))
+            if (status.Text.StartsWith("保存设置失败", StringComparison.Ordinal) ||
+                status.Text.StartsWith(Localization.T("保存设置失败"), StringComparison.Ordinal))
                 SetStatus("");
             SaveChanges();
         }
@@ -229,7 +230,7 @@ namespace SmartZip.Settings
                 return;
             closeAfterSave = false;
             ExitCommand = "close";
-            if (MessageBox.Show(this, "设置保存失败，是否关闭窗口？\n\n" + error, "SmartZip",
+            if (MessageBox.Show(this, Localization.T("设置保存失败，是否关闭窗口？\n\n") + error, "SmartZip",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
             {
                 allowClose = true;

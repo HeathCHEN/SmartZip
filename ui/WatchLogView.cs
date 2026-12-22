@@ -123,27 +123,27 @@ namespace SmartZip.Settings
             table.CanUserResizeRows = false;
             table.Style = (Style)Application.Current.FindResource("LogTable");
             table.Columns.Add(new DataGridTextColumn {
-                Header = "时间", Binding = new Binding("Time"), Width = DataGridLength.Auto,
+                Header = "时间", Binding = new Binding("Time"), Width = DataGridLength.Auto, MinWidth = 148,
                 ElementStyle = (Style)Application.Current.FindResource("LogTimeText")
             });
             table.Columns.Add(new DataGridTextColumn {
-                Header = "文件名", Binding = new Binding("Name"), Width = new DataGridLength(1.1, DataGridLengthUnitType.Star), MinWidth = 130,
+                Header = "文件名", Binding = new Binding("Name"), Width = new DataGridLength(1.1, DataGridLengthUnitType.Star), MinWidth = 110,
                 ElementStyle = (Style)Application.Current.FindResource("LogFileText")
             });
             table.Columns.Add(new DataGridTextColumn {
-                Header = "来源目录", Binding = new Binding("SourceDir"), Width = new DataGridLength(1.3, DataGridLengthUnitType.Star), MinWidth = 140,
+                Header = "来源目录", Binding = new Binding("SourceDir"), Width = new DataGridLength(1.3, DataGridLengthUnitType.Star), MinWidth = 120,
                 ElementStyle = (Style)Application.Current.FindResource("LogTrimmedText")
             });
             table.Columns.Add(new DataGridTextColumn {
-                Header = "方式", Binding = new Binding("Mode"), Width = DataGridLength.Auto,
+                Header = "方式", Binding = new Binding("Mode"), Width = DataGridLength.Auto, MinWidth = 128,
                 ElementStyle = (Style)Application.Current.FindResource("LogTrimmedText")
             });
             table.Columns.Add(new DataGridTextColumn {
-                Header = "结果", Binding = new Binding("Result"), Width = DataGridLength.Auto,
+                Header = "结果", Binding = new Binding("Result"), Width = DataGridLength.Auto, MinWidth = 86,
                 ElementStyle = (Style)Application.Current.FindResource("WatchResultText")
             });
             table.Columns.Add(new DataGridTextColumn {
-                Header = "原因", Binding = new Binding("Reason"), Width = new DataGridLength(1.8, DataGridLengthUnitType.Star), MinWidth = 150,
+                Header = "原因", Binding = new Binding("Reason"), Width = new DataGridLength(1.8, DataGridLengthUnitType.Star), MinWidth = 120,
                 ElementStyle = (Style)Application.Current.FindResource("LogTrimmedText")
             });
             AutomationProperties.SetName(table, "监视记录");
@@ -291,12 +291,18 @@ namespace SmartZip.Settings
             UpdateDetail();
         }
 
+        internal void RefreshLocalization()
+        {
+            UpdateDetail();
+        }
+
         private bool Matches(WatchLogEntry entry)
         {
             if (searchTerms.Length == 0)
                 return true;
             string text = entry.Time + " " + entry.Name + " " + entry.Path + " " + entry.SourceDir + " " +
-                entry.Mode + " " + entry.Result + " " + entry.Reason + " " + entry.Output;
+                entry.Mode + " " + entry.Result + " " + entry.Reason + " " + entry.Output + " " +
+                Localization.T(entry.Mode) + " " + Localization.T(entry.Result) + " " + Localization.T(entry.Reason);
             foreach (string term in searchTerms)
                 if (text.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)
                     return false;
@@ -313,17 +319,17 @@ namespace SmartZip.Settings
                 (File.Exists(row.Output) || Directory.Exists(row.Output));
             if (!hasRow)
             {
-                detailText.Text = "选择一条记录查看详情。";
+                detailText.Text = Localization.T("选择一条记录查看详情。");
                 return;
             }
             var text = new StringBuilder();
-            text.AppendLine("时间：" + row.Time);
-            text.AppendLine("文件：" + row.File);
-            text.AppendLine("来源目录：" + row.SourceDir);
-            text.AppendLine("方式：" + (string.IsNullOrEmpty(row.Mode) ? "—" : row.Mode));
-            text.AppendLine("结果：" + row.Result);
-            text.AppendLine("原因：" + (string.IsNullOrEmpty(row.Reason) ? "—" : row.Reason));
-            text.Append("产物：" + (string.IsNullOrEmpty(row.Output) ? "—" : row.Output));
+            text.AppendLine(Localization.T("时间：") + row.Time);
+            text.AppendLine(Localization.T("文件：") + row.File);
+            text.AppendLine(Localization.T("来源目录：") + row.SourceDir);
+            text.AppendLine(Localization.T("方式：") + (string.IsNullOrEmpty(row.Mode) ? "—" : Localization.T(row.Mode)));
+            text.AppendLine(Localization.T("结果：") + Localization.T(row.Result));
+            text.AppendLine(Localization.T("原因：") + (string.IsNullOrEmpty(row.Reason) ? "—" : Localization.T(row.Reason)));
+            text.Append(Localization.T("产物：") + (string.IsNullOrEmpty(row.Output) ? "—" : row.Output));
             detailText.Text = text.ToString();
         }
 

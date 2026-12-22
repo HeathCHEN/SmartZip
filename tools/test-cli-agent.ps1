@@ -1,4 +1,4 @@
-﻿# 定向无头验证：AI 命令行参考（SmartZip-Agent.md）与新暴露的 plan / list / info、
+# 定向无头验证：AI 命令行参考（SmartZip-Agent.md）与新暴露的 plan / list / info、
 # 解压/检查 --password、t 结果 checks 字段、关键文档示例与错误退出码。
 # 只使用隔离工作区、合成夹具和合成密码，不打开 GUI，不读取真实用户数据。
 param(
@@ -104,7 +104,7 @@ try {
     $r = Invoke-Cli $ws @('info', "--result=$infoResult")
     $obj = Parse-Json $r.Out
     $fileObj = if (Test-Path -LiteralPath $infoResult) { Parse-Json ([IO.File]::ReadAllText($infoResult, [Text.Encoding]::UTF8)) } else { $null }
-    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 110 -and $obj.resultVersion -eq 1 -and
+    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 111 -and $obj.resultVersion -eq 1 -and
         $obj.sevenZipExists -eq $true -and $obj.iniExists -eq $true -and $obj.commands -contains 'list' -and $obj.commands -contains 'detect' -and
         $obj.headlessCommands -contains 'plan' -and $obj.headlessCommands -contains 'info' -and $obj.headlessCommands -contains 'detect' -and
         $obj.version -eq $fileObj.version -and $r.Out -notmatch 'vaultPath|SynthPass'

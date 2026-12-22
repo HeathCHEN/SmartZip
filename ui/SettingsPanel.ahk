@@ -55,7 +55,7 @@ class SmartZipWindowConnection
         return exe
     }
 
-    __New(exe, windowType := "settings", appearance := "")
+    __New(exe, windowType := "settings", appearance := "", language := "")
     {
         hostPid := DllCall("GetCurrentProcessId", "UInt")
         name := "SmartZip.Settings." hostPid "." Random(1, 0x7FFFFFFF)
@@ -67,10 +67,12 @@ class SmartZipWindowConnection
         this.handle := pipe
         try
         {
-            ; 设置窗口和工具窗口都要在启动前带上外观，窗口第一帧才是目标主题（避免先闪深色）。
+            ; 设置窗口和工具窗口都要在启动前带上外观和语言，窗口第一帧就是目标主题/语言。
             args := " " windowType
-            if appearance != ""
+            if appearance != "" || language != ""
                 args .= " " appearance
+            if language != ""
+                args .= " " language
             Run('"' exe '" ' name ' ' hostPid args, A_ScriptDir, , &pid)
             this.pid := pid
             deadline := A_TickCount + 5000
@@ -148,8 +150,8 @@ class SmartZipWindowConnection
 
     static Prompt(windowType, values*)
     {
-        ; 工具对话框也跟随设置里的外观（白天/自动/黑夜），避免夜间弹出纯白窗口。
-        channel := this(this.ExecutablePath(), windowType, ini.appearance)
+        ; 工具对话框也跟随设置里的外观（白天/自动/黑夜）和界面语言。
+        channel := this(this.ExecutablePath(), windowType, ini.appearance, ini.language)
         try
         {
             channel.Send(values*)
@@ -180,6 +182,7 @@ class SettingsPanel extends SmartZipWindowConnection
     menuCommands := ["o", "x", "a", "xc", "", "preview", "t", "xto", "xhere"]
     menuVerbs := ["OpenZip", "UnZip", "AddZip", "UnZipCP", "Panel", "Preview", "CheckZip", "UnZipTo", "UnZipHere"]
     menuDefaults := ["用 7-Zip 打开", "智能解压", "创建压缩包", "指定文件名编码解压", "打开 SmartZip 设置", "解压前预览", "检查压缩包", "解压到…", "解压到当前位置"]
+    menuDefaultsEn := ["Open with 7-Zip", "Smart Extract", "Create archive", "Extract with filename code page", "Open SmartZip Settings", "Preview before extraction", "Check archive", "Extract to…", "Extract here"]
     ; 旧版平铺菜单项，应用新子菜单时清掉，避免同一功能出现两份
     legacyMenuRegistry := ["AllFilesystemObjects\shell\OpenZip", "*\shell\UnZip", "AllFilesystemObjects\shell\AddZip", "*\shell\unZipCP", "AllFilesystemObjects\shell\SmartZipPanel", "*\shell\SmartZipPreview", "*\shell\CheckZip", "*\shell\SmartZipUnZipTo", "*\shell\SmartZipUnZipHere", "AllFilesystemObjects\shell\SmartZip", "SystemFileAssociations\.zip\shell\SmartZip"]
     ; 把资源管理器切回经典右键菜单（Windows 11）用的 CLSID；新版系统需要第二个
@@ -191,7 +194,7 @@ class SettingsPanel extends SmartZipWindowConnection
     {
         this.zip := zip
         ; 把 ini 里的外观带到设置窗口命令行，窗口构造时就已经是目标明暗。
-        super.__New(exe, "settings", ini.appearance)
+        super.__New(exe, "settings", ini.appearance, ini.language)
         zip.setShow := true
         this.pollTimer := ObjBindMethod(this, "Poll")
         this.refreshTimer := ObjBindMethod(zip, "RefreshLog")
@@ -458,11 +461,36 @@ class SettingsPanel extends SmartZipWindowConnection
         return latest
     }
 
+    IsMenuDefaultLabel(index, value)
+    {
+        if (value = "" || value = this.menuDefaults[index] || value = this.menuDefaultsEn[index])
+            return true
+        ; 旧版本写入 ini 的历史默认菜单名也按当前语言显示。
+        legacy := Map(
+            1, ["用7-Zip打开"],
+            3, ["压缩"],
+            4, ["手动指定代码页解压"],
+            5, ["打开SmartZip控制面板"]
+        )
+        if legacy.Has(index)
+            for item in legacy[index]
+                if value = item
+                    return true
+        return false
+    }
+
+    LocalizedMenuLabel(index, value)
+    {
+        if this.IsMenuDefaultLabel(index, value)
+            return LocIsEnglish() ? this.menuDefaultsEn[index] : this.menuDefaults[index]
+        return value
+    }
+
     SendMenuLabels()
     {
         message := ["menu-labels"]
-        for key in this.menuKeys
-            message.Push(ini.%key%)
+        for index, key in this.menuKeys
+            message.Push(this.LocalizedMenuLabel(index, ini.%key%))
         this.Send(message*)
     }
 
@@ -527,6 +555,15 @@ class SettingsPanel extends SmartZipWindowConnection
         {
             this.zip.logMax := this.ReadLogLimit()
             this.RenderLog()
+        }
+        if changes.Has("language")
+        {
+            ; 切换语言后让下载监视后台进程按新语言重建托盘菜单/通知，并立即刷新设置页状态。
+            try this.RestartWatcher()
+            catch as err
+                this.Send("status", "监视设置已保存，但后台进程操作失败：" err.Message)
+            this.Send("watch-status", WatchStatusText())
+            this.SendMenuLabels()
         }
         for key in this.menuKeys
         {
@@ -1324,9 +1361,7 @@ class SettingsPanel extends SmartZipWindowConnection
             command := this.menuCommands[i]
             if command && !FileExist(A_ScriptDir "\Contextmenu.ahk") && !FileExist(A_ScriptDir "\Contextmenu.exe")
                 throw Error("找不到右键菜单程序。")
-            label := ini.%key%
-            if label = ""
-                label := this.menuDefaults[i]
+            label := this.LocalizedMenuLabel(i, ini.%key%)
             invoke := command ? menuPath command : '"' A_ScriptFullPath '"'
             if command = "preview"
                 invoke .= ' "%1"'

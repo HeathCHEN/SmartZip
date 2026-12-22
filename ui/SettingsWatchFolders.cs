@@ -116,7 +116,7 @@ namespace SmartZip.Settings
 
         private void AddWatchFolderFromPicker()
         {
-            using (var dialog = new Forms.FolderBrowserDialog { Description = "选择要监视的文件夹" })
+            using (var dialog = new Forms.FolderBrowserDialog { Description = Localization.T("选择要监视的文件夹") })
             {
                 string current = "";
                 var last = watchFolderEntries.LastOrDefault(row => NormalizePathText(row.Input.Text).Length > 0);

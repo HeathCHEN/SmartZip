@@ -21,9 +21,10 @@ namespace SmartZip.Settings
         private static void Main(string[] args)
         {
             uint hostId;
-            if ((args.Length < 2 || args.Length > 4) || !uint.TryParse(args[1], out hostId))
+            Localization.SetCurrent(args.Length > 4 ? args[4] : "");
+            if ((args.Length < 2 || args.Length > 5) || !uint.TryParse(args[1], out hostId))
             {
-                MessageBox.Show("请运行 SmartZip.exe 打开设置。", "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(Localization.T("请运行 SmartZip.exe 打开设置。"), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -34,7 +35,7 @@ namespace SmartZip.Settings
                     pipe.Connect(5000);
                     uint serverId;
                     if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out serverId) || serverId != hostId)
-                        throw new IOException("设置连接的进程不匹配。");
+                        throw new IOException(Localization.T("设置连接的进程不匹配。"));
 
                     var app = LoadApplication();
                     string mode = args.Length > 2 ? args[2] : "settings";
@@ -47,7 +48,7 @@ namespace SmartZip.Settings
             }
             catch (Exception error)
             {
-                MessageBox.Show(error.Message, "SmartZip 设置", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(error.Message, Localization.T("SmartZip 设置"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

@@ -7,16 +7,18 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 110
-MainVersion := "4.14-candidate63"
+buildVersion := 111
+MainVersion := "4.14-candidate64"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/22 21:19:00"
+buileTime := "2026/12/22 22:15:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
 #Include ui\SettingsPanel.ahk
 #Include ui\ArchivePreview.ahk
 #Include ui\PopupStyle.ahk
+#Include ui\Localization.ahk
+#Include ui\LocalizationStrings.ahk
 #Include NetworkCopy.ahk
 #Include PasswordVault.ahk
 #Include ProbeCache.ahk
@@ -9247,6 +9249,8 @@ class ini
             compactSettings: [0, "set"],
             ;设置窗口外观：light/auto/dark，缺字段或未知值按 auto。
             appearance: ["auto", "set"],
+            ;界面语言：zh-CN（简体中文，默认）/ en（English）；缺字段按简体中文。
+            language: ["zh-CN", "set"],
             openFolderAfter: [0, "set"],
             autoUpdate: [1, "set"],
             parallel: [0, "set"],
@@ -10422,6 +10426,7 @@ IniCreate()
         ini.setWrite("extractPrecheck", 1)
         ini.setWrite("embeddedAuto", 1)
         ini.setWrite("appearance", "auto")
+        ini.setWrite("language", "zh-CN")
         ini.setWrite("logLevel", 0)
         ini.setWrite("cmdLog", 0)
         ini.setWrite("hideRunSize", ini.map.hideRunSize[1])
@@ -10541,6 +10546,9 @@ IniCreate()
         ; 设置窗口外观（light/auto/dark）：老配置缺字段时迁移为 auto。
         if ini.Read("appearance", , "set") = ""
             ini.setWrite("appearance", "auto")
+        ; 界面语言（zh-CN/en）：老配置缺字段或未知值按简体中文迁移。
+        if ini.Read("language", , "set") = "" || !(RegExMatch(StrLower(ini.Read("language", , "set")), "^(zh-cn|zh|en|en-us|en-gb|english)$"))
+            ini.setWrite("language", "zh-CN")
         if ini.Read("successPercent", , "set") = ""
             ini.setWrite("successPercent", 90)
         if ini.Read("openFolderAfter", , "set") = ""
@@ -11222,6 +11230,8 @@ JoinWatchDirs(dirs, separator := "；")
 
 WatchStatusText()
 {
+    if LocIsEnglish()
+        return WatchStatusTextEnglish()
     enabled := ini.watchEnabled
     dirs := WatchDirs()
     if !enabled
@@ -11265,6 +11275,50 @@ WatchStatusText()
 }
 
 ; 下载监视解压方式：1 = 静默后台（只关进度/结果窗口，不吞系统通知）；0 = 按右键「智能解压」正常流程展示界面。
+WatchStatusTextEnglish()
+{
+    enabled := ini.watchEnabled
+    dirs := WatchDirs()
+    if !enabled
+        return "Disabled. Enable and save to watch in the background on Windows sign-in."
+    if !dirs.Length
+        return "Enabled, but no folders have been added."
+    valid := [], missing := []
+    for dir in dirs
+        if DirExist(dir)
+            valid.Push(dir)
+        else
+            missing.Push(dir)
+    if !valid.Length
+        return "Enabled, but watched folders do not exist: " JoinWatchDirs(missing)
+    if WatchIsRunning()
+    {
+        modeInfo := WatchModeInfo()
+        modeLabel := ""
+        autoText := ini.watchAuto ? ("Auto-extract: " WatchModeStatusText()) : ("Prompt when found; after confirmation: " WatchModeStatusText())
+        detail := "check every " WatchInterval() " s; " autoText
+        if modeInfo.mode = "realtime"
+        {
+            modeLabel := "Real-time watch: "
+            detail := "directory changes trigger immediately, full fallback scan every " WatchInterval() " s; " autoText
+        }
+        else if modeInfo.mode = "polling"
+            modeLabel := "Fallback polling (network path or event notifications unavailable): "
+        else if modeInfo.mode = "mixed"
+        {
+            modeLabel := "Real-time watch + fallback polling"
+            if modeInfo.degraded.Length
+                modeLabel .= " (fallback: " JoinWatchDirs(modeInfo.degraded) ")"
+            modeLabel .= ": "
+        }
+        text := "Running: " modeLabel JoinWatchDirs(valid) " (" detail ")"
+        if missing.Length
+            text .= "; ignoring missing folders: " JoinWatchDirs(missing)
+        return text
+    }
+    return "Enabled, but the watcher is not running. It will start after saving settings or signing in again."
+}
+
 WatchSilent()
 {
     value := ini.watchSilent
@@ -11275,11 +11329,15 @@ WatchSilent()
 
 WatchModeName()
 {
+    if LocIsEnglish()
+        return WatchSilent() ? "Silent background" : "Show extraction flow"
     return WatchSilent() ? "静默后台" : "展示解压流程"
 }
 
 WatchModeStatusText()
 {
+    if LocIsEnglish()
+        return WatchSilent() ? "Silent background extraction (no progress/result windows)" : "Show extraction flow normally"
     return WatchSilent() ? "静默后台解压（不弹进度/结果窗口）" : "按正常流程展示解压流程"
 }
 
@@ -11928,16 +11986,16 @@ class WatchService
     {
         A_IconHidden := false
         TraySetIcon(this.TrayIconPath())
-        A_IconTip := "SmartZip 下载监视"
+        A_IconTip := LocTr("SmartZip 下载监视")
         A_TrayMenu.Delete()
-        A_TrayMenu.Add("打开 SmartZip 设置", (*) => this.OpenSettings())
-        A_TrayMenu.Add("暂停监视", (*) => this.TogglePause())
-        A_TrayMenu.Add("立即扫描", (*) => this.ScanNow())
+        A_TrayMenu.Add(LocTr("打开 SmartZip 设置"), (*) => this.OpenSettings())
+        A_TrayMenu.Add(LocTr("暂停监视"), (*) => this.TogglePause())
+        A_TrayMenu.Add(LocTr("立即扫描"), (*) => this.ScanNow())
         A_TrayMenu.Add()
-        A_TrayMenu.Add("退出下载监视", (*) => ExitApp(0))
-        A_TrayMenu.Default := "打开 SmartZip 设置"
+        A_TrayMenu.Add(LocTr("退出下载监视"), (*) => ExitApp(0))
+        A_TrayMenu.Default := LocTr("打开 SmartZip 设置")
         if WatchNotifyEnabled("watchNotifyStartup")
-            TrayTip("下载监视已启动", "SmartZip 下载监视", 1)
+            TrayTip(LocTr("下载监视已启动"), LocTr("SmartZip 下载监视"), 1)
     }
 
     static TrayIconPath()
@@ -11972,9 +12030,9 @@ class WatchService
     static TogglePause()
     {
         this.trayPaused := !this.trayPaused
-        A_TrayMenu.ToggleCheck("暂停监视")
-        A_IconTip := this.trayPaused ? "SmartZip 下载监视（已暂停）" : "SmartZip 下载监视"
-        TrayTip(this.trayPaused ? "已暂停扫描" : "已继续扫描", "SmartZip 下载监视", 1)
+        A_TrayMenu.ToggleCheck(LocTr("暂停监视"))
+        A_IconTip := this.trayPaused ? LocTr("SmartZip 下载监视（已暂停）") : LocTr("SmartZip 下载监视")
+        TrayTip(this.trayPaused ? LocTr("已暂停扫描") : LocTr("已继续扫描"), LocTr("SmartZip 下载监视"), 1)
     }
 
     static ScanNow()
@@ -11983,10 +12041,10 @@ class WatchService
         if this.trayPaused
         {
             this.trayPaused := false
-            A_TrayMenu.ToggleCheck("暂停监视")
-            A_IconTip := "SmartZip 下载监视"
+            A_TrayMenu.ToggleCheck(LocTr("暂停监视"))
+            A_IconTip := LocTr("SmartZip 下载监视")
         }
-        TrayTip("正在扫描监视文件夹…", "SmartZip 下载监视", 1)
+        TrayTip(LocTr("正在扫描监视文件夹…"), LocTr("SmartZip 下载监视"), 1)
     }
 
     static WatchSettingsSignature()
@@ -12174,7 +12232,7 @@ class WatchService
         }
         else
         {
-            TrayTip("发现 " ready.Length " 个可解压的压缩包", "SmartZip 下载监视", 1)
+            TrayTip(LocIsEnglish() ? (ready.Length " archives ready to extract") : ("发现 " ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"), 1)
             this.ShowPrompt(ready)
         }
     }
@@ -12615,7 +12673,7 @@ class WatchService
         if !this.NotifyOnce(item, "started")
             return
         SplitPath(item.path, &name)
-        TrayTip("开始解压：" WatchNotifySummary(name, 96), "SmartZip 下载监视", 1)
+        TrayTip((LocIsEnglish() ? "Extraction started: " : "开始解压：") WatchNotifySummary(name, 96), LocTr("SmartZip 下载监视"), 1)
     }
 
     static NotifyExtractDone(item, outcome, failureReason)
@@ -12625,6 +12683,17 @@ class WatchService
         if !this.NotifyOnce(item, "done")
             return
         SplitPath(item.path, &name)
+        if LocIsEnglish()
+        {
+            if outcome = "done"
+                summary := "Result: Success"
+            else if outcome = "failed" || outcome = "deleteFailed"
+                summary := "Result: Failed (" WatchNotifySummary(LocTr(failureReason ? failureReason : "未知原因")) ")"
+            else
+                summary := "Result: Incomplete (" WatchNotifySummary(LocTr(failureReason ? failureReason : "原因未知")) ")"
+            TrayTip("Extraction completed: " WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
+            return
+        }
         if outcome = "done"
             summary := "结果：成功"
         else if outcome = "failed" || outcome = "deleteFailed"
@@ -12917,12 +12986,24 @@ class WatchService
     {
         if this.ctx.prompt || this.ctx.extracting
             return
-        g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 发现可解压的文件")
-        g.SetFont("s10")
-        g.AddText(PopupStyle.TextOptions("w540"), "监视文件夹里有下载完成、可以解压的内容：")
-        g.AddEdit("w540 h120 ReadOnly", this.PromptText(items))
-        extract := g.AddButton("w120 Default", "立即解压")
-        later := g.AddButton("w120", "稍后")
+        if LocIsEnglish()
+        {
+            g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - Ready to extract")
+            g.SetFont("s10")
+            g.AddText(PopupStyle.TextOptions("w540"), "New archives are ready to extract in watched folders:")
+            g.AddEdit("w540 h120 ReadOnly", this.PromptText(items))
+            extract := g.AddButton("w120 Default", "Extract now")
+            later := g.AddButton("w120", "Later")
+        }
+        else
+        {
+            g := Gui("+AlwaysOnTop -MinimizeBox", "SmartZip - 发现可解压的文件")
+            g.SetFont("s10")
+            g.AddText(PopupStyle.TextOptions("w540"), "监视文件夹里有下载完成、可以解压的内容：")
+            g.AddEdit("w540 h120 ReadOnly", this.PromptText(items))
+            extract := g.AddButton("w120 Default", "立即解压")
+            later := g.AddButton("w120", "稍后")
+        }
         this.ctx.prompt := { gui: g, items: items }
         extract.OnEvent("Click", (*) => this.PromptExtract())
         later.OnEvent("Click", (*) => this.PromptLater())
@@ -12985,7 +13066,7 @@ class WatchService
         g := Gui("+AlwaysOnTop -MinimizeBox", title)
         g.SetFont("s10")
         g.AddText(PopupStyle.TextOptions("w520"), text)
-        ok := g.AddButton("w100 Default", "知道了")
+        ok := g.AddButton("w100 Default", LocTr("知道了"))
         this.ctx.notify := { gui: g }
         ok.OnEvent("Click", (*) => this.CloseNotify())
         g.OnEvent("Close", (*) => this.CloseNotify())

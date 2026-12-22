@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.14-candidate63（build 110）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.14-candidate64（build 111）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -32,7 +32,7 @@ SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供�
 - **密码库**：分类管理、自动尝试、成功密码保存、字典文件、并发试密码、试错续跑记录、密码库保护、外部文本密码库和配置/密码导入导出。
 - **文件整理**：按扩展名或名称关键词跳过、按正则删除、替换扩展名、替换名称、正则重命名；解压结果可复制到本地或网络位置，支持断点续传、取消清理和复制后仅保留目标副本。
 - **任务与日志**：任务历史支持搜索、暂停/继续/取消、重试、打开产物、复制路径；任务详情默认显示分步骤耗时瀑布图，也能查看文字明细；日志脱敏跟随密码库保护状态。
-- **外观与可用性**：设置窗口可切换白天 / 自动 / 黑夜，支持 `Ctrl+F` 搜索设置项和简洁模式；路径输入框显示读取状态并支持环境变量/`%SmartZipDir%`；支持自动更新、失败回滚和 GitHub Releases 校验。
+- **外观与可用性**：设置界面支持简体中文 / English 即时切换（主页右下角或「常规」页，保存到 `[set] language`，不重启、保留当前页面/设置/外观），覆盖全部设置页、任务列表、下载监视、命令行参考、工具弹窗、托盘/右键菜单默认名称与下载监视通知；设置窗口可切换白天 / 自动 / 黑夜，支持 `Ctrl+F` 搜索设置项和简洁模式；路径输入框显示读取状态并支持环境变量/`%SmartZipDir%`；支持自动更新、失败回滚和 GitHub Releases 校验。
 - **命令行与 AI Agent**：提供 `x`、`xc`、`xto`、`xhere`、`preview`、`t`、`a`、`copy`、`o` 等子命令，以及无头只读的 `list`（列目录）、`detect`（检测分卷齐全/内嵌隐藏压缩包/真实格式，可选完整性校验、编码乱码、空间预检、嵌套条目）、`plan`（分卷归一计划）、`info`（环境/版本信息）；`x`/`t`/`list`/`detect` 支持 `--password`，`--result` 输出 UTF-8 JSON（`t` 含逐项 `checks`），方便串联处理。
 - **绿色版**：不需要安装，配置保存在程序目录；发布包内含 7-Zip ZS 26.05 和 bsdtar（`tar.exe`），可选 WinRAR/UnRAR 兜底。
 
@@ -366,6 +366,7 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 
 - 按 `Ctrl+F` 或点击标题栏搜索框可按名称查找设置项和规则；结果显示所在页面，可用方向键选择、回车跳转。主页的「简洁模式」可收起说明文字，悬停设置名查看说明。
 - 右上角外观开关切换**白天 / 自动 / 黑夜**：自动档 07:00–19:00 为白天，其余为黑夜；结果写入 `[set] appearance`（`light` / `auto` / `dark`），缺省按 `auto`。
+- **界面语言**：主页右下角（以及「常规」页顶部）可切换**简体中文 / English**，立即刷新且不丢失当前页面、设置与明暗主题；保存到 `[set] language`（`zh-CN` 默认 / `en`），重启后保持，旧 ini 缺字段会自动补写 `zh-CN` 并保留其余设置。设置窗口各页、导航、搜索、提示/对话框、任务列表与文字详情、下载监视记录与状态、命令行参考（命令示例保留原样、复制指南与反馈切换语言）、预览/密码/代码页工具窗口，以及托盘菜单、下载监视通知和右键菜单默认名称均随语言切换；本名「简体中文」和必要文件名/命令示例保持原样。
 - 设置窗口、解压前预览和弹窗统一使用自定义标题栏、圆角卡片、圆形勾选框和 Mica 背景；系统不支持 Mica（Windows 10、远程桌面或关闭透明效果）时自动回退纯色背景。
 - **路径状态标记**：所有路径输入框右侧显示绿色 √（可读取）、红色警告（不存在/类型不对/缺文件/无权限，悬停看原因）或旋转加载（检测中，可点击重查）。
 - **路径规则**：支持 `%SmartZipDir%`（SmartZip 所在目录）和 Windows 环境变量（如 `%SystemRoot%`、`%LOCALAPPDATA%`）；相对路径统一按程序目录解析；首尾普通空格、全角空格、NBSP、零宽字符会自动去掉。7-Zip 文件夹会检查 `7z.exe`、`7zG.exe`、`7zFM.exe` 齐全；WinRAR/bsdtar/乱码工具、密码库、字典和图标会检查类型和可读性。网络路径检查默认等待约 12 秒并短暂重试，首次超时后若探测成功且输入未改会自动纠正为绿色。
@@ -408,6 +409,7 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 | 规则 | `[deleteExp]` / `[renameExt]` / `[renameName]` / `[renameExp]` | 见 ini.md | 删除/重命名规则 |
 | 预览缓存 | `previewCache` / `previewCacheMaxMB` / `previewCacheMaxDays` / `previewCacheMaxFiles` | `1` / `200` / `30` / `200` | 记住结构及缓存上限（0 表示不限制） |
 | 外观 | `appearance` | `auto` | `light` / `auto` / `dark` |
+| 界面 | `language` | `zh-CN` | `zh-CN` 简体中文（默认）/ `en` English；缺字段按 `zh-CN` |
 | 更新 | `autoUpdate` | `1` | 打开设置时自动检查 GitHub Releases |
 
 > 未开启密码库保护时，`SmartZip.ini` 中的密码和导出的密码文件是明文；分享配置前请移除密码和本地路径。`SmartZip.ini` 不提交到仓库。
@@ -579,7 +581,7 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tools\selftest-ui
 - `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U42 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
 - `tools\selftest-ui.ps1`：WPF 界面自动化回归，必须传 `-Package` 和 `-Workspace`（临时隔离工作区），可用 `-OnlyCase` 定向、`-ScreenshotDir` 保存截图；需要交互式桌面会话（Windows PowerShell STA）。
 - 定向专项脚本（均使用合成夹具/合成密码/合成密码库，不读取真实用户数据）：
-  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）、`test-item281-nested-volume.ps1`（嵌套解出分卷齐全继续/缺卷立即停止）、`test-item301-watch-notify.ps1`（三个系统通知开关 8 种组合真实 toast、失败摘要、去重、静默/resultNotify 协同，交互桌面）、`test-item301-watch-notify-ui.ps1`（通知开关文案/布局/ini 迁移持久化/暗色主题，交互桌面）、`test-item301-watch-table-header-ui.ps1`（监视记录表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-item301-task-header-ui.ps1`（主窗口任务列表表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-cli-agent.ps1`（AI 命令行参考与新暴露 `list`/`plan`/`info`、`--password`、`t` checks、文档关键示例与退出码，无头隔离工作区）、`test-cli-reference-ui.ps1`（设置页「命令行参考」明暗主题/分组/长命令换行/滚动/搜索/复制按钮与剪贴板内容，交互桌面）、`test-detect.ps1`（统一检测模块与 `detect` 命令：分卷齐全/缺卷、改错后缀、内嵌隐藏压缩包、普通文件、批量、`--verify`/`--encoding`/`--deep`/`--precheck`/`--password`、错误退出码与内部自动解压/嵌套/分卷不齐即停回归，无头隔离工作区）。
+  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）、`test-item281-nested-volume.ps1`（嵌套解出分卷齐全继续/缺卷立即停止）、`test-item301-watch-notify.ps1`（三个系统通知开关 8 种组合真实 toast、失败摘要、去重、静默/resultNotify 协同，交互桌面）、`test-item301-watch-notify-ui.ps1`（通知开关文案/布局/ini 迁移持久化/暗色主题，交互桌面）、`test-item301-watch-table-header-ui.ps1`（监视记录表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-item301-task-header-ui.ps1`（主窗口任务列表表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-cli-agent.ps1`（AI 命令行参考与新暴露 `list`/`plan`/`info`、`--password`、`t` checks、文档关键示例与退出码，无头隔离工作区）、`test-cli-reference-ui.ps1`（设置页「命令行参考」明暗主题/分组/长命令换行/滚动/搜索/复制按钮与剪贴板内容，交互桌面）、`test-i18n-ui.ps1`（界面中英切换：旧 ini 迁移/默认中文、即时切换并保持当前页面/设置/主题、英文全页面无残留中文、英文搜索/命令行参考复制反馈与剪贴板、任务时间轴与文字详情、下载监视记录、暗色主题、ini 持久化/重启保持/切回中文、代码页工具窗口，交互桌面）、`test-detect.ps1`（统一检测模块与 `detect` 命令：分卷齐全/缺卷、改错后缀、内嵌隐藏压缩包、普通文件、批量、`--verify`/`--encoding`/`--deep`/`--precheck`/`--password`、错误退出码与内部自动解压/嵌套/分卷不齐即停回归，无头隔离工作区）。
   - 其他：`test-embedded.ps1`（内嵌扫描/切片/端到端）、`test-empty-archive.ps1`、`test-preview-auto.ps1`（预览自动密码/选中样式）、`test-rar-fallback.ps1`、`test-theme-icons.ps1`、`test-vault-priority.ps1`、`test-watch-path-trim.ps1`、`test-item233-fixes.ps1`、`test-item234-fixes.ps1`、`test-probecache.ahk`。
 - **定向 vs 全量**：日常改动只做覆盖改动路径和边界的定向验证；只有用户明确要求「发布前做全量回归」或正式发版时才跑全量 `selftest.ps1` 与 `selftest-ui.ps1`；例行部署不触发全量。已经跑过且包未变化的结果可以复用。
 - **Win11 测试机约定**：全量回归和界面用例在交互式 Win11 测试机（例如发布说明中的 `SmartZipTest11` / `tester` 会话）使用隔离工作区和合成配置运行；GitHub 托管 runner 通过 `SMARTZIP_SELFTEST_SKIP_UI=1` 跳过原生保存对话框相关的界面用例，发版前仍应在本地/测试机跑完整 `selftest-ui.ps1`。无头专项脚本一般 `-Package <包目录> -OutDir <隔离目录>` 运行，UI 脚本需要可交互桌面。

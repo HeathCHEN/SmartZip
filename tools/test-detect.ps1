@@ -1,4 +1,4 @@
-﻿# 定向无头验证（item 305）：统一检测模块 ArchiveDetect + 公共 detect 命令，
+# 定向无头验证（item 305）：统一检测模块 ArchiveDetect + 公共 detect 命令，
 # 以及原有解压/嵌套/分卷不齐即停/检查/列目录/预检流程回归。
 # 仅使用隔离工作区、合成夹具和合成密码；不打开 GUI、不读取真实用户数据。
 param(
@@ -134,7 +134,7 @@ try {
     # ---------- 1) 文档覆盖 ----------
     $docPath = Join-Path $packagePath 'SmartZip-Agent.md'
     $doc = if (Test-Path -LiteralPath $docPath) { [IO.File]::ReadAllText($docPath, [Text.Encoding]::UTF8) } else { '' }
-    $docTokens = @('4.14-candidate63', 'SmartZip.exe detect', '--verify=on', '--encoding=on', '--precheck=on', '--precheck-dir=',
+    $docTokens = @('4.14-candidate64', 'SmartZip.exe detect', '--verify=on', '--encoding=on', '--precheck=on', '--precheck-dir=',
         '--deep=on', 'expectedVolumes', 'skipped-volume', 'extensionMismatch', 'items[]', 'nested.entries', 'verify', 'encoding', 'precheck')
     $missingDoc = @($docTokens | Where-Object { $doc.IndexOf($_, [StringComparison]::Ordinal) -lt 0 })
     Report 'doc_covers_detect_command_and_schema' ($doc.Length -gt 10000 -and $missingDoc.Count -eq 0) (
@@ -143,7 +143,7 @@ try {
     # ---------- 2) info 命令 ----------
     $r = Invoke-Cli $ws @('info')
     $info = Parse-Json $r.Out
-    $infoOk = $r.Code -eq 0 -and $info -and $info.build -eq 110 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
+    $infoOk = $r.Code -eq 0 -and $info -and $info.build -eq 111 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
     Report 'info_lists_detect' ([bool]$infoOk) ("code=$($r.Code) build=$($info.build) commands=" + (($info.commands) -join ','))
 
     # ---------- 3) detect 核心：真实格式/改错后缀/普通文件/内嵌隐藏包 ----------

@@ -521,7 +521,7 @@ namespace SmartZip.Settings
             bool adding = entry == null;
             if (adding && passwordEntries.Count >= 2000)
             {
-                MessageBox.Show(this, "密码库已达到 2000 条。请先删除一条再新增。", "密码库",
+                MessageBox.Show(this, Localization.T("密码库已达到 2000 条。请先删除一条再新增。"), Localization.T("密码库"),
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -584,7 +584,7 @@ namespace SmartZip.Settings
             var category = SelectedPasswordCategory;
             if (!deletePasswordCategory.IsEnabled)
                 return;
-            if (MessageBox.Show(this, "删除空分类「" + category.Name + "」？", "删除分类", MessageBoxButton.YesNo,
+            if (MessageBox.Show(this, Localization.T("删除空分类「") + category.Name + Localization.T("」？"), Localization.T("删除分类"), MessageBoxButton.YesNo,
                 MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                 StartPasswordWrite("password-category-change", "delete", category.Id);
         }
@@ -592,8 +592,8 @@ namespace SmartZip.Settings
         private void ImportPasswords()
         {
             var file = new OpenFileDialog {
-                Title = "选择要导入的密码文件",
-                Filter = "密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*"
+                Title = Localization.T("选择要导入的密码文件"),
+                Filter = Localization.T("密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*")
             };
             if (file.ShowDialog(this) == true)
                 StartPasswordWrite("import", file.FileName);
@@ -602,8 +602,8 @@ namespace SmartZip.Settings
         private void ExportPasswords()
         {
             var file = new SaveFileDialog {
-                Title = "导出密码字典表", Filter = "密码字典表|*.txt;*.dic;*.lst|所有文件|*.*",
-                FileName = "SmartZip-密码字典.txt", DefaultExt = ".txt", AddExtension = true, CheckPathExists = true
+                Title = Localization.T("导出密码字典表"), Filter = Localization.T("密码字典表|*.txt;*.dic;*.lst|所有文件|*.*"),
+                FileName = Localization.T("SmartZip-密码字典.txt"), DefaultExt = ".txt", AddExtension = true, CheckPathExists = true
             };
             if (file.ShowDialog(this) == true)
                 Send("export-passwords", file.FileName);
