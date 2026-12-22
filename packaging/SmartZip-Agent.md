@@ -1,8 +1,8 @@
 # SmartZip 命令行说明（供 AI Agent 使用）
 
-本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.14-candidate61（build 108）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
+本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.14-candidate63（build 110）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
 
-> **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
+> **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list`、`detect` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
 
 ## 1. 命令总览
 
@@ -14,6 +14,7 @@
 | 独立复制 | `SmartZip.exe copy --to=目标目录 [--result=结果.json] "源路径" [...]` | 是 | 复制指定文件或文件夹并保留源；目标不存在时尝试创建，重名自动编号。 |
 | 检查压缩包 | `SmartZip.exe t [选项...] "压缩包1" [...]` | 是（配合 `--notify=off`/`--result`） | 只做完整性/分卷校验，不解压、不修改文件；`--result` 的 `tasks[].checks` 给出逐项结果。 |
 | 列目录（只读） | `SmartZip.exe list [选项...] "压缩包1" [...]` | 是（始终无头） | 读取压缩包目录并输出 JSON（stdout；可用 `--result` 同时写文件），不弹预览窗、不解压。 |
+| 检测与探测（只读） | `SmartZip.exe detect [选项...] "路径1" ["路径2" ...]` | 是（始终无头） | 逐路径检测真实格式/改错后缀、分卷组是否齐全/缺卷、是否包含内嵌或隐藏压缩包；可选 `--verify` 完整性校验、`--encoding` 编码/乱码探测、`--precheck` 解压空间预检、`--deep` 嵌套压缩包条目扫描；始终输出 JSON 到 stdout，可 `--result` 写文件。 |
 | 分卷归一计划 | `SmartZip.exe plan [--result=结果.json] "路径1" [...]` | 是（始终无头） | 只输出“输入路径 → 分卷组 → 预期任务数”的计划 JSON，不解压、不修改文件。 |
 | 环境/版本信息 | `SmartZip.exe info [--result=结果.json]` | 是（始终无头） | 输出版本、build、exe/ini/7-Zip 路径与版本、可用命令列表等 JSON；不输出密码库内容或敏感配置值。 |
 | 解压前预览（GUI） | `SmartZip.exe preview [--code-page=编号] "包" [...]` | **否，需人工** | 打开 WPF 预览窗口；仅支持 `--code-page`，不支持 `--result`。 |
@@ -41,10 +42,10 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 | 选项 | 适用命令 | 默认值 / 取值 | 行为 |
 | --- | --- | --- | --- |
-| `--result=<绝对.json路径>` | `x`、`a`、`copy`、`t`、`list`、`plan`、`info` | 无 | 写入 UTF-8 JSON 结果；路径必须是尚不存在的 `.json` 绝对路径且父目录已存在（否则退出码 `2`）。对 `x`/`a`/`copy`/`t` 会自动进入静默模式（不弹进度/密码输入/密码库解锁/结果确认窗）；`--notify=on` 不会覆盖 `--result` 的静默效果。`list`/`plan`/`info` 仍同时把 JSON 输出到 stdout。 |
+| `--result=<绝对.json路径>` | `x`、`a`、`copy`、`t`、`list`、`detect`、`plan`、`info` | 无 | 写入 UTF-8 JSON 结果；路径必须是尚不存在的 `.json` 绝对路径且父目录已存在（否则退出码 `2`）。对 `x`/`a`/`copy`/`t` 会自动进入静默模式（不弹进度/密码输入/密码库解锁/结果确认窗）；`--notify=on` 不会覆盖 `--result` 的静默效果。`list`/`detect`/`plan`/`info` 仍同时把 JSON 输出到 stdout。 |
 | `--` | 所有命令 | — | 结束选项解析，后面的参数一律作为输入路径。 |
-| `--code-page=<编号>` | `x`、`xhere`、`xc`、`preview`、`list` | 自动检测 | 指定文件名编码，有效代码页如简体中文 `936`、繁体 `950`、日文 `932`、韩文 `949`、UTF-8 `65001`。 |
-| `--password=<密码>` | `x`、`xhere`、`xc`、`t`、`list` | 无（`a` 另有压缩密码） | 仅本次任务优先尝试的密码；不会写入任务参数存档/重试参数。解压/检查还会按现有设置继续尝试上次密码、密码库/外部密码库、密码字典。 |
+| `--code-page=<编号>` | `x`、`xhere`、`xc`、`preview`、`list`、`detect` | 自动检测 | 指定文件名编码，有效代码页如简体中文 `936`、繁体 `950`、日文 `932`、韩文 `949`、UTF-8 `65001`。 |
+| `--password=<密码>` | `x`、`xhere`、`xc`、`t`、`list`、`detect` | 无（`a` 另有压缩密码） | 仅本次任务优先尝试的密码；不会写入任务参数存档/重试参数。解压/检查还会按现有设置继续尝试上次密码、密码库/外部密码库、密码字典。`detect` 仅在内存中使用，不写任务日志、不更新上次密码/密码库。 |
 
 ### 2.2 解压选项：`x` / `xhere` / `xc`（带 `--code-page`）
 
@@ -121,7 +122,25 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 - 传入同一分卷组的多个分卷会自动归一并去重；传入后续分卷也会归一到第一卷。缺少任一分卷/空卷会返回失败项。
 - `list` 支持普通 ZIP/7z/RAR 等以及 MP4+ZIP 等复合文件的尾部目录；格式不支持、损坏或加密且无法解锁时返回失败任务。
 
-### 2.7 分卷计划选项：`plan`
+### 2.7 检测与探测选项：`detect`
+
+| 选项 | 默认值 / 取值 | 行为 |
+| --- | --- | --- |
+| `--result=<绝对.json路径>` | 无 | 除 stdout 外，同时把同一份检测 JSON 写入该文件（路径规则同公共选项）。 |
+| `--password=<密码>` | 无 | 供 `--verify`/`--encoding`/`--deep` 读取或测试加密压缩包时优先尝试；继续沿用上次密码/密码库/字典候选。只在内存中使用，不写任务日志、不更新 `lastPass`/密码库、不进入结果 JSON。 |
+| `--code-page=<编号>` | 自动 | 指定列目录/编码探测使用的文件名代码页。 |
+| `--verify=on\|off` | `off` | 额外做完整性/分卷/加密校验摘要（复用 `t` 的检测逻辑），输出 `verify` 对象；失败/缺卷/无密码会写入 `errors` 并把该项置为 `partial`。 |
+| `--encoding=on\|off` | `off` | 额外读取压缩包目录并探测疑似 GBK 乱码文件名；自动在必要时按 UTF-8(65001) 重试，输出 `encoding` 对象（`garbled`、`detectedCodePage`、`recommendedCodePage` 等）。 |
+| `--precheck=on\|off` | `off` | 额外估算解压后大小、目标目录同名冲突数及目标盘/临时盘剩余空间，输出 `precheck` 对象；空间不足会把该项置为 `partial`（不弹窗）。 |
+| `--precheck-dir=<绝对目录>` | 当前工作目录（首个输入所在目录） | `--precheck=on` 的目标目录，必须是已存在的绝对文件夹路径（否则退出码 `2`）。 |
+| `--deep=on\|off` | `off` | 额外读取压缩包目录，列出名称扩展名像压缩包/分卷的嵌套条目（`nested.entries[]`，含 `path`/`name`/`extension`/`size`/`encrypted`/`formatHint`）；只按名称提示，不解包、不递归解压。 |
+
+- `detect` 始终无头只读：不弹窗、不写任务日志、不修改输入文件；每个输入路径在 `items[]` 中按输入顺序逐项返回（不去重）。
+- 核心检测覆盖：真实格式（按内容魔数/结构确认，不依赖后缀）、后缀伪装/改错后缀（`extensionMismatch`/`renamed`/`fakeExtension`）、分卷组成员与整组完整性（`split.complete`/`missing`/`zero`/`expectedVolumes`）、任意偏移的内嵌/隐藏压缩包（`embedded.format`/`offset`/`end`，如 MP4+ZIP、PDF+ZIP 等；干净原生包不重复报内嵌）。
+- 分卷成员按整组处理，不单独扫描单卷内嵌压缩包（`embedded.failure="skipped-volume"`）；请传入完整组或合并后的包。`--deep=on` 对普通压缩包和 MP4+ZIP 尾部目录同样生效。
+- `detect` 的密码只用于本次读取/校验，不落盘；受保护且未解锁的密码库不会弹窗，密码库锁定时相关校验以失败原因说明。
+
+### 2.8 分卷计划选项：`plan`
 
 | 选项 | 行为 |
 | --- | --- |
@@ -130,7 +149,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 - 始终无头、只读；输入路径会按 SmartZip 的分卷识别规则归组，输出每组第一卷、预期任务数、缺失/空卷等，不解压、不修改文件。
 - 与 `plan` 等价的旧内部诊断参数 `--sz-plan` / `--sz-plan-out=` 仍保留，但新脚本请使用公共 `plan` 命令。
 
-### 2.8 环境信息选项：`info`
+### 2.9 环境信息选项：`info`
 
 - 无位置参数；只接受 `--result=<绝对.json路径>`。
 - 输出 JSON（stdout，且 `--result` 时写同一份文件），包含 `version`、`build`、`buildTime`、`app`、`executable`、`scriptPath`、`scriptDir`、`iniPath`、`iniExists`、`sevenZipDir`、`sevenZipExe`、`sevenZipExists`、`sevenZipVersion`、`bundledSevenZipVersion`、`vaultProtected`（布尔）、`resultVersion`、`commands`、`headlessCommands`。不包含密码、密码库内容或敏感配置值。
@@ -139,12 +158,13 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 成功；`plan`/`info` 总是成功返回 `0`（除非参数/文件错误）。`t` 未使用 `--result` 时全部通过返回 `0`；`copy` 未使用 `--result` 时全部复制成功返回 `0`。 |
-| `1` | 任务失败、部分成功、跳过或取消：`--result` 命令由结果状态决定；`t` 未用 `--result` 时有失败/取消返回 `1`；`copy` 未用 `--result` 时失败返回 `1`；`list` 任一项失败/不完整返回 `1`。**注意：`x`、`a` 不使用 `--result` 时即使处理失败也可能返回 `0`（交互模式以任务日志/界面为准），自动脚本请务必用 `--result` 判断 `status`。** |
-| `2` | 参数或输入错误：无效选项、选项值不合法、缺少输入、输入路径不存在、`--result` 路径不合法/已存在、互斥选项等。错误信息通常写入 stderr（如 `SmartZip: 无效的命令参数：...`）；带 `--result` 等情况下尽可能写出明确错误原因。 |
-| `3` | 结果文件发布失败（`--result` 指定路径无法写入，如权限/占用/路径问题）；`plan`/`list`/`info` 写文件失败也返回 `3`。 |
+| `0` | 成功；`plan`/`info` 总是成功返回 `0`（除非参数/文件错误）；`detect` 所有项 `status=ok` 时返回 `0`（普通非压缩包文件也是 `ok`，看 `isArchive`/`embedded` 字段）；`t` 未使用 `--result` 时全部通过返回 `0`；`copy` 未使用 `--result` 时全部复制成功返回 `0`。 |
+| `1` | 任务失败、部分成功、跳过或取消：`--result` 命令由结果状态决定；`t` 未用 `--result` 时有失败/取消返回 `1`；`copy` 未用 `--result` 时失败返回 `1`；`list` 任一项失败/不完整返回 `1`；`detect` 任一项 `partial`（分卷不齐/内嵌损坏/`--verify` 失败/`--precheck` 空间不足）或 `failed` 返回 `1`。**注意：`x`、`a` 不使用 `--result` 时即使处理失败也可能返回 `0`（交互模式以任务日志/界面为准），自动脚本请务必用 `--result` 判断 `status`。** |
+| `2` | 参数或输入错误：无效选项、选项值不合法、缺少输入、输入路径不存在、`--result` 路径不合法/已存在、`--precheck-dir` 不存在或非绝对路径、互斥选项等。错误信息通常写入 stderr（如 `SmartZip: 无效的命令参数：...`）；带 `--result` 等情况下尽可能写出明确错误原因。 |
+| `3` | 结果文件发布失败（`--result` 指定路径无法写入，如权限/占用/路径问题）；`plan`/`list`/`detect`/`info` 写文件失败也返回 `3`。 |
 
-- `x`/`a`/`copy`/`t` 使用 `--result` 时结果由 `WriteCommandReport` 统一写入；`list`/`plan`/`info` 无论是否使用 `--result` 都把 JSON 写到 stdout；有 `--result` 时再写文件。
+- `x`/`a`/`copy`/`t` 使用 `--result` 时结果由 `WriteCommandReport` 统一写入；`list`/`detect`/`plan`/`info` 无论是否使用 `--result` 都把 JSON 写到 stdout；有 `--result` 时再写文件。
+- `detect` 的顶层/单项 `status`：`ok` 检测完成且未发现缺陷（普通文件/伪后缀也可能是 `ok`，以字段为准）；`partial` 检测完成但发现分卷不齐、内嵌疑似损坏、`--verify` 校验失败或 `--precheck` 空间不足；`failed` 输入不可读或非法（目录等）。顶层有 `ok`/`partial` 混合时为 `partial`，全部失败为 `failed`。
 - 输出编码为 UTF-8（结果 JSON 为 UTF-8，无 BOM）。
 
 ## 4. `--result` / JSON 结果结构
@@ -265,12 +285,108 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 ### 4.4 `info` 的结果结构
 
-说明见 2.8；`plan`、`info` 的 stdout 与 `--result` 文件内容一致（均为单个 JSON 对象，不带外层 `tasks`）。
+说明见 2.9；`plan`、`info` 的 stdout 与 `--result` 文件内容一致（均为单个 JSON 对象，不带外层 `tasks`）。
+
+### 4.5 `detect` 的结果结构
+
+`detect` 始终把以下 JSON 输出到 stdout；如传 `--result` 再写同一份到文件：
+
+```json
+{
+  "version": 1,
+  "command": "detect",
+  "status": "ok | partial | failed",
+  "items": [
+    {
+      "status": "ok",
+      "path": "D:\\Downloads\\movie.mp4",
+      "name": "movie.mp4",
+      "exists": true,
+      "isDirectory": false,
+      "size": 4513,
+      "mtime": "2026-12-22 21:00:00",
+      "extension": "mp4",
+      "extensionLooksArchive": false,
+      "extensionMismatch": true,
+      "renamed": true,
+      "fakeExtension": false,
+      "isArchive": true,
+      "format": "ZIP",
+      "split": {
+        "isVolume": false,
+        "complete": null,
+        "kind": "single",
+        "first": "D:\\Downloads\\movie.mp4",
+        "firstExists": true,
+        "presentVolumes": 1,
+        "expectedVolumes": null,
+        "missing": [],
+        "zero": [],
+        "reason": "",
+        "contentFormat": "",
+        "headerEncrypted": false,
+        "needsMoreVolumes": false
+      },
+      "embedded": {
+        "found": true,
+        "format": "ZIP",
+        "offset": 4096,
+        "end": 4513,
+        "endKnown": true,
+        "encrypted": false,
+        "candidates": 1,
+        "damaged": 0,
+        "failure": "none",
+        "reason": "发现内嵌/隐藏压缩包 ZIP（偏移 4096，结束 4513）"
+      },
+      "verify": {
+        "checked": true, "ok": true, "reason": "", "warning": "",
+        "encrypted": false, "corrupt": false, "invalid": false, "incomplete": false,
+        "missing": [], "volumes": 1, "size": 417, "code": 0
+      },
+      "encoding": {
+        "checked": true, "readable": true, "locked": false, "encrypted": false,
+        "incomplete": false, "garbled": false, "codePage": "",
+        "detectedCodePage": "", "recommendedCodePage": "", "entries": 1,
+        "reason": "未发现疑似乱码文件名"
+      },
+      "nested": {
+        "checked": true, "readable": true, "count": 1, "truncated": false,
+        "entries": [
+          { "path": "inner.zip", "name": "inner.zip", "extension": "zip",
+            "size": 417, "encrypted": false, "formatHint": "ZIP" }
+        ],
+        "reason": "发现 1 个名称像压缩包的嵌套条目（仅按扩展名识别，未解包）"
+      },
+      "precheck": {
+        "checked": true, "enough": true, "needBytes": 524288, "conflicts": 0,
+        "targetDir": "D:\\Output", "targetFreeBytes": 123456789,
+        "tempDir": "C:\\Users\\me\\AppData\\Local\\Temp", "tempFreeBytes": 987654321,
+        "reason": ""
+      },
+      "reason": "压缩包（格式 ZIP）；发现内嵌/隐藏压缩包 ZIP（偏移 4096，结束 4513）；后缀 .mp4 与内容不符",
+      "errors": []
+    }
+  ]
+}
+```
+
+字段说明：
+
+- `isArchive`：按内容可被 SmartZip 直接识别/打开（含改错后缀的原生压缩包和 MP4+ZIP 尾部目录）；普通文件为 `false`。`format`：真实格式标签（`ZIP`、`RAR4`、`RAR5`、`7z`、`CAB`、`xz`、`gzip`、`bzip2`、`tar`、`ISO`、`zstd`、`lz4`、`lz5`、`brotli` 等），无法识别时为空字符串。`brotli` 无魔数时沿用后缀兜底。
+- `extensionLooksArchive`：后缀是否在压缩包扩展名表（含配置 + 内置）；`extensionMismatch`：后缀与内容是否不一致（改错后缀 `.mp4` 的真 ZIP、伪 `.zip` 文本都会为 `true`）；`renamed`：真压缩包但后缀不是压缩包后缀；`fakeExtension`：后缀像压缩包但内容不是可识别压缩包。
+- `split`：`isVolume` 是否分卷组成员；`complete` 仅分卷成员为 `true/false`，非分卷为 `null`；`kind` 为 `single`/`rar-part`/`numeric`/`zip-split`/`rar-old`；`first` 为归一第一卷；`presentVolumes` 为当前存在的卷数；`expectedVolumes` 为根据命名/内容能确定的期望总卷数（未知为 `null`）；`missing` 为缺失卷文件名数组（`其余分卷` 表示单卷 RAR 带卷标记但找不到同组其他卷）；`zero` 为空卷路径数组；`reason` 为不齐全原因；`contentFormat`/`headerEncrypted`/`needsMoreVolumes` 来自内容层面的分卷识别。
+- `embedded`：`found` 表示在容器中发现内嵌/隐藏压缩包（任意偏移，`offset` 从 0 起算、`end` 不含在区间内、`endKnown=false` 时 `end=null`）；干净原生包 `found=false`；分卷成员跳过单独扫描（`failure="skipped-volume"`）；`failure` 可为 `none`/`no-candidate`/`damaged`/`error`/`skipped-volume`；`damaged` 为结构确认失败的可疑候选数；`encrypted` 表示识别到加密头。
+- `verify`（仅 `--verify=on`）：`checked=true`；`ok` 校验是否通过；`reason`/`warning` 同 `t`；`encrypted`/`corrupt`/`invalid`/`incomplete`/`missing`/`code` 为 7-Zip 校验摘要；`volumes`/`size` 整组卷数与总字节。
+- `encoding`（仅 `--encoding=on`）：`readable` 目录是否可读；`locked`/`encrypted`/`incomplete` 同上；`garbled` 是否检测到疑似 GBK 乱码文件名；`codePage` 为命令行指定编码，`detectedCodePage` 为自动按 UTF-8(65001) 重试成功后的编码，`recommendedCodePage` 为建议编码；`entries` 条目数；`reason` 说明。
+- `nested`（仅 `--deep=on`）：只读列目录并列出扩展名属于压缩包扩展名表的嵌套条目（`formatHint` 为按后缀推测的格式，非内容验证）；`truncated=true` 表示达到 200 条上限；不解包、不递归。
+- `precheck`（仅 `--precheck=on`）：`checked` 是否估算成功（非压缩包/无法列目录/UNC 时为 `false` 并给 `reason`）；`enough` 目标盘与临时盘可用空间是否都 >= 预计大小 × 1.02；`needBytes` 预计解压字节数；`conflicts` 目标目录已存在的同名首层项数；`targetDir`/`targetFreeBytes`/`tempDir`/`tempFreeBytes`。
+- 可选对象只在实际传对应开关时出现；核心 `split`/`embedded`/`reason`/`errors` 始终存在。`errors[]` 每项 `{path, message}`。
 
 ## 5. 密码相关行为
 
-- 解压/检查/列目录的密码候选顺序大致为：`--password=`（本次优先）、上次成功使用的密码、密码库/外部密码库、配置的字典文件；密码库保护开启且未解锁时，静默/无头模式只复用本次 Windows 登录已记住的解锁凭据，不会弹解锁窗口；拿不到凭据则以「密码库已锁定，无可用密码」失败（`x`/`t` 写入 `errors`，`list` 写入失败任务）。
-- `x` / `t` / `list` 的 `--password` 只用于本次调用，不写入任务参数/重试参数和结果 JSON；但命令行本身可能被系统进程列表看到，敏感密码优先用密码库。成功解压会把密码记入任务密码记录/日志展示（受密码库保护设置影响）并更新“上次密码”，如不希望保存请设置 `autoAddPass=0` 并注意 `log.txt`/`cmdLog.txt`/`SmartZip.log` 的脱敏设置。
+- 解压/检查/列目录/检测的密码候选顺序大致为：`--password=`（本次优先）、上次成功使用的密码、密码库/外部密码库、配置的字典文件；密码库保护开启且未解锁时，静默/无头模式只复用本次 Windows 登录已记住的解锁凭据，不会弹解锁窗口；拿不到凭据则以「密码库已锁定，无可用密码」失败（`x`/`t`/`detect --verify` 写入 `errors`，`list`/`detect` 编码探测写入失败原因）。
+- `x` / `t` / `list` / `detect` 的 `--password` 只用于本次调用，不写入任务参数/重试参数和结果 JSON；但命令行本身可能被系统进程列表看到，敏感密码优先用密码库。成功解压会把密码记入任务密码记录/日志展示（受密码库保护设置影响）并更新“上次密码”，如不希望保存请设置 `autoAddPass=0` 并注意 `log.txt`/`cmdLog.txt`/`SmartZip.log` 的脱敏设置；`detect` 完全只读，不写任务日志、不更新上次密码/密码库。
 - 压缩 `a --password=...` 同样不把密码放进普通任务参数和日志参数；zip 使用 AES-256，7z 可加 `--encrypt-header=on`。
 - 受密码库保护的配置在无头命令中不会弹解锁窗；如密码库使用“保持解锁至 Windows 重启/注销”且本次会话已解锁，可正常使用。
 
@@ -323,7 +439,24 @@ $copyResult = Join-Path ([IO.Path]::GetTempPath()) ('SmartZip-copy-' + [guid]::N
 $aResult = Join-Path ([IO.Path]::GetTempPath()) ('SmartZip-a-' + [guid]::NewGuid().ToString('N') + '.json')
 & $smartZip a --format=7z --method=zstd --volume=100m "--output=D:\Archive" --name=delivery "--result=$aResult" 'D:\Backup\sample'
 
-# 9) 桌面交互命令（仅在需要人工操作时使用，不要用于无人值守）
+# 9) 检测/探测：真实格式、改错后缀、分卷齐全、内嵌隐藏压缩包
+$detect = Join-Path ([IO.Path]::GetTempPath()) ('SmartZip-detect-' + [guid]::NewGuid().ToString('N') + '.json')
+& $smartZip detect "--result=$detect" 'D:\Downloads\sample.zip' 'D:\Downloads\movie.mp4' 'D:\Downloads\资料.zip.001'
+$items = (Get-Content -LiteralPath $detect -Raw -Encoding UTF8 | ConvertFrom-Json).items
+$items | ForEach-Object {
+    [pscustomobject]@{
+        name = $_.name; status = $_.status; isArchive = $_.isArchive; format = $_.format;
+        splitComplete = $_.split.complete; missing = ($_.split.missing -join ',');
+        embedded = $_.embedded.found; embeddedFormat = $_.embedded.format; offset = $_.embedded.offset
+    }
+}
+
+# 10) 检测 + 完整性校验 + 编码/乱码 + 嵌套条目 + 空间预检（可组合；--password 只用于本次）
+$detect2 = Join-Path ([IO.Path]::GetTempPath()) ('SmartZip-detect-' + [guid]::NewGuid().ToString('N') + '.json')
+& $smartZip detect --verify=on --encoding=on --deep=on --precheck=on --precheck-dir='D:\Output' `
+  "--result=$detect2" 'D:\Downloads\外层.zip' 'D:\Downloads\sample.zip.001'
+
+# 11) 桌面交互命令（仅在需要人工操作时使用，不要用于无人值守）
 # SmartZip.exe preview "D:\Downloads\sample.zip"
 # SmartZip.exe xc "D:\Downloads\sample.zip"
 # SmartZip.exe xto "D:\Downloads\sample.zip"
@@ -359,7 +492,7 @@ $packed
 
 ## 7. 常见坑与注意事项
 
-- **GUI 命令不要用于无头调用**：`o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 会打开桌面窗口或等待点击；`o` 对普通文件/文件夹还可能先创建压缩包。需要无头时用 `x`、`xhere`、`list`、`t`、`plan`、`info`。
+- **GUI 命令不要用于无头调用**：`o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 会打开桌面窗口或等待点击；`o` 对普通文件/文件夹还可能先创建压缩包。需要无头时用 `x`、`xhere`、`list`、`t`、`detect`、`plan`、`info`。
 - **`x` / `a` 不加 `--result` 的退出码不可靠**：它们默认按交互程序运行，失败也可能返回 `0`；请用 `--result` 检查 `status`/`errors`/`outputs`，或至少解析日志/任务。
 - **`--result` 路径限制**：必须是绝对路径、`.json` 扩展名、文件尚不存在、父目录存在；重复使用已有结果路径会返回 `2`。每次调用生成唯一文件名。
 - **`--result` 会自动静默**：不会再弹密码输入、密码库解锁、复制确认、结果弹窗；密码库锁定时直接失败。`--notify=on` 不会解除 `--result` 的静默。
@@ -372,6 +505,7 @@ $packed
 - **`list` 与 `t` 的区别**：`t` 检验完整性/分卷/加密（会尝试完整测试），`list` 只读取目录和条目元数据；预览/列目录不会解出文件。`list` 对未加密文件名但加密数据的压缩包可能仍可显示 `encrypted=true` 的条目列表。
 - **`--limit` 只截断 `entries`**：`files`/`folders`/`bytes`/`totalEntries` 仍按完整目录统计；不要用 `entries.Length` 判断总数，用 `totalEntries`。
 - **`plan` 只归组不验证内容**：它只做路径/分卷识别；完整性检查用 `t`，目录内容用 `list`，真正解压用 `x`。
+- **`detect` 的字段语义**：普通非压缩包文件也可能 `status=ok`（检测完成），判断是否为压缩包看 `isArchive`/`format`，判断隐藏内容看 `embedded.found`，判断分卷看 `split.isVolume`/`split.complete`/`split.missing`；改错后缀看 `extensionMismatch`/`renamed`/`fakeExtension`。分卷成员不单独扫描 `embedded`（`failure="skipped-volume"`）；`--deep=on` 只按扩展名列出嵌套条目、不解包；`--encoding=on`/`--deep=on` 对加密但未提供密码的包会给出 `readable=false` 及原因（不会弹密码框）；`--precheck=on` 需要 `--precheck-dir` 为已存在绝对目录（省略时用首个输入所在目录）。`detect --password` 不写日志、不更新上次密码/密码库。
 - **`info` 不暴露秘密**：只返回路径/版本/是否保护等元数据；不会读取或输出密码库/密码/压缩包内容。
 - **内部参数**：`--watch`、`--sz-worker`、`--sz-result=`、`--sz-report=`、`--sz-default-dir=`、`--sz-task=`、`--sz-start=`、`--sz-batch=`、`--sz-plan`、`--sz-plan-out=`、`--sz-code-page=`、`--sz-vault-probe`、`--sz-vault-path=`、`--sz-vault-probe-out=` 属于内部进程协作/右键菜单/下载监视/测试用途，不保证跨版本兼容；脚本请使用上述公共命令/选项。
 - **真实数据处理**：`--source=delete` 会把外层源包移入回收站；`a --delete-source=on` 使用 7-Zip `-sdel` 永久删除源文件；不可恢复，调用前确认用户意图。

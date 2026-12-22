@@ -2,6 +2,16 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.14-candidate63（build 110）
+==================================================
+【新增与调整】
+- 统一检测能力：新增 `ArchiveDetect.ahk` 模块，收敛原分散在 SmartZip.ahk / EmbeddedArchive.ahk 的分卷组识别与整组完整性判断（`Volumes`/`InspectSplit`/`BuildVolumeGroups`）、真实格式识别（`MagicFormat`，含改错后缀与 MP4+ZIP 尾部目录）、内嵌/隐藏压缩包探测（复用 `EmbeddedArchive.NativeAtZero`/`Probe`）、完整性校验流程（`PrepareVerify`/`TestIntegrity`/`ApplyVerifyInfo`）、目录/编码/乱码探测（`ReadListing`/`EncodingSummary`）和解压空间预检（`SpaceSummary`）；软件内部解压、嵌套、检查、列目录、预检原流程改为调用该模块，保持既有行为。
+- 新增公共无头只读命令 `detect`：`SmartZip.exe detect [--result=json] [--password=...] [--code-page=N] [--verify=on] [--encoding=on] [--precheck=on --precheck-dir=dir] [--deep=on] 路径...`。始终把 JSON 输出到 stdout（`--result` 同时写文件），每路径逐项返回：真实格式/是否压缩包/后缀伪装标记；分卷组成员、整组是否齐全、缺失卷文件名、空卷、期望卷数；内嵌/隐藏压缩包格式/偏移/结束位置/加密/损坏原因；可选完整性校验摘要（`verify`）、编码/乱码探测（`encoding`，自动 UTF-8 65001 重试）、嵌套压缩包条目提示（`nested`）、解压空间同名项预检（`precheck`）。退出码 0 全部 ok / 1 有 partial/failed / 2 参数或输入错误 / 3 结果写入失败；不弹窗、不写任务日志、不保存密码，密码只在内存中用于本次读取/校验。
+- 文档同步：`SmartZip-Agent.md`（仓库与部署目录）新增 `detect` 命令、选项、JSON 字段/状态语义、示例与坑；设置窗口「命令行参考」页面新增「检测与探测（无头）」分组、`detect` 示例、`--result`/退出码/JSON 与 `--password` 提示；「复制调用指南」同步包含新示例及最新 `SmartZip-Agent.md` 全文；README/更新说明同步。
+- 版本升至 4.14-candidate63（build 110）。
+【验证】
+- 新增 tools/test-detect.ps1：在隔离工作区用合成夹具定向验证分卷齐全/缺卷、改错后缀、MP4+ZIP/大偏移内嵌隐藏包、普通文件、批量、`--verify`/`--encoding`/`--deep`/`--precheck`/`--password`、密码不落盘/不写日志、错误退出码 2/3，以及内部自动解压 MP4+ZIP、改错后缀解压、嵌套解压、分卷不齐即停、t checks、list 与预检等回归；VM SmartZipTest11 做定向 UI/像素/截图/复制内容/明暗主题验证（不跑全量回归）。
+==================================================
 SmartZip 4.14-candidate62（build 109）
 ==================================================
 【调整】

@@ -91,8 +91,9 @@ try {
     # ---------- 1) 文档内容覆盖新命令/选项/无头安全提示 ----------
     $docPath = Join-Path $packagePath 'SmartZip-Agent.md'
     $doc = if (Test-Path -LiteralPath $docPath) { [IO.File]::ReadAllText($docPath, [Text.Encoding]::UTF8) } else { '' }
-    $docTokens = @('plan', 'list', 'info', 'xto', 'xhere', 'preview', 'xc', 'SmartZip.exe o', '--result', '--password', '--limit',
-        'checks', 'listing', '--notify=off', '--open-folder=off', '--mojibake=off', '退出码', 'tasks', 'status')
+    $docTokens = @('plan', 'list', 'info', 'detect', 'xto', 'xhere', 'preview', 'xc', 'SmartZip.exe o', '--result', '--password', '--limit',
+        'checks', 'listing', '--verify=on', '--encoding=on', '--precheck=on', '--deep=on', 'split', 'embedded',
+        '--notify=off', '--open-folder=off', '--mojibake=off', '退出码', 'tasks', 'status')
     $missingTokens = @($docTokens | Where-Object { $doc.IndexOf($_, [StringComparison]::Ordinal) -lt 0 })
     Report 'doc_covers_new_and_key_cli_topics' ($doc.Length -gt 2000 -and $missingTokens.Count -eq 0) (
         "length=$($doc.Length) missing=[" + ($missingTokens -join ',') + "]")
@@ -103,9 +104,9 @@ try {
     $r = Invoke-Cli $ws @('info', "--result=$infoResult")
     $obj = Parse-Json $r.Out
     $fileObj = if (Test-Path -LiteralPath $infoResult) { Parse-Json ([IO.File]::ReadAllText($infoResult, [Text.Encoding]::UTF8)) } else { $null }
-    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 108 -and $obj.resultVersion -eq 1 -and
-        $obj.sevenZipExists -eq $true -and $obj.iniExists -eq $true -and $obj.commands -contains 'list' -and
-        $obj.headlessCommands -contains 'plan' -and $obj.headlessCommands -contains 'info' -and
+    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 110 -and $obj.resultVersion -eq 1 -and
+        $obj.sevenZipExists -eq $true -and $obj.iniExists -eq $true -and $obj.commands -contains 'list' -and $obj.commands -contains 'detect' -and
+        $obj.headlessCommands -contains 'plan' -and $obj.headlessCommands -contains 'info' -and $obj.headlessCommands -contains 'detect' -and
         $obj.version -eq $fileObj.version -and $r.Out -notmatch 'vaultPath|SynthPass'
     Report 'info_stdout_json_and_result_file' ([bool]$infoOk) (
         "code=$($r.Code) version=$($obj.version) build=$($obj.build) sevenZip=$($obj.sevenZipVersion) file=$(Test-Path $infoResult) err=[$($r.Err.Trim())]")

@@ -462,6 +462,14 @@ namespace SmartZip.Settings
             Tuple.Create("用本次密码静默解压加密包", @"x --notify=off --open-folder=off --mojibake=off ""--password=示例密码"" ""--result=D:\Output\x.json"" ""C:\资料\加密.zip""")
         };
 
+        private static readonly Tuple<string, string>[] DetectCommands = {
+            Tuple.Create("检测分卷是否齐全、是否含隐藏压缩包（detect）", @"detect ""C:\docs\sample.zip"" ""C:\资料\待解压.part1.rar"""),
+            Tuple.Create("检测并做完整性校验（--verify）", @"detect --verify=on ""--result=D:\Output\detect.json"" ""C:\资料\待解压.part1.rar"""),
+            Tuple.Create("检测编码/乱码与嵌套压缩包（--encoding --deep）", @"detect --encoding=on --deep=on ""C:\资料\外层.zip"""),
+            Tuple.Create("解压空间与同名项预检（--precheck）", @"detect --precheck=on ""--precheck-dir=D:\Output"" ""C:\docs\sample.zip"""),
+            Tuple.Create("用本次密码只读检测加密包（不保存密码）", @"detect --verify=on --encoding=on ""--password=示例密码"" ""C:\资料\加密.7z""")
+        };
+
         private static readonly Tuple<string, string>[] ArchiveCommands = {
             Tuple.Create("独立复制文件或文件夹", @"copy ""--to=D:\Backup"" ""C:\docs\sample"""),
             Tuple.Create("指定压缩包名称和保存目录", @"a --format=zip --name=delivery ""--output=D:\Archive"" ""C:\docs\sample"""),
@@ -477,8 +485,8 @@ namespace SmartZip.Settings
             copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
             AddPage("命令行参考", "运行与日志", "\uE756",
                 Section("AI Agent 集成",
-                    Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明和最新 SmartZip-Agent.md 全文。"),
-                    Hint("只读查询与检查优先用 info / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。"),
+                    Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。"),
+                    Hint("只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。"),
                     ButtonRow(copy)),
                 Section("输出位置与命名", DestinationCommands.Select(CommandExample).ToArray()),
                 Section("解压", ExtractionCommands.Select(CommandExample).ToArray()),
@@ -486,12 +494,16 @@ namespace SmartZip.Settings
                     new FrameworkElement[] {
                         Hint("info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result 同时写文件；t 只校验完整性与分卷、不解压，--result 的 tasks[].checks 逐项给出 path/name/ok/reason/warning/volumes/size。")
                     }.Concat(ReadOnlyCommands.Select(CommandExample)).ToArray()),
+                Section("检测与探测（无头）",
+                    new FrameworkElement[] {
+                        Hint("detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否齐全/缺失卷/期望卷数、内嵌或隐藏压缩包偏移；可选 --verify=on 完整性校验、--encoding=on 编码/乱码探测、--precheck=on 解压空间预检、--deep=on 列出名称像压缩包的嵌套条目。始终输出 JSON 到 stdout，可加 --result 写文件；不弹窗、不写任务日志、不保存密码。")
+                    }.Concat(DetectCommands.Select(CommandExample)).ToArray()),
                 Section("复制、压缩与打开", ArchiveCommands.Select(CommandExample).ToArray()),
                 Section("无头安全与结果 JSON",
-                    Hint("--result 支持 x、a、copy、t、list、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。"),
-                    Hint("结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries。退出码：0 全部成功，1 有任务失败/跳过/取消，2 参数或输入错误，3 结果文件写入失败。"),
-                    Hint("--password=本次密码 可用于 x / xhere / xc / t / list，优先于密码库候选且不写入任务参数存档与结果 JSON；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。")),
-                Section("串联命令", Hint("给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。")));
+                    Hint("--result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。"),
+                    Hint("结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries；detect 顶层 items[] 每项含 split / embedded，按需附 verify / encoding / nested / precheck，status 可为 ok/partial/failed。退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败。"),
+                    Hint("--password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。")),
+                Section("串联命令", Hint("给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。")));
         }
 
         private static FrameworkElement CommandExample(Tuple<string, string> command)
@@ -508,16 +520,17 @@ namespace SmartZip.Settings
         {
             var lines = new List<string> {
                 "在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。",
-                "命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list 始终无头。",
-                "解压/检查/列目录可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。",
-                "exit code：0 成功；1 有任务失败/跳过/取消；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。",
+                "命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。",
+                "解压/检查/列目录/检测可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON；detect 不写任务日志/不保存密码）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。",
+                "exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。",
                 ""
             };
-            foreach (var command in DestinationCommands.Concat(ExtractionCommands).Concat(ReadOnlyCommands).Concat(ArchiveCommands))
+            foreach (var command in DestinationCommands.Concat(ExtractionCommands).Concat(ReadOnlyCommands).Concat(DetectCommands).Concat(ArchiveCommands))
             {
                 bool wait = command.Item2.StartsWith("x ", StringComparison.Ordinal) || command.Item2.StartsWith("xhere ", StringComparison.Ordinal)
                     || command.Item2.StartsWith("a ", StringComparison.Ordinal) || command.Item2.StartsWith("copy ", StringComparison.Ordinal)
                     || command.Item2.StartsWith("t ", StringComparison.Ordinal) || command.Item2.StartsWith("list ", StringComparison.Ordinal)
+                    || command.Item2.StartsWith("detect ", StringComparison.Ordinal)
                     || command.Item2.StartsWith("plan ", StringComparison.Ordinal) || command.Item2.StartsWith("info", StringComparison.Ordinal);
                 string arguments = string.IsNullOrEmpty(commandScript) ? command.Item2 : "\"" + commandScript + "\" " + command.Item2;
                 lines.Add(command.Item1);

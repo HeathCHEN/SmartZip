@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 109
-MainVersion := "4.14-candidate62"
+buildVersion := 110
+MainVersion := "4.14-candidate63"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/22 21:04:00"
+buileTime := "2026/12/22 21:19:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -21,6 +21,7 @@ app := "SmartZip"
 #Include PasswordVault.ahk
 #Include ProbeCache.ahk
 #Include EmbeddedArchive.ahk
+#Include ArchiveDetect.ahk
 
 ; 外部密码库可能在 UNC/映射网络盘上。父进程没法给 FileRead 加超时，这里提供一个
 ; 只读探测子进程：父进程限时等待，超时就结束子进程，避免界面卡在 SMB 超时。
@@ -210,13 +211,13 @@ class SmartZip
         if !argsArr.Length
             ExitApp(2)
 
-        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere|plan|list)$")
+        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere|plan|list|detect)$")
             this.to := argsArr[1], argsArr.RemoveAt(1)	;根据第一个传入参数决定动作
         else
             this.to := "x"
 
-        ;plan/list 是纯无头只读命令：任何情况下都不弹密码库解锁/提示/确认窗。
-        if this.to = "plan" || this.to = "list" || this.to = "info"
+        ;plan/list/detect 是纯无头只读命令：任何情况下都不弹密码库解锁/提示/确认窗。
+        if this.to = "plan" || this.to = "list" || this.to = "info" || this.to = "detect"
             this.forceHeadless := true
 
         try
@@ -248,7 +249,7 @@ class SmartZip
                 loop files RTrim(i, "\"), "DF"
                     this.arr.Push(A_LoopFileFullPath)
             }
-            else if (this.commandReportPath || this.childReportPath || this.to = "copy" || this.to = "plan" || this.to = "list")
+            else if (this.commandReportPath || this.childReportPath || this.to = "copy" || this.to = "plan" || this.to = "list" || this.to = "detect")
             {
                 FileAppend("SmartZip: 输入路径不存在：" i "`n", "**", "UTF-8-RAW")
                 ExitApp(2)
@@ -456,6 +457,8 @@ class SmartZip
             : this.to = "t" ? Map("result", "", "notify", "on|off", "password", "")
             : this.to = "plan" ? Map("result", "")
             : this.to = "list" ? Map("result", "", "code-page", "", "password", "", "limit", "")
+            : this.to = "detect" ? Map("result", "", "code-page", "", "password", "", "verify", "on|off",
+                "encoding", "on|off", "precheck", "on|off", "precheck-dir", "", "deep", "on|off")
             : Map()
         options := this.commandOptions
         while args.Length && SubStr(args[1], 1, 2) = "--"
@@ -480,6 +483,9 @@ class SmartZip
                         throw ValueError("--" key " 需要绝对文件夹路径。")
                     if !special && key = "output" && !DirExist(value)
                         throw ValueError("输出文件夹不存在：" value)
+                case "precheck-dir":
+                    if !this.IsTaskPath(value) || !DirExist(value)
+                        throw ValueError("--precheck-dir 需要已存在的绝对文件夹路径。")
                 case "folder-name", "name":
                     if !this.ValidOutputName(value)
                         throw ValueError("--" key " 需要有效的单个文件名或文件夹名。")
@@ -565,6 +571,17 @@ class SmartZip
                 listExit := 1
             }
             ExitApp(listExit)
+        }
+        if this.to = "detect"
+        {
+            detectExit := 1
+            try detectExit := this.DetectArchives()
+            catch as err
+            {
+                try FileAppend("SmartZip: " err.Message "`n", "**", "UTF-8-RAW")
+                detectExit := 1
+            }
+            ExitApp(detectExit)
         }
 
         if this.to = "preview"
@@ -756,36 +773,18 @@ class SmartZip
         target := A_WorkingDir
         if SubStr(target, 1, 2) = "\\"	;UNC 路径无法查询剩余空间
             return true
-        acc := { size: 0, names: Map() }
-        cmd := QuoteArg(this.7z) " l -slt " QuoteArg("-p") " " QuoteArg(path)
-        try
-            this.RunCmd(cmd, "CP0", (n, line) => this.PrecheckScan(acc, line))
-        catch
+        pre := ArchiveDetect.SpaceSummary(this, path, target)
+        if !pre.checked
             return true
-        if acc.size <= 0
+        this.AddStep("预检: 解压后约 " this.SizeText(pre.needBytes) "，目标盘剩余 " this.SizeText(pre.targetFreeBytes) "，临时盘剩余 " this.SizeText(pre.tempFreeBytes))
+        if pre.conflicts
+            this.AddStep("预检: " pre.conflicts " 个同名项已存在，将自动编号")
+        if pre.enough
             return true
-
-        targetDrive := SubStr(target, 1, 2)
-        tempDrive := SubStr(A_Temp, 1, 2)
-        freeTarget := DriveGetSpaceFree(targetDrive)
-        freeTemp := DriveGetSpaceFree(tempDrive)
-        needMB := acc.size / 1024 / 1024
-        conflicts := 0
-        for name, _ in acc.names
-            if name != "" && (FileExist(target "\" name) || DirExist(target "\" name))
-                conflicts++
-
-        this.AddStep("预检: 解压后约 " this.SizeText(acc.size) "，目标盘剩余 " this.SizeText(freeTarget * 1024 * 1024) "，临时盘剩余 " this.SizeText(freeTemp * 1024 * 1024))
-        if conflicts
-            this.AddStep("预检: " conflicts " 个同名项已存在，将自动编号")
-
-        if freeTarget >= needMB * 1.02 && freeTemp >= needMB * 1.02
-            return true
-
-        msg := "预计解压后约 " this.SizeText(acc.size) "。`n`n目标盘剩余空间: " this.SizeText(freeTarget * 1024 * 1024)
-            . "`n临时盘剩余空间: " this.SizeText(freeTemp * 1024 * 1024)
-        if conflicts
-            msg .= "`n`n另有 " conflicts " 个同名项，继续时会自动编号。"
+        msg := "预计解压后约 " this.SizeText(pre.needBytes) "。`n`n目标盘剩余空间: " this.SizeText(pre.targetFreeBytes)
+            . "`n临时盘剩余空间: " this.SizeText(pre.tempFreeBytes)
+        if pre.conflicts
+            msg .= "`n`n另有 " pre.conflicts " 个同名项，继续时会自动编号。"
         if this.SilentMode() || !this.resultNotify
         {
             this.AddFailure(path, "磁盘空间不足：" msg)
@@ -798,7 +797,6 @@ class SmartZip
         }
         return true
     }
-
     PrecheckScan(acc, line)
     {
         ; 7z 对 .7z.001 这类 split 包会先列出外层容器（把内层 .7z 当成一个条目，
@@ -881,7 +879,7 @@ class SmartZip
             part := this.IsPart(i)
             if part = 0
             {
-                vol := ArchiveVolumes(i)
+                vol := ArchiveDetect.Volumes(i)
                 reason := ""
                 if !vol.firstExists
                 {
@@ -1740,7 +1738,7 @@ class SmartZip
         targets := [], seen := Map()
         for file in this.arr
         {
-            vol := ArchiveVolumes(file)
+            vol := ArchiveDetect.Volumes(file)
             first := vol.first
             key := StrLower(first)
             if seen.Has(key)
@@ -1793,98 +1791,33 @@ class SmartZip
 
     CheckArchiveItem(item)
     {
-        vol := ArchiveVolumes(item.path)
-        result := { path: item.path, name: "", ok: false, reason: "", warning: "",
-            volumes: vol.volumes.Length, size: this.ArchiveSetSize(vol) }
-        SplitPath(item.path, &resultName)
-        result.name := resultName
-
-        if !vol.firstExists
+        pre := ArchiveDetect.PrepareVerify(this, item.path)
+        result := pre.result
+        if pre.stop
         {
-            result.reason := vol.missing.Length ? ("缺少分卷：" this.JoinFileNames(vol.missing)) : ("找不到第一卷：" this.BaseName(vol.first))
-            this.AddStep("缺少: " result.reason)
-            return result
-        }
-        if vol.missing.Length
-        {
-            result.reason := "缺少分卷：" this.JoinFileNames(vol.missing)
-            this.AddStep("缺少分卷: " this.JoinFileNames(vol.missing))
-            return result
-        }
-        if vol.zero.Length
-        {
-            names := []
-            for path in vol.zero
-                names.Push(this.BaseName(path))
-            result.reason := "分卷为空（可能还没下载完整）：" this.JoinFileNames(names)
-            this.AddStep(result.reason)
-            return result
-        }
-        if !this.IsArchiveFile(vol.first)
-        {
-            result.reason := "不是可识别的压缩包（可能不是压缩包、文件头已损坏或还没下载完整）"
-            this.AddStep(result.reason)
+            if pre.stop = "first-missing"
+                this.AddStep("缺少: " result.reason)
+            else if pre.stop = "missing"
+                this.AddStep("缺少分卷: " ArchiveDetect.JoinNames(pre.vol.missing))
+            else
+                this.AddStep(result.reason)
             return result
         }
 
         infoStage := this.StageBegin("读取目录与校验")
-        info := this.RunArchiveTest(vol.first, "")
-        if !info.ok && info.encrypted && !this.checkCancelled
-        {
-            ; 加密包只试密码库里的候选；错密码通常很快失败，命中的才会完整测试。
-            if this.vaultProtected
-                this.EnsureTaskPasswordLibrary()
-            tried := Map()
-            for pass in this.password
-            {
-                if !pass || tried.Has(pass)
-                    continue
-                tried[pass] := true
-                if this.checkCancelled
-                    break
-                info := this.RunArchiveTest(vol.first, pass)
-                if info.ok || !info.encrypted
-                    break
-            }
-        }
+        info := ArchiveDetect.TestIntegrity(this, item.path, pre.vol)
         this.StageEnd(infoStage, info.ok ? "ok" : (this.checkCancelled ? "cancel" : "fail"),
             info.ok ? "校验通过" : (info.encrypted ? "加密包无可用密码" : "校验未通过"))
-
         if this.checkCancelled
         {
             result.reason := "检查已取消"
             return result
         }
-        if info.ok
-        {
-            result.ok := true
-            result.warning := info.warning
-            return result
-        }
-
-        if info.missing.Length
-            result.reason := "缺少分卷：" this.JoinFileNames(info.missing)
-        else if info.incomplete
-        {
-            if vol.volumes.Length > 1
-                result.reason := "分卷不完整，可能最后一卷还没下载完：" this.BaseName(vol.volumes[vol.volumes.Length])
-            else
-                result.reason := "压缩包不完整，文件可能还没下载完或已被截断"
-        }
-        else if info.encrypted
-            result.reason := this.vaultLockedIssue ? "密码库已锁定，无可用密码" : "压缩包已加密，密码库中没有可用密码"
-        else if info.corrupt
-            result.reason := info.detail ? ("压缩包数据损坏（CRC 校验失败）：" info.detail) : "压缩包数据损坏（CRC 校验失败）"
-        else if info.invalid
-            result.reason := "无法读取压缩包（不是压缩包、格式不支持或文件头损坏）"
-        else if info.warning
-            result.reason := info.warning
-        else
-            result.reason := "检查失败（7-Zip 退出码 " info.code "）"
-        this.AddStep("检查失败: " result.reason)
+        result := ArchiveDetect.ApplyVerifyInfo(this, result, pre.vol, info)
+        if !result.ok
+            this.AddStep("检查失败: " result.reason)
         return result
     }
-
     RunArchiveTest(path, password)
     {
         this.testOutput := ""
@@ -2118,38 +2051,15 @@ class SmartZip
         ; 分卷包按原文件名交给 7-Zip 直读，扫描单卷拿不到完整结束位置。
         if part != -1
             return ""
-        ; 下载监视的 .解压中 占用后缀只是磁盘改名，后缀判断仍按去掉后缀的原文件名，
-        ; 否则已知压缩包会被误当成“非压缩后缀的内嵌包”，失败原因也会被改写成内嵌分类。
+        ; 下载监视的 .解压中 占用后缀只是磁盘改名，后缀判断仍按去掉后缀的原文件名。
         SplitPath(this.DisplayArchivePath(path), , , &ext)
         ext := StrLower(ext)
-
-        native := EmbeddedArchive.NativeAtZero(path)
-        if !native && this.IsArchiveExt(ext)
-        {
-            ; 压缩后缀、0 偏移就是该格式魔数，只是结构确认没通过（少见的合法变体）：
-            ; 沿用旧快路径直接交给 7-Zip，不给大文件平白加一次整文件扫描。
-            magic := EmbeddedArchive.NativeMagic(path)
-            if magic && magic != "ZIP"
-            {
-                this.detectedArchiveFormat := magic
-                return ""
-            }
-        }
-        if native
-        {
-            ; 记下真实格式，供首选后端失败后按格式切换 WinRAR/UnRAR。
-            this.detectedArchiveFormat := native.format
-            ; 压缩后缀的完整原生包沿用旧快路径，不写“内嵌”报告。
-            if this.IsArchiveExt(ext)
-                return ""
-            ; 非压缩后缀但整个文件就是包：仍按旧行为报告 0 偏移，不切片。
-            result := { found: true, format: native.format, ext: native.ext, offset: 0
-                , end: native.end, candidates: 1, damaged: 0, failure: "none", encrypted: false
-                , endKnown: true, cancelled: false }
-        }
-        else
-            result := EmbeddedArchive.Probe(path, ObjBindMethod(this, "EmbeddedScanCancelled"))
-
+        probeInfo := ArchiveDetect.ProbeForExtraction(this, path, part, ext)
+        if probeInfo.HasOwnProp("detectedFormat") && probeInfo.detectedFormat != ""
+            this.detectedArchiveFormat := probeInfo.detectedFormat
+        if probeInfo.HasOwnProp("skip") && probeInfo.skip
+            return ""
+        result := probeInfo.result
         if result.cancelled
         {
             this.wasCancelled := true
@@ -2185,7 +2095,6 @@ class SmartZip
         }
         return result
     }
-
     ; 首选后端失败、按内容识别确认过 RAR 时返回 "RAR4"/"RAR5"，否则返回 ""。
     ; 只有结构确认通过的 RAR 才算，避免把普通文件误送给 WinRAR/UnRAR。
     DetectedRarFormat()
@@ -2749,7 +2658,7 @@ class SmartZip
         ; 分卷识别统一走 ArchiveVolumes，覆盖老式 RAR(.rar/.r00)、partN(.part01.rar)、
         ; rar5、7z 多卷(.7z.001)、zip 分卷(.zip/.z01) 和通用 .NNN 编号卷。
         ; 返回 1=第一卷，0=后续卷，-1=不是分卷（单卷）。
-        vol := ArchiveVolumes(path)
+        vol := ArchiveDetect.Volumes(path)
         if vol.kind = "single"
             return -1
         if vol.isFirst
@@ -2766,144 +2675,8 @@ class SmartZip
     ; - 普通单卷压缩包/普通文件 isVolume=false，行为保持原样。
     InspectSplitVolume(path)
     {
-        vol := ArchiveVolumes(path)
-        content := EmbeddedArchive.SplitVolumeInfo(path)
-        isVol := (vol.kind != "single")
-        missing := vol.missing.Clone()
-        zero := vol.zero.Clone()
-        first := vol.first
-        firstExists := vol.firstExists
-        extraReason := ""
-        SplitPath(path, &name, &dir)
-        if !dir
-            dir := A_WorkingDir
-        base := name
-        if RegExMatch(name, "i)^(.*)\.zip$", &m)
-            base := m[1]
-        else if RegExMatch(name, "i)^(.*)\.z\d\d$", &m)
-            base := m[1]
-
-        ; 文件名看起来是单卷（尤其是 .zip 末卷），但 ZIP EOCD 的磁盘号/每盘条目数
-        ; 表明它其实是多卷 ZIP 的一部分。
-        if !isVol && content.detected && content.kind = "zip-split"
-        {
-            isVol := true
-            expected := content.volumeIndex
-            if expected < 1
-                expected := 1
-            loop expected
-            {
-                zname := base ".z" PadNumber(A_Index, 2)
-                if !FileExist(dir "\" zname) && !this.HasFileName(missing, zname)
-                    missing.Push(zname)
-            }
-            first := dir "\" base ".zip"
-            firstExists := FileExist(first) ? true : false
-            if !firstExists && !this.HasFileName(missing, base ".zip")
-                missing.Push(base ".zip")
-        }
-
-        ; 按文件名已经是 zip 分卷组时，再用现存 .zip 末卷的 EOCD 核对 .z01/.z02… 是否齐全。
-        if isVol && vol.kind = "zip-split"
-        {
-            zipVol := vol.firstExists ? vol.first : path
-            zinfo := content
-            if (!zinfo.detected || zinfo.kind != "zip-split") && StrLower(zipVol) != StrLower(path)
-                zinfo := EmbeddedArchive.SplitVolumeInfo(zipVol)
-            SplitPath(zipVol, &zname, &zdir)
-            if !zdir
-                zdir := dir
-            zbase := RegExReplace(zname, "i)\.zip$", "")
-            if zinfo.detected && zinfo.kind = "zip-split" && zinfo.volumeIndex > 0
-            {
-                loop zinfo.volumeIndex
-                {
-                    wn := zbase ".z" PadNumber(A_Index, 2)
-                    if !FileExist(zdir "\" wn) && !this.HasFileName(missing, wn)
-                        missing.Push(wn)
-                }
-            }
-        }
-
-        ; 文件名是单卷 .rar（或任意后缀），但 RAR 主头带卷标记：说明这是分卷包的一员，
-        ; 却没发现同组其他分卷。
-        if !isVol && content.detected && content.isVolume && content.kind ~= "^rar"
-        {
-            isVol := true
-            first := path
-            firstExists := true
-            if !this.HasFileName(missing, "其余分卷")
-                missing.Push("其余分卷")
-        }
-
-        if !isVol
-            return { isVolume: false, complete: false, first: path, firstExists: true
-                , kind: "single", missing: [], zero: [], reason: "", content: content }
-
-        ; 命名分卷组：分卷号可能只到当前最大卷，文件内容才能判断“后面还有没有卷”。
-        if firstExists && !missing.Length && !zero.Length
-        {
-            if vol.kind = "numeric" && vol.volumes.Length
-            {
-                firstVol := vol.firstExists ? vol.first : vol.volumes[1]
-                expected := EmbeddedArchive.SevenZipTotalSize(firstVol)
-                if expected > 0
-                {
-                    total := 0
-                    for vp in vol.volumes
-                        total += FileGetSize(vp)
-                    if total < expected
-                        extraReason := "分卷不齐全，停止解压：" this.BaseName(firstVol) " 之后缺少后续分卷（现有 " vol.volumes.Length " 卷总大小不足）"
-                }
-                else if EmbeddedArchive.IsZipStart(firstVol)
-                {
-                    lastVol := vol.volumes[vol.volumes.Length]
-                    if !EmbeddedArchive.HasZipEndRecord(lastVol)
-                        extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
-                }
-            }
-            else if vol.kind = "rar-part" || vol.kind = "rar-old"
-            {
-                lastVol := vol.volumes[vol.volumes.Length]
-                rarInfo := EmbeddedArchive.SplitVolumeInfo(lastVol)
-                if rarInfo.format ~= "^RAR"
-                {
-                    if rarInfo.headerEncrypted
-                    {
-                        ; 加密头读不到卷标记：只有第一卷且找不到后续卷时按不齐全处理。
-                        if vol.kind = "rar-part" && vol.volumes.Length = 1
-                            extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
-                    }
-                    else if rarInfo.isVolume && rarInfo.needsMoreVolumes
-                        extraReason := "分卷不齐全，停止解压：" this.BaseName(lastVol) " 之后缺少后续分卷"
-                }
-            }
-        }
-
-        complete := firstExists && !missing.Length && !zero.Length && !extraReason
-        reason := ""
-        if !complete
-        {
-            if extraReason
-                reason := extraReason
-            else if !firstExists
-                reason := "分卷不齐全，停止解压：找不到第一卷（" this.BaseName(first) "）"
-            else if zero.Length
-            {
-                names := []
-                for zp in zero
-                    names.Push(this.BaseName(zp))
-                reason := "分卷不齐全，停止解压：分卷为空（" this.JoinFileNames(names, 8) "）"
-            }
-            else if missing.Length
-                reason := "分卷不齐全，停止解压：缺少 " this.JoinFileNames(missing, 8)
-            else
-                reason := "分卷不齐全，停止解压：" this.BaseName(path)
-        }
-        return { isVolume: true, complete: complete, first: first, firstExists: firstExists
-            , kind: vol.kind, missing: missing, zero: zero, reason: reason, content: content }
+        return ArchiveDetect.InspectSplit(path, this)
     }
-
     PasswordSort()
     {
         old := []
@@ -3184,86 +2957,8 @@ class SmartZip
 
     IsArchiveFile(path)
     {
-        SplitPath(path, , , &ext)
-        ext := StrLower(ext)
-        try
-        {
-            f := FileOpen(path, "r")
-            if !f
-                return false
-            magic := f.ReadUInt()
-            ;Zstandard：0xFD2FB528，旧格式为 0xFD2FB522..0xFD2FB527；跳过帧 0x184D2A50..0x184D2A5F
-            if (magic >= 0xFD2FB522 && magic <= 0xFD2FB528) || (magic >= 0x184D2A50 && magic <= 0x184D2A5F)
-                return true
-            ;LZ4 / LZ5 / Lizard（7-Zip ZS 分支）
-            if (magic = 0x184D2204 || magic = 0x184D2205 || magic = 0x184D2206)
-                return true
-            ;只接受 ZIP 本地头/EOCD/ZIP64 结构；PK 07 08 是 data descriptor，不是合法起点
-            if (magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50)
-                return true
-            if magic = 0x21726152
-                return true
-            if magic = 0xAFBC7A37
-            {
-                if f.ReadUShort() = 0x1C27
-                    return true
-            }
-            if magic = 0x4643534D
-                return true
-            if magic = 0x587A37FD
-                return true
-            if (magic & 0xFFFF) = 0x8B1F
-                return true
-            if (magic & 0xFFFFFF) = 0x685A42
-                return true
-
-            try
-            {
-                f.Seek(257)
-                if f.Read(5) = "ustar"
-                    return true
-                f.Seek(32769)
-                if f.Read(5) = "CD001"
-                    return true
-            }
-
-            ;MP4+ZIP 复合文件：ZIP 尾部 EOCD 可能不在文件最后，往前找 64KB
-            size := f.Length
-            tailLen := size < 65557 ? size : 65557
-            if tailLen >= 22
-            {
-                f.Seek(size - tailLen)
-                buf := Buffer(tailLen)
-                f.RawRead(buf, tailLen)
-                loop tailLen - 3
-                {
-                    o := A_Index - 1
-                    if (NumGet(buf, o, "UChar") = 0x50
-                        && NumGet(buf, o + 1, "UChar") = 0x4B
-                        && NumGet(buf, o + 2, "UChar") = 0x05
-                        && NumGet(buf, o + 3, "UChar") = 0x06)
-                    {
-                        nTotal := NumGet(buf, o + 10, "UShort")
-                        cdSize := NumGet(buf, o + 12, "UInt")
-                        cdOff := NumGet(buf, o + 16, "UInt")
-                        if (nTotal > 0 && cdSize > 0 && cdOff + cdSize <= size)
-                            return true
-                    }
-                }
-            }
-            ;Brotli 没有魔数，只能认扩展名
-            if (ext = "br" || ext = "brotli")
-                return true
-            return false
-        }
-        catch
-            return false
-        finally
-        {
-            try f.Close()
-        }
+        return ArchiveDetect.MagicFormat(path) != ""
     }
-
     IsMp4File(path)
     {
         try
@@ -5966,31 +5661,8 @@ class SmartZip
     ; 不同包各自成组。选中顺序任意（Ctrl 乱序点选）不影响结果。
     BuildVolumeGroups()
     {
-        groups := [], byFirst := Map()
-        for path in this.arr
-        {
-            vol := ArchiveVolumes(path)
-            key := StrLower(vol.first)
-            if byFirst.Has(key)
-            {
-                byFirst[key].selected.Push(path)
-                continue
-            }
-            group := { first: vol.first, firstExists: vol.firstExists, selected: [path],
-                volumes: vol.volumes, missing: vol.missing, zero: vol.zero, kind: vol.kind,
-                isFirstSelected: false }
-            byFirst[key] := group
-            groups.Push(group)
-        }
-        ; 用户是否亲手选中了第一卷；没选中（只点后卷/只拖后卷）要明确提示，
-        ; 不能悄悄换成另一卷导致用户以为没反应。
-        for group in groups
-            for selected in group.selected
-                if StrLower(selected) = StrLower(group.first)
-                    group.isFirstSelected := true
-        return groups
+        return ArchiveDetect.BuildVolumeGroups(this.arr)
     }
-
     ;内部诊断：输出归一计划（JSON），供自动化测试断言“30 卷只出 1 个任务”。
     WriteVolumePlan()
     {
@@ -6068,7 +5740,7 @@ class SmartZip
         tasks := [], okCount := 0, partialCount := 0, uniqueStatus := "", seenTargets := Map()
         for path in this.arr
         {
-            vol := ArchiveVolumes(path)
+            vol := ArchiveDetect.Volumes(path)
             target := vol.first ? vol.first : path
             seenKey := StrLower(target)
             if seenTargets.Has(seenKey)
@@ -6092,33 +5764,9 @@ class SmartZip
             }
             else
             {
-                preview := ArchivePreview(this)
-                attempts := [""], seen := Map()
-                for p in this.password
-                {
-                    if p && !seen.Has(p)
-                        seen[p] := true, attempts.Push(p)
-                }
-                lastListing := 0, lastError := ""
-                for pw in attempts
-                {
-                    curr := 0
-                    try curr := preview.ReadListingFor(target, pw, "", false, 0)
-                    catch as err
-                    {
-                        lastError := err.Message
-                        continue
-                    }
-                    if curr
-                        lastListing := curr
-                    if curr && curr.readable && !curr.locked
-                    {
-                        listing := curr
-                        break
-                    }
-                }
-                if !listing && lastListing
-                    listing := lastListing
+                read := ArchiveDetect.ReadListing(this, target, false)
+                listing := read.listing
+                lastError := read.error
                 if !listing
                 {
                     reason := lastError != "" ? lastError : "无法读取压缩包目录"
@@ -6171,6 +5819,164 @@ class SmartZip
                 return writeCode
         }
         return status = "ok" ? 0 : 1
+    }
+
+    ; 公共无头只读命令：detect 对每个输入路径输出真实格式/分卷组完整性/内嵌隐藏压缩包，
+    ; 可选 --verify / --encoding / --precheck / --deep 复用既有检测与校验实现。
+    ; 不弹窗、不写任务日志、不保存密码。
+    DetectArchives()
+    {
+        if !this.settingsLoaded
+            this.LoadUnzipSettings()
+        this.EnsureTaskPasswordLibrary()
+        values := this.commandOptions.values
+        opts := { verify: values.Get("verify", "off") = "on",
+            encoding: values.Get("encoding", "off") = "on",
+            precheck: values.Get("precheck", "off") = "on",
+            precheckDir: values.Get("precheck-dir", ""),
+            deep: values.Get("deep", "off") = "on",
+            codePage: values.Get("code-page", "") }
+        items := [], okCount := 0, partialCount := 0, uniqueStatus := ""
+        for path in this.arr
+        {
+            item := ArchiveDetect.Detect(path, this, opts)
+            items.Push(this.BuildDetectItemJson(item))
+            status := item.status
+            okCount += status = "ok"
+            partialCount += status = "partial"
+            if uniqueStatus = ""
+                uniqueStatus := status
+            else if uniqueStatus != status
+                uniqueStatus := "failed"
+        }
+        status := okCount = items.Length ? "ok" : (okCount || partialCount ? "partial" : uniqueStatus)
+        report := '{"version":1,"command":"detect","status":' this.JsonString(status)
+            . ',"items":' this.JsonArray(items) '}'
+        try FileAppend(report "`n", "*", "UTF-8")
+        if this.commandReportPath
+        {
+            writeCode := this.WriteJsonResultFile(this.commandReportPath, report)
+            if writeCode
+                return writeCode
+        }
+        return status = "ok" ? 0 : 1
+    }
+
+    BuildDetectItemJson(item)
+    {
+        split := item.split
+        embedded := item.embedded
+        errors := []
+        for issue in item.errors
+            errors.Push('{"path":' this.JsonString(issue.path) ',"message":' this.JsonString(issue.message) '}')
+        json := '{"status":' this.JsonString(item.status)
+            . ',"path":' this.JsonString(item.path)
+            . ',"name":' this.JsonString(item.name)
+            . ',"exists":' (item.exists ? "true" : "false")
+            . ',"isDirectory":' (item.isDirectory ? "true" : "false")
+            . ',"size":' item.size
+            . ',"mtime":' this.JsonString(item.mtime)
+            . ',"extension":' this.JsonString(item.extension)
+            . ',"extensionLooksArchive":' (item.extensionLooksArchive ? "true" : "false")
+            . ',"extensionMismatch":' (item.extensionMismatch ? "true" : "false")
+            . ',"renamed":' (item.renamed ? "true" : "false")
+            . ',"fakeExtension":' (item.fakeExtension ? "true" : "false")
+            . ',"isArchive":' (item.isArchive ? "true" : "false")
+            . ',"format":' this.JsonString(item.format)
+            . ',"split":{"isVolume":' (split.isVolume ? "true" : "false")
+            . ',"complete":' (split.completeKnown ? (split.complete ? "true" : "false") : "null")
+            . ',"kind":' this.JsonString(split.kind)
+            . ',"first":' this.JsonString(split.first)
+            . ',"firstExists":' (split.firstExists ? "true" : "false")
+            . ',"presentVolumes":' split.presentVolumes
+            . ',"expectedVolumes":' (split.expectedKnown ? split.expectedVolumes : "null")
+            . ',"missing":' this.JsonArray(split.missing, true)
+            . ',"zero":' this.JsonArray(split.zero, true)
+            . ',"reason":' this.JsonString(split.reason)
+            . ',"contentFormat":' this.JsonString(split.contentFormat)
+            . ',"headerEncrypted":' (split.headerEncrypted ? "true" : "false")
+            . ',"needsMoreVolumes":' (split.needsMoreVolumes ? "true" : "false")
+            . '}'
+            . ',"embedded":{"found":' (embedded.found ? "true" : "false")
+            . ',"format":' this.JsonString(embedded.format)
+            . ',"offset":' embedded.offset
+            . ',"end":' (embedded.endKnown ? embedded.end : "null")
+            . ',"endKnown":' (embedded.endKnown ? "true" : "false")
+            . ',"encrypted":' (embedded.encrypted ? "true" : "false")
+            . ',"candidates":' embedded.candidates
+            . ',"damaged":' embedded.damaged
+            . ',"failure":' this.JsonString(embedded.failure)
+            . ',"reason":' this.JsonString(embedded.reason)
+            . '}'
+        if IsObject(item.verify)
+            json .= ',"verify":' this.BuildDetectVerifyJson(item.verify)
+        if IsObject(item.encoding)
+            json .= ',"encoding":' this.BuildDetectEncodingJson(item.encoding)
+        if IsObject(item.nested)
+            json .= ',"nested":' this.BuildDetectNestedJson(item.nested)
+        if IsObject(item.precheck)
+            json .= ',"precheck":' this.BuildDetectPrecheckJson(item.precheck)
+        json .= ',"reason":' this.JsonString(item.reason) ',"errors":' this.JsonArray(errors) '}'
+        return json
+    }
+
+    BuildDetectVerifyJson(v)
+    {
+        return '{"checked":true,"ok":' (v.ok ? "true" : "false")
+            . ',"reason":' this.JsonString(v.reason)
+            . ',"warning":' this.JsonString(v.warning)
+            . ',"encrypted":' (v.HasOwnProp("encrypted") && v.encrypted ? "true" : "false")
+            . ',"corrupt":' (v.HasOwnProp("corrupt") && v.corrupt ? "true" : "false")
+            . ',"invalid":' (v.HasOwnProp("invalid") && v.invalid ? "true" : "false")
+            . ',"incomplete":' (v.HasOwnProp("incomplete") && v.incomplete ? "true" : "false")
+            . ',"missing":' this.JsonArray(v.HasOwnProp("missing") ? v.missing : [], true)
+            . ',"volumes":' v.volumes
+            . ',"size":' v.size
+            . ',"code":' (v.HasOwnProp("code") ? v.code : -1) '}'
+    }
+
+    BuildDetectEncodingJson(e)
+    {
+        return '{"checked":true,"readable":' (e.readable ? "true" : "false")
+            . ',"locked":' (e.locked ? "true" : "false")
+            . ',"encrypted":' (e.encrypted ? "true" : "false")
+            . ',"incomplete":' (e.incomplete ? "true" : "false")
+            . ',"garbled":' (e.garbled ? "true" : "false")
+            . ',"codePage":' this.JsonString(e.codePage)
+            . ',"detectedCodePage":' this.JsonString(e.detectedCodePage)
+            . ',"recommendedCodePage":' this.JsonString(e.recommendedCodePage)
+            . ',"entries":' e.entries
+            . ',"reason":' this.JsonString(e.reason) '}'
+    }
+
+    BuildDetectNestedJson(n)
+    {
+        entries := []
+        for entry in n.entries
+            entries.Push('{"path":' this.JsonString(entry.path)
+                . ',"name":' this.JsonString(entry.name)
+                . ',"extension":' this.JsonString(entry.extension)
+                . ',"size":' entry.size
+                . ',"encrypted":' (entry.encrypted ? "true" : "false")
+                . ',"formatHint":' this.JsonString(entry.formatHint) '}')
+        return '{"checked":true,"readable":' (n.readable ? "true" : "false")
+            . ',"count":' n.count
+            . ',"truncated":' (n.truncated ? "true" : "false")
+            . ',"entries":' this.JsonArray(entries)
+            . ',"reason":' this.JsonString(n.reason) '}'
+    }
+
+    BuildDetectPrecheckJson(p)
+    {
+        return '{"checked":' (p.checked ? "true" : "false")
+            . ',"enough":' (p.enough ? "true" : "false")
+            . ',"needBytes":' p.needBytes
+            . ',"conflicts":' p.conflicts
+            . ',"targetDir":' this.JsonString(p.targetDir)
+            . ',"targetFreeBytes":' p.targetFreeBytes
+            . ',"tempDir":' this.JsonString(p.tempDir)
+            . ',"tempFreeBytes":' p.tempFreeBytes
+            . ',"reason":' this.JsonString(p.reason) '}'
     }
 
     ListingFolderCount(node)
@@ -10857,193 +10663,11 @@ SortNumbers(items)
     return items
 }
 
-VolumeSetSignature(volumes, missing)
-{
-    text := ""
-    for path in volumes
-        text .= StrLower(path) "|" FileGetSize(path) "|" FileGetTime(path, "M") Chr(10)
-    for name in missing
-        text .= "missing|" StrLower(name) Chr(10)
-    crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", text, "UInt", StrLen(text) * 2, "UInt")
-    return Format("{:08X}", crc & 0xFFFFFFFF)
-}
-
-MakeVolumeSet(first, volumes, missing, zero, kind)
-{
-    exists := FileExist(first)
-    return { first: first, firstExists: exists, isFirst: false, volumes: volumes,
-        missing: missing, zero: zero, kind: kind,
-        complete: (exists && !missing.Length && !zero.Length),
-        signature: VolumeSetSignature(volumes, missing) }
-}
-
-VolumeSetFinish(path, first, volumes, missing, kind)
-{
-    zero := []
-    for volumePath in volumes
-        if FileGetSize(volumePath) = 0
-            zero.Push(volumePath)
-    info := MakeVolumeSet(first, volumes, missing, zero, kind)
-    info.isFirst := StrLower(path) = StrLower(first)
-    return info
-}
-
+; 兼容旧调用：分卷组识别统一由 ArchiveDetect.Volumes 提供。
 ArchiveVolumes(path)
 {
-    SplitPath(path, &name, &dir)
-    if !dir
-        dir := A_WorkingDir
-    low := StrLower(name)
-
-    ; 1) 资料.part01.rar / 资料.part1.rar
-    if RegExMatch(name, "i)^(.*)\.part(\d+)\.rar$", &m)
-    {
-        prefix := m[1], selected := Integer(m[2])
-        found := Map(), widths := Map()
-        loop files dir "\*.rar", "F"
-        {
-            if RegExMatch(A_LoopFileName, "i)^(.*)\.part(\d+)\.rar$", &f) && StrLower(f[1]) = StrLower(prefix)
-            {
-                index := Integer(f[2])
-                found[index] := A_LoopFileFullPath
-                widths[index] := StrLen(f[2])
-            }
-        }
-        found[selected] := path
-        widths[selected] := StrLen(m[2])
-        numbers := []
-        for index, volumePath in found
-            numbers.Push(index)
-        SortNumbers(numbers)
-        lowIndex := numbers[1]
-        width := widths.Has(lowIndex) ? widths[lowIndex] : StrLen(m[2])
-        maxIndex := numbers[numbers.Length]
-        missing := []
-        loop maxIndex
-            if !found.Has(A_Index)
-                missing.Push(prefix ".part" PadNumber(A_Index, width) ".rar")
-        first := found.Has(1) ? found[1] : dir "\" prefix ".part" PadNumber(1, width) ".rar"
-        volumes := []
-        for index in numbers
-            volumes.Push(found[index])
-        return VolumeSetFinish(path, first, volumes, missing, "rar-part")
-    }
-
-    ; 2) 资料.7z.001 / 资料.001
-    if RegExMatch(name, "i)^(.*)\.(0\d{2,})$", &m)
-    {
-        prefix := m[1], width := StrLen(m[2]), selected := Integer(m[2])
-        found := Map()
-        loop files dir "\*.*", "F"
-        {
-            if RegExMatch(A_LoopFileName, "i)^(.*)\.(0\d{2,})$", &f)
-                && StrLower(f[1]) = StrLower(prefix) && StrLen(f[2]) = width
-                found[Integer(f[2])] := A_LoopFileFullPath
-        }
-        found[selected] := path
-        numbers := []
-        for index, volumePath in found
-            numbers.Push(index)
-        SortNumbers(numbers)
-        maxIndex := numbers[numbers.Length]
-        missing := []
-        loop maxIndex
-            if !found.Has(A_Index)
-                missing.Push(prefix "." PadNumber(A_Index, width))
-        first := found.Has(1) ? found[1] : dir "\" prefix "." PadNumber(1, width)
-        volumes := []
-        for index in numbers
-            volumes.Push(found[index])
-        return VolumeSetFinish(path, first, volumes, missing, "numeric")
-    }
-
-    ; 3) 资料.zip + 资料.z01 / 资料.z02
-    if low ~= "\.zip$" || RegExMatch(name, "i)^(.*)\.z\d\d$", &zm)
-    {
-        base := low ~= "\.zip$" ? SubStr(name, 1, -4) : zm[1]
-        found := Map()
-        loop files dir "\*.z*", "F"
-        {
-            if RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f) && StrLower(f[1]) = StrLower(base)
-                found[Integer(f[2])] := A_LoopFileFullPath
-        }
-        if found.Count || !(low ~= "\.zip$")
-        {
-            first := dir "\" base ".zip"
-            numbers := []
-            for index, volumePath in found
-                numbers.Push(index)
-            SortNumbers(numbers)
-            missing := []
-            if !FileExist(first)
-                missing.Push(base ".zip")
-            if numbers.Length
-            {
-                maxIndex := numbers[numbers.Length]
-                loop maxIndex
-                    if !found.Has(A_Index)
-                        missing.Push(base ".z" PadNumber(A_Index, 2))
-            }
-            volumes := []
-            if FileExist(first)
-                volumes.Push(first)
-            for index in numbers
-                volumes.Push(found[index])
-            return VolumeSetFinish(path, first, volumes, missing, "zip-split")
-        }
-    }
-
-    ; 4) 老式 RAR：资料.rar + 资料.r00、资料.r01…（必要时 s00…）
-    if low ~= "\.rar$" || RegExMatch(name, "i)^(.*)\.([r-z])\d\d$", &rm)
-    {
-        base := low ~= "\.rar$" ? SubStr(name, 1, -4) : rm[1]
-        found := Map()
-        loop files dir "\*.*", "F"
-        {
-            if RegExMatch(A_LoopFileName, "i)^(.*)\.([r-z])(\d\d)$", &f) && StrLower(f[1]) = StrLower(base)
-            {
-                key := 1 + (Ord(StrLower(f[2])) - 114) * 100 + Integer(f[3])
-                found[key] := A_LoopFileFullPath
-            }
-        }
-        if found.Count
-        {
-            first := dir "\" base ".rar"
-            numbers := []
-            for key, volumePath in found
-                numbers.Push(key)
-            SortNumbers(numbers)
-            missing := []
-            if !FileExist(first)
-                missing.Push(base ".rar")
-            maxKey := numbers[numbers.Length]
-            loop maxKey
-            {
-                key := A_Index
-                if found.Has(key)
-                    continue
-                index := key - 1
-                letter := Chr(114 + index // 100)
-                missing.Push(base "." letter PadNumber(Mod(index, 100), 2))
-            }
-            volumes := []
-            if FileExist(first)
-                volumes.Push(first)
-            for key in numbers
-                volumes.Push(found[key])
-            return VolumeSetFinish(path, first, volumes, missing, "rar-old")
-        }
-    }
-
-    ; 5) 单卷
-    volumes := [path]
-    zero := FileGetSize(path) = 0 ? [path] : []
-    info := MakeVolumeSet(path, volumes, [], zero, "single")
-    info.isFirst := true
-    return info
+    return ArchiveDetect.Volumes(path)
 }
-
-
 ; ===== 下载目录监视 =====
 WatchDataDir()
 {
@@ -12585,7 +12209,7 @@ class WatchService
         ; 内容识别开关与右键「智能解压」一致：关闭 embeddedAuto 时仍兼容已知压缩后缀。
         if !knownName && (!this.ContentRecognitionEnabled() || this.ContentExcludedExt(ext))
             return 0
-        vol := ArchiveVolumes(path)
+        vol := ArchiveDetect.Volumes(path)
         if !vol.isFirst || WatchPathKey(vol.first) != WatchPathKey(path)
             return 0
         if !vol.complete
@@ -13506,8 +13130,8 @@ CliInfo(argsArr)
         . ',"bundledSevenZipVersion":' CliJsonString(bundledVersion)
         . ',"vaultProtected":' (vaultProtected ? "true" : "false")
         . ',"resultVersion":1'
-        . ',"commands":["x","a","copy","t","list","plan","info","xhere","preview","xc","xto","o"]'
-        . ',"headlessCommands":["x","a","copy","t","list","plan","info","xhere"]}'
+        . ',"commands":["x","a","copy","t","list","plan","info","detect","xhere","preview","xc","xto","o"]'
+        . ',"headlessCommands":["x","a","copy","t","list","plan","info","detect","xhere"]}'
     try FileAppend(json "`n", "*", "UTF-8")
     if resultPath
     {

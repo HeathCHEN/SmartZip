@@ -1,0 +1,7 @@
+﻿CASE|cli_reference_page_content_and_wrap_light|PASS|[light] headings=8/8 texts=22/22 examples=31 wrapped=3 clipped=0 viewerWidth=765 button=True missingHeadings=[] missingTexts=[] clipped=[]
+CASE|cli_reference_page_vertical_scroll|PASS|scrollable=True bottomVisible=True topVisible=True
+CASE|cli_reference_page_narrow_wrap|PASS|viewerWidth=585 examples=31 wrapped=15 clipped=0
+CASE|cli_reference_page_search_settings|PASS|searchResult=True
+CASE|copy_button_feedback_and_latest_guide_content|PASS|statusShown=True clipLength=34842 docLength=28667 docTail=True missing=[]
+CASE|cli_reference_page_content_and_wrap_dark|PASS|[dark] headings=8/8 texts=22/22 examples=31 wrapped=3 clipped=0 viewerWidth=765 button=True missingHeadings=[] missingTexts=[] clipped=[]
+CASE|cli_reference_dark_copy_feedback|PASS|status=True

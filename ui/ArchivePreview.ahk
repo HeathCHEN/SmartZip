@@ -25,6 +25,7 @@ class ArchivePreview
         this.polyglot := false
         this.polyglotParsed := false
         this.polyglotEntries := Map()
+        this.detectedCodePage := ""
         this.deferred := []
         this.probeSerial := 0
         this.probeActive := false

@@ -229,7 +229,7 @@ function Scroll-ContainsIntoView($window, [string]$needle) {
     return $false
 }
 function Test-PageContent($window, [string]$theme) {
-    $expectedHeadings = @('AI Agent 集成', '输出位置与命名', '解压', '只读查询与检查（无头）', '复制、压缩与打开', '无头安全与结果 JSON', '串联命令')
+    $expectedHeadings = @('AI Agent 集成', '输出位置与命名', '解压', '只读查询与检查（无头）', '检测与探测（无头）', '复制、压缩与打开', '无头安全与结果 JSON', '串联命令')
     $missingHeadings = @($expectedHeadings | Where-Object { !(Find-ByName $window $_ ([Windows.Automation.ControlType]::Text)) })
     $expectedTexts = @(
         'SmartZip.exe info',
@@ -240,8 +240,14 @@ function Test-PageContent($window, [string]$theme) {
         'SmartZip.exe t --notify=off "--result=D:\Output\check.json"',
         'SmartZip.exe xhere --notify=off --open-folder=off --mojibake=off',
         'SmartZip.exe xto "C:\资料\待解压.zip"',
-        '--result 支持 x、a、copy、t、list、plan、info',
-        '退出码：0 全部成功，1 有任务失败/跳过/取消，2 参数或输入错误，3 结果文件写入失败',
+        'SmartZip.exe detect "C:\docs\sample.zip" "C:\资料\待解压.part1.rar"',
+        'SmartZip.exe detect --verify=on "--result=D:\Output\detect.json"',
+        'SmartZip.exe detect --encoding=on --deep=on "C:\资料\外层.zip"',
+        'SmartZip.exe detect --precheck=on "--precheck-dir=D:\Output"',
+        'detect 顶层 items[]',
+        'detect 不写任务日志/不更新上次密码',
+        '--result 支持 x、a、copy、t、list、detect、plan、info',
+        '退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败',
         'tasks[].checks',
         'tasks[].listing.entries',
         '--notify=off --open-folder=off --mojibake=off',
@@ -297,7 +303,9 @@ try {
     Save-Window $window 'cli-ref-light-top.png'
     $null = Scroll-BringIntoView $window '用本次密码静默解压加密包'
     Save-Window $window 'cli-ref-light-readonly.png'
-    $null = Scroll-ContainsIntoView $window '--result 支持 x、a、copy、t、list、plan、info'
+    $null = Scroll-BringIntoView $window '解压空间与同名项预检（--precheck）'
+    Save-Window $window 'cli-ref-light-detect.png'
+    $null = Scroll-ContainsIntoView $window '--result 支持 x、a、copy、t、list、detect、plan、info'
     Save-Window $window 'cli-ref-light-safety.png'
     $null = Scroll-BringIntoView $window '串联命令'
     Save-Window $window 'cli-ref-light-bottom.png'
@@ -361,13 +369,16 @@ try {
         '# SmartZip 命令行说明（供 AI Agent 使用）',
         '本文件是 SmartZip 的 **AI Agent 命令行参考**',
         '### 2.6 列目录选项：',
+        '### 2.7 检测与探测选项：',
         '--password=<密码>',
         'tasks[].checks',
         '## 7. 常见坑与注意事项',
         '不可恢复，调用前确认用户意图。',
         '查询版本与环境信息（info，无头）',
+        '检测分卷是否齐全、是否含隐藏压缩包（detect）',
         "-ArgumentList 'info' -Wait",
         "-ArgumentList 'list --limit=200",
+        "-ArgumentList 'detect --verify=on",
         "-ArgumentList 'xhere --notify=off",
         '--password=示例密码',
         '无头安全原则'
@@ -399,7 +410,9 @@ try {
     Save-Window $window 'cli-ref-dark-top.png'
     $null = Scroll-BringIntoView $window '用本次密码静默解压加密包'
     Save-Window $window 'cli-ref-dark-readonly.png'
-    $null = Scroll-ContainsIntoView $window '--result 支持 x、a、copy、t、list、plan、info'
+    $null = Scroll-BringIntoView $window '解压空间与同名项预检（--precheck）'
+    Save-Window $window 'cli-ref-dark-detect.png'
+    $null = Scroll-ContainsIntoView $window '--result 支持 x、a、copy、t、list、detect、plan、info'
     Save-Window $window 'cli-ref-dark-safety.png'
     $null = Scroll-BringIntoView $window '串联命令'
     Save-Window $window 'cli-ref-dark-bottom.png'
