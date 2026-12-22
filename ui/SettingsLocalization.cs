@@ -13,6 +13,7 @@ namespace SmartZip.Settings
         private TextBox languageField;
         private readonly System.Collections.Generic.List<ToggleButton> languageButtons = new System.Collections.Generic.List<ToggleButton>();
         private bool languageRefreshing;
+        private double languageButtonTargetWidth = -1;
         private DispatcherTimer localizationTimer;
 
         private void InitializeLanguageField()
@@ -48,6 +49,7 @@ namespace SmartZip.Settings
                 if (watchLogView != null)
                     watchLogView.RefreshLocalization();
                 RefreshLanguageControls();
+                UpdateLanguageButtonWidths();
             }
             catch
             {
@@ -93,10 +95,28 @@ namespace SmartZip.Settings
             }
         }
 
+        private void UpdateLanguageButtonWidths()
+        {
+            if (pinButton == null)
+                return;
+            double width = pinButton.ActualWidth;
+            if (width <= 0)
+                return;
+            if (Math.Abs(languageButtonTargetWidth - width) < 0.05)
+                return;
+            languageButtonTargetWidth = width;
+            foreach (var button in languageButtons)
+            {
+                button.Width = width;
+                button.MinWidth = width;
+            }
+        }
+
         private ToggleButton LanguageButton(string label, string tooltip, string code)
         {
             var button = new ToggleButton {
-                Content = label, MinWidth = 78, Height = 24, Padding = new Thickness(10, 0, 10, 0),
+                Content = label, Height = 24, Padding = new Thickness(10, 0, 10, 0),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
                 IsTabStop = true, Focusable = true, Cursor = Cursors.Hand, Tag = code,
                 ToolTip = tooltip
             };
@@ -116,25 +136,38 @@ namespace SmartZip.Settings
             return button;
         }
 
-        private FrameworkElement BuildLanguageButtonsFrame()
+        private FrameworkElement BuildLanguageButtonsFrame(bool vertical)
         {
             var frame = new Border {
                 CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(1),
-                HorizontalAlignment = HorizontalAlignment.Left
+                HorizontalAlignment = vertical ? HorizontalAlignment.Stretch : HorizontalAlignment.Left
             };
             frame.SetResourceReference(Border.BorderBrushProperty, "ControlStroke");
             frame.SetResourceReference(Border.BackgroundProperty, "ControlFill");
             AutomationProperties.SetName(frame, "语言切换");
-            var grid = new Grid();
             var chinese = LanguageButton("简体中文", "语言：简体中文", Localization.Chinese);
             var english = LanguageButton("English", "语言：English", Localization.English);
-            Grid.SetColumn(chinese, 0);
-            Grid.SetColumn(english, 1);
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.Children.Add(chinese);
-            grid.Children.Add(english);
-            frame.Child = grid;
+            if (vertical)
+            {
+                chinese.HorizontalAlignment = HorizontalAlignment.Center;
+                chinese.Margin = new Thickness(0, 0, 0, 4);
+                english.HorizontalAlignment = HorizontalAlignment.Center;
+                var stack = new StackPanel { Orientation = Orientation.Vertical };
+                stack.Children.Add(chinese);
+                stack.Children.Add(english);
+                frame.Child = stack;
+            }
+            else
+            {
+                var grid = new Grid();
+                Grid.SetColumn(chinese, 0);
+                Grid.SetColumn(english, 1);
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.Children.Add(chinese);
+                grid.Children.Add(english);
+                frame.Child = grid;
+            }
             return frame;
         }
 
@@ -144,24 +177,24 @@ namespace SmartZip.Settings
             var label = Text("语言", 14);
             label.Margin = new Thickness(0, 0, 12, 0);
             row.Children.Add(label);
-            row.Children.Add(BuildLanguageButtonsFrame());
+            row.Children.Add(BuildLanguageButtonsFrame(false));
             return row;
         }
 
         private FrameworkElement BuildLanguageSwitch()
         {
             var label = Hint("语言");
-            label.Margin = new Thickness(0, 0, 0, 4);
-            label.HorizontalAlignment = HorizontalAlignment.Right;
-            var frame = BuildLanguageButtonsFrame();
-            frame.HorizontalAlignment = HorizontalAlignment.Right;
+            label.Margin = new Thickness(0, 0, 0, 5);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.TextAlignment = TextAlignment.Center;
+            var frame = BuildLanguageButtonsFrame(true);
             var stack = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right };
             stack.Children.Add(label);
             stack.Children.Add(frame);
             var card = Card(stack);
-            card.Padding = new Thickness(10, 8, 10, 8);
+            card.Padding = new Thickness(8, 7, 8, 8);
             card.HorizontalAlignment = HorizontalAlignment.Right;
-            card.Margin = new Thickness(0, 4, 2, 0);
+            card.Margin = new Thickness(0, 2, 0, 0);
             AutomationProperties.SetName(card, "语言切换");
             RefreshLanguageControls();
             return card;

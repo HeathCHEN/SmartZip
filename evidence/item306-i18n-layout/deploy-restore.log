@@ -1,0 +1,6 @@
+watcher_pid=44560 exited=False
+cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+watch.pid=44560
+watch-state.txt_sha256_after=522D0240DB1C8CCAE71AA84B23F2C8181609467FD8CED38A8B2C83A3D9C37BD2
+watch-records.txt_sha256_after=881C1D973FB52CC4355A006DDB110E20EF564460483AC06B11CA9D146BE2E8B1
+watch-mode=version=1 mode=realtime realtime=2 polling=0 degraded=

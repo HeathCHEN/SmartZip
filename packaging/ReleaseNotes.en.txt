@@ -2,6 +2,12 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.14-candidate65 (build 112)
+==================================================
+[Changes]
+- Home language card refined: the Simplified Chinese / English options are now stacked vertically, each button matches the width of the bottom "Keep window on top" button, and the "Language" heading is centered in the card. Existing card and segmented-button style, selected state, light/dark themes, and 1000px/820px narrow layouts are preserved without covering the pin button.
+- The language entry on General keeps the same segmented style and synced button width; language switching, persistence, and localization coverage are unchanged.
+==================================================
 SmartZip 4.14-candidate64 (build 111)
 ==================================================
 [New]

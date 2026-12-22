@@ -53,6 +53,7 @@ namespace SmartZip.Settings
         private readonly Grid body = new Grid();
         private readonly Grid pageHost = new Grid();
         private readonly Border windowOutline = new Border();
+        private ToggleButton pinButton;
         private IntPtr windowHandle;
         private readonly TextBlock status = Text("");
         private Border statusCard;
@@ -154,17 +155,19 @@ namespace SmartZip.Settings
             body.Children.Add(content);
             rightPane.Children.Add(body);
 
-            var pin = new ToggleButton {
+            pinButton = new ToggleButton {
                 Content = "窗口置顶", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 21, 12),
                 Style = (Style)Application.Current.FindResource("PinButton")
             };
             // At fractional DPI layout rounding can make the button 1px narrower than its template,
             // clipping the right border. Opt this corner button out so its stroke stays inside.
             if (Math.Abs(dpi.DpiScaleX - 1) > 0.01 || Math.Abs(dpi.DpiScaleY - 1) > 0.01)
-                pin.UseLayoutRounding = false;
-            pin.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
-            Grid.SetRow(pin, 1);
-            rightPane.Children.Add(pin);
+                pinButton.UseLayoutRounding = false;
+            pinButton.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
+            pinButton.SizeChanged += (sender, args) => UpdateLanguageButtonWidths();
+            pinButton.Loaded += (sender, args) => UpdateLanguageButtonWidths();
+            Grid.SetRow(pinButton, 1);
+            rightPane.Children.Add(pinButton);
             shell.Children.Add(rightPane);
 
             compactMode = new CheckBox { Style = (Style)Application.Current.FindResource("ToggleSwitch") };

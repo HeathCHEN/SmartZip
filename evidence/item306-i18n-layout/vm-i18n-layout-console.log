@@ -1,0 +1,19 @@
+CASE|default_chinese_old_ini_migration_and_switch_visible|PASS|migration=True homeZh=True switchBtn=True language=zh-CN
+CASE|home_language_card_layout_zh_light|PASS|zh-light-1000x820 btnW=82/82 pinW=82 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=97 overflowR=-30 | zh-light-820x760 btnW=82/82 pinW=82 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42
+CASE|general_language_entry_matches_pin_width|PASS|zh btnW=82/82 pinW=82 wDelta=0 rowTopDelta=0 | en btnW=154/154 pinW=154 wDelta=0 rowTopDelta=0
+CASE|language_switch_instant_same_page_general|PASS|zhGeneral=True enStay=True backStay=True leftCJK=0 []
+CASE|home_language_card_layout_en_light|PASS|en-light-1000x820 btnW=154/154 pinW=154 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42 | en-light-820x760 btnW=154/154 pinW=154 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42
+CASE|english_all_pages_no_residual_chinese_light|PASS|pages=16 leftovers=0 failed=[]
+CASE|english_tasks_timeline_and_text_details|PASS|labels=True timelineLeft=0 [] detailLeft=0 [] detailLabels=True
+CASE|english_download_watch_records_and_detail|PASS|valuesOk=True leftCJK=0 []
+CASE|english_settings_search|PASS|searchTexts=[Password library Password library Password management settings Password library Password library file location Password library Password list General Delete password-protected originals after success Password library Auto-save passwords that extracted successfully Password library Try frequently used passwords first Password library Parallel password testing]
+CASE|english_command_line_reference_copy_feedback_and_clipboard|PASS|ui=True status=True clipLen=8230 englishGuide=True
+CASE|english_narrow_window_no_clip_or_cjk|PASS|width=820 left=0 overflow=0
+CASE|english_persisted_to_ini_preserving_other_settings|PASS|savedEn=True resultNotify0=True appearanceLight=True
+CASE|english_restart_keeps_language|PASS|title=SmartZip Settings homeEnglish=True leftCJK=0
+CASE|home_language_card_layout_en_dark|PASS|en-dark-1000x820 btnW=154/154 pinW=154 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42 | en-dark-820x760 btnW=154/154 pinW=154 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42
+CASE|english_all_pages_no_residual_chinese_dark_and_theme|PASS|darkLeft=0 failed=[] lumaLight=239 lumaDark=48
+CASE|english_code_page_tool_window|PASS|dialogOk=True leftCJK=0 []
+CASE|home_language_card_layout_zh_dark|PASS|zh-dark-1000x820 btnW=82/82 pinW=82 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=97 overflowR=-30 | zh-dark-820x760 btnW=82/82 pinW=82 wDelta=0 stackGap=4 leftDelta=0 titleCenterDelta=0 pinGap=12 overflowR=-42
+CASE|chinese_switch_back_dark_preserve_and_restart|PASS|stayGeneral=True savedZh=True darkPreserved=True restartZh=True
+CASE|no_gui_or_background_processes_left|PASS|left=0

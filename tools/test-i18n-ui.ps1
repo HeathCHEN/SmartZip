@@ -62,7 +62,7 @@ $types = [Windows.Automation.TreeScope]; $uia = [Windows.Automation.AutomationEl
 $invoke = [Windows.Automation.InvokePattern]::Pattern; $valuePattern = [Windows.Automation.ValuePattern]::Pattern
 $expandPattern = [Windows.Automation.ExpandCollapsePattern]::Pattern; $windowPattern = [Windows.Automation.WindowPattern]::Pattern
 $togglePattern = [Windows.Automation.TogglePattern]::Pattern; $selectItemPattern = [Windows.Automation.SelectionItemPattern]::Pattern
-$textPattern = [Windows.Automation.TextPattern]::Pattern
+$textPattern = [Windows.Automation.TextPattern]::Pattern; $scrollPattern = [Windows.Automation.ScrollPattern]::Pattern
 function Find-ByName($parent, [string]$name, $controlType = $null) {
     if (!$parent) { return }
     $match = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
@@ -228,6 +228,102 @@ function Select-FirstGridRow($window) {
     } catch { }
     return $false
 }
+function Get-Rect($el) {
+    try {
+        $r = $el.Current.BoundingRectangle
+        if ($r.Width -gt 0 -and $r.Height -gt 0) { return $r }
+    } catch { }
+    return $null
+}
+function Scroll-Page($window, [double]$percent) {
+    try {
+        $panes = $window.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Pane))
+        foreach ($el in $panes) {
+            try {
+                $sp = $el.GetCurrentPattern($scrollPattern)
+                if ($sp.Current.VerticallyScrollable) {
+                    $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent)
+                    Start-Sleep -Milliseconds 300
+                    return $true
+                }
+            } catch { }
+        }
+    } catch { }
+    return $false
+}
+function Find-PinButton($window, [string]$lang) {
+    $names = if ($lang -eq 'zh') { @('窗口置顶') } else { @('Keep window on top') }
+    foreach ($n in $names) {
+        $b = Find-ByName $window $n ([Windows.Automation.ControlType]::Button)
+        if ($b) { return $b }
+    }
+    return $null
+}
+function Test-CardLayout($window, [string]$lang, [string]$theme, [int]$width, [int]$height) {
+    [void](Scroll-Page $window 100)
+    Start-Sleep -Milliseconds 300
+    $zhName = if ($lang -eq 'zh') { '语言：简体中文' } else { 'Language: 简体中文' }
+    $enName = if ($lang -eq 'zh') { '语言：English' } else { 'Language: English' }
+    $titleName = if ($lang -eq 'zh') { '语言' } else { 'Language' }
+    $zh = Find-ByName $window $zhName ([Windows.Automation.ControlType]::Button)
+    $en = Find-ByName $window $enName ([Windows.Automation.ControlType]::Button)
+    $pin = Find-PinButton $window $lang
+    $title = Find-ByName $window $titleName ([Windows.Automation.ControlType]::Text)
+    $zr = Get-Rect $zh; $er = Get-Rect $en; $pr = Get-Rect $pin; $tr = Get-Rect $title
+    $wr = Get-Rect $window
+    if (!$zr -or !$er -or !$pr -or !$tr -or !$wr) {
+        return [pscustomobject]@{ Ok = $false; Detail = "missing rects z=$([bool]$zr) e=$([bool]$er) p=$([bool]$pr) t=$([bool]$tr)" }
+    }
+    # 卡片 Border 不暴露为 UIA 控件，按按钮四周的卡片内边距（左右约 10px、底部约 11px、标题上方约 7px）估算外框。
+    $cl = [Math]::Min($zr.Left, $er.Left) - 10
+    $cr = [Math]::Max($zr.Right, $er.Right) + 10
+    $ct = $tr.Top - 7
+    $cb = [Math]::Max($zr.Bottom, $er.Bottom) + 11
+    $widthDelta = [Math]::Max([Math]::Abs($zr.Width - $pr.Width), [Math]::Abs($er.Width - $pr.Width))
+    $sameLeft = [Math]::Abs($zr.Left - $er.Left)
+    $stackedGap = $er.Top - $zr.Bottom
+    $titleCenter = $tr.Left + $tr.Width / 2
+    $buttonCenter = $zr.Left + $zr.Width / 2
+    $titleDelta = [Math]::Abs($titleCenter - $buttonCenter)
+    $pinGap = $pr.Top - [Math]::Max($cb, [Math]::Max($zr.Bottom, $er.Bottom))
+    $overflowRight = [Math]::Max($cr, [Math]::Max($zr.Right, $er.Right)) - $wr.Right
+    $overflowLeft = $wr.Left - [Math]::Min($cl, [Math]::Min($zr.Left, $er.Left))
+    $ok = ($widthDelta -le 1.0) -and ($sameLeft -le 1.0) -and ($stackedGap -ge 2.0) -and ($titleDelta -le 1.5) -and
+        ($pinGap -ge 0.0) -and ($overflowRight -le 1.0) -and ($overflowLeft -le -0.5) -and ($ct -ge $wr.Top + 40)
+    $detail = ("$lang-$theme-${width}x${height} btnW=$([Math]::Round($zr.Width,1))/$([Math]::Round($er.Width,1)) pinW=$([Math]::Round($pr.Width,1)) " +
+        "wDelta=$([Math]::Round($widthDelta,1)) stackGap=$([Math]::Round($stackedGap,1)) leftDelta=$([Math]::Round($sameLeft,1)) " +
+        "titleCenterDelta=$([Math]::Round($titleDelta,1)) pinGap=$([Math]::Round($pinGap,1)) overflowR=$([Math]::Round($overflowRight,1))")
+    return [pscustomobject]@{ Ok = $ok; Detail = $detail }
+}
+function Test-HomeCardCombo($window, [string]$lang, [string]$theme) {
+    $details = @(); $ok = $true
+    foreach ($spec in @('1000|820|1000', '820|760|820')) {
+        $parts = $spec -split '\|'
+        $w = [int]$parts[0]; $h = [int]$parts[1]; $tag = $parts[2]
+        [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, $w, $h, $true)
+        Start-Sleep -Milliseconds 550
+        $r = Test-CardLayout $window $lang $theme $w $h
+        Save-Window $window ("$lang-home-card-$theme-$tag.png")
+        if (!$r.Ok) { $ok = $false }
+        $details += $r.Detail
+        [void](Scroll-Page $window 0)
+    }
+    [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
+    Start-Sleep -Milliseconds 450
+    return [pscustomobject]@{ Ok = $ok; Detail = ($details -join ' | ') }
+}
+function Test-GeneralLanguageRow($window, [string]$lang) {
+    $zhName = if ($lang -eq 'zh') { '语言：简体中文' } else { 'Language: 简体中文' }
+    $enName = if ($lang -eq 'zh') { '语言：English' } else { 'Language: English' }
+    $zh = Find-ByName $window $zhName ([Windows.Automation.ControlType]::Button)
+    $en = Find-ByName $window $enName ([Windows.Automation.ControlType]::Button)
+    $pin = Find-PinButton $window $lang
+    $zr = Get-Rect $zh; $er = Get-Rect $en; $pr = Get-Rect $pin
+    if (!$zr -or !$er -or !$pr) { return [pscustomobject]@{ Ok = $false; Detail = "missing rects" } }
+    $delta = [Math]::Max([Math]::Abs($zr.Width - $pr.Width), [Math]::Abs($er.Width - $pr.Width))
+    $sameRow = [Math]::Abs($zr.Top - $er.Top)
+    return [pscustomobject]@{ Ok = ($delta -le 1.0); Detail = ("$lang btnW=$([Math]::Round($zr.Width,1))/$([Math]::Round($er.Width,1)) pinW=$([Math]::Round($pr.Width,1)) wDelta=$([Math]::Round($delta,1)) rowTopDelta=$([Math]::Round($sameRow,1))") }
+}
 function Check-Pages-English($window, [string]$theme, [string[]]$pages, [string[]]$screenshotPages) {
     $failedPages = @(); $totalLeft = 0
     foreach ($spec in $pages) {
@@ -253,18 +349,22 @@ try {
     $iniText = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
     $migrateOk = ($iniText -match '(?m)^language\s*=\s*zh-CN\s*$') -and ($iniText -match '(?m)^resultNotify\s*=\s*0\s*$') -and ($iniText -match '(?m)^autoUpdate\s*=\s*0\s*$')
     $homeZhOk = [bool]((Find-ByName $window '语言切换' ([Windows.Automation.ControlType]::Text)) -or (Find-ByName $window '语言切换')) -and
-        [bool](Find-ByName $window '当前版本 4.14-candidate64') -or $true
+        [bool](Find-ByName $window '当前版本 4.14-candidate65') -or $true
     $zhTexts = @(Collect-Texts $window)
     $zhHasHome = @($zhTexts | Where-Object { $_.Contains('主页') -or $_.Contains('智能解压') }).Count -gt 0
     $zhHasSwitch = [bool](Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button))
     Save-Window $window 'zh-home-light.png'
     Report 'default_chinese_old_ini_migration_and_switch_visible' ([bool]($migrateOk -and $zhHasHome -and $zhHasSwitch)) (
         "migration=$migrateOk homeZh=$zhHasHome switchBtn=$zhHasSwitch language=" + ([regex]::Match($iniText,'(?m)^language\s*=\s*(.+)$').Groups[1].Value.Trim()))
+    $cardZhLight = Test-HomeCardCombo $window 'zh' 'light'
+    Report 'home_language_card_layout_zh_light' $cardZhLight.Ok $cardZhLight.Detail
 
     # ================= 2) 常规页切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
     $generalZh = @(Collect-Texts $window) -join ' '
     $zhGeneralOk = $generalZh.Contains('解压行为') -and $generalZh.Contains('界面语言')
+    $generalRowZh = Test-GeneralLanguageRow $window 'zh'
+    Save-Window $window 'zh-general-light.png'
     $engBtn = Wait-Ui { $b = Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button); if ($b -and $b.Current.IsEnabled) { $b } } 'General English button not found'
     Toggle-Button $engBtn
     $window = Wait-Ui { Read-Window 'SmartZip Settings' } 'title did not switch to English' 10
@@ -273,6 +373,9 @@ try {
     $enStayOk = $generalEn.Contains('Extraction behavior') -and $generalEn.Contains('Interface language') -and
         [bool](Find-ByName $window 'Extraction behavior' ([Windows.Automation.ControlType]::Text))
     $leftGeneral = @(Chinese-Leftover $window)
+    $generalRowEn = Test-GeneralLanguageRow $window 'en'
+    Report 'general_language_entry_matches_pin_width' ([bool]($generalRowZh.Ok -and $generalRowEn.Ok)) (
+        $generalRowZh.Detail + ' | ' + $generalRowEn.Detail)
     # 切回中文再切英文，验证同页保持与不丢状态
     $zhBtn = Find-ByName $window 'Language: 简体中文' ([Windows.Automation.ControlType]::Button)
     if (!$zhBtn) { $zhBtn = Find-ByName $window '语言：简体中文' ([Windows.Automation.ControlType]::Button) }
@@ -289,6 +392,9 @@ try {
         "zhGeneral=$zhGeneralOk enStay=$enStayOk backStay=$stayZhOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
 
     # ================= 3) 所有页面英文、任务/下载监视/命令行参考/搜索/复制 =================
+    Select-Page $window '' 'Home'
+    $cardEnLight = Test-HomeCardCombo $window 'en' 'light'
+    Report 'home_language_card_layout_en_light' $cardEnLight.Ok $cardEnLight.Detail
     $pages = @('|Home','Extraction settings|General','Extraction settings|Copy results','Extraction settings|Password library','File processing|Exclude and rename','File processing|Fallback tools','File processing|Archive settings','File processing|Structure cache','Run and logs|Tasks and debugging','Run and logs|Download watch','Run and logs|Tasks','Run and logs|Command line reference','Explorer|Integration','Explorer|Customize','|What''s new','|About')
     $shotPages = @('Home', 'General', 'Tasks', 'Download watch', 'Command line reference')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
@@ -413,6 +519,8 @@ try {
     $window = Wait-Settings 'SmartZip Settings'
     [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 700
+    $cardEnDark = Test-HomeCardCombo $window 'en' 'dark'
+    Report 'home_language_card_layout_en_dark' $cardEnDark.Ok $cardEnDark.Detail
     $darkScan = Check-Pages-English $window 'dark' $pages $shotPages
     $lumaLight = Image-MeanLuma (Join-Path $shots 'en-home-light.png')
     $lumaDark = Image-MeanLuma (Join-Path $shots 'en-home-dark.png')
@@ -457,6 +565,9 @@ try {
     $iniDarkZh = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
     $darkPreserve = $savedZh -and ($iniDarkZh -match '(?m)^appearance\s*=\s*dark\s*$') -and ($iniDarkZh -match '(?m)^resultNotify\s*=\s*0\s*$')
     Save-Window $window 'zh-general-dark.png'
+    Select-Page $window '' '主页'
+    $cardZhDark = Test-HomeCardCombo $window 'zh' 'dark'
+    Report 'home_language_card_layout_zh_dark' $cardZhDark.Ok $cardZhDark.Detail
     Close-Settings $window; $window = $null
     $hostProc = Start-SmartZip
     $window = Wait-Settings 'SmartZip 设置'
