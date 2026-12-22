@@ -1,5 +1,5 @@
 ## INI设置
-本文对应 SmartZip 4.14-candidate60（build 107）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
+本文对应 SmartZip 4.14-candidate61（build 108）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
 
 - 直接运行 `SmartZip.exe` 会弹出设置
 - 推荐设置

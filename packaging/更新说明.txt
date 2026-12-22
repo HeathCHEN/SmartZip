@@ -2,6 +2,17 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.14-candidate61（build 108）
+==================================================
+【新增与调整】
+- AI 命令行参考 SmartZip-Agent.md 重写为完整参考：覆盖全部公共子命令（含原先未写清的 `xhere`、`xto`、`preview`、`xc`、`o` 与默认 `x`）、全部选项/默认值/行为、退出码、`--result` JSON 字段（含 `embedded`、`checks`、`listing`、计划/环境字段）、密码候选与安全注意事项、无头安全用法（`--notify=off --open-folder=off --mojibake=off` / `--result`）、PowerShell 示例与常见坑；同步更新 README 命令行章节。
+- 新暴露公共无头只读命令：`info`（版本/build/7-Zip/ini 路径等 JSON，不输出敏感值）、`plan`（分卷归一计划 JSON，复用既有分卷归组实现）、`list`（列目录 JSON，复用预览目录解析，支持 MP4+ZIP 尾部目录、分卷归一与 `--limit` 截断）；三者始终无头、输出 JSON 到 stdout，并支持 `--result` 同时写文件。
+- `x`/`xhere`/`xc`/`t`/`list` 新增 `--password=密码` 选项：仅本次任务优先尝试，不写入任务参数存档/重试参数/结果 JSON（敏感密码仍建议用密码库）；保留密码库/上次密码/字典等现有候选机制。
+- `t` 的 `--result` 新增 `tasks[].checks` 字段（复用已完成的分卷/加密/完整性检查结果，含 `path`、`name`、`ok`、`reason`、`warning`、`volumes`、`size`），通过项也能逐项看到检查结果。
+- 修复缺失输入路径在 `copy`/`--result` 等场景下未输出错误信息的问题（if/loop/else 大括号绑定）；参数/输入错误统一返回 `2`，结果文件写入失败返回 `3`。
+【验证】
+- 新增 tools/test-cli-agent.ps1 无头定向测试（隔离工作区/合成夹具/合成密码）：覆盖文档内容完整性、`info`、`plan`、`list`（普通包/limit/MP4+ZIP 复合包/加密包密码）、`t` checks 与缺卷、`x --password` 与参数隐私、`xhere`、文档串行示例、错误退出码与无残留 GUI 进程。
+==================================================
 SmartZip 4.14-candidate60（build 107）
 ==================================================
 【修复】

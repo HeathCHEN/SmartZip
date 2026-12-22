@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 107
-MainVersion := "4.14-candidate60"
+buildVersion := 108
+MainVersion := "4.14-candidate61"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/22 19:20:00"
+buileTime := "2026/12/22 20:47:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -69,6 +69,10 @@ if A_Args.Length && A_Args[1] = "--watch"
         WatchService.Run()
     ExitApp(0)
 }
+
+;环境/版本信息：纯无头输出 JSON，不构造界面对象，不读取/输出密码库或敏感配置值。
+if A_Args.Length && A_Args[1] = "info"
+    ExitApp(CliInfo(A_Args))
 
 zip := SmartZip(RelativePath(ini.zipDir))
 
@@ -170,6 +174,7 @@ class SmartZip
         ;内部诊断：只输出分卷归组计划，不解压、不弹窗（自动化测试用）
         this.volumePlanOnly := false
         this.volumePlanOut := ""
+        this.forceHeadless := false
         i := argsArr.Length
         while i >= 1
         {
@@ -205,10 +210,14 @@ class SmartZip
         if !argsArr.Length
             ExitApp(2)
 
-        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere)$")
+        if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere|plan|list)$")
             this.to := argsArr[1], argsArr.RemoveAt(1)	;根据第一个传入参数决定动作
         else
             this.to := "x"
+
+        ;plan/list 是纯无头只读命令：任何情况下都不弹密码库解锁/提示/确认窗。
+        if this.to = "plan" || this.to = "list" || this.to = "info"
+            this.forceHeadless := true
 
         try
         {
@@ -235,11 +244,13 @@ class SmartZip
         for i in argsArr
         {
             if FileExist(i)
+            {
                 loop files RTrim(i, "\"), "DF"
                     this.arr.Push(A_LoopFileFullPath)
-            else if this.commandReportPath || this.childReportPath || this.to = "copy"
+            }
+            else if (this.commandReportPath || this.childReportPath || this.to = "copy" || this.to = "plan" || this.to = "list")
             {
-                try FileAppend("SmartZip: 输入路径不存在：" i "`n", "**", "UTF-8-RAW")
+                FileAppend("SmartZip: 输入路径不存在：" i "`n", "**", "UTF-8-RAW")
                 ExitApp(2)
             }
         }
@@ -434,7 +445,7 @@ class SmartZip
             "open-folder", "on|off", "mojibake", "on|off", "source", "keep|delete|delete-if-password",
             "copy-source", "keep|delete", "fallback", "none|bsdtar|winrar|both", "rules", "on|off",
             "layout", "smart|archive-name|archive-file-name|direct", "folder-name", "", "output", "", "result", "",
-            "copy-to", "", "code-page", "", "as-ext", "", "rename-ext", "", "exclude-ext", "", "exclude-name", "", "parallel", "", "precheck", "on|off")
+            "copy-to", "", "code-page", "", "as-ext", "", "rename-ext", "", "exclude-ext", "", "exclude-name", "", "parallel", "", "precheck", "on|off", "password", "")
         static compression := Map("format", "zip|7z|tar", "level", "", "output", "", "name", "", "result", "",
             "password", "", "volume", "", "solid", "on|off", "method", "lzma2|zstd|brotli|lz4|lz5",
             "threads", "", "delete-source", "on|off", "encrypt-header", "on|off", "exclude-ext", "", "exclude-name", "")
@@ -442,7 +453,10 @@ class SmartZip
         static extension := "[a-zA-Z0-9_+\-]{1,24}"
         allowed := (this.to = "x" || this.to = "xto" || this.to = "xhere") ? extraction : this.to = "a" ? compression : this.to = "copy" ? copying
             : this.to = "preview" ? Map("code-page", "")
-            : this.to = "t" ? Map("result", "", "notify", "on|off") : Map()
+            : this.to = "t" ? Map("result", "", "notify", "on|off", "password", "")
+            : this.to = "plan" ? Map("result", "")
+            : this.to = "list" ? Map("result", "", "code-page", "", "password", "", "limit", "")
+            : Map()
         options := this.commandOptions
         while args.Length && SubStr(args[1], 1, 2) = "--"
         {
@@ -498,6 +512,9 @@ class SmartZip
                 case "parallel", "threads":
                     if !(value ~= "^\d{1,2}$") || value > 64
                         throw ValueError("--" key " 需要 0 到 64 的整数。")
+                case "limit":
+                    if !(value ~= "^\d{1,7}$") || value > 1000000
+                        throw ValueError("--limit 需要 0 到 1000000 的整数（0 表示不限制）。")
                 case "volume":
                     value := StrLower(value)
                     if !(value ~= "^\d{1,6}[bkmg]?$")
@@ -517,7 +534,7 @@ class SmartZip
     ; 不弹窗、不显示独立进度窗，只写日志与结果 JSON。
     SilentMode()
     {
-        return this.worker || this.commandReportPath || this.childReportPath
+        return this.forceHeadless || this.worker || this.commandReportPath || this.childReportPath
             || this.commandOptions.values.Get("notify", "") = "off"
     }
 
@@ -533,6 +550,21 @@ class SmartZip
         {
             this.WriteVolumePlan()
             return
+        }
+
+        ;公开无头只读命令：plan / list 不创建任务日志、不弹任何界面。
+        if this.to = "plan"
+            ExitApp(this.WriteVolumePlan())
+        if this.to = "list"
+        {
+            listExit := 1
+            try listExit := this.ListArchives()
+            catch as err
+            {
+                try FileAppend("SmartZip: " err.Message "`n", "**", "UTF-8-RAW")
+                listExit := 1
+            }
+            ExitApp(listExit)
         }
 
         if this.to = "preview"
@@ -2402,6 +2434,9 @@ class SmartZip
         if PasswordVault.HasSection(PasswordVault.SourceText())
             this.vaultProtected := true, this.cmdLog := false
         this.password := ["", "", this.FormatPassword(A_Clipboard)]
+        ; 命令行 --password 只用于本次任务，优先于密码库候选尝试；不写入任务参数/重试参数。
+        if this.commandOptions.values.Has("password") && this.commandOptions.values["password"] != ""
+            this.password[1] := this.commandOptions.values["password"]
         ; 外部密码库诊断：每个任务只提示一次，避免每个文件/回退引擎重复刷屏。
         this.externalVaultNoted := false
         this.externalVaultIssue := false
@@ -5880,9 +5915,23 @@ class SmartZip
                 . ',"candidates":' info.candidates
                 . ',"damaged":' info.damaged ',"failure":' this.JsonString(info.failure) '}'
         }
+        checks := ""
+        if this.to = "t" && this.HasOwnProp("checkResults") && this.checkResults.Length
+        {
+            checkItems := []
+            for item in this.checkResults
+                checkItems.Push('{"path":' this.JsonString(item.path)
+                    . ',"name":' this.JsonString(item.name)
+                    . ',"ok":' (item.ok ? "true" : "false")
+                    . ',"reason":' this.JsonString(item.reason)
+                    . ',"warning":' this.JsonString(item.warning)
+                    . ',"volumes":' item.volumes
+                    . ',"size":' item.size '}')
+            checks := ',"checks":' this.JsonArray(checkItems)
+        }
         json := '{"status":' this.JsonString(status) ',"sources":' this.JsonArray(entry.sources, true)
             . ',"outputs":' this.JsonArray(entry.outputs, true) ',"localOutputs":' this.JsonArray(localOutputs, true)
-            . ',"copies":' this.JsonArray(copies) ',"errors":' this.JsonIssues(errors) ',"skips":' this.JsonIssues(skips) embedded '}'
+            . ',"copies":' this.JsonArray(copies) ',"errors":' this.JsonIssues(errors) ',"skips":' this.JsonIssues(skips) embedded checks '}'
         return { status: status, json: json }
     }
 
@@ -5971,9 +6020,201 @@ class SmartZip
         if this.volumePlanOut
         {
             try FileDelete(this.volumePlanOut)
-            FileAppend(text, this.volumePlanOut, "UTF-8")
+            try FileAppend(text, this.volumePlanOut, "UTF-8")
+        }
+        if this.commandReportPath
+        {
+            writeCode := this.WriteJsonResultFile(this.commandReportPath, text)
+            if writeCode
+                return writeCode
         }
         try FileAppend(text "`n", "*", "UTF-8")
+        return 0
+    }
+
+    WriteJsonResultFile(path, text)
+    {
+        temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+        try
+        {
+            out := FileOpen(temp, "w", "UTF-8-RAW")
+            try out.Write(text "`n")
+            finally out.Close()
+            FileMove(temp, path, 0)
+            return 0
+        }
+        catch as err
+        {
+            try FileAppend("SmartZip: 无法写入结果文件：" err.Message "`n", "**", "UTF-8-RAW")
+            return 3
+        }
+        finally
+        {
+            if FileExist(temp)
+                try FileDelete(temp)
+        }
+    }
+
+    ; 公开无头命令 list：复用 ArchivePreview 的目录解析（含复合 ZIP 尾部目录与中文乱码重试），
+    ; 不弹预览窗口、不写预览缓存/任务日志，只输出 JSON（stdout，且可同时写 --result）。
+    ListArchives()
+    {
+        if !this.settingsLoaded
+            this.LoadUnzipSettings()
+        this.EnsureTaskPasswordLibrary()
+        limit := 0
+        if this.commandOptions.values.Has("limit")
+            limit := Integer(this.commandOptions.values["limit"])
+        tasks := [], okCount := 0, partialCount := 0, uniqueStatus := "", seenTargets := Map()
+        for path in this.arr
+        {
+            vol := ArchiveVolumes(path)
+            target := vol.first ? vol.first : path
+            seenKey := StrLower(target)
+            if seenTargets.Has(seenKey)
+                continue
+            seenTargets[seenKey] := true
+            issues := [], listing := 0, reason := ""
+            if !vol.firstExists
+            {
+                reason := vol.missing.Length ? ("缺少分卷：" this.JoinFileNames(vol.missing)) : ("找不到第一卷或文件不存在：" this.BaseName(target))
+                issues.Push({ file: path, reason: reason })
+            }
+            else if vol.missing.Length
+            {
+                reason := "缺少分卷：" this.JoinFileNames(vol.missing)
+                issues.Push({ file: target, reason: reason })
+            }
+            else if vol.zero.Length
+            {
+                reason := "分卷为空（可能还没下载完整）：" this.JoinFileNames(vol.zero)
+                issues.Push({ file: target, reason: reason })
+            }
+            else
+            {
+                preview := ArchivePreview(this)
+                attempts := [""], seen := Map()
+                for p in this.password
+                {
+                    if p && !seen.Has(p)
+                        seen[p] := true, attempts.Push(p)
+                }
+                lastListing := 0, lastError := ""
+                for pw in attempts
+                {
+                    curr := 0
+                    try curr := preview.ReadListingFor(target, pw, "", false, 0)
+                    catch as err
+                    {
+                        lastError := err.Message
+                        continue
+                    }
+                    if curr
+                        lastListing := curr
+                    if curr && curr.readable && !curr.locked
+                    {
+                        listing := curr
+                        break
+                    }
+                }
+                if !listing && lastListing
+                    listing := lastListing
+                if !listing
+                {
+                    reason := lastError != "" ? lastError : "无法读取压缩包目录"
+                    issues.Push({ file: target, reason: reason })
+                }
+                else if !listing.readable
+                {
+                    reason := listing.locked
+                        ? (this.vaultLockedIssue ? "密码库已锁定，无可用密码" : "压缩包已加密，需要密码（可用 --password=... 或密码库）")
+                        : "无法读取压缩包目录（不是压缩包、格式不支持或文件已损坏）"
+                    issues.Push({ file: target, reason: reason })
+                    listing := 0
+                }
+                else if listing.locked
+                {
+                    reason := this.vaultLockedIssue ? "密码库已锁定，无可用密码" : "压缩包已加密，需要密码（可用 --password=... 或密码库）"
+                    issues.Push({ file: target, reason: reason })
+                    listing := 0
+                }
+            }
+            status := "failed"
+            if listing
+            {
+                status := listing.incomplete ? "partial" : "ok"
+                if listing.incomplete
+                    issues.Push({ file: target, reason: "压缩包不完整，以下目录可能缺项" })
+            }
+            taskJson := '{"status":' this.JsonString(status)
+                . ',"sources":' this.JsonArray([path], true)
+                . ',"outputs":[],"localOutputs":[],"copies":[]'
+                . ',"errors":' this.JsonIssues(issues) ',"skips":[]'
+            if listing
+                taskJson .= ',"listing":' this.BuildListingJson(target, listing, limit)
+            taskJson .= "}"
+            tasks.Push(taskJson)
+            okCount += status = "ok"
+            partialCount += status = "partial"
+            if uniqueStatus = ""
+                uniqueStatus := status
+            else if uniqueStatus != status
+                uniqueStatus := "failed"
+        }
+        status := okCount = tasks.Length ? "ok" : (okCount || partialCount ? "partial" : uniqueStatus)
+        report := '{"version":1,"command":"list","status":' this.JsonString(status) ',"tasks":' this.JsonArray(tasks) '}'
+        try FileAppend(report "`n", "*", "UTF-8")
+        if this.commandReportPath
+        {
+            writeCode := this.WriteJsonResultFile(this.commandReportPath, report)
+            if writeCode
+                return writeCode
+        }
+        return status = "ok" ? 0 : 1
+    }
+
+    ListingFolderCount(node)
+    {
+        count := 0
+        if !node || !node.HasProp("items")
+            return 0
+        for item in node.items
+            if item.folder
+                count += 1 + this.ListingFolderCount(item)
+        return count
+    }
+
+    BuildListingJson(target, listing, limit := 0)
+    {
+        entries := [], returned := 0, truncated := false
+        for entry in listing.entries
+        {
+            if limit > 0 && returned >= limit
+            {
+                truncated := true
+                break
+            }
+            entryTime := entry.HasOwnProp("time") ? entry.time : ""
+            entrySize := entry.HasOwnProp("size") && entry.size > 0 ? entry.size : 0
+            entries.Push('{"path":' this.JsonString(entry.path)
+                . ',"folder":' (entry.folder ? "true" : "false")
+                . ',"size":' entrySize
+                . ',"time":' this.JsonString(entryTime)
+                . ',"encrypted":' (entry.HasOwnProp("encrypted") && entry.encrypted ? "true" : "false") '}')
+            returned += 1
+        }
+        return '{"archive":' this.JsonString(target)
+            . ',"readable":' (listing.readable ? "true" : "false")
+            . ',"encrypted":' (listing.encrypted ? "true" : "false")
+            . ',"locked":' (listing.locked ? "true" : "false")
+            . ',"incomplete":' (listing.incomplete ? "true" : "false")
+            . ',"files":' listing.root.files
+            . ',"folders":' this.ListingFolderCount(listing.root)
+            . ',"bytes":' listing.root.bytes
+            . ',"totalEntries":' listing.entries.Length
+            . ',"returnedEntries":' returned
+            . ',"truncated":' (truncated ? "true" : "false")
+            . ',"entries":' this.JsonArray(entries) '}'
     }
 
     ; 分卷/缺卷问题合并成一次提示：不同包、不同问题都放在同一个窗口，
@@ -13213,5 +13454,93 @@ EnsureIniCoreDefaults()
         ini.Write("Enter password (will not be echoed):<--->1", 1, "openZipCheckSuccess")
         ini.Write("\d*-\d*-\d* *\d*:\d*:\d* *\d* *\d* *(\d*) files(, (\d*) folders)?<--->1", 2, "openZipCheckSuccess")
     }
+}
+
+; 无头 info 命令：输出环境/版本/7-Zip/配置位置等安全元数据（不读密码库内容，不输出敏感配置值）。
+CliInfo(argsArr)
+{
+    resultPath := ""
+    i := 2
+    while i <= argsArr.Length
+    {
+        arg := argsArr[i]
+        if SubStr(arg, 1, 9) = "--result="
+        {
+            value := SubStr(arg, 10)
+            SplitPath(value, , &parent, &ext)
+            if !(value ~= 'i)^(?:[a-z]:\\|\\\\)[^"`r`n]*$') || ext != "json" || !DirExist(parent) || FileExist(value)
+            {
+                try FileAppend("SmartZip: --result 需要尚不存在的 .json 绝对路径，且父目录须已存在。`n", "**", "UTF-8-RAW")
+                return 2
+            }
+            resultPath := value
+        }
+        else
+        {
+            try FileAppend("SmartZip: info 不接受位置参数或无效参数：" arg "`n", "**", "UTF-8-RAW")
+            return 2
+        }
+        i++
+    }
+    zipDir := RelativePath(ini.zipDir)
+    sevenZipExe := zipDir ? zipDir "\7z.exe" : ""
+    sevenZipExists := sevenZipExe != "" && FileExist(sevenZipExe)
+    sevenZipVersion := sevenZipExists ? ZipVersionString(sevenZipExe) : ""
+    bundledExe := A_ScriptDir "\7-zip\7z.exe"
+    bundledVersion := FileExist(bundledExe) ? ZipVersionString(bundledExe) : ""
+    vaultProtected := false
+    try vaultProtected := PasswordVault.HasSection(PasswordVault.SourceText())
+    json := '{"version":' CliJsonString(MainVersion)
+        . ',"build":' buildVersion
+        . ',"buildTime":' CliJsonString(buileTime)
+        . ',"app":' CliJsonString(app)
+        . ',"executable":' CliJsonString(A_IsCompiled ? A_ScriptFullPath : A_AhkPath)
+        . ',"scriptPath":' CliJsonString(A_ScriptFullPath)
+        . ',"scriptDir":' CliJsonString(A_ScriptDir)
+        . ',"iniPath":' CliJsonString(ini.path)
+        . ',"iniExists":' (FileExist(ini.path) ? "true" : "false")
+        . ',"sevenZipDir":' CliJsonString(zipDir)
+        . ',"sevenZipExe":' CliJsonString(sevenZipExe)
+        . ',"sevenZipExists":' (sevenZipExists ? "true" : "false")
+        . ',"sevenZipVersion":' CliJsonString(sevenZipVersion)
+        . ',"bundledSevenZipVersion":' CliJsonString(bundledVersion)
+        . ',"vaultProtected":' (vaultProtected ? "true" : "false")
+        . ',"resultVersion":1'
+        . ',"commands":["x","a","copy","t","list","plan","info","xhere","preview","xc","xto","o"]'
+        . ',"headlessCommands":["x","a","copy","t","list","plan","info","xhere"]}'
+    try FileAppend(json "`n", "*", "UTF-8")
+    if resultPath
+    {
+        temp := resultPath ".tmp." DllCall("GetCurrentProcessId", "UInt")
+        try
+        {
+            out := FileOpen(temp, "w", "UTF-8-RAW")
+            try out.Write(json "`n")
+            finally out.Close()
+            FileMove(temp, resultPath, 0)
+        }
+        catch as err
+        {
+            try FileAppend("SmartZip: 无法写入结果文件：" err.Message "`n", "**", "UTF-8-RAW")
+            return 3
+        }
+        finally
+        {
+            if FileExist(temp)
+                try FileDelete(temp)
+        }
+    }
+    return 0
+}
+
+CliJsonString(value)
+{
+    if value = ""
+        return '""'
+    escaped := StrReplace(StrReplace(value, '\', '\\'), '"', '\"')
+    text := '"'
+    for char in StrSplit(escaped)
+        text .= Ord(char) < 32 ? Format("\u{:04X}", Ord(char)) : char
+    return text '"'
 }
 

@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.14-candidate60（build 107）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.14-candidate61（build 108）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -33,7 +33,7 @@ SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供�
 - **文件整理**：按扩展名或名称关键词跳过、按正则删除、替换扩展名、替换名称、正则重命名；解压结果可复制到本地或网络位置，支持断点续传、取消清理和复制后仅保留目标副本。
 - **任务与日志**：任务历史支持搜索、暂停/继续/取消、重试、打开产物、复制路径；任务详情默认显示分步骤耗时瀑布图，也能查看文字明细；日志脱敏跟随密码库保护状态。
 - **外观与可用性**：设置窗口可切换白天 / 自动 / 黑夜，支持 `Ctrl+F` 搜索设置项和简洁模式；路径输入框显示读取状态并支持环境变量/`%SmartZipDir%`；支持自动更新、失败回滚和 GitHub Releases 校验。
-- **命令行与 AI Agent**：提供 `x`、`xc`、`xto`、`xhere`、`preview`、`t`、`a`、`copy`、`o` 等子命令，`--result` 输出 UTF-8 JSON，方便串联处理。
+- **命令行与 AI Agent**：提供 `x`、`xc`、`xto`、`xhere`、`preview`、`t`、`a`、`copy`、`o` 等子命令，以及无头只读的 `list`（列目录）、`plan`（分卷归一计划）、`info`（环境/版本信息）；`x`/`t`/`list` 支持 `--password`，`--result` 输出 UTF-8 JSON（`t` 含逐项 `checks`），方便串联处理。
 - **绿色版**：不需要安装，配置保存在程序目录；发布包内含 7-Zip ZS 26.05 和 bsdtar（`tar.exe`），可选 WinRAR/UnRAR 兜底。
 
 ## 快速开始
@@ -454,10 +454,13 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 | 解压到… | `SmartZip.exe xto ...` | 右键「解压到…」入口：先选择目标文件夹，再按 `x` 解压 |
 | 解压到当前位置 | `SmartZip.exe xhere ...` | 右键「解压到当前位置」入口：等价于 `--output=source --layout=direct` 的 `x` |
 | 解压前预览 | `SmartZip.exe preview [--code-page=编号] "包"` | 打开预览窗口（桌面 GUI，可用 `--code-page` 指定编码；不支持 `--result`） |
-| 检查压缩包 | `SmartZip.exe t [选项...] "包1" ["包2" ...]` | 只校验完整性和分卷，不解压、不修改文件 |
+| 检查压缩包 | `SmartZip.exe t [选项...] "包1" ["包2" ...]` | 只校验完整性和分卷，不解压、不修改文件；`--result` 含逐项 `checks` |
+| 列目录（无头） | `SmartZip.exe list [选项...] "包1" ["包2" ...]` | 无头只读输出目录 JSON（stdout，可加 `--result`）；支持 `--password`、`--code-page`、`--limit` |
+| 分卷计划（无头） | `SmartZip.exe plan [--result=结果.json] "路径" [...]` | 无头只读输出分卷归一计划 JSON，不解压、不修改 |
+| 环境信息（无头） | `SmartZip.exe info [--result=结果.json]` | 输出版本/build/7-Zip/ini 路径等 JSON 元数据 |
 | 创建压缩包 | `SmartZip.exe a [选项...] "文件或文件夹" [...]` | 可传多个路径；全部是文件夹时每个文件夹单独打包 |
 | 独立复制 | `SmartZip.exe copy --to=目标目录 [--result=结果.json] "源路径" [...]` | 复制指定文件/文件夹，保留源；目标不存在时尝试创建，重名加编号 |
-| 用 7-Zip 打开 | `SmartZip.exe o "包"` | 在桌面用 7-Zip 打开；普通文件/文件夹可能先按参数打包 |
+| 用 7-Zip 打开 | `SmartZip.exe o "包"` | 在桌面用 7-Zip 打开；普通文件/文件夹可能先按参数打包（桌面交互，不适合无头） |
 
 ### 公共选项
 
@@ -484,18 +487,19 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 | `--notify=on\|off` | 任务结束时的结果提示（密码/复制确认等仍可能需要用户参与） |
 | `--open-folder=on\|off` | 成功后是否打开结果文件夹 |
 | `--mojibake=on\|off` | 是否自动修复疑似乱码文件名 |
+| `--password=密码` | 本次优先尝试的密码（解压/检查；不写入任务参数与结果 JSON，敏感密码优先用密码库） |
 | `--result=结果.json` | 输出 UTF-8 JSON 结果；需尚不存在的 `.json` 绝对路径且父目录存在 |
 
 **`a`**：`--format=zip|7z|tar`、`--level=0..9`、`--password=密码`、`--encrypt-header=on|off`（仅 7z）、`--method=lzma2|zstd|brotli|lz4|lz5`（仅 7z）、`--volume=100m`（b/k/m/g）、`--solid=on|off`（仅 7z）、`--threads=0..64`、`--exclude-ext=tmp`、`--exclude-name=node_modules`、`--delete-source=on|off`、`--output=已存在目录`、`--name=基本名称`、`--result=结果.json`。
 
-**`t`**：`--notify=on|off`、`--result=结果.json`。**`copy`**：`--to=目标目录`（必需）、`--result=结果.json`。**`preview`**：`--code-page=编号`。**`xc`**：先弹出代码页选择，再按 `x` 的流程解压，支持 `x` 的解压选项。**`o`**：无公共选项。
+**`t`**：`--notify=on|off`、`--password=密码`、`--result=结果.json`。**`copy`**：`--to=目标目录`（必需）、`--result=结果.json`。**`list`**：`--password=密码`、`--code-page=编号`、`--limit=0..1000000`、`--result=结果.json`（stdout 始终输出 JSON）。**`plan`**：`--result=结果.json`（stdout 始终输出计划 JSON）。**`info`**：`--result=结果.json`（stdout 始终输出版本/环境 JSON）。**`preview`**：`--code-page=编号`。**`xc`**：先弹出代码页选择，再按 `x` 的流程解压，支持 `x` 的解压选项（带 `--code-page` 可跳过弹窗）。**`o`**：无公共选项。
 
 ### `--result` JSON 与退出码
 
-- 支持 `x`、`t`、`copy`、`a`。JSON 为 UTF-8，`version` 为 `1`；顶层 `status` 可为 `ok`、`partial`、`failed`、`skipped`、`cancelled`，每个 `tasks[]` 也有自己的 `status`。
-- `tasks[].outputs` 列出下一步实际可用的产物（包含自动避让重名后的路径；复制成功时优先返回复制路径）；`tasks[].localOutputs` 为本地产物；`tasks[].copies` 为 `{ "source": "...", "path": "..." }`；`errors`/`skips` 每项含 `path` 和 `message`；内嵌包识别字段在 `tasks[].embedded`（`format`、`offset`、`offsetBase`、`end`、`endKnown`、`candidates`、`damaged`、`failure`）。
-- 启用 `--result` 时默认关闭结果弹窗，且不弹模态确认/解锁/进度窗口：结果仍是压缩包时按跳过复制记录；受保护且未解锁的密码库会先复用已记住凭据，否则以「密码库已锁定，无可用密码」失败并写入 JSON。`x` 可用 `--notify=on` 显式打开提示。
-- 退出码：未使用 `--result` 时 `0` 成功、`1` 检查失败/取消等；使用 `--result` 时 `0` 全部成功，`1` 有任务失败/跳过/取消，`2` 参数或输入有误，`3` 结果文件写入失败。
+- 支持 `x`、`t`、`copy`、`a`，以及 `list`/`plan`/`info`（后三者同时写 stdout）。JSON 为 UTF-8，`version` 为 `1`；顶层 `status` 可为 `ok`、`partial`、`failed`、`skipped`、`cancelled`，每个 `tasks[]` 也有自己的 `status`。`list`/`plan`/`info` 的专用字段（`listing`/`entries`/计划项/环境字段）和 `t` 的 `checks` 字段详见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+- `tasks[].outputs` 列出下一步实际可用的产物（包含自动避让重名后的路径；复制成功时优先返回复制路径）；`tasks[].localOutputs` 为本地产物；`tasks[].copies` 为 `{ "source": "...", "path": "..." }`；`errors`/`skips` 每项含 `path` 和 `message`；内嵌包识别字段在 `tasks[].embedded`（`format`、`offset`、`offsetBase`、`end`、`endKnown`、`candidates`、`damaged`、`failure`）；`t` 的 `tasks[].checks` 含逐项 `path`、`name`、`ok`、`reason`、`warning`、`volumes`、`size`。
+- 启用 `--result` 时自动关闭结果弹窗，且不弹模态确认/解锁/进度窗口：结果仍是压缩包时按跳过复制记录；受保护且未解锁的密码库会先复用已记住凭据，否则以「密码库已锁定，无可用密码」失败并写入 JSON；`--notify=on` 不会解除 `--result` 的静默。
+- 退出码：使用 `--result` 时 `0` 全部成功，`1` 有任务失败/跳过/取消，`2` 参数或输入有误，`3` 结果文件写入失败；未使用 `--result` 时 `t` 检查失败/取消返回 `1`、`copy` 失败返回 `1`，而 `x`/`a` 交互运行失败也可能返回 `0`，自动脚本请用 `--result` 或 `list`/`plan`/`info` 的 JSON/退出码。
 - 完整示例和 PowerShell 串联模板见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)；设置中的「运行与日志 → 命令行参考 → 复制调用指南」也可生成带本机程序路径的调用说明。
 
 ```powershell
@@ -574,7 +578,7 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tools\selftest-ui
 - `tools\selftest.ps1`：全量无头回归，覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库、AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar/WinRAR 兜底、复制到文件夹、并行、压缩、用 7-Zip 打开、空压缩包、预览/缓存、密码库优先级、路径规范化，以及 U30–U42 的下载监视专项脚本；会聚合 `CASE` 行并输出 `TOTAL/PASS/FAIL/SKIP`，失败以退出码 1 结束；静默模式跳过 `UI_suite`，加 `-Interactive` 才运行界面套件。测试脚本默认 `-Package` 只是历史示例路径，请显式传入当前包目录。
 - `tools\selftest-ui.ps1`：WPF 界面自动化回归，必须传 `-Package` 和 `-Workspace`（临时隔离工作区），可用 `-OnlyCase` 定向、`-ScreenshotDir` 保存截图；需要交互式桌面会话（Windows PowerShell STA）。
 - 定向专项脚本（均使用合成夹具/合成密码/合成密码库，不读取真实用户数据）：
-  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）、`test-item281-nested-volume.ps1`（嵌套解出分卷齐全继续/缺卷立即停止）、`test-item301-watch-notify.ps1`（三个系统通知开关 8 种组合真实 toast、失败摘要、去重、静默/resultNotify 协同，交互桌面）、`test-item301-watch-notify-ui.ps1`（通知开关文案/布局/ini 迁移持久化/暗色主题，交互桌面）、`test-item301-watch-table-header-ui.ps1`（监视记录表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-item301-task-header-ui.ps1`（主窗口任务列表表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）。
+  - 下载监视：`test-item255-watch-multi.ps1`（多目录）、`test-item256-watch-passwords.ps1` / `-vault-ui`（加密包自动试密码）、`test-item258-watch-events.ps1`（事件/降级）、`test-item260-watch-records.ps1`（记录/迁移）、`test-item262-watch-log-ui.ps1`（记录区）、`test-item264-watch-flow.ps1` / `-ui`（智能解压流程/静默展示）、`test-item265-watch-layout-ui.ps1`（布局/托盘）、`test-item266-watch-nested.ps1`（嵌套续解/深度）、`test-item269-watch-state-cleanup.ps1` / `-ui`（失效标记/清理）、`test-item271-watch-content.ps1`（内容识别/文档排除）、`test-item273-watch-guard.ps1`（数据/安装器后缀与事件保留）、`test-item274-watch-independent-paths.ps1`（跨目录同名/delSource）、`test-item275-watch-inprogress-suffix.ps1`（`.解压中`）、`test-item280-watch-shell-notify.ps1`（Shell 变更通知）、`test-item280-explorer-refresh.ps1`（真实资源管理器窗口自动刷新，交互桌面）、`test-item281-nested-volume.ps1`（嵌套解出分卷齐全继续/缺卷立即停止）、`test-item301-watch-notify.ps1`（三个系统通知开关 8 种组合真实 toast、失败摘要、去重、静默/resultNotify 协同，交互桌面）、`test-item301-watch-notify-ui.ps1`（通知开关文案/布局/ini 迁移持久化/暗色主题，交互桌面）、`test-item301-watch-table-header-ui.ps1`（监视记录表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-item301-task-header-ui.ps1`（主窗口任务列表表头左上/右上圆角明暗主题像素采样与截图、滚动/详情/自动刷新，交互桌面）、`test-cli-agent.ps1`（AI 命令行参考与新暴露 `list`/`plan`/`info`、`--password`、`t` checks、文档关键示例与退出码，无头隔离工作区）。
   - 其他：`test-embedded.ps1`（内嵌扫描/切片/端到端）、`test-empty-archive.ps1`、`test-preview-auto.ps1`（预览自动密码/选中样式）、`test-rar-fallback.ps1`、`test-theme-icons.ps1`、`test-vault-priority.ps1`、`test-watch-path-trim.ps1`、`test-item233-fixes.ps1`、`test-item234-fixes.ps1`、`test-probecache.ahk`。
 - **定向 vs 全量**：日常改动只做覆盖改动路径和边界的定向验证；只有用户明确要求「发布前做全量回归」或正式发版时才跑全量 `selftest.ps1` 与 `selftest-ui.ps1`；例行部署不触发全量。已经跑过且包未变化的结果可以复用。
 - **Win11 测试机约定**：全量回归和界面用例在交互式 Win11 测试机（例如发布说明中的 `SmartZipTest11` / `tester` 会话）使用隔离工作区和合成配置运行；GitHub 托管 runner 通过 `SMARTZIP_SELFTEST_SKIP_UI=1` 跳过原生保存对话框相关的界面用例，发版前仍应在本地/测试机跑完整 `selftest-ui.ps1`。无头专项脚本一般 `-Package <包目录> -OutDir <隔离目录>` 运行，UI 脚本需要可交互桌面。

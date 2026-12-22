@@ -1,5 +1,6 @@
 class ArchivePreview
 {
+    connection := 0
     process := 0
     pageSize := 250
     ; 预览展开后的树缓存上限：节点过多时不写缓存，避免把整棵大树复制进缓存文件。
@@ -3121,7 +3122,8 @@ class ArchivePreview
 
     TrySend(fields*)
     {
-        try this.connection.Send(fields*)
+        if this.connection
+            try this.connection.Send(fields*)
     }
 
     PlanOutput(root)
@@ -4133,7 +4135,7 @@ class ArchivePreview
             deadline := A_TickCount + 20000
             while (wait := DllCall("WaitForSingleObject", "Ptr", this.process, "UInt", 0, "UInt")) = 258
             {
-                if !ProcessExist(this.connection.pid)
+                if this.connection && this.connection.pid && !ProcessExist(this.connection.pid)
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
                     throw Error("预览已关闭。")
@@ -4210,7 +4212,7 @@ class ArchivePreview
                 listing.incomplete := true
             if Mod(A_Index, 2000) = 0
             {
-                if !ProcessExist(this.connection.pid)
+                if this.connection && this.connection.pid && !ProcessExist(this.connection.pid)
                     throw Error("预览已关闭。")
                 Sleep(-1)
             }

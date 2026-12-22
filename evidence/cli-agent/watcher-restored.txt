@@ -1,0 +1,11 @@
+started_pid=34856
+watch.pid=34856
+alive=True
+watcher_path=F:\系统软件\SmartZip\SmartZip.exe
+watcher_start=2026-12-22 20:51:18
+watchMode=
+version=1; mode=realtime; realtime=2; polling=0; degraded=
+stateHash=
+522D0240DB1C8CCAE71AA84B23F2C8181609467FD8CED38A8B2C83A3D9C37BD2
+recordsHash=
+881C1D973FB52CC4355A006DDB110E20EF564460483AC06B11CA9D146BE2E8B1
