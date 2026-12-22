@@ -1,0 +1,13 @@
+watch.pid=5348
+watcher_alive=True
+watcher_path=F:\系统软件\SmartZip\SmartZip.exe
+watcher_start=2026-12-22 19:40:10
+watch_processes=
+pid=5348 cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+watchMode=
+version=1; mode=realtime; realtime=2; polling=0; degraded=
+stateHash=
+522D0240DB1C8CCAE71AA84B23F2C8181609467FD8CED38A8B2C83A3D9C37BD2
+recordsHash=
+881C1D973FB52CC4355A006DDB110E20EF564460483AC06B11CA9D146BE2E8B1
+note=恢复期间 explorer 同期拉起了设置/主窗口（host PID 36968），watcher 由该主进程以 --watch 拉起并占用互斥量，最终真实 watcher PID 以上为准；未关闭主人新打开的窗口。

@@ -582,6 +582,7 @@ namespace SmartZip.Settings
                 ElementStyle = (Style)Application.Current.FindResource("LogResultText")
             });
             AutomationProperties.SetName(logTable, "最近任务");
+            DataGridHeaderRounding.Attach(logTable);
             logTable.SelectionChanged += (sender, args) => SelectLog();
             taskEmpty = Hint("暂无任务");
             taskEmpty.HorizontalAlignment = HorizontalAlignment.Center;

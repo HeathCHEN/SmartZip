@@ -8,7 +8,6 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -44,8 +43,6 @@ namespace SmartZip.Settings
         private readonly Action restartWatch;
         private readonly Action retryWatch;
         private readonly Action pruneWatch;
-        private FrameworkElement headerPresenter;
-        private const double HeaderCornerRadius = 6;
 
         internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null, Action pruneWatch = null)
         {
@@ -54,11 +51,11 @@ namespace SmartZip.Settings
             this.retryWatch = retryWatch;
             this.pruneWatch = pruneWatch;
             Content = BuildContent();
+            DataGridHeaderRounding.Attach(table);
             Loaded += (sender, args) =>
             {
                 Refresh(true);
                 timer.Start();
-                AttachHeaderClip();
             };
             Unloaded += (sender, args) => timer.Stop();
             timer.Tick += (sender, args) => Refresh(false);
@@ -208,68 +205,6 @@ namespace SmartZip.Settings
             card.SetResourceReference(Border.BackgroundProperty, background);
             card.SetResourceReference(Border.BorderBrushProperty, "Line");
             return card;
-        }
-
-        // 监视记录表头只裁掉左上/右上两个直角，让表头底色跟随卡片圆角风格；底部保持直角以衔接表体，
-        // 列宽、横向滚动、列头交互和既有表头模板都不变。裁掉的是表头底色，露出的正是卡片自身背景。
-        private void AttachHeaderClip()
-        {
-            if (headerPresenter == null)
-            {
-                table.ApplyTemplate();
-                headerPresenter = table.Template.FindName("PART_ColumnHeadersPresenter", table) as FrameworkElement;
-                if (headerPresenter == null)
-                    headerPresenter = FindVisualChild<DataGridColumnHeadersPresenter>(table);
-                if (headerPresenter == null)
-                    return;
-                headerPresenter.SizeChanged += (sender, args) => UpdateHeaderClip();
-            }
-            UpdateHeaderClip();
-        }
-
-        private void UpdateHeaderClip()
-        {
-            if (headerPresenter == null)
-                return;
-            double width = headerPresenter.ActualWidth;
-            double height = headerPresenter.ActualHeight;
-            if (width <= 0 || height <= 0)
-            {
-                headerPresenter.Clip = null;
-                return;
-            }
-            double radius = Math.Min(HeaderCornerRadius, Math.Min(width, height) / 2);
-            var geometry = new StreamGeometry();
-            using (StreamGeometryContext context = geometry.Open())
-            {
-                context.BeginFigure(new Point(radius, 0), true, true);
-                context.LineTo(new Point(width - radius, 0), true, false);
-                context.ArcTo(new Point(width, radius), new Size(radius, radius), 0, false, SweepDirection.Clockwise, true, false);
-                context.LineTo(new Point(width, height), true, false);
-                context.LineTo(new Point(0, height), true, false);
-                context.LineTo(new Point(0, radius), true, false);
-                context.ArcTo(new Point(radius, 0), new Size(radius, radius), 0, false, SweepDirection.Clockwise, true, false);
-            }
-            geometry.Freeze();
-            headerPresenter.Clip = geometry;
-        }
-
-        private static T FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
-        {
-            if (parent == null)
-                return null;
-            int count = VisualTreeHelper.GetChildrenCount(parent);
-            for (int i = 0; i < count; i++)
-            {
-                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
-                var match = child as T;
-                if (match != null)
-                    return match;
-                match = FindVisualChild<T>(child);
-                if (match != null)
-                    return match;
-            }
-            return null;
         }
 
         private static Button ToolButton(string label, Action click, string tip)
