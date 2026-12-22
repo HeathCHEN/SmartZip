@@ -1,0 +1,7 @@
+BEFORE:
+  PID 1636 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe"
+  PID 39044 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 31492 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.1636.2042271214 1636 settings light
+closing settings PID 31492 hwnd=197572
+closing watcher PID 39044 hwnd=196896
+AFTER remaining=0

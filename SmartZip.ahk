@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.14.0.0
 ;@Ahk2Exe-SetProductVersion 4.14.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 104
-MainVersion := "4.14-candidate57"
+buildVersion := 105
+MainVersion := "4.14-candidate58"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/20 21:20:00"
+buileTime := "2026/12/22 19:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -9220,6 +9220,10 @@ class ini
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             watchEnabled: [0, "set"],
             watchAuto: [0, "set"],
+            ; 下载监视系统通知独立开关（1 开启，0 关闭）；默认开启，均与 watchSilent 解耦。
+            watchNotifyStartup: [1, "set"],
+            watchNotifyExtractStart: [1, "set"],
+            watchNotifyExtractDone: [1, "set"],
             ; 下载监视解压时是否静默后台运行（1 不弹窗不显示流程，0 按右键智能解压流程展示界面）。
             watchSilent: [1, "set"],
             watchRecursive: [1, "set"],
@@ -10393,6 +10397,9 @@ IniCreate()
         ini.Write("", "watchDir", "set")
         ini.Write(, 1, "watchDirs")
         ini.setWrite("watchAuto", 0)
+        ini.setWrite("watchNotifyStartup", 1)
+        ini.setWrite("watchNotifyExtractStart", 1)
+        ini.setWrite("watchNotifyExtractDone", 1)
         ini.setWrite("watchSilent", 1)
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
@@ -10529,6 +10536,13 @@ IniCreate()
             ini.Write("", "watchDir", "set")
         if ini.Read("watchAuto", , "set") = ""
             ini.setWrite("watchAuto", 0)
+        ; 新增下载监视系统通知独立开关；老配置升级后默认全部开启。
+        if ini.Read("watchNotifyStartup", , "set") = ""
+            ini.setWrite("watchNotifyStartup", 1)
+        if ini.Read("watchNotifyExtractStart", , "set") = ""
+            ini.setWrite("watchNotifyExtractStart", 1)
+        if ini.Read("watchNotifyExtractDone", , "set") = ""
+            ini.setWrite("watchNotifyExtractDone", 1)
         ; 新增下载监视静默选项；老配置保持原有的后台静默行为。
         if ini.Read("watchSilent", , "set") = ""
             ini.setWrite("watchSilent", 1)
@@ -11385,7 +11399,7 @@ WatchStatusText()
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
 }
 
-; 下载监视解压方式：1 = 静默后台（不弹窗、不显示流程）；0 = 按右键「智能解压」正常流程展示界面。
+; 下载监视解压方式：1 = 静默后台（只关进度/结果窗口，不吞系统通知）；0 = 按右键「智能解压」正常流程展示界面。
 WatchSilent()
 {
     value := ini.watchSilent
@@ -11401,7 +11415,29 @@ WatchModeName()
 
 WatchModeStatusText()
 {
-    return WatchSilent() ? "静默后台解压（不弹窗、不显示流程）" : "按正常流程展示解压流程"
+    return WatchSilent() ? "静默后台解压（不弹进度/结果窗口）" : "按正常流程展示解压流程"
+}
+
+; 下载监视系统通知独立开关：只由各自 ini 键决定，不受 watchSilent/resultNotify 影响。
+; 读写前清掉跨进程缓存，避免同一秒内等长开关切换后监视进程仍读到旧值。
+WatchNotifyEnabled(key)
+{
+    try IniText.Invalidate(ini.path)
+    value := ini.Read(key, 1, "set")
+    if value = ""
+        return 1
+    return Integer(value) ? 1 : 0
+}
+
+; 通知正文概要：单行、压缩空白并按需截断，确保失败原因不会把系统通知撑爆。
+WatchNotifySummary(text, maxLen := 72)
+{
+    text := Trim(StrReplace(StrReplace(text, "`r", " "), "`n", " "))
+    while InStr(text, "  ")
+        text := StrReplace(text, "  ", " ")
+    if maxLen > 0 && StrLen(text) > maxLen
+        text := SubStr(text, 1, maxLen - 1) "…"
+    return text
 }
 
 WatchInterval()
@@ -11599,7 +11635,7 @@ class WatchService
         this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
             extracting: false, watchDirs: [], stableRetryUntil: 0,
             pendingRemoved: [], pendingArrived: [], notifyOverflow: false, notifyOverflowRoots: [],
-            ignoreNotifyKeys: Map() }
+            ignoreNotifyKeys: Map(), notified: Map() }
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
@@ -11938,6 +11974,8 @@ class WatchService
                 this.ctx.seen.Delete(key)
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
+            if this.ctx.notified && this.ctx.notified.Has(key)
+                this.ctx.notified.Delete(key)
             if hit && !changedSeen.Has(key)
                 changedSeen[key] := true, changedPaths.Push(path)
         }
@@ -11957,6 +11995,8 @@ class WatchService
                 this.ctx.seen.Delete(key)
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
+            if this.ctx.notified && this.ctx.notified.Has(key)
+                this.ctx.notified.Delete(key)
             if hit && !changedSeen.Has(key)
                 changedSeen[key] := true, changedPaths.Push(path)
         }
@@ -12031,7 +12071,8 @@ class WatchService
         A_TrayMenu.Add()
         A_TrayMenu.Add("退出下载监视", (*) => ExitApp(0))
         A_TrayMenu.Default := "打开 SmartZip 设置"
-        TrayTip("下载监视已启动", "SmartZip 下载监视", 1)
+        if WatchNotifyEnabled("watchNotifyStartup")
+            TrayTip("下载监视已启动", "SmartZip 下载监视", 1)
     }
 
     static TrayIconPath()
@@ -12253,12 +12294,16 @@ class WatchService
                 staleContent.Push(key)
         for key in staleContent
             this.ctx.content.Delete(key)
+        if this.ctx.notified
+            for key, entry in this.ctx.notified.Clone()
+                if !seenKeys.Has(key)
+                    this.ctx.notified.Delete(key)
         if !ready.Length
             return
         if ini.watchAuto
         {
-            if !WatchSilent()
-                TrayTip("开始自动解压 " ready.Length " 个压缩包", "SmartZip 下载监视", 1)
+            ; 每条自动解压的「开始解压」toast 由 watchNotifyExtractStart 开关在 Process 中单独控制，
+            ; 不再按 watchSilent 决定是否提示，也不再额外弹批量开始通知避免重复刷屏。
             for item in ready
                 this.Process(item)
         }
@@ -12548,6 +12593,7 @@ class WatchService
         progress := 0
         outcome := ""
         failureReason := ""
+        started := false
         ; 从列目录/预检到解压等待全程视为阻塞期：目录事件持续入队，结束后统一清理标记并全量对账。
         this.ctx.extracting := true
         try
@@ -12570,6 +12616,8 @@ class WatchService
                 }
                 WatchLog("开始自动解压: " item.path)
                 WatchLog("解压方式: " WatchModeStatusText())
+                this.NotifyExtractStart(item)
+                started := true
                 result := this.Extract(progress ? progress.marked : item.path, item.path)
 
                 if result.ok && !result.deleteFailures.Length
@@ -12662,6 +12710,63 @@ class WatchService
             WatchLog("自动解压失败: " item.path " / " failureReason)
             this.Record(item, "失败", failureReason, "", modeName)
         }
+        if started
+            this.NotifyExtractDone(item, outcome, failureReason)
+    }
+
+    ; 同一文件/同一指纹的一次自动解压任务最多只弹一次开始和一次完成 toast，
+    ; 防止目录事件重复触发或状态竞态导致刷屏；文件移出/替换/恢复后清除记录。
+    static NotifyOnce(item, phase)
+    {
+        if !this.ctx || !this.ctx.notified
+            return true
+        key := WatchPathKey(item.path)
+        sig := item.sig
+        entry := this.ctx.notified.Get(key, 0)
+        if !entry || entry.sig != sig
+        {
+            entry := { sig: sig, started: false, done: false }
+            this.ctx.notified[key] := entry
+        }
+        if phase = "started"
+        {
+            if entry.started
+                return false
+            entry.started := true
+        }
+        else
+        {
+            if entry.done
+                return false
+            entry.done := true
+        }
+        return true
+    }
+
+    static NotifyExtractStart(item)
+    {
+        if !WatchNotifyEnabled("watchNotifyExtractStart")
+            return
+        if !this.NotifyOnce(item, "started")
+            return
+        SplitPath(item.path, &name)
+        TrayTip("开始解压：" WatchNotifySummary(name, 96), "SmartZip 下载监视", 1)
+    }
+
+    static NotifyExtractDone(item, outcome, failureReason)
+    {
+        if !WatchNotifyEnabled("watchNotifyExtractDone")
+            return
+        if !this.NotifyOnce(item, "done")
+            return
+        SplitPath(item.path, &name)
+        if outcome = "done"
+            summary := "结果：成功"
+        else if outcome = "failed" || outcome = "deleteFailed"
+            summary := "结果：失败（" WatchNotifySummary(failureReason ? failureReason : "未知原因") "）"
+        else
+            summary := "结果：未完成（" WatchNotifySummary(failureReason ? failureReason : "原因未知") "）"
+        TrayTip("解压完成：" WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
     }
 
     ; 开始解压前把单个源文件临时改名为“原名.解压中”。分卷源文件不改名（改名会破坏
@@ -12767,6 +12872,8 @@ class WatchService
                 this.ctx.seen.Delete(key)
             if this.ctx.content && this.ctx.content.Has(key)
                 this.ctx.content.Delete(key)
+            if this.ctx.notified && this.ctx.notified.Has(key)
+                this.ctx.notified.Delete(key)
         }
         if changed
             WatchSaveState(this.ctx.state)
