@@ -1,0 +1,7 @@
+CASE|watch_records_embedded_layout|PASS|tableHeight=212 tableWidth=607 offscreenBefore=True headers=True results=True emptyHidden=True count=True
+CASE|watch_records_selection_detail_copy|PASS|selectFailed=True outputDisabledFail=True outputEnabledGood=True copyPath=True buttons=True
+CASE|watch_records_auto_refresh|PASS|count=True
+CASE|watch_records_search|PASS|filtered=True
+CASE|watch_records_clear_empty|PASS|recordsCleared=True rawLogGone=True
+CASE|watch_records_legacy_fresh_entry|PASS|results=True detail=True
+CASE|watch_records_existing_window_entry|PASS|secondExited=True settingsWindows=1 standalone=False
