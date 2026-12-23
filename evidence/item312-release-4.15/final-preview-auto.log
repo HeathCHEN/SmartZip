@@ -1,0 +1,16 @@
+[02:29:42.883] start c32 bin=C:\SmartZipTest\bin32 user=tester session=1
+[02:29:43.919] fixtures32 ready: outerAes=True nested=True innerMiss=True big=True bigInnerUnpacked=214958244 plain=True CfreeMB=40325
+[02:29:43.928] case outer-auto start
+[02:29:48.669] case nested-recursive start
+[02:29:53.265] case miss-manual start
+[02:29:59.661] case inner-miss-manual start
+[02:30:03.964] case big-inner-no-confirm start
+[02:30:08.089] case plain-no-password start
+[02:30:11.597] case cancel-trying start
+[02:30:17.388] case select-light start
+[02:30:21.171] case select-dark start
+[02:30:25.048] case single-select-extract start
+[02:30:29.670] case checkbox-all-extract start
+[02:30:34.640] case inner-subitem-extract start
+[02:30:40.455] case inner-reading-button start
+[02:30:45.334] done rows=13

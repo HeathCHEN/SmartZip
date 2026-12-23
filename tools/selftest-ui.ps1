@@ -521,6 +521,8 @@ try {
         $null = Wait-Ui { Find-Element $settings '版本历史' } '未从程序资源加载版本历史'
         $null = Wait-Ui { Find-Element $settings 'SmartZip 4.9' 'Expander' } '历史版本未按次版本归并'
         if (Find-Element $settings 'SmartZip 4.10.23' 'Expander') { throw '修订版本仍逐个列出' }
+        if (Find-Element $settings '【新增与增强】') { throw '更新说明分类标题未被解析，显示成了正文' }
+        Save-Window $settings 'smartzip-release-notes.png'
     }
 
     Test-Case 'U12_default_context_menu_choices' {
@@ -1469,7 +1471,36 @@ try {
             Start-Sleep -Milliseconds 500
         }
     }
-
+    Test-Case 'U31_about_project_icon_buttons' {
+        Select-Page $settings '关于'
+        $expected = @(
+            @('GitHub 项目', '打开 GitHub 项目主页'),
+            @('Star 收藏', '在 GitHub 上 Star 收藏 SmartZip')
+        )
+        $windowRect = $settings.Current.BoundingRectangle
+        $rects = @()
+        foreach ($item in $expected) {
+            $button = Wait-Ui {
+                $b = Find-Element $settings $item[0] 'Button'
+                if ($b -and $b.Current.BoundingRectangle.Width -gt 30) { $b }
+            } ('找不到关于页图标按钮 ' + $item[0])
+            if ($button.Current.HelpText -ne $item[1]) { throw ('图标按钮提示不正确：' + $item[0] + ' / ' + $button.Current.HelpText) }
+            $r = $button.Current.BoundingRectangle
+            if ($r.Width -lt 60 -or $r.Width -gt 260 -or $r.Height -lt 32 -or $r.Height -gt 44) { throw ('图标按钮尺寸异常：' + $item[0] + ' ' + $r.Width + 'x' + $r.Height) }
+            $null = Wait-Ui { Find-Element $button $item[0] } ('图标按钮缺少可见文字标签 ' + $item[0])
+            if ($r.Left -lt $windowRect.Left -or $r.Right -gt $windowRect.Right -or $r.Top -lt $windowRect.Top -or $r.Bottom -gt $windowRect.Bottom) { throw ('图标按钮超出窗口：' + $item[0]) }
+            $rects += [pscustomobject]@{ Name = $item[0]; Rect = $r }
+        }
+        for ($i = 0; $i -lt $rects.Count; $i++) {
+            for ($j = $i + 1; $j -lt $rects.Count; $j++) {
+                $a = $rects[$i].Rect; $b = $rects[$j].Rect
+                $overlap = -not ($a.Right -le $b.Left + 0.5 -or $b.Right -le $a.Left + 0.5 -or $a.Bottom -le $b.Top + 0.5 -or $b.Bottom -le $a.Top + 0.5)
+                if ($overlap) { throw ('图标按钮重叠：' + $rects[$i].Name + ' / ' + $rects[$j].Name) }
+            }
+        }
+        if (Find-Element $settings 'GitHub 项目' 'Hyperlink') { throw '旧文字链接 GitHub 项目 应替换为图标按钮' }
+        Save-Window $settings 'smartzip-about-icon-buttons.png'
+    }
 } finally {
     $processes = @(Get-Process SmartZip.UiTest, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $settingsExe })
     foreach ($process in $processes) { if (!$process.HasExited) { [void]$process.CloseMainWindow() } }

@@ -1,0 +1,81 @@
+[02:30:46.207] package=C:\SmartZipTest\pkg workspace=C:\SmartZipTest\out\theme-icons\workspace out=C:\SmartZipTest\out\theme-icons
+[02:30:47.299] settings ready pid=7920 handle=16777916
+a11y-no-text-Light|PASS|name=外观：白天 status=矢量图标：太阳 size=34x24
+a11y-no-text-Auto|PASS|name=外观：自动 status=矢量图标：太阳与月亮组合 size=34x24
+a11y-no-text-Dark|PASS|name=外观：黑夜 status=矢量图标：月亮 size=34x24
+order-left-to-right|PASS|light=1,458 auto=1,492 dark=1,526
+default-auto-selected|PASS|appearance default auto
+default-ini-migrated|PASS|appearance=auto
+[02:30:48.106] shot C:\SmartZipTest\out\theme-icons\shots\01-auto-day-light-theme.png
+01-auto-day-light-theme-Light-icon-visible|PASS|ink=85 maxDiff=225 box=14x14 bg=251,251,251
+01-auto-day-light-theme-Auto-icon-visible|PASS|ink=43 maxDiff=207 box=14x15 bg=48,52,60
+01-auto-day-light-theme-Dark-icon-visible|PASS|ink=60 maxDiff=225 box=11x12 bg=251,251,251
+01-auto-day-light-theme-icons-distinct|PASS|sun-auto=90 auto-moon=55 sun-moon=79
+01-auto-day-light-theme-selected-pill|PASS|selected=Auto lum=51.7 others=251.0 diff=199.3
+[02:30:48.396] switch crop C:\SmartZipTest\out\theme-icons\shots\01-auto-day-light-theme-switch-4x.png
+light-selected-only|PASS|light on, auto/dark off
+[02:30:49.901] shot C:\SmartZipTest\out\theme-icons\shots\02-light-mode-light-theme.png
+02-light-mode-light-theme-Light-icon-visible|PASS|ink=77 maxDiff=207 box=14x14 bg=48,52,60
+02-light-mode-light-theme-Auto-icon-visible|PASS|ink=48 maxDiff=226 box=14x15 bg=252,251,251
+02-light-mode-light-theme-Dark-icon-visible|PASS|ink=60 maxDiff=226 box=11x12 bg=252,251,251
+02-light-mode-light-theme-icons-distinct|PASS|sun-auto=89 auto-moon=58 sun-moon=75
+02-light-mode-light-theme-selected-pill|PASS|selected=Light lum=51.7 others=251.3 diff=199.6
+[02:30:50.104] switch crop C:\SmartZipTest\out\theme-icons\shots\02-light-mode-light-theme-switch-4x.png
+dark-selected-only|PASS|dark on, light/auto off
+[02:30:51.596] shot C:\SmartZipTest\out\theme-icons\shots\03-dark-mode-dark-theme.png
+03-dark-mode-dark-theme-Light-icon-visible|PASS|ink=75 maxDiff=177 box=14x14 bg=65,65,65
+03-dark-mode-dark-theme-Auto-icon-visible|PASS|ink=43 maxDiff=177 box=14x15 bg=65,65,65
+03-dark-mode-dark-theme-Dark-icon-visible|PASS|ink=60 maxDiff=211 box=11x12 bg=237,237,237
+03-dark-mode-dark-theme-icons-distinct|PASS|sun-auto=84 auto-moon=55 sun-moon=75
+03-dark-mode-dark-theme-selected-pill|PASS|selected=Dark lum=237.0 others=65.0 diff=172.0
+[02:30:51.802] switch crop C:\SmartZipTest\out\theme-icons\shots\03-dark-mode-dark-theme-switch-4x.png
+auto-selected-only|PASS|auto on, light/dark off
+[02:30:53.158] shot C:\SmartZipTest\out\theme-icons\shots\04-auto-day-light-theme.png
+04-auto-day-light-theme-Light-icon-visible|PASS|ink=85 maxDiff=226 box=14x14 bg=252,251,251
+04-auto-day-light-theme-Auto-icon-visible|PASS|ink=43 maxDiff=207 box=14x15 bg=48,52,60
+04-auto-day-light-theme-Dark-icon-visible|PASS|ink=60 maxDiff=226 box=11x12 bg=252,251,251
+04-auto-day-light-theme-icons-distinct|PASS|sun-auto=90 auto-moon=55 sun-moon=79
+04-auto-day-light-theme-selected-pill|PASS|selected=Auto lum=51.7 others=251.3 diff=199.6
+[02:30:53.362] switch crop C:\SmartZipTest\out\theme-icons\shots\04-auto-day-light-theme-switch-4x.png
+[02:30:54.097] shot C:\SmartZipTest\out\theme-icons\shots\05-auto-night-dark-theme.png
+05-auto-night-dark-theme-Light-icon-visible|PASS|ink=75 maxDiff=177 box=14x14 bg=65,65,65
+05-auto-night-dark-theme-Auto-icon-visible|PASS|ink=46 maxDiff=211 box=14x15 bg=237,237,237
+05-auto-night-dark-theme-Dark-icon-visible|PASS|ink=57 maxDiff=178 box=11x12 bg=65,65,64
+05-auto-night-dark-theme-icons-distinct|PASS|sun-auto=87 auto-moon=57 sun-moon=74
+05-auto-night-dark-theme-selected-pill|PASS|selected=Auto lum=237.0 others=64.9 diff=172.1
+[02:30:54.308] switch crop C:\SmartZipTest\out\theme-icons\shots\05-auto-night-dark-theme-switch-4x.png
+auto-boundary-06:59|PASS|2026-12-11T06:59:00
+auto-boundary-07:00|PASS|2026-12-11T07:00:00
+auto-boundary-18:59|PASS|2026-12-11T18:59:59
+auto-boundary-19:00|PASS|2026-12-11T19:00:00
+auto-ini-unchanged-by-clock|PASS|appearance=auto
+manual-light-no-follow-clock|PASS|始终使用白天外观，已选中；当前显示白天
+[02:30:59.116] shot C:\SmartZipTest\out\theme-icons\shots\06-focus-light-focus.png
+[02:31:00.435] shot C:\SmartZipTest\out\theme-icons\shots\09-hover-auto-light-theme.png
+hover-auto-background|PASS|ink=43 lum=236.9 bg=237,237,236
+09-hover-auto-light-theme-Light-icon-visible|PASS|ink=77 maxDiff=207 box=14x14 bg=48,52,60
+09-hover-auto-light-theme-Auto-icon-visible|PASS|ink=43 maxDiff=211 box=14x15 bg=237,237,236
+09-hover-auto-light-theme-Dark-icon-visible|PASS|ink=60 maxDiff=226 box=11x12 bg=252,251,251
+09-hover-auto-light-theme-icons-distinct|PASS|sun-auto=86 auto-moon=55 sun-moon=75
+09-hover-auto-light-theme-selected-pill|PASS|selected=Light lum=51.7 others=244.1 diff=192.4
+[02:31:00.645] switch crop C:\SmartZipTest\out\theme-icons\shots\09-hover-auto-light-theme-switch-4x.png
+narrow-layout-no-overlap|PASS|searchRight=493 lightLeft=510 darkRight=612 minLeft=622
+[02:31:01.824] shot C:\SmartZipTest\out\theme-icons\shots\07-narrow-light-theme.png
+[02:31:04.703] settings ready pid=2000 handle=28639888
+restart-reads-dark|PASS|始终使用黑夜外观，已选中；当前显示黑夜
+[02:31:05.629] shot C:\SmartZipTest\out\theme-icons\shots\08-restart-dark-theme.png
+08-restart-dark-theme-Light-icon-visible|PASS|ink=75 maxDiff=177 box=14x14 bg=65,65,65
+08-restart-dark-theme-Auto-icon-visible|PASS|ink=43 maxDiff=177 box=14x15 bg=65,65,65
+08-restart-dark-theme-Dark-icon-visible|PASS|ink=60 maxDiff=211 box=11x12 bg=237,237,237
+08-restart-dark-theme-icons-distinct|PASS|sun-auto=84 auto-moon=55 sun-moon=75
+08-restart-dark-theme-selected-pill|PASS|selected=Dark lum=237.0 others=65.0 diff=172.0
+[02:31:05.830] switch crop C:\SmartZipTest\out\theme-icons\shots\08-restart-dark-theme-switch-4x.png
+process-clean-exit|PASS|leftover=0
+no-crash-events|PASS|events=0
+[02:31:06.906] VM 未重启/未蓝屏（脚本完整跑完）
+SmartZip 外观图标定向测试
+时间: 2026-12-24 02:31:06
+发布包: C:\SmartZipTest\pkg
+工作区: C:\SmartZipTest\out\theme-icons\workspace
+截图目录: C:\SmartZipTest\out\theme-icons\shots
+检查项: 55，失败: 0

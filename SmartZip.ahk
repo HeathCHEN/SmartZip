@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.14.0.0
-;@Ahk2Exe-SetProductVersion 4.14.0
+;@Ahk2Exe-SetFileVersion 4.15.0.0
+;@Ahk2Exe-SetProductVersion 4.15.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 114
-MainVersion := "4.14-candidate67"
+buildVersion := 115
+MainVersion := "4.15"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/23 22:10:00"
+buileTime := "2026/12/24 00:15:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -11055,7 +11055,21 @@ WatchLog(text)
     dir := WatchEnsureDir()
     if !dir
         return
-    try FileAppend("[" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "] " text Chr(10), dir "\watch.log", "UTF-8")
+    line := "[" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "] " text Chr(10)
+    ; 日志文件偶尔会被安全软件或并发读取短暂占用；重试几次避免静默丢掉关键结果行。
+    loop 20
+    {
+        try
+        {
+            FileAppend(line, dir "\watch.log", "UTF-8")
+            return
+        }
+        catch
+        {
+            if A_Index < 20
+                Sleep(25)
+        }
+    }
 }
 
 WatchWritePid()

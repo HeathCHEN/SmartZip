@@ -15,6 +15,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -423,19 +424,16 @@ namespace SmartZip.Settings
                     TextField("panelName", "「打开 SmartZip 设置」的菜单名称", "用于打开此设置窗口。"),
                     TextField("previewName", "「解压前预览」的菜单名称", "用于查看包内目录和预计解压结构。")));
 
-            var link = new Hyperlink(new Run("GitHub 项目")) {
-                NavigateUri = new Uri("https://github.com/HeathCHEN/SmartZip")
-            };
-            link.RequestNavigate += (sender, args) => { Send("open", "github"); args.Handled = true; };
-            var linkText = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
-            linkText.Inlines.Add(link);
+            var aboutLinks = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            aboutLinks.Children.Add(AboutIconButton("\uE774", "GitHub 项目", "打开 GitHub 项目主页", "github", true));
+            aboutLinks.Children.Add(AboutIconButton("\uE735", "Star 收藏", "在 GitHub 上 Star 收藏 SmartZip", "github"));
             aboutUpdateStatus = Hint("尚未检查更新");
             aboutCheckUpdateButton = Button("检查更新", () => Send("check-update"));
             var rollbackUpdateButton = Button("回滚到上一版本", () => Send("rollback-update"),
                 "把程序文件恢复到最近一次自动更新前的备份并重新启动。更新失败或新版本有问题时使用；没有备份时会提示。");
             pages.Add(new SettingsPage("新增内容", "", "\uE789", ScrollablePage("新增内容", releaseNotes), true));
             pages.Add(new SettingsPage("关于", "", "\uE946", ScrollablePage("关于",
-                Section("版本", version, buildTime, linkText),
+                Section("版本", version, buildTime, aboutLinks),
                 Section("更新",
                     Check("autoUpdate", "打开设置时自动检查更新",
                         "打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。"),
@@ -1131,6 +1129,49 @@ namespace SmartZip.Settings
         {
             var button = new Button { Content = label, ToolTip = tip, Margin = new Thickness(6, 0, 0, 0) };
             button.Click += (sender, args) => click();
+            return button;
+        }
+
+        private const string GitHubMarkGeometry = "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z";
+
+        private Button AboutIconButton(string glyph, string name, string tip, string openKey, bool gitHubMark = false)
+        {
+            FrameworkElement icon;
+            if (gitHubMark)
+            {
+                var mark = new Path {
+                    Data = Geometry.Parse(GitHubMarkGeometry), Width = 16, Height = 16, Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    IsHitTestVisible = false
+                };
+                mark.SetResourceReference(Shape.FillProperty, "Ink");
+                icon = mark;
+            }
+            else
+            {
+                var block = new TextBlock {
+                    Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    IsHitTestVisible = false
+                };
+                block.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                icon = block;
+            }
+            var label = new TextBlock {
+                Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(8, 0, 0, 0)
+            };
+            var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            content.Children.Add(icon);
+            content.Children.Add(label);
+            var button = new Button {
+                Content = content, ToolTip = tip, Margin = new Thickness(0, 0, 8, 6),
+                Style = (Style)Application.Current.FindResource("IconButton")
+            };
+            button.SetResourceReference(Control.ForegroundProperty, "Ink");
+            AutomationProperties.SetName(button, name);
+            AutomationProperties.SetHelpText(button, tip);
+            button.Click += (sender, args) => Send("open", openKey);
             return button;
         }
 

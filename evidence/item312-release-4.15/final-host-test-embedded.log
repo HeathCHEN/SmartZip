@@ -1,0 +1,140 @@
+ROOT=C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523
+--- 扫描器单测 ---
+CASE|normal.zip|PASS|ZIP offset=0 end=175 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0001.zip|ZIP|0|175|plain
+CASE|normal.7z|PASS|7z offset=0 end=153 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0002.7z|7z|0|153|plain
+CASE|normal_rar4.rar|PASS|RAR4 offset=0 end=89 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0003.rar|RAR4|0|89|plain
+CASE|normal_rar5.rar|PASS|RAR5 offset=0 end=94 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0004.rar|RAR5|0|94|plain
+CASE|renamed.mp4|PASS|ZIP offset=0 end=175 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0005.zip|ZIP|0|175|plain
+CASE|embedded_prefix.zip.mp4|PASS|ZIP offset=2500000 end=2500175 endKnown=1 candidates=1 damaged=0 ms=47
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0006.zip|ZIP|2500000|2500175|plain
+CASE|embedded_tail.zip.mp4|PASS|ZIP offset=1200000 end=1200175 endKnown=1 candidates=1 damaged=0 ms=15
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0007.zip|ZIP|1200000|1200175|plain
+CASE|zip_tail10m.zip|PASS|ZIP offset=0 end=175 endKnown=1 candidates=1 damaged=0 ms=172
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0008.zip|ZIP|0|175|plain
+CASE|embedded_tail10m.mp4|PASS|ZIP offset=1200000 end=1200175 endKnown=1 candidates=1 damaged=0 ms=172
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0009.zip|ZIP|1200000|1200175|plain
+CASE|embedded.rar5.pdf|PASS|RAR5 offset=900000 end=900094 endKnown=1 candidates=1 damaged=0 ms=16
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0010.rar|RAR5|900000|900094|plain
+CASE|embedded.7z.jpg|PASS|7z offset=1100000 end=1100153 endKnown=1 candidates=1 damaged=0 ms=15
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0011.7z|7z|1100000|1100153|plain
+CASE|embedded.rar4.bin|PASS|RAR4 offset=700000 end=700089 endKnown=1 candidates=1 damaged=0 ms=16
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0012.rar|RAR4|700000|700089|plain
+CASE|embedded_pw.zip.pdf|PASS|ZIP offset=800000 end=800184 endKnown=1 candidates=1 damaged=0 ms=15
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0013.zip|ZIP|800000|800184|pw
+CASE|内嵌 测试.mp4|PASS|ZIP offset=1200000 end=1200175 endKnown=1 candidates=1 damaged=0 ms=16
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0014.zip|ZIP|1200000|1200175|plain
+CASE|embedded_empty.rar5.pdf|PASS|RAR5 offset=400000 end=400073 endKnown=1 candidates=1 damaged=0 ms=16
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0015.rar|RAR5|400000|400073|empty
+CASE|embedded12.rar5.pdf|PASS|RAR5 offset=12582912 end=12583006 endKnown=1 candidates=1 damaged=0 ms=125
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0016.rar|RAR5|12582912|12583006|plain
+CASE|embedded12.7z.jpg|PASS|7z offset=12582912 end=12583065 endKnown=1 candidates=1 damaged=0 ms=140
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0017.7z|7z|12582912|12583065|plain
+CASE|zip64_normal_fields.zip|PASS|ZIP offset=0 end=251 endKnown=1 candidates=1 damaged=0 ms=0
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0018.zip|ZIP|0|251|plain
+CASE|malformed_rar5.bin|PASS|未识别 failure=no-candidate offset=0 ms=0
+CASE|malformed_7z.bin|PASS|未识别 failure=damaged offset=0 ms=0
+CASE|rar5_hp.dat|PASS|RAR5 offset=0 end=254 endKnown=0 candidates=1 damaged=0 ms=0
+CASE|embedded_rar5_hp.pdf|PASS|RAR5 offset=500000 end=500254 endKnown=0 candidates=1 damaged=0 ms=16
+CASE|perf_fakeheads.bin|PASS|ZIP offset=33554432 end=33554607 endKnown=1 candidates=1 damaged=4096 ms=203
+SLICE|C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\slices\slice_0019.zip|ZIP|33554432|33554607|plain
+CASE|plain.mp4|PASS|未识别 failure=no-candidate offset=0 ms=47
+CASE|plain.pdf|PASS|未识别 failure=no-candidate offset=0 ms=16
+CASE|empty.zip|PASS|未识别 failure=no-candidate offset=0 ms=0
+CASE|fake_pk.bin|PASS|未识别 failure=no-candidate offset=0 ms=0
+CASE|corrupt_zip.mp4|PASS|未识别 failure=damaged offset=1300000 ms=31
+CASE|truncated_rar5.pdf|PASS|未识别 failure=no-candidate offset=0 ms=15
+CASE|truncated_7z.jpg|PASS|未识别 failure=no-candidate offset=0 ms=16
+CASE|__native_zero_normal.zip|PASS|ZIP offset=0 end=175 ms=0
+CASE|__native_zero_zip64_normal_fields.zip|PASS|ZIP offset=0 end=251 ms=0
+CASE|__cancel_probe__|PASS|cancelled=1 ms=0
+CASE|__cancel_slice__|PASS|sliceReturned=0 ms=0
+CASE|__slice_error__|PASS|error=(3) 系统找不到指定的路径。
+SUMMARY|total=35 fail=0
+--- 切片后端验证 ---
+SLICE-OK|slice_0001.zip
+SLICE-OK|slice_0002.7z
+SLICE-OK|slice_0003.rar
+SLICE-OK|slice_0004.rar
+SLICE-OK|slice_0005.zip
+SLICE-OK|slice_0006.zip
+SLICE-OK|slice_0007.zip
+SLICE-OK|slice_0008.zip
+SLICE-OK|slice_0009.zip
+SLICE-OK|slice_0010.rar
+SLICE-OK|slice_0011.7z
+SLICE-OK|slice_0012.rar
+SLICE-OK|slice_0013.zip
+SLICE-OK|slice_0014.zip
+SLICE-OK|slice_0015.rar
+SLICE-OK|slice_0016.rar
+SLICE-OK|slice_0017.7z
+SLICE-OK|slice_0018.zip
+SLICE-OK|slice_0019.zip
+--- 入口级端到端（SmartZip.exe x） ---
+E2E-PASS|e2e_normal_zip|exit=0
+E2E-PASS|e2e_normal_7z|exit=0
+E2E-PASS|e2e_normal_rar4|exit=0
+E2E-PASS|e2e_normal_rar5|exit=0
+E2E-PASS|e2e_renamed_mp4|exit=0
+E2E-PASS|e2e_embedded_prefix|exit=0
+E2E-PASS|e2e_embedded_tail|exit=0
+E2E-PASS|e2e_embedded_chinese|exit=0
+E2E-PASS|e2e_zip_tail10m|exit=0
+E2E-PASS|e2e_embedded_tail10m|exit=0
+E2E-PASS|e2e_embedded12_rar5|exit=0
+E2E-PASS|e2e_embedded12_7z|exit=0
+E2E-PASS|e2e_zip64_normal|exit=0
+E2E-PASS|e2e_rar5_hp|exit=0
+E2E-PASS|e2e_embedded_rar5_hp|exit=0
+E2E-PASS|e2e_malformed_rar5|exit=1
+E2E-PASS|e2e_malformed_7z|exit=1
+E2E-PASS|e2e_perf_fakeheads|exit=0
+E2E-PASS|e2e_embedded_rar5|exit=0
+E2E-PASS|e2e_embedded_empty_rar5|exit=0
+E2E-PASS|e2e_embedded_7z|exit=0
+E2E-PASS|e2e_embedded_rar4|exit=0
+E2E-PASS|e2e_embedded_pw|exit=0
+E2E-PASS|e2e_plain_mp4|exit=1
+E2E-PASS|e2e_plain_pdf|exit=1
+E2E-PASS|e2e_empty_zip|exit=0
+E2E-PASS|e2e_corrupt_zip|exit=1
+E2E-PASS|e2e_truncated_rar5|exit=1
+E2E-PASS|e2e_truncated_7z|exit=1
+E2E-PASS|e2e_no_password|exit=1
+E2E-PASS|e2e_hp_no_password|exit=1
+E2E-PASS|e2e_embedded_hp_no_password|exit=1
+E2E-PASS|toggle_migrate_missing_field_to_on|ini=embeddedAuto=1
+E2E-PASS|toggle_persist_off_readback|exit=1 iniStillOff=True
+E2E-PASS|toggle_persist_on_after_restart|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_noext_zip|exit=0 embeddedFormat=ZIP sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_custom_ext_7z|exit=0 embeddedFormat=7z sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_zip_named_7z|exit=0 embeddedFormat= sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_zip_content_named_rar|exit=0 embeddedFormat= sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_rar_content_named_zip|exit=0 embeddedFormat= sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|off_block_noext|exit=1 classified=True
+E2E-PASS|off_block_custom_ext|exit=1 classified=True
+E2E-PASS|off_block_renamed_mp4|exit=1 classified=True
+E2E-PASS|off_block_plain_mp4|exit=1 classified=True
+E2E-PASS|off_normal_zip|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|off_normal_7z|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|off_normal_rar5|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|off_as_ext_manual_override|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_drop_entry_default_action|exit=0 sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|on_drop_entry_offset|exit=0 offsetJson=True sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|off_password_zip|exit=0 sha=6838F4999301298A91182D1E903DF36521BA5C8580B65EC97DDC455D079D527E
+Successfully compiled as:
+"C:\Users\Administrator\AppData\Local\Temp\szemb_20261224_023523\fake7z\7z.exe"
+E2E-PASS|rar_fallback_stub_7z|stub=46C1F388876080FE833871894045842C0388F9BD580B15E93258741AA97CC7D8
+E2E-PASS|rar_fallback_plain_fake_ext|exit=0 embeddedFormat=RAR5 usedWinrar=True sha=65E66DA8C691323852CEAC034E3FE352E56512916AFB4B7A70742A9F4BD12035
+E2E-PASS|rar_fallback_hp_fake_ext|exit=0 embeddedFormat=RAR5 usedWinrar=True sha=6838F4999301298A91182D1E903DF36521BA5C8580B65EC97DDC455D079D527E
+E2E-PASS|rar_fallback_winrar_only_hp|exit=0 sha=6838F4999301298A91182D1E903DF36521BA5C8580B65EC97DDC455D079D527E
+E2E-PASS|rar_fallback_unavailable_message|exit=1 clear=True endNull=True
+E2E-PASS|rar_fallback_no_false_rar|exit=1 misreported=False
+E2E-PASS|process-cleanup|no leftover 7z/7zG/UnRAR/WinRAR
+E2E-PASS|forced-kill-cleanup|child brought down with parent
+SUMMARY|scanFail=0 slices=19 sliceFail=0 e2e=57 e2eFail=0

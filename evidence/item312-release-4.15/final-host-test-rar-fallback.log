@@ -1,0 +1,10 @@
+CASE|fixture_header_encrypted_noninteractive|PASS|exit=11 elapsed=66ms
+Successfully compiled as:
+"C:\Users\Administrator\AppData\Local\Temp\szrarfb_20261224_023624\fake7z\7z.exe"
+CASE|native_hp_with_password|PASS|exit=0 elapsed=621ms fallback=True directModeLog=True sha=A3E8D35AF8946D2B3697AA0906A88B96F174DD681F68A98B7BB3D5664DDA6098
+CASE|native_hp_no_password|PASS|exit=1 elapsed=485ms needPasswordMessage=True noOutput=True
+CASE|native_hp_wrong_password|PASS|exit=1 elapsed=965ms sha=
+CASE|data_encrypted_with_password|PASS|exit=0 elapsed=652ms sha=AB2370986432BD89DD7883973514A683606A1409A73B6E74B1CDDF2B17AA3B48
+CASE|smoke_normal_zip|PASS|exit=0 sha=AB2370986432BD89DD7883973514A683606A1409A73B6E74B1CDDF2B17AA3B48
+CASE|process_cleanup|PASS|leftover=
+SUMMARY|total=7 fail=0

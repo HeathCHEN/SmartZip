@@ -1,0 +1,4 @@
+CASE|watch_records_mode_column|PASS|defaultOn=True migrated=True header=True values=True detail=True
+CASE|watch_silent_option_ui_status|PASS|silentStatus=True flowStatus=True restarted=True
+CASE|watch_display_flow_shows_ui|PASS|shown=True dismissed=True extracted=True record=True
+CASE|watch_silent_flow_no_ui_live|PASS|extracted=True sawUi=False record=True tableDetail=True

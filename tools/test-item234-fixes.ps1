@@ -63,7 +63,11 @@ function Read-Result([string]$path) {
     try { return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
 }
 function Read-Text([string]$path) {
-    if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) }
+    # 监视进程可能正在追加日志；短暂共享冲突时重试，避免把写入竞态误判为用例失败。
+    for ($i = 0; $i -lt 12; $i++) {
+        if (!(Test-Path -LiteralPath $path)) { return '' }
+        try { return [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) } catch { Start-Sleep -Milliseconds 100 }
+    }
     return ''
 }
 function Invoke-Sz([string]$argLine, [string]$workingDir, [int]$timeoutSec = 30, [bool]$trackWindows = $false) {

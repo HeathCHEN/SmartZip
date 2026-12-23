@@ -14,7 +14,7 @@ namespace SmartZip.Settings
         private static readonly Regex ReleaseHeading = new Regex(
             @"(?m)^={3,}[ \t]*\nSmartZip[ \t]+(?<version>\d[^\n]*)\n={3,}[ \t]*(?:\n|$)");
         private static readonly Regex VersionKey = new Regex(@"^\d+(?:\.\d+)?");
-        private static readonly Regex CategoryHeading = new Regex(@"^(?:【(?<category>新增|修复|调整|其他)】|\[(?<categoryEn>New|Fixes|Changes|Other)\])$");
+        private static readonly Regex CategoryHeading = new Regex(@"^(?:【(?<category>[^】]+)】|\[(?<categoryEn>New|Fixes|Changes|Other)\])$");
         private static readonly string[] NoteCategories = { "新增", "修复", "调整", "其他" };
         private static readonly Dictionary<string, string> NoteTags = new Dictionary<string, string> {
             { "新增", "新增" }, { "修复", "修复" }, { "优化", "调整" }, { "调整", "调整" }, { "其他", "其他" },
@@ -174,9 +174,9 @@ namespace SmartZip.Settings
                 Match heading = CategoryHeading.Match(trimmed);
                 if (heading.Success)
                 {
-                    category = heading.Groups["category"].Success
+                    category = CanonicalCategory(heading.Groups["category"].Success
                         ? heading.Groups["category"].Value
-                        : CanonicalCategory(heading.Groups["categoryEn"].Value);
+                        : heading.Groups["categoryEn"].Value);
                     continue;
                 }
                 bool bullet = trimmed.StartsWith("- ", StringComparison.Ordinal);
@@ -214,7 +214,10 @@ namespace SmartZip.Settings
                 case "Changes": return "调整";
                 case "Other": return "其他";
             }
-            return value;
+            if (value.Contains("新增")) return "新增";
+            if (value.Contains("修复")) return "修复";
+            if (value.Contains("调整")) return "调整";
+            return "其他";
         }
 
         private static bool TagCategory(string text, out string body, out string category)

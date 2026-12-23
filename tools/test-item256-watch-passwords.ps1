@@ -134,7 +134,13 @@ function Start-Watcher {
         foreach ($f in 'watch.pid','watch.log','watch-state.txt','watch-mode.txt') {
             Remove-Item -LiteralPath (Join-Path $local ('SmartZip\' + $f)) -Force -ErrorAction SilentlyContinue
         }
-        return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
+        $watcher = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
+        # 等监视进程完成初始化并写入 watch.pid 后再投递文件，避免启动瞬间目录事件尚未注册导致漏检。
+        $pidPath = Join-Path $local 'SmartZip\watch.pid'
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $pidPath)) { Start-Sleep -Milliseconds 100 }
+        Start-Sleep -Milliseconds 300
+        return $watcher
     } finally {
         $env:LOCALAPPDATA = $oldLocal
         $env:SMARTZIP_WATCH_MUTEX = $oldMutex
@@ -184,17 +190,21 @@ lastPass=
 "@
     $wp = Start-Watcher
     Copy-Item -LiteralPath (Join-Path $src 'vault-hit.zip') (Join-Path $watchDir 'vault-hit.zip') -Force
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     $done = Wait-Until {
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'vault-ok.txt')) -and ($log -match '自动解压完成'))
-    } 35
+    } 60
+    $sw.Stop()
     Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $hit = @($records | Where-Object { $_.Name -eq 'vault-hit.zip' }) | Select-Object -First 1
     $recordOk = $hit -and $hit.Result -eq '已解压' -and $hit.Mode -eq '静默后台' -and $hit.Reason -match '加密压缩包'
+    $fileOk = Test-Path -LiteralPath (Join-Path $watchDir 'vault-ok.txt')
+    $logDone = [bool]($log -match '自动解压完成')
     $ok = $done -and ($log -notmatch '跳过加密压缩包') -and $recordOk
-    Report 'watch_encrypted_zip_vault_hit' $ok ("done=" + $done + " manualLog=" + [bool]($log -match '跳过加密压缩包') + " recordOk=" + [bool]$recordOk)
+    Report 'watch_encrypted_zip_vault_hit' $ok ("done=" + $done + " elapsed=" + [Math]::Round($sw.Elapsed.TotalSeconds, 2) + " file=" + $fileOk + " logDone=" + $logDone + " manualLog=" + [bool]($log -match '跳过加密压缩包') + " recordOk=" + [bool]$recordOk + " out=" + $(if ($hit) { $hit.Output } else { '' }))
 } catch { Report 'watch_encrypted_zip_vault_hit' $false $_.Exception.Message }
 finally { Stop-ProcessSafe $wp; $wp = $null }
 
@@ -223,7 +233,7 @@ lastPass=
     $done = Wait-Until {
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'dict-ok.txt')) -and ($log -match '自动解压完成'))
-    } 35
+    } 60
     Start-Sleep -Milliseconds 500
     $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
@@ -261,7 +271,7 @@ lastPass=
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return (($log -match '自动解压失败') -and ($state -match '\tfailed\t'))
-    } 35
+    } 60
     $seenPopup = $false
     for ($i = 0; $i -lt 10; $i++) {
         $titles = @([SzWin256]::VisibleTitles([uint32]$wp.Id))

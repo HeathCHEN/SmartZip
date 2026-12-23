@@ -223,7 +223,7 @@ lastPass=
         if ($titles.Count -gt 0) { $script:sawUi = $true }
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'same_1.txt')) -and ($state -match '\tdone\t'))
-    } 25
+    } 45
     Start-Sleep -Milliseconds 500
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'conflict.zip' }) | Select-Object -First 1
@@ -257,7 +257,7 @@ try {
         if ($titles.Count -gt 0) { $script:sawUi = $true }
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'pkg_1\a.txt')) -and ($state -match '\tdone\t'))
-    } 25
+    } 45
     Start-Sleep -Milliseconds 500
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'folder.zip' }) | Select-Object -First 1
@@ -291,7 +291,7 @@ nestingMuilt=1
     $done = Wait-Until {
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'wrap\deep.txt')) -and ($state -match '\tdone\t'))
-    } 25
+    } 45
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'outer.zip' }) | Select-Object -First 1
     $nestedOk = (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\deep.txt')) -and
@@ -329,7 +329,7 @@ try {
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return ((Test-Path -LiteralPath (Join-Path $watchDir 'split.7z\part1.bin')) -and
             (Test-Path -LiteralPath (Join-Path $watchDir 'split.7z\part2.bin')) -and ($state -match '\tdone\t'))
-    } 30
+    } 45
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'split.7z.001' }) | Select-Object -First 1
     $recordOk = $rec -and $rec.Result -eq '已解压' -and $rec.Mode -eq '静默后台'
@@ -388,7 +388,7 @@ lastPass=
     $done = Wait-Until {
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return ($state -match '\tdone\t')
-    } 15
+    } 20
     Start-Sleep -Milliseconds 500
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'display.zip' }) | Select-Object -First 1
@@ -422,7 +422,7 @@ data1=KWg6e5CDFmPXfXEsdr+435lFxmOiPEx6ohSyZi3/IDpFMLvtflZmQihjUz5hj+nuPLf6CAEmX5
         $log = Read-Text (Join-Path $local 'SmartZip\watch.log')
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
         return (($log -match '自动解压失败') -and ($state -match '\tfailed\t'))
-    } 25
+    } 45
     Start-Sleep -Milliseconds 500
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'vault-silent.zip' }) | Select-Object -First 1

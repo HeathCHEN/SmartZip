@@ -1,0 +1,13 @@
+﻿outer-auto|ok=True|ms=4160|
+nested-recursive|ok=True|ms=4070|
+miss-manual|ok=True|ms=5862|
+inner-miss-manual|ok=True|ms=3769|
+big-inner-no-confirm|ok=True|ms=3591|
+plain-no-password|ok=True|ms=2976|
+cancel-trying|ok=True|ms=5246|
+select-light|ok=True|ms=3254|
+select-dark|ok=True|ms=3343|
+single-select-extract|ok=True|ms=4094|
+checkbox-all-extract|ok=True|ms=4437|
+inner-subitem-extract|ok=True|ms=5285|
+inner-reading-button|ok=True|ms=4332|

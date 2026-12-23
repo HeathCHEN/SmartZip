@@ -2,58 +2,20 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
-SmartZip 4.14-candidate67 (build 114)
-==================================================
-[Changes]
-- Moved the language drop-down in "Interface language" on General to the far right of its row (right-aligned with the other controls inside the content card) instead of sitting next to the "Language" label; the control style, options, and switching behavior are unchanged.
-
-==================================================
-SmartZip 4.14-candidate66 (build 113)
-==================================================
-[Changes]
-- Removed the floating Language card from the bottom-right of Home (white rounded card, "Language" title, Simplified Chinese / English segmented buttons) along with its width-sync logic and dedicated tests; Home no longer shows a language switch.
-- Replaced the two side-by-side language buttons in "Interface language" on General with a drop-down list that uses the same control style as the existing zip/7z/tar drop-downs (rounded frame, right arrow, expanded list), with Simplified Chinese / English options. Switching still applies immediately, saves to SmartZip.ini, and keeps the current page, settings, and light/dark appearance; the description now says to choose from the drop-down list.
-
-==================================================
-SmartZip 4.14-candidate65 (build 112)
-==================================================
-[Changes]
-- Home language card refined: the Simplified Chinese / English options are now stacked vertically, each button matches the width of the bottom "Keep window on top" button, and the "Language" heading is centered in the card. Existing card and segmented-button style, selected state, light/dark themes, and 1000px/820px narrow layouts are preserved without covering the pin button.
-- The language entry on General keeps the same segmented style and synced button width; language switching, persistence, and localization coverage are unchanged.
-==================================================
-SmartZip 4.14-candidate64 (build 111)
+SmartZip 4.15
 ==================================================
 [New]
-- Settings interface language: choose Simplified Chinese or English from the language switch at the bottom-right of Home. The choice is saved to SmartZip.ini as [set] language=zh-CN|en (default zh-CN) and takes effect immediately without restarting, keeping the current page, settings, and light/dark appearance.
-- Complete English and Simplified Chinese localization for all Settings pages, navigation, cards, toggles, descriptions, tooltips, status messages, search, dialogs, task list, download watch, command line reference, preview/password/code-page tool windows, tray menu, download-watch notifications, and default context-menu labels.
-- The Command line reference page translates titles, groups, hints, example labels, and copy feedback while keeping command examples executable; the copy guide uses English text in English mode.
-[Changes]
-- New Settings pages and controls are translated at runtime through ui/LocalizationStrings.tsv + ui/LocalizationExtra.tsv resources, preserving existing Chinese text as the default.
-- Existing ini files without a language key migrate to zh-CN and keep all other settings unchanged.
-
-==================================================
-SmartZip 4.14-candidate63 (build 110)
-==================================================
-[New]
-- Unified archive detection module (ArchiveDetect.ahk) and headless detect command: real format, extension mismatch, split-volume completeness/missing/expected volumes, embedded/hidden archives, optional --verify/--encoding/--precheck/--deep, JSON output with --result, exit codes 0/1/2/3, no dialogs/logs/password persistence.
-
-==================================================
-SmartZip 4.14-candidate62 (build 109)
-==================================================
-[Changes]
-- Settings Command line reference page updated with read-only/headless info/plan/list/t checks/--password examples, xhere/xto, safety notes and copy guide updates.
-
-==================================================
-SmartZip 4.14-candidate61 (build 108)
-==================================================
-[New]
-- Rewritten SmartZip-Agent.md AI CLI reference; exposed headless info/plan/list commands, --password for x/t/list, t result checks, and fixed missing-input error exit code 2.
-
-==================================================
-SmartZip 4.14-candidate60 (build 107)
-==================================================
+- Bilingual Simplified Chinese / English interface: new `[set] language=zh-CN|en` setting (default zh-CN; older ini files without the key migrate to zh-CN and keep all other settings). The "Interface language" drop-down on General matches the existing Settings drop-down style (rounded frame, right arrow, expanded list) and is right-aligned at the far right of its row; switching applies immediately, saves to SmartZip.ini, and keeps the current page, settings, and light/dark appearance without restarting, and persists across restarts. Home no longer shows a floating language card. English mode covers all Settings pages, navigation, cards, search, prompts/dialogs, task list/timeline, download watch records/status, Command line reference (commands stay executable; copy guide and feedback switch language), preview/password/code-page tool windows, tray menu, download-watch notifications, and default context-menu labels.
+- Unified archive detection and headless `detect` command: new ArchiveDetect module and read-only `SmartZip.exe detect [--result=json] [--password=...] [--code-page=N] [--verify=on] [--encoding=on] [--precheck=on --precheck-dir=dir] [--deep=on] PATH...` command reporting real format, extension mismatch, split-volume completeness/missing/empty volumes, and embedded/hidden archives (optional verify, encoding, nested entries, precheck summary); always prints JSON, exit codes 0/1/2/3, no dialogs, no task logs, no password persistence.
+- Command line and AI Agent: rewrote SmartZip-Agent.md as the full CLI reference; added headless read-only `info`, `plan`, and `list` commands; added `--password` for `x`/`xhere`/`xc`/`t`/`list` (tries that password first for this call only; not saved in task params/retry params/result JSON); `t --result` now includes per-item `checks`; fixed missing-input error output and standardized exit codes 2 (argument/input error) and 3 (result write failure); updated the Settings Command line reference page with read-only query/check and headless safety/JSON groups, wrapping, and copy guide.
+- Independent download-watch notifications: three toggles (all default on; older configs migrate to 1): `watchNotifyStartup`, `watchNotifyExtractStart`, and `watchNotifyExtractDone` (with success/failure summary; failures show a brief reason). Notifications are decoupled from `watchSilent` silent background extraction; each file/task shows start and done at most once; independent from the `resultNotify` summary dialog.
 [Fixes]
-- Task list table header top corners rounded to match watch records header; shared DataGridHeaderRounding helper.
+- The download watcher now sends precise Windows Shell `SHChangeNotify` events (`SHCNE_RENAMEITEM`/`SHCNE_DELETE`/`SHCNE_CREATE`/`SHCNE_MKDIR`/`SHCNE_UPDATEDIR`, `SHCNF_FLUSH`) after renaming a watched source to its temporary in-progress name, restoring it (including failure and leftover recovery), deleting it with `delSource=1`, and creating output files/folders, so open Explorer windows update without F5.
+- Nested/recursive extraction now stops immediately when an extracted file is a split volume whose volume set is incomplete, instead of forcing extraction/inner scans or misreporting damaged embedded archives; the outer source and extracted volumes are preserved and the reason is recorded clearly. Complete volume sets still continue from the first volume.
+[Changes]
+- Rounded the top-left/top-right corners of the first header row in the watch records table and the task list table (6px, shared DataGridHeaderRounding helper); column widths, scrolling, header interaction, selection details, and auto-refresh are unchanged.
+- Replaced the single "GitHub project" text link in the About page Version card with two rounded icon-and-label buttons using monochrome icons: GitHub project (GitHub Octocat mark) and Star (star icon), each with a tooltip and localized accessible name; both open the GitHub repository and follow the light/dark theme.
+- Added the same 6px shadow margin used by context menus to ComboBox drop-downs and the number-input spin popup so the popup corners no longer expose the gray window background, and removed the dark bottom-edge overlap at the ComboBox lower corners while keeping popup placement and rounded borders aligned.
 
 ==================================================
 SmartZip 4.13 and earlier

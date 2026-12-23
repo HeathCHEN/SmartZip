@@ -1,0 +1,4 @@
+CASE|about_icon_buttons_zh_light|PASS|buttons=GitHub ÏîÄ¿,Star ÊÕ²Ø height=36 labels=True overlap=False hyperlink=False screenshot=about-links-zh-light.png
+CASE|about_icon_buttons_en_light|PASS|buttons=GitHub project,Star height=36 labels=True overlap=False hyperlink=False screenshot=about-links-en-light.png
+CASE|about_icon_buttons_en_dark|PASS|buttons=GitHub project,Star height=36 labels=True overlap=False hyperlink=False screenshot=about-links-en-dark.png
+SUMMARY failed=0

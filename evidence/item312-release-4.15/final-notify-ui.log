@@ -1,0 +1,6 @@
+CASE|ini_migration_adds_three_notify_keys_default_on|PASS|startup=True start=True done=True oldKeysPreserved=True
+CASE|settings_switches_names_defaults_and_copy|PASS|defaultOn=True descOk=True silentDescOk=True
+CASE|settings_notify_layout_no_overlap_inside_window|PASS|inside=True overlap=False sectionHeading=True rects=288,524,717,56 288,593,717,56 288,662,717,73 288,790,717,107
+CASE|toggles_persist_to_ini_and_do_not_restart_watcher|PASS|toggleIniOk=True samePid=True watcherAlive=True statusCopy=True pid=5984 current=5984
+CASE|notify_switches_persist_after_reopen|PASS|persistedOff=True restoredOn=True
+CASE|dark_theme_notify_controls_readable_and_inside_window|PASS|defaultsOn=True insideWindow=True

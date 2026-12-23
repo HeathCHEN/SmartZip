@@ -54,7 +54,7 @@
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
                         <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
                             <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
-                                    BorderThickness="1" CornerRadius="8" Padding="4" SnapsToDevicePixels="True"
+                                    BorderThickness="1" CornerRadius="8" Padding="4" Margin="6" SnapsToDevicePixels="True"
                                     UseLayoutRounding="True" Effect="{DynamicResource PopupShadow}">
                                 <StackPanel>
                                     <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}"
@@ -137,6 +137,7 @@
                         <ToggleButton Style="{StaticResource ActionButton}" Padding="0" Focusable="False" IsTabStop="False"
                                       Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                       BorderThickness="{TemplateBinding BorderThickness}"
+                                      local:SettingsControlFrame.ShowBottomEdge="False"
                                       IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
                         <Grid Margin="12,0,10,0" IsHitTestVisible="False">
                             <Grid.ColumnDefinitions>
@@ -153,8 +154,8 @@
                         </Grid>
                         <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" Placement="Bottom"
                                PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                               IsOpen="{TemplateBinding IsDropDownOpen}" VerticalOffset="4">
-                            <Border MinWidth="{TemplateBinding ActualWidth}" Padding="4" CornerRadius="8"
+                               IsOpen="{TemplateBinding IsDropDownOpen}" VerticalOffset="-2">
+                            <Border MinWidth="{TemplateBinding ActualWidth}" Padding="4" CornerRadius="8" Margin="6"
                                     Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
                                     BorderThickness="1" Effect="{DynamicResource PopupShadow}">
                                 <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}"

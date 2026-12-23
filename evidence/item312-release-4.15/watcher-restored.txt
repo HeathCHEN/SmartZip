@@ -1,0 +1,8 @@
+started_watcher_process_pid=42040
+watch.pid=42040
+watcher_alive=True
+watch-mode=version=1
+mode=realtime
+realtime=2
+polling=0
+degraded=

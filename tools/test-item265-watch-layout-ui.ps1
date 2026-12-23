@@ -236,10 +236,14 @@ function Set-PageScrollBottom($window) {
 }
 function Find-OverflowWindow {
     foreach ($w in $uia::RootElement.FindAll($types::Children, [Windows.Automation.Condition]::TrueCondition)) {
-        try { if ($w.Current.ClassName -eq 'TopLevelWindowForOverflowXamlIsland') { return $w } } catch { }
+        try {
+            if ($w.Current.ClassName -eq 'TopLevelWindowForOverflowXamlIsland' -and -not $w.Current.IsOffscreen) {
+                $r = $w.Current.BoundingRectangle
+                if (-not [double]::IsNaN($r.Left) -and $r.Width -gt 0 -and $r.Height -gt 0) { return $w }
+            }
+        } catch { }
     }
-}
-function New-RecordLine([string]$time, [string]$name, [string]$sourceDir, [string]$result, [string]$reason, [string]$output) {
+}function New-RecordLine([string]$time, [string]$name, [string]$sourceDir, [string]$result, [string]$reason, [string]$output) {
     return ("record`t" + $time + "`t" + (Join-Path $sourceDir $name) + "`t" + $name + "`t" + $sourceDir + "`t" + $result + "`t" + $reason + "`t" + $output)
 }
 
@@ -380,13 +384,16 @@ try {
     $icon = Wait-Ui {
         foreach ($w in $overflow.FindAll($types::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
             try {
-                if ($w.Current.Name -match 'SmartZip|下载监视') { return $w }
+                if ($w.Current.Name -match 'SmartZip|下载监视') {
+                    $r = $w.Current.BoundingRectangle
+                    if (-not [double]::IsNaN($r.Left) -and $r.Width -gt 0 -and $r.Height -gt 0) { return $w }
+                }
             } catch { }
         }
     } '托盘里找不到 SmartZip 下载监视图标' 10
     $ir = $icon.Current.BoundingRectangle
-    $x = [int]($ir.Left + $ir.Width / 2)
-    $y = [int]($ir.Top + $ir.Height / 2)
+    $x = [int][Math]::Round($ir.Left + $ir.Width / 2)
+    $y = [int][Math]::Round($ir.Top + $ir.Height / 2)
     [SzItem265Ui]::SetCursorPos($x, $y) | Out-Null
     Start-Sleep -Milliseconds 200
     [SzItem265Ui]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero)
