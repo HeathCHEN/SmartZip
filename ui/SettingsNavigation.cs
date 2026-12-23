@@ -281,7 +281,7 @@ namespace SmartZip.Settings
                 if ((args.PreviousSize.Width >= 625) != (args.NewSize.Width >= 625))
                     arrange(args.NewSize.Width >= 625);
             };
-            return ScrollablePage("主页", BuildHomeVersion(), hero, display, cards, BuildLanguageSwitch());
+            return ScrollablePage("主页", BuildHomeVersion(), hero, display, cards);
         }
 
         private FrameworkElement BuildHomeVersion()

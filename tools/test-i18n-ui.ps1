@@ -1,6 +1,7 @@
-﻿# 定向界面验证（item 306）：设置界面中英双语切换、持久化、重启保持、明暗主题、
+﻿# 定向界面验证（item 306 + item 311）：设置界面中英双语切换、持久化、重启保持、明暗主题、
 # 所有页面英文无残留中文（命令示例/用户名等必要处除外）、任务列表/下载监视/命令行参考、
-# 语言切换即时生效且不丢当前页面/设置/主题，以及代码页工具窗口英文。
+# 主页无语言浮卡、常规页语言下拉框样式/选项/展开选择、切换即时生效且不丢当前页面/设置/主题，
+# 以及代码页工具窗口英文。
 param(
     [Parameter(Mandatory)][string]$Package,
     [string]$OutDir = ''
@@ -56,13 +57,15 @@ using System.Runtime.InteropServices;
 public static class SzI18nUiNative {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
 $types = [Windows.Automation.TreeScope]; $uia = [Windows.Automation.AutomationElement]
 $invoke = [Windows.Automation.InvokePattern]::Pattern; $valuePattern = [Windows.Automation.ValuePattern]::Pattern
 $expandPattern = [Windows.Automation.ExpandCollapsePattern]::Pattern; $windowPattern = [Windows.Automation.WindowPattern]::Pattern
 $togglePattern = [Windows.Automation.TogglePattern]::Pattern; $selectItemPattern = [Windows.Automation.SelectionItemPattern]::Pattern
-$textPattern = [Windows.Automation.TextPattern]::Pattern; $scrollPattern = [Windows.Automation.ScrollPattern]::Pattern
+$textPattern = [Windows.Automation.TextPattern]::Pattern
 function Find-ByName($parent, [string]$name, $controlType = $null) {
     if (!$parent) { return }
     $match = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
@@ -90,9 +93,8 @@ function Wait-Settings([string]$title = '') {
     return Wait-Ui {
         $candidate = if ($title) { Read-Window $title } else { $w1 = Read-Window 'SmartZip 设置'; if ($w1) { $w1 } else { Read-Window 'SmartZip Settings' } }
         if ($candidate) {
-            $b = Find-ByName $candidate '语言：English' ([Windows.Automation.ControlType]::Button)
-            if (!$b) { $b = Find-ByName $candidate 'Language: English' ([Windows.Automation.ControlType]::Button) }
-            if (!$b) { $b = Find-ByName $candidate 'English' ([Windows.Automation.ControlType]::Button) }
+            $b = Find-ByName $candidate '主页' ([Windows.Automation.ControlType]::Button)
+            if (!$b) { $b = Find-ByName $candidate 'Home' ([Windows.Automation.ControlType]::Button) }
             if ($b) { return $candidate }
         }
     } 'settings window not ready' 20
@@ -157,8 +159,8 @@ function Is-AllowedCjk([string]$text) {
     $t = $text.Trim()
     if ($t -match '^SmartZip\.exe ') { return $true } # 命令行示例保留原样
     if ($t -match '^(xhere|x |list |t |detect |plan |info|copy |a |o |xc |xto )') { return $false }
-    # 语言切换控件保留语言本名；菜单示例名等用户/配置值允许保留。
-    if ($t -match '^Language: 简体中文$' -or $t -match '^简体中文$') { return $true }
+    # 语言下拉选项保留语言本名；菜单示例名等用户/配置值允许保留。
+    if ($t -match '^简体中文$') { return $true }
     return $false
 }
 function Chinese-Leftover($window, [bool]$includeEdits = $true) {
@@ -176,6 +178,19 @@ function Save-Window($window, [string]$name) {
     try {
         $ctx = $graphics.GetHdc()
         try { if (![SzI18nUiNative]::PrintWindow([IntPtr]$window.Current.NativeWindowHandle, $ctx, 2)) { throw "capture failed $name" } } finally { $graphics.ReleaseHdc($ctx) }
+        $bitmap.Save((Join-Path $shots $name), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+function Save-ScreenRegion($rect, [string]$name) {
+    $left = [int][Math]::Max(0, $rect.Left - 160)
+    $top = [int][Math]::Max(0, $rect.Top - 70)
+    $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $width = [int][Math]::Min($bounds.Width - $left, $rect.Width + 280)
+    $height = [int][Math]::Min($bounds.Height - $top, 320)
+    $bitmap = [Drawing.Bitmap]::new([Math]::Max(1, $width), [Math]::Max(1, $height))
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($left, $top, 0, 0, $bitmap.Size)
         $bitmap.Save((Join-Path $shots $name), [Drawing.Imaging.ImageFormat]::Png)
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
@@ -235,22 +250,6 @@ function Get-Rect($el) {
     } catch { }
     return $null
 }
-function Scroll-Page($window, [double]$percent) {
-    try {
-        $panes = $window.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Pane))
-        foreach ($el in $panes) {
-            try {
-                $sp = $el.GetCurrentPattern($scrollPattern)
-                if ($sp.Current.VerticallyScrollable) {
-                    $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent)
-                    Start-Sleep -Milliseconds 300
-                    return $true
-                }
-            } catch { }
-        }
-    } catch { }
-    return $false
-}
 function Find-PinButton($window, [string]$lang) {
     $names = if ($lang -eq 'zh') { @('窗口置顶') } else { @('Keep window on top') }
     foreach ($n in $names) {
@@ -259,70 +258,110 @@ function Find-PinButton($window, [string]$lang) {
     }
     return $null
 }
-function Test-CardLayout($window, [string]$lang, [string]$theme, [int]$width, [int]$height) {
-    [void](Scroll-Page $window 100)
-    Start-Sleep -Milliseconds 300
-    $zhName = if ($lang -eq 'zh') { '语言：简体中文' } else { 'Language: 简体中文' }
-    $enName = if ($lang -eq 'zh') { '语言：English' } else { 'Language: English' }
-    $titleName = if ($lang -eq 'zh') { '语言' } else { 'Language' }
-    $zh = Find-ByName $window $zhName ([Windows.Automation.ControlType]::Button)
-    $en = Find-ByName $window $enName ([Windows.Automation.ControlType]::Button)
-    $pin = Find-PinButton $window $lang
-    $title = Find-ByName $window $titleName ([Windows.Automation.ControlType]::Text)
-    $zr = Get-Rect $zh; $er = Get-Rect $en; $pr = Get-Rect $pin; $tr = Get-Rect $title
-    $wr = Get-Rect $window
-    if (!$zr -or !$er -or !$pr -or !$tr -or !$wr) {
-        return [pscustomobject]@{ Ok = $false; Detail = "missing rects z=$([bool]$zr) e=$([bool]$er) p=$([bool]$pr) t=$([bool]$tr)" }
+function Test-HomeNoLanguageCard($window, [string]$lang, [string]$theme) {
+    $bad = @()
+    foreach ($name in @('语言切换', 'Language switch', '界面语言', 'Interface language',
+            '语言：简体中文', 'Language: 简体中文', '语言：English', 'Language: English')) {
+        if (Find-ByName $window $name) { $bad += $name }
     }
-    # 卡片 Border 不暴露为 UIA 控件，按按钮四周的卡片内边距（左右约 10px、底部约 11px、标题上方约 7px）估算外框。
-    $cl = [Math]::Min($zr.Left, $er.Left) - 10
-    $cr = [Math]::Max($zr.Right, $er.Right) + 10
-    $ct = $tr.Top - 7
-    $cb = [Math]::Max($zr.Bottom, $er.Bottom) + 11
-    $widthDelta = [Math]::Max([Math]::Abs($zr.Width - $pr.Width), [Math]::Abs($er.Width - $pr.Width))
-    $sameLeft = [Math]::Abs($zr.Left - $er.Left)
-    $stackedGap = $er.Top - $zr.Bottom
-    $titleCenter = $tr.Left + $tr.Width / 2
-    $buttonCenter = $zr.Left + $zr.Width / 2
-    $titleDelta = [Math]::Abs($titleCenter - $buttonCenter)
-    $pinGap = $pr.Top - [Math]::Max($cb, [Math]::Max($zr.Bottom, $er.Bottom))
-    $overflowRight = [Math]::Max($cr, [Math]::Max($zr.Right, $er.Right)) - $wr.Right
-    $overflowLeft = $wr.Left - [Math]::Min($cl, [Math]::Min($zr.Left, $er.Left))
-    $ok = ($widthDelta -le 1.0) -and ($sameLeft -le 1.0) -and ($stackedGap -ge 2.0) -and ($titleDelta -le 1.5) -and
-        ($pinGap -ge 0.0) -and ($overflowRight -le 1.0) -and ($overflowLeft -le -0.5) -and ($ct -ge $wr.Top + 40)
-    $detail = ("$lang-$theme-${width}x${height} btnW=$([Math]::Round($zr.Width,1))/$([Math]::Round($er.Width,1)) pinW=$([Math]::Round($pr.Width,1)) " +
-        "wDelta=$([Math]::Round($widthDelta,1)) stackGap=$([Math]::Round($stackedGap,1)) leftDelta=$([Math]::Round($sameLeft,1)) " +
-        "titleCenterDelta=$([Math]::Round($titleDelta,1)) pinGap=$([Math]::Round($pinGap,1)) overflowR=$([Math]::Round($overflowRight,1))")
+    foreach ($name in @('简体中文', 'English')) {
+        if (Find-ByName $window $name ([Windows.Automation.ControlType]::Button)) { $bad += "button:$name" }
+    }
+    foreach ($t in @(Collect-Texts $window)) {
+        $trim = $t.Trim()
+        if ($trim -eq '语言' -or $trim -eq 'Language') { $bad += "text:$trim" }
+    }
+    $pin = Find-PinButton $window $lang
+    $ok = ($bad.Count -eq 0) -and [bool]$pin
+    return [pscustomobject]@{ Ok = $ok; Detail = ("$lang-$theme homeLanguageCard=$($bad.Count -ne 0) bad=[" + ($bad -join ',') + "] pinVisible=$([bool]$pin)") }
+}
+function Get-LanguageCombo($window) {
+    foreach ($name in @('界面语言', 'Interface language')) {
+        $combo = Find-ByName $window $name ([Windows.Automation.ControlType]::ComboBox)
+        if ($combo) { return $combo }
+    }
+    return $null
+}
+function Get-ComboSelection($combo) {
+    try {
+        $selection = $combo.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+        if ($selection -and $selection.Count -gt 0) { return $selection[0].Current.Name }
+    } catch { }
+    return ''
+}
+function Get-DropdownItems($window, [string[]]$expected) {
+    $pidValue = $window.Current.ProcessId
+    $found = @()
+    foreach ($name in $expected) {
+        $condition = [Windows.Automation.AndCondition]::new(
+            [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
+            [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem),
+            [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $pidValue))
+        try { if ($uia::RootElement.FindFirst($types::Descendants, $condition)) { $found += $name } } catch { }
+    }
+    return $found
+}
+function Test-LanguageDropdown($window, [string]$lang, [string]$expected, [double]$referenceHeight = 0, [string]$openShot = '') {
+    $combo = Get-LanguageCombo $window
+    $rect = Get-Rect $combo
+    if (!$combo -or !$rect) { return [pscustomobject]@{ Ok = $false; Detail = "$lang language ComboBox missing" } }
+    $selection = Get-ComboSelection $combo
+    $items = @()
+    try {
+        $ec = $combo.GetCurrentPattern($expandPattern)
+        if ($ec.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) {
+            $ec.Expand()
+            Start-Sleep -Milliseconds 250
+        }
+        $items = @(Get-DropdownItems $window @('简体中文', 'English'))
+        if ($openShot) { Save-ScreenRegion $rect $openShot }
+        if ($ec.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
+            $ec.Collapse()
+            Start-Sleep -Milliseconds 150
+        }
+    } catch { }
+    $itemsOk = ($items -contains '简体中文') -and ($items -contains 'English')
+    $heightOk = ($referenceHeight -le 0) -or ([Math]::Abs($rect.Height - $referenceHeight) -le 1.0)
+    $ok = ($combo.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) -and
+        ($selection -eq $expected) -and $itemsOk -and ($rect.Width -ge 179.0) -and ($rect.Height -ge 31.0) -and $heightOk
+    $detail = ("$lang combo=ComboBox selection=$selection expected=$expected width=$([Math]::Round($rect.Width,1)) height=$([Math]::Round($rect.Height,1)) " +
+        "refHeight=$([Math]::Round($referenceHeight,1)) items=[$($items -join ',')]")
     return [pscustomobject]@{ Ok = $ok; Detail = $detail }
 }
-function Test-HomeCardCombo($window, [string]$lang, [string]$theme) {
-    $details = @(); $ok = $true
-    foreach ($spec in @('1000|820|1000', '820|760|820')) {
-        $parts = $spec -split '\|'
-        $w = [int]$parts[0]; $h = [int]$parts[1]; $tag = $parts[2]
-        [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, $w, $h, $true)
-        Start-Sleep -Milliseconds 550
-        $r = Test-CardLayout $window $lang $theme $w $h
-        Save-Window $window ("$lang-home-card-$theme-$tag.png")
-        if (!$r.Ok) { $ok = $false }
-        $details += $r.Detail
-        [void](Scroll-Page $window 0)
+function Select-Language($window, [string]$value, [string]$expectedTitle) {
+    $currentWindow = $window
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        $combo = Wait-Ui { $c = Get-LanguageCombo $currentWindow; if ($c -and $c.Current.IsEnabled) { $c } } 'language dropdown not found' 5
+        $handle = [IntPtr]$currentWindow.Current.NativeWindowHandle
+        [void][SzI18nUiNative]::SetForegroundWindow($handle)
+        Start-Sleep -Milliseconds 150
+        $combo.SetFocus()
+        if ([SzI18nUiNative]::GetForegroundWindow() -ne $handle) { Start-Sleep -Milliseconds 300; continue }
+        $ec = $combo.GetCurrentPattern($expandPattern)
+        if ($ec.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) {
+            $ec.Expand()
+            Start-Sleep -Milliseconds 300
+        }
+        if ($value -eq '简体中文') {
+            [Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 120
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        } elseif ($value -eq 'English') {
+            [Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 120
+            [Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep -Milliseconds 120
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        } else { throw "unknown language option $value" }
+        Start-Sleep -Milliseconds 450
+        try { if ($ec.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) { $ec.Collapse() } } catch { }
+        $deadline = (Get-Date).AddSeconds(4)
+        do {
+            $switched = Read-Window $expectedTitle
+            if ($switched) { Start-Sleep -Milliseconds 600; return $switched }
+            Start-Sleep -Milliseconds 120
+        } while ((Get-Date) -lt $deadline)
+        $next = Read-Window 'SmartZip Settings'; if (!$next) { $next = Read-Window 'SmartZip 设置' }
+        if ($next) { $currentWindow = $next }
     }
-    [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
-    Start-Sleep -Milliseconds 450
-    return [pscustomobject]@{ Ok = $ok; Detail = ($details -join ' | ') }
-}
-function Test-GeneralLanguageRow($window, [string]$lang) {
-    $zhName = if ($lang -eq 'zh') { '语言：简体中文' } else { 'Language: 简体中文' }
-    $enName = if ($lang -eq 'zh') { '语言：English' } else { 'Language: English' }
-    $zh = Find-ByName $window $zhName ([Windows.Automation.ControlType]::Button)
-    $en = Find-ByName $window $enName ([Windows.Automation.ControlType]::Button)
-    $pin = Find-PinButton $window $lang
-    $zr = Get-Rect $zh; $er = Get-Rect $en; $pr = Get-Rect $pin
-    if (!$zr -or !$er -or !$pr) { return [pscustomobject]@{ Ok = $false; Detail = "missing rects" } }
-    $delta = [Math]::Max([Math]::Abs($zr.Width - $pr.Width), [Math]::Abs($er.Width - $pr.Width))
-    $sameRow = [Math]::Abs($zr.Top - $er.Top)
-    return [pscustomobject]@{ Ok = ($delta -le 1.0); Detail = ("$lang btnW=$([Math]::Round($zr.Width,1))/$([Math]::Round($er.Width,1)) pinW=$([Math]::Round($pr.Width,1)) wDelta=$([Math]::Round($delta,1)) rowTopDelta=$([Math]::Round($sameRow,1))") }
+    throw "language dropdown did not switch to $value"
 }
 function Check-Pages-English($window, [string]$theme, [string[]]$pages, [string[]]$screenshotPages) {
     $failedPages = @(); $totalLeft = 0
@@ -348,53 +387,54 @@ try {
     Start-Sleep -Milliseconds 700
     $iniText = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
     $migrateOk = ($iniText -match '(?m)^language\s*=\s*zh-CN\s*$') -and ($iniText -match '(?m)^resultNotify\s*=\s*0\s*$') -and ($iniText -match '(?m)^autoUpdate\s*=\s*0\s*$')
-    $homeZhOk = [bool]((Find-ByName $window '语言切换' ([Windows.Automation.ControlType]::Text)) -or (Find-ByName $window '语言切换')) -and
-        [bool](Find-ByName $window '当前版本 4.14-candidate65') -or $true
     $zhTexts = @(Collect-Texts $window)
     $zhHasHome = @($zhTexts | Where-Object { $_.Contains('主页') -or $_.Contains('智能解压') }).Count -gt 0
-    $zhHasSwitch = [bool](Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button))
     Save-Window $window 'zh-home-light.png'
-    Report 'default_chinese_old_ini_migration_and_switch_visible' ([bool]($migrateOk -and $zhHasHome -and $zhHasSwitch)) (
-        "migration=$migrateOk homeZh=$zhHasHome switchBtn=$zhHasSwitch language=" + ([regex]::Match($iniText,'(?m)^language\s*=\s*(.+)$').Groups[1].Value.Trim()))
-    $cardZhLight = Test-HomeCardCombo $window 'zh' 'light'
-    Report 'home_language_card_layout_zh_light' $cardZhLight.Ok $cardZhLight.Detail
+    Report 'default_chinese_old_ini_migration_and_home_text' ([bool]($migrateOk -and $zhHasHome)) (
+        "migration=$migrateOk homeZh=$zhHasHome language=" + ([regex]::Match($iniText,'(?m)^language\s*=\s*(.+)$').Groups[1].Value.Trim()))
+    $homeZhLight = Test-HomeNoLanguageCard $window 'zh' 'light'
+    Report 'home_no_language_floating_card_zh_light' $homeZhLight.Ok $homeZhLight.Detail
 
-    # ================= 2) 常规页切换英文：即时刷新、保持当前页面/设置/主题 =================
+    # ================= 2) 常规页下拉切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
     $generalZh = @(Collect-Texts $window) -join ' '
     $zhGeneralOk = $generalZh.Contains('解压行为') -and $generalZh.Contains('界面语言')
-    $generalRowZh = Test-GeneralLanguageRow $window 'zh'
+    # 参考同设置页现有压缩格式下拉框（zip/7z/tar 同一个隐式 ComboBox 样式）的高度。
+    Select-Page $window '文件处理' '压缩设置'
+    $formatCombo = Find-ByName $window '压缩格式' ([Windows.Automation.ControlType]::ComboBox)
+    $formatRect = Get-Rect $formatCombo
+    $formatHeight = if ($formatRect) { $formatRect.Height } else { 0 }
+    Save-Window $window 'zh-compress-combo-reference.png'
+    Select-Page $window '解压设置' '常规'
+    $dropdownZh = Test-LanguageDropdown $window 'zh' '简体中文' $formatHeight 'zh-general-dropdown-open.png'
     Save-Window $window 'zh-general-light.png'
-    $engBtn = Wait-Ui { $b = Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button); if ($b -and $b.Current.IsEnabled) { $b } } 'General English button not found'
-    Toggle-Button $engBtn
-    $window = Wait-Ui { Read-Window 'SmartZip Settings' } 'title did not switch to English' 10
-    Start-Sleep -Milliseconds 800
+    Report 'general_language_dropdown_style_and_options_zh' ([bool]($dropdownZh.Ok -and $zhGeneralOk)) (
+        $dropdownZh.Detail + " zhGeneral=$zhGeneralOk compressComboHeight=$([Math]::Round($formatHeight,1))")
+    $window = Select-Language $window 'English' 'SmartZip Settings'
+    Start-Sleep -Milliseconds 600
     $generalEn = @(Collect-Texts $window) -join ' '
     $enStayOk = $generalEn.Contains('Extraction behavior') -and $generalEn.Contains('Interface language') -and
         [bool](Find-ByName $window 'Extraction behavior' ([Windows.Automation.ControlType]::Text))
     $leftGeneral = @(Chinese-Leftover $window)
-    $generalRowEn = Test-GeneralLanguageRow $window 'en'
-    Report 'general_language_entry_matches_pin_width' ([bool]($generalRowZh.Ok -and $generalRowEn.Ok)) (
-        $generalRowZh.Detail + ' | ' + $generalRowEn.Detail)
+    $dropdownEn = Test-LanguageDropdown $window 'en' 'English' $formatHeight 'en-general-dropdown-open.png'
+    Save-Window $window 'en-general-light.png'
+    Report 'general_language_dropdown_style_and_options_en' ([bool]($dropdownEn.Ok -and $enStayOk)) (
+        $dropdownEn.Detail + " enStay=$enStayOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
     # 切回中文再切英文，验证同页保持与不丢状态
-    $zhBtn = Find-ByName $window 'Language: 简体中文' ([Windows.Automation.ControlType]::Button)
-    if (!$zhBtn) { $zhBtn = Find-ByName $window '语言：简体中文' ([Windows.Automation.ControlType]::Button) }
-    Toggle-Button $zhBtn
-    $window = Wait-Ui { Read-Window 'SmartZip 设置' } 'title did not switch back to Chinese' 10
-    Start-Sleep -Milliseconds 500
+    $window = Select-Language $window '简体中文' 'SmartZip 设置'
+    Start-Sleep -Milliseconds 400
     $generalZh2 = @(Collect-Texts $window) -join ' '
-    $stayZhOk = $generalZh2.Contains('解压行为') -and $generalZh2.Contains('界面语言')
-    $engBtn2 = Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button)
-    Toggle-Button $engBtn2
-    $window = Wait-Ui { Read-Window 'SmartZip Settings' } 'title did not switch to English again' 10
-    Start-Sleep -Milliseconds 800
-    Report 'language_switch_instant_same_page_general' ([bool]($zhGeneralOk -and $enStayOk -and $stayZhOk -and $leftGeneral.Count -eq 0)) (
+    $stayZhOk = $generalZh2.Contains('解压行为') -and $generalZh2.Contains('界面语言') -and
+        ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
+    $window = Select-Language $window 'English' 'SmartZip Settings'
+    Start-Sleep -Milliseconds 600
+    Report 'language_dropdown_switch_instant_same_page_general' ([bool]($zhGeneralOk -and $enStayOk -and $stayZhOk -and $leftGeneral.Count -eq 0)) (
         "zhGeneral=$zhGeneralOk enStay=$enStayOk backStay=$stayZhOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
 
     # ================= 3) 所有页面英文、任务/下载监视/命令行参考/搜索/复制 =================
     Select-Page $window '' 'Home'
-    $cardEnLight = Test-HomeCardCombo $window 'en' 'light'
-    Report 'home_language_card_layout_en_light' $cardEnLight.Ok $cardEnLight.Detail
+    $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
+    Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
     $pages = @('|Home','Extraction settings|General','Extraction settings|Copy results','Extraction settings|Password library','File processing|Exclude and rename','File processing|Fallback tools','File processing|Archive settings','File processing|Structure cache','Run and logs|Tasks and debugging','Run and logs|Download watch','Run and logs|Tasks','Run and logs|Command line reference','Explorer|Integration','Explorer|Customize','|What''s new','|About')
     $shotPages = @('Home', 'General', 'Tasks', 'Download watch', 'Command line reference')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
@@ -504,11 +544,15 @@ try {
     [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 700
     $restartHome = @(Collect-Texts $window) -join ' '
+    $restartLeft = @(Chinese-Leftover $window)
+    $restartHomeCard = Test-HomeNoLanguageCard $window 'en' 'light'
+    Select-Page $window 'Extraction settings' 'General'
+    $restartDropdown = Test-LanguageDropdown $window 'en' 'English'
     $restartEnOk = $restartHome.Contains('Current version') -and $restartHome.Contains('Quick access') -and
-        [bool](Find-ByName $window 'Language: 简体中文' ([Windows.Automation.ControlType]::Button)) -and
-        (@(Chinese-Leftover $window).Count -eq 0)
+        $restartHomeCard.Ok -and $restartDropdown.Ok -and ($restartLeft.Count -eq 0)
     Report 'english_restart_keeps_language' ([bool]$restartEnOk) (
-        "title=$($window.Current.Name) homeEnglish=$($restartHome.Contains('Current version')) leftCJK=$(@(Chinese-Leftover $window).Count)")
+        "title=$($window.Current.Name) homeEnglish=$($restartHome.Contains('Current version')) leftCJK=$($restartLeft.Count) " +
+        $restartHomeCard.Detail + ' | ' + $restartDropdown.Detail)
 
     # ================= 5) 暗色主题英文 + 截图/亮度 =================
     Close-Settings $window; $window = $null
@@ -519,8 +563,8 @@ try {
     $window = Wait-Settings 'SmartZip Settings'
     [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 700
-    $cardEnDark = Test-HomeCardCombo $window 'en' 'dark'
-    Report 'home_language_card_layout_en_dark' $cardEnDark.Ok $cardEnDark.Detail
+    $homeEnDark = Test-HomeNoLanguageCard $window 'en' 'dark'
+    Report 'home_no_language_floating_card_en_dark' $homeEnDark.Ok $homeEnDark.Detail
     $darkScan = Check-Pages-English $window 'dark' $pages $shotPages
     $lumaLight = Image-MeanLuma (Join-Path $shots 'en-home-light.png')
     $lumaDark = Image-MeanLuma (Join-Path $shots 'en-home-dark.png')
@@ -555,29 +599,31 @@ try {
     [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 600
     Select-Page $window 'Extraction settings' 'General'
-    $zhDarkBtn = Wait-Ui { $b = Find-ByName $window 'Language: 简体中文' ([Windows.Automation.ControlType]::Button); if ($b) { $b } } 'Chinese switch on General not found' 8
-    Toggle-Button $zhDarkBtn
-    $window = Wait-Ui { Read-Window 'SmartZip 设置' } 'title did not return to Chinese' 10
-    Start-Sleep -Milliseconds 700
+    $window = Select-Language $window '简体中文' 'SmartZip 设置'
+    Start-Sleep -Milliseconds 500
     $zhDarkTexts = @(Collect-Texts $window) -join ' '
-    $zhStayOk = $zhDarkTexts.Contains('解压行为') -and $zhDarkTexts.Contains('界面语言')
+    $zhStayOk = $zhDarkTexts.Contains('解压行为') -and $zhDarkTexts.Contains('界面语言') -and
+        ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
     $savedZh = Wait-IniValue 'language' 'zh-CN' 4
     $iniDarkZh = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
     $darkPreserve = $savedZh -and ($iniDarkZh -match '(?m)^appearance\s*=\s*dark\s*$') -and ($iniDarkZh -match '(?m)^resultNotify\s*=\s*0\s*$')
     Save-Window $window 'zh-general-dark.png'
     Select-Page $window '' '主页'
-    $cardZhDark = Test-HomeCardCombo $window 'zh' 'dark'
-    Report 'home_language_card_layout_zh_dark' $cardZhDark.Ok $cardZhDark.Detail
+    $homeZhDark = Test-HomeNoLanguageCard $window 'zh' 'dark'
+    Report 'home_no_language_floating_card_zh_dark' $homeZhDark.Ok $homeZhDark.Detail
     Close-Settings $window; $window = $null
     $hostProc = Start-SmartZip
     $window = Wait-Settings 'SmartZip 设置'
     [void][SzI18nUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 700
     $zhRestart = @(Collect-Texts $window) -join ' '
+    $zhRestartCard = Test-HomeNoLanguageCard $window 'zh' 'dark'
+    Select-Page $window '解压设置' '常规'
+    $zhRestartDropdown = Test-LanguageDropdown $window 'zh' '简体中文'
     $zhRestartOk = $zhRestart.Contains('当前版本') -and $zhRestart.Contains('快速访问') -and $zhRestart.Contains('智能解压') -and
-        [bool](Find-ByName $window '语言：English' ([Windows.Automation.ControlType]::Button))
+        $zhRestartCard.Ok -and $zhRestartDropdown.Ok
     Report 'chinese_switch_back_dark_preserve_and_restart' ([bool]($zhStayOk -and $darkPreserve -and $zhRestartOk)) (
-        "stayGeneral=$zhStayOk savedZh=$savedZh darkPreserved=$darkPreserve restartZh=$zhRestartOk")
+        "stayGeneral=$zhStayOk savedZh=$savedZh darkPreserved=$darkPreserve restartZh=$zhRestartOk " + $zhRestartCard.Detail + ' | ' + $zhRestartDropdown.Detail)
     Close-Settings $window; $window = $null
 
     # ================= 8) 无残留进程 =================

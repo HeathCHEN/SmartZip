@@ -161,11 +161,7 @@ namespace SmartZip.Settings
             AddPattern(list, @"^无法识别环境变量 (.+?)，请检查变量名或填写完整路径。$", "Unrecognized environment variable $1; check the variable name or enter a full path.");
             AddPattern(list, @"^打开(.+)$", "Open $1");
             AddPattern(list, @"^显示(.+)$", "Show $1");
-            AddPattern(list, @"^语言：简体中文$", "Language: 简体中文");
-            AddPattern(list, @"^语言：English$", "Language: English");
             AddPattern(list, @"^界面语言$", "Interface language");
-            AddPattern(list, @"^切换设置界面语言$", "Switch settings interface language");
-            AddPattern(list, @"^语言切换$", "Language switch");
             AddPattern(list, @"^语言$", "Language");
             AddPattern(list, @"^简体中文$", "简体中文");
             AddPattern(list, @"^主页设置$", "Home settings");

@@ -1,0 +1,8 @@
+[1/5] 打包 payload
+      F:\VM-Test-SmartZip11\payload.zip (9.9 MB)
+[2/5] 复制进 VM
+[3/5] 解压
+[4/5] 注册计划任务并运行（tester 交互式会话）
+      用时 1.9 分钟，done=True
+[5/5] 拷回结果
+

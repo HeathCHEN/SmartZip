@@ -2,6 +2,13 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.14-candidate66 (build 113)
+==================================================
+[Changes]
+- Removed the floating Language card from the bottom-right of Home (white rounded card, "Language" title, Simplified Chinese / English segmented buttons) along with its width-sync logic and dedicated tests; Home no longer shows a language switch.
+- Replaced the two side-by-side language buttons in "Interface language" on General with a drop-down list that uses the same control style as the existing zip/7z/tar drop-downs (rounded frame, right arrow, expanded list), with Simplified Chinese / English options. Switching still applies immediately, saves to SmartZip.ini, and keeps the current page, settings, and light/dark appearance; the description now says to choose from the drop-down list.
+
+==================================================
 SmartZip 4.14-candidate65 (build 112)
 ==================================================
 [Changes]

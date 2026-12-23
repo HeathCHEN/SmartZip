@@ -53,7 +53,6 @@ namespace SmartZip.Settings
         private readonly Grid body = new Grid();
         private readonly Grid pageHost = new Grid();
         private readonly Border windowOutline = new Border();
-        private ToggleButton pinButton;
         private IntPtr windowHandle;
         private readonly TextBlock status = Text("");
         private Border statusCard;
@@ -155,19 +154,17 @@ namespace SmartZip.Settings
             body.Children.Add(content);
             rightPane.Children.Add(body);
 
-            pinButton = new ToggleButton {
+            var pin = new ToggleButton {
                 Content = "窗口置顶", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 21, 12),
                 Style = (Style)Application.Current.FindResource("PinButton")
             };
             // At fractional DPI layout rounding can make the button 1px narrower than its template,
             // clipping the right border. Opt this corner button out so its stroke stays inside.
             if (Math.Abs(dpi.DpiScaleX - 1) > 0.01 || Math.Abs(dpi.DpiScaleY - 1) > 0.01)
-                pinButton.UseLayoutRounding = false;
-            pinButton.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
-            pinButton.SizeChanged += (sender, args) => UpdateLanguageButtonWidths();
-            pinButton.Loaded += (sender, args) => UpdateLanguageButtonWidths();
-            Grid.SetRow(pinButton, 1);
-            rightPane.Children.Add(pinButton);
+                pin.UseLayoutRounding = false;
+            pin.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Topmost") { Source = this, Mode = BindingMode.TwoWay });
+            Grid.SetRow(pin, 1);
+            rightPane.Children.Add(pin);
             shell.Children.Add(rightPane);
 
             compactMode = new CheckBox { Style = (Style)Application.Current.FindResource("ToggleSwitch") };
@@ -259,7 +256,7 @@ namespace SmartZip.Settings
         {
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
-                    Hint("选择设置界面语言；切换后立即生效并保存到 SmartZip.ini，不丢失当前页面、设置和外观。"),
+                    Hint(LanguageDescription),
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
                 Section("解压行为",
                     Check("extractToSameNameFolder", "为每个压缩包创建同名文件夹",

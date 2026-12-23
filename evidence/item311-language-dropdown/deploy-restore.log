@@ -1,0 +1,4 @@
+started watcher pid=2252
+watch.pid=2252
+watch-mode=
+version=1 mode=realtime realtime=2 polling=0 degraded=

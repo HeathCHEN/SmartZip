@@ -1,0 +1,4 @@
+BEFORE:
+  PID 12556 SmartZip.exe cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+closing PID 12556 hwnd=4653702 title=SmartZip 目录监视 posted=True
+AFTER remaining=0
