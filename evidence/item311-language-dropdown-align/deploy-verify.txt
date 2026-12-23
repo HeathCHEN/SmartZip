@@ -1,0 +1,28 @@
+Deployed package verification (item311 follow-up: right-aligned language dropdown / 4.14-candidate67 build 114)
+package=C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\Releases\SmartZip_4.14-candidate67
+package_zip_sha256=94E6B5901C482B4020A66F5EB9EE39BF7082B0FAA9C7E3C7227BEE26829DF413
+deployed_dir=F:\系统软件\SmartZip
+backup=F:\系统软件\SmartZip\backup_before_4.14-candidate67_20261223_221641
+SmartZip.exe sha256=C5FEFDD26BA37826298B0FB27F127EF7AA0045B0CF30C02DA855E2A899C24E51 package_match=True
+SmartZip.Settings.exe sha256=18EB8E3F36B752090354D93EF9DA1CA0BD6405381B7373A2DF25F65786551723 package_match=True
+Contextmenu.exe sha256=EE47FB55B3244E6DFB0BC1A19C0B42D0131281EFB46668A0FB7607AD349529D0 package_match=True
+SmartZip-Agent.md sha256=7F37CF6CA0F72901969BA785B5C288482BAEB285E1D567EDB7A1A89E2748952D package_match=True
+README.md sha256=C5837084A3FD949BBD54B545F0FBB7D76B8D7CB9B133A1FDD2CF987DEA521E45 package_match=True
+ini.md sha256=CFCDB7627691EE2F03647225D2F95442F1E5042422C60F66B5D3481EA11B2913 package_match=True
+功能说明.md sha256=724CD4823F5CA990A590E154AE33E8F6B83E5B9C1D55671EB005906565B9005D package_match=True
+backup_SmartZip.exe_sha256=23E13AA684647810C7F1B0AD9600C6DAB37A6ED4735EA0425B4D902FA4C5DB6D
+backup_SmartZip.Settings.exe_sha256=FA8D1AFA3023A90A0012DC965FC9B7352B546A931D7BE9E914C8CC4EA1B5E1AE
+backup_Contextmenu.exe_sha256=EE47FB55B3244E6DFB0BC1A19C0B42D0131281EFB46668A0FB7607AD349529D0
+backup_SmartZip.ini_sha256=41ECE1922D37D6312256F6A691D91C1703D313BC5B767048901FC0D2BB4806BD
+owner_ini_before_sha256=41ECE1922D37D6312256F6A691D91C1703D313BC5B767048901FC0D2BB4806BD
+owner_ini_after_sha256=9992E2923DBC329289D03A09AFD59104D19C1CF062072F4A39F6C8FFA15B0786
+owner_ini_temp_version=114 language=zh-CN appearance=light
+watch-state.txt_sha256_before=522D0240DB1C8CCAE71AA84B23F2C8181609467FD8CED38A8B2C83A3D9C37BD2
+watch-state.txt_sha256_after=522D0240DB1C8CCAE71AA84B23F2C8181609467FD8CED38A8B2C83A3D9C37BD2
+watch-records.txt_sha256_before=881C1D973FB52CC4355A006DDB110E20EF564460483AC06B11CA9D146BE2E8B1
+watch-records.txt_sha256_after=881C1D973FB52CC4355A006DDB110E20EF564460483AC06B11CA9D146BE2E8B1
+deployed_watcher_pid=12936
+deployed_info_exit=0
+deployed_info={"version":"4.14-candidate67","build":114,"buildTime":"2026/12/23 22:10:00","app":"SmartZip","executable":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptPath":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptDir":"F:\\系统软件\\SmartZip","iniPath":"F:\\系统软件\\SmartZip\\SmartZip.ini","iniExists":true,"sevenZipDir":"C:\\Program Files\\7-Zip\\","sevenZipExe":"C:\\Program Files\\7-Zip\\\\7z.exe","sevenZipExists":true,"sevenZipVersion":"19.00","bundledSevenZipVersion":"26.05 ZS v1.5.7 R1","vaultProtected":false,"resultVersion":1,"commands":["x","a","copy","t","list","plan","info","detect","xhere","preview","xc","xto","o"],"headlessCommands":["x","a","copy","t","list","plan","info","detect","xhere"]}
+visible_deployed_windows=0
+owner_ini_diff: temp.version '113' -> '114'

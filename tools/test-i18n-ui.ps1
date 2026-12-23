@@ -59,6 +59,8 @@ public static class SzI18nUiNative {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
 }
 '@
 $types = [Windows.Automation.TreeScope]; $uia = [Windows.Automation.AutomationElement]
@@ -182,10 +184,10 @@ function Save-Window($window, [string]$name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 function Save-ScreenRegion($rect, [string]$name) {
-    $left = [int][Math]::Max(0, $rect.Left - 160)
+    $left = [int][Math]::Max(0, $rect.Left - 560)
     $top = [int][Math]::Max(0, $rect.Top - 70)
     $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $width = [int][Math]::Min($bounds.Width - $left, $rect.Width + 280)
+    $width = [int][Math]::Min($bounds.Width - $left, $rect.Width + 620)
     $height = [int][Math]::Min($bounds.Height - $top, 320)
     $bitmap = [Drawing.Bitmap]::new([Math]::Max(1, $width), [Math]::Max(1, $height))
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
@@ -328,6 +330,24 @@ function Test-LanguageDropdown($window, [string]$lang, [string]$expected, [doubl
         "refHeight=$([Math]::Round($referenceHeight,1)) items=[$($items -join ',')]")
     return [pscustomobject]@{ Ok = $ok; Detail = $detail }
 }
+function Test-LanguageRightAligned($window, [string]$lang) {
+    $combo = Get-LanguageCombo $window
+    $cr = Get-Rect $combo
+    $toggleName = if ($lang -eq 'zh') { '为每个压缩包创建同名文件夹' } else { 'Create a same-name folder for each archive' }
+    $toggle = Find-ByName $window $toggleName ([Windows.Automation.ControlType]::CheckBox)
+    $tr = Get-Rect $toggle
+    $wr = Get-Rect $window
+    if (!$cr -or !$tr -or !$wr) {
+        return [pscustomobject]@{ Ok = $false; Detail = "$lang missing rects combo=$([bool]$cr) toggle=$([bool]$tr) window=$([bool]$wr)" }
+    }
+    $rightDelta = [Math]::Abs($cr.Right - $tr.Right)
+    $rightOffset = $wr.Right - $cr.Right
+    $onLeft = ($cr.Left - $wr.Left) -lt ($wr.Width / 2)
+    $ok = ($rightDelta -le 2.0) -and ($rightOffset -ge 0) -and ($rightOffset -lt 120) -and (-not $onLeft)
+    $detail = ("$lang comboRight=$([Math]::Round($cr.Right,1)) toggleRight=$([Math]::Round($tr.Right,1)) rightDelta=$([Math]::Round($rightDelta,1)) " +
+        "comboLeft=$([Math]::Round($cr.Left,1)) windowRight=$([Math]::Round($wr.Right,1)) rightOffset=$([Math]::Round($rightOffset,1)) onLeft=$onLeft")
+    return [pscustomobject]@{ Ok = $ok; Detail = $detail }
+}
 function Select-Language($window, [string]$value, [string]$expectedTitle) {
     $currentWindow = $window
     for ($attempt = 0; $attempt -lt 5; $attempt++) {
@@ -335,22 +355,26 @@ function Select-Language($window, [string]$value, [string]$expectedTitle) {
         $handle = [IntPtr]$currentWindow.Current.NativeWindowHandle
         [void][SzI18nUiNative]::SetForegroundWindow($handle)
         Start-Sleep -Milliseconds 150
-        $combo.SetFocus()
-        if ([SzI18nUiNative]::GetForegroundWindow() -ne $handle) { Start-Sleep -Milliseconds 300; continue }
         $ec = $combo.GetCurrentPattern($expandPattern)
         if ($ec.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) {
             $ec.Expand()
             Start-Sleep -Milliseconds 300
         }
-        if ($value -eq '简体中文') {
-            [Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 120
-            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        } elseif ($value -eq 'English') {
-            [Windows.Forms.SendKeys]::SendWait('{HOME}'); Start-Sleep -Milliseconds 120
-            [Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep -Milliseconds 120
-            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        } else { throw "unknown language option $value" }
-        Start-Sleep -Milliseconds 450
+        $pidValue = $currentWindow.Current.ProcessId
+        $itemCondition = [Windows.Automation.AndCondition]::new(
+            [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $value),
+            [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem),
+            [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $pidValue))
+        $item = Wait-Ui { $uia::RootElement.FindFirst($types::Descendants, $itemCondition) } "language option $value not found" 3
+        $ir = Get-Rect $item
+        if ($ir) {
+            [void][SzI18nUiNative]::SetCursorPos([int]($ir.Left + $ir.Width / 2), [int]($ir.Top + $ir.Height / 2))
+            Start-Sleep -Milliseconds 100
+            [SzI18nUiNative]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [SzI18nUiNative]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+        }
+        Start-Sleep -Milliseconds 500
         try { if ($ec.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) { $ec.Collapse() } } catch { }
         $deadline = (Get-Date).AddSeconds(4)
         do {
@@ -407,9 +431,11 @@ try {
     Save-Window $window 'zh-compress-combo-reference.png'
     Select-Page $window '解压设置' '常规'
     $dropdownZh = Test-LanguageDropdown $window 'zh' '简体中文' $formatHeight 'zh-general-dropdown-open.png'
+    $rightZh = Test-LanguageRightAligned $window 'zh'
     Save-Window $window 'zh-general-light.png'
     Report 'general_language_dropdown_style_and_options_zh' ([bool]($dropdownZh.Ok -and $zhGeneralOk)) (
         $dropdownZh.Detail + " zhGeneral=$zhGeneralOk compressComboHeight=$([Math]::Round($formatHeight,1))")
+    Report 'general_language_dropdown_right_aligned_zh' $rightZh.Ok $rightZh.Detail
     $window = Select-Language $window 'English' 'SmartZip Settings'
     Start-Sleep -Milliseconds 600
     $generalEn = @(Collect-Texts $window) -join ' '
@@ -417,9 +443,11 @@ try {
         [bool](Find-ByName $window 'Extraction behavior' ([Windows.Automation.ControlType]::Text))
     $leftGeneral = @(Chinese-Leftover $window)
     $dropdownEn = Test-LanguageDropdown $window 'en' 'English' $formatHeight 'en-general-dropdown-open.png'
+    $rightEn = Test-LanguageRightAligned $window 'en'
     Save-Window $window 'en-general-light.png'
     Report 'general_language_dropdown_style_and_options_en' ([bool]($dropdownEn.Ok -and $enStayOk)) (
         $dropdownEn.Detail + " enStay=$enStayOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
+    Report 'general_language_dropdown_right_aligned_en' $rightEn.Ok $rightEn.Detail
     # 切回中文再切英文，验证同页保持与不丢状态
     $window = Select-Language $window '简体中文' 'SmartZip 设置'
     Start-Sleep -Milliseconds 400

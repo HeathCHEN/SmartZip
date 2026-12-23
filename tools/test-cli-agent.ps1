@@ -104,7 +104,7 @@ try {
     $r = Invoke-Cli $ws @('info', "--result=$infoResult")
     $obj = Parse-Json $r.Out
     $fileObj = if (Test-Path -LiteralPath $infoResult) { Parse-Json ([IO.File]::ReadAllText($infoResult, [Text.Encoding]::UTF8)) } else { $null }
-    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 113 -and $obj.resultVersion -eq 1 -and
+    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 114 -and $obj.resultVersion -eq 1 -and
         $obj.sevenZipExists -eq $true -and $obj.iniExists -eq $true -and $obj.commands -contains 'list' -and $obj.commands -contains 'detect' -and
         $obj.headlessCommands -contains 'plan' -and $obj.headlessCommands -contains 'info' -and $obj.headlessCommands -contains 'detect' -and
         $obj.version -eq $fileObj.version -and $r.Out -notmatch 'vaultPath|SynthPass'

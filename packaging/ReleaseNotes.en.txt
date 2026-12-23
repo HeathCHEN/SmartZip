@@ -2,6 +2,12 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.14-candidate67 (build 114)
+==================================================
+[Changes]
+- Moved the language drop-down in "Interface language" on General to the far right of its row (right-aligned with the other controls inside the content card) instead of sitting next to the "Language" label; the control style, options, and switching behavior are unchanged.
+
+==================================================
 SmartZip 4.14-candidate66 (build 113)
 ==================================================
 [Changes]

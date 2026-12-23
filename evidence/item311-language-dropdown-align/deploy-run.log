@@ -1,0 +1,12 @@
+Successfully compiled as:
+"C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\build\SmartZip.exe"
+Successfully compiled as:
+"C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\build\Contextmenu.exe"
+未指定 -Test，跳过解压自测（发版时才跑全量回归）。
+保留现有 7-Zip：26.5 (ZS)
+已部署到 F:\系统软件\SmartZip；ini 迁移退出码 2（2 表示无文件参数，正常）
+ZIP: C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\Releases\SmartZip_4.14-candidate67.zip
+SHA256: 94E6B5901C482B4020A66F5EB9EE39BF7082B0FAA9C7E3C7227BEE26829DF413
+Package: C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\Releases\SmartZip_4.14-candidate67
+Version: 4.14-candidate67 (build 114)
+INI: C:\Users\Administrator\orca\workspaces\SmartZip\smartzip-embedded\Releases\SmartZip_4.14-candidate67\SmartZip.ini

@@ -95,7 +95,7 @@ namespace SmartZip.Settings
         {
             languageSelector = new ComboBox {
                 MinWidth = 180, VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Left
+                HorizontalAlignment = HorizontalAlignment.Right
             };
             languageSelector.Items.Add("简体中文");
             languageSelector.Items.Add("English");
@@ -114,11 +114,16 @@ namespace SmartZip.Settings
 
         private FrameworkElement LanguageSwitchRow()
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var row = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var label = Text("语言", 14);
             label.Margin = new Thickness(0, 0, 12, 0);
+            label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
-            row.Children.Add(LanguageSelector());
+            var selector = LanguageSelector();
+            Grid.SetColumn(selector, 1);
+            row.Children.Add(selector);
             return row;
         }
     }

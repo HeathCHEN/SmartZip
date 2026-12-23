@@ -1,0 +1,22 @@
+CASE|default_chinese_old_ini_migration_and_home_text|PASS|migration=True homeZh=True language=zh-CN
+CASE|home_no_language_floating_card_zh_light|PASS|zh-light homeLanguageCard=False bad=[] pinVisible=True
+CASE|general_language_dropdown_style_and_options_zh|PASS|zh combo=ComboBox selection=简体中文 expected=简体中文 width=180 height=32 refHeight=32 items=[简体中文,English] zhGeneral=True compressComboHeight=32
+CASE|general_language_dropdown_right_aligned_zh|PASS|zh comboRight=1025 toggleRight=1025 rightDelta=0 comboLeft=845 windowRight=1080 rightOffset=55 onLeft=False
+CASE|general_language_dropdown_style_and_options_en|PASS|en combo=ComboBox selection=English expected=English width=180 height=32 refHeight=32 items=[简体中文,English] enStay=True leftCJK=0 []
+CASE|general_language_dropdown_right_aligned_en|PASS|en comboRight=1025 toggleRight=1025 rightDelta=0 comboLeft=845 windowRight=1080 rightOffset=55 onLeft=False
+CASE|language_dropdown_switch_instant_same_page_general|PASS|zhGeneral=True enStay=True backStay=True leftCJK=0 []
+CASE|home_no_language_floating_card_en_light|PASS|en-light homeLanguageCard=False bad=[] pinVisible=True
+CASE|english_all_pages_no_residual_chinese_light|PASS|pages=16 leftovers=0 failed=[]
+CASE|english_tasks_timeline_and_text_details|PASS|labels=True timelineLeft=0 [] detailLeft=0 [] detailLabels=True
+CASE|english_download_watch_records_and_detail|PASS|valuesOk=True leftCJK=0 []
+CASE|english_settings_search|PASS|searchTexts=[Password library Password library Password management settings Password library Password library file location Password library Password list General Delete password-protected originals after success Password library Auto-save passwords that extracted successfully Password library Try frequently used passwords first Password library Parallel password testing]
+CASE|english_command_line_reference_copy_feedback_and_clipboard|PASS|ui=True status=True clipLen=8261 englishGuide=True
+CASE|english_narrow_window_no_clip_or_cjk|PASS|width=820 left=0 overflow=0
+CASE|english_persisted_to_ini_preserving_other_settings|PASS|savedEn=True resultNotify0=True appearanceLight=True
+CASE|english_restart_keeps_language|PASS|title=SmartZip Settings homeEnglish=True leftCJK=0 en-light homeLanguageCard=False bad=[] pinVisible=True | en combo=ComboBox selection=English expected=English width=180 height=32 refHeight=0 items=[简体中文,English]
+CASE|home_no_language_floating_card_en_dark|PASS|en-dark homeLanguageCard=False bad=[] pinVisible=True
+CASE|english_all_pages_no_residual_chinese_dark_and_theme|PASS|darkLeft=0 failed=[] lumaLight=240 lumaDark=46
+CASE|english_code_page_tool_window|PASS|dialogOk=True leftCJK=0 []
+CASE|home_no_language_floating_card_zh_dark|PASS|zh-dark homeLanguageCard=False bad=[] pinVisible=True
+CASE|chinese_switch_back_dark_preserve_and_restart|PASS|stayGeneral=True savedZh=True darkPreserved=True restartZh=True zh-dark homeLanguageCard=False bad=[] pinVisible=True | zh combo=ComboBox selection=简体中文 expected=简体中文 width=180 height=32 refHeight=0 items=[简体中文,English]
+CASE|no_gui_or_background_processes_left|PASS|left=0

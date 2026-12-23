@@ -1,0 +1,4 @@
+started watcher pid=12936
+watch.pid=12936 alive=True
+watch-mode=
+version=1 mode=realtime realtime=2 polling=0 degraded=
