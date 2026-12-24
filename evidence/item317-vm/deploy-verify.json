@@ -1,10 +1,11 @@
 {
-  "Time": "2026-12-25T01:19:43.8596038+08:00",
+  "Time": "2026-12-25T01:50:30.9432069+08:00",
   "StopLog": [
-    "watcher pid=37072 closedWindows=1"
+    "watcher pid=49840 closedWindows=1"
   ],
   "BuildExitCode": 0,
   "BackupDirs": [
+    "F:\\系统软件\\SmartZip\\backup_before_4.15-candidate68_20261225_015023",
     "F:\\系统软件\\SmartZip\\backup_before_4.15-candidate68_20261225_011935",
     "F:\\系统软件\\SmartZip\\backup_before_4.15-candidate68_20261225_011856"
   ],
@@ -54,25 +55,25 @@
   },
   "InfoExitCode": 0,
   "PackageMatch": {
-    "功能说明.md": true,
-    "ini.md": true,
     "SmartZip.exe": true,
     "SmartZip-Agent.md": true,
-    "Contextmenu.exe": true,
+    "功能说明.md": true,
+    "README.md": true,
     "SmartZip.Settings.exe": true,
-    "README.md": true
+    "ini.md": true,
+    "Contextmenu.exe": true
   },
   "ChangedIniKeys": [],
-  "WatchPid": 49840,
+  "WatchPid": 66252,
   "WatchProcessAlive": true,
   "WatchMode": "version=1\nmode=realtime\nrealtime=2\npolling=0\ndegraded=",
   "WatchStateSame": {
-    "watch-state.txt": true,
-    "watch-records.txt": true
+    "watch-records.txt": true,
+    "watch-state.txt": true
   },
   "BeforeProcesses": [
     {
-      "Pid": 37072,
+      "Pid": 49840,
       "Name": "SmartZip.exe",
       "CommandLine": "\"F:\\系统软件\\SmartZip\\SmartZip.exe\" --watch",
       "Path": "F:\\系统软件\\SmartZip\\SmartZip.exe"
@@ -80,7 +81,7 @@
   ],
   "AfterProcesses": [
     {
-      "Pid": 49840,
+      "Pid": 66252,
       "Name": "SmartZip.exe",
       "CommandLine": "\"F:\\系统软件\\SmartZip\\SmartZip.exe\" --watch",
       "Path": "F:\\系统软件\\SmartZip\\SmartZip.exe"

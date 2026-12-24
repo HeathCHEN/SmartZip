@@ -142,6 +142,10 @@ function Stop-Watcher($proc) {
             if ($value -gt 0) { Stop-Process -Id $value -Force -ErrorAction SilentlyContinue }
         } catch { }
     }
+    Get-Process SmartZip -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -eq $exe } catch { $false }
+    } | ForEach-Object { try { if (!$_.HasExited) { $_.Kill() } } catch { } }
+    Start-Sleep -Milliseconds 150
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
     $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
@@ -284,8 +288,9 @@ try {
     # ---------- 317-5: watcher + copyTo without delAfterCopy keeps both extraction and copy ----------
     try {
         $d = New-CaseDir 'watch-copy-keep'
+        $local = Join-Path $d 'localappdata'
         $watch = Join-Path $d 'downloads'; $dest = Join-Path $d 'dest'; $stage = Join-Path $d 'stage'
-        New-Item -ItemType Directory -Path $watch, $dest, "$stage\payload\pkg" -Force | Out-Null
+        New-Item -ItemType Directory -Path $local, $watch, $dest, "$stage\payload\pkg" -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\a.txt') -Value 'watch-keep-317' -Encoding ASCII
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\b.txt') -Value 'watch-keep-317b' -Encoding ASCII
         New-Zip (Join-Path $stage 'keep317.zip') $stage @('payload')
@@ -312,8 +317,9 @@ try {
     # ---------- 317-6: watcher + copyTo + delAfterCopy removes extraction, keeps copy & source, keeps record path ----------
     try {
         $d = New-CaseDir 'watch-copy-del'
+        $local = Join-Path $d 'localappdata'
         $watch = Join-Path $d 'downloads'; $dest = Join-Path $d 'dest'; $stage = Join-Path $d 'stage'
-        New-Item -ItemType Directory -Path $watch, $dest, "$stage\payload\pkg" -Force | Out-Null
+        New-Item -ItemType Directory -Path $local, $watch, $dest, "$stage\payload\pkg" -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\a.txt') -Value 'watch-del-317' -Encoding ASCII
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\b.txt') -Value 'watch-del-317b' -Encoding ASCII
         New-Zip (Join-Path $stage 'del317.zip') $stage @('payload')
@@ -324,13 +330,13 @@ try {
         Copy-Item -LiteralPath (Join-Path $stage 'del317.zip') (Join-Path $watch 'del317.zip') -Force
         $rec = Wait-Record 'del317.zip' '已解压' 25
         Start-Sleep -Milliseconds 700
-        $outDir = Join-Path $watch 'payload'
+        $extractedDir = Join-Path $watch 'payload'
         $destOk = (Test-Path -LiteralPath (Join-Path $dest 'payload\pkg\a.txt')) -and (Test-Path -LiteralPath (Join-Path $dest 'payload\pkg\b.txt'))
-        $extractedGone = -not (Test-Path -LiteralPath $outDir)
+        $extractedGone = -not (Test-Path -LiteralPath $extractedDir)
         $sourceOk = Test-Path -LiteralPath (Join-Path $watch 'del317.zip')
-        $recordOk = $rec -and ($rec.Output -ieq $outDir)
+        $recordOk = $rec -and ($rec.Output -ieq $extractedDir)
         $state = Read-StateItem (Join-Path $watch 'del317.zip')
-        $stateOk = $state -and $state.Status -eq 'done' -and ($state.Output -ieq $outDir)
+        $stateOk = $state -and $state.Status -eq 'done' -and ($state.Output -ieq $extractedDir)
         $recordCount = @(Get-Records 'del317.zip').Count
         Report 'watch_copy_del_after_removes_extracted_keeps_copy_source_and_record' ([bool]($rec -and $destOk -and $extractedGone -and $sourceOk -and $recordOk -and $stateOk -and $recordCount -eq 1)) (
             "copied=$destOk extractedGone=$extractedGone sourceKept=$sourceOk recordOutput=[$($rec.Output)] recordPathOk=$recordOk stateOk=$stateOk recordCount=$recordCount")
@@ -340,8 +346,9 @@ try {
     # ---------- 317-7: watcher copy failure keeps extraction and records failure ----------
     try {
         $d = New-CaseDir 'watch-copy-fail'
+        $local = Join-Path $d 'localappdata'
         $watch = Join-Path $d 'downloads'; $stage = Join-Path $d 'stage'
-        New-Item -ItemType Directory -Path $watch, "$stage\payload\pkg" -Force | Out-Null
+        New-Item -ItemType Directory -Path $local, $watch, "$stage\payload\pkg" -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\a.txt') -Value 'watch-fail-317' -Encoding ASCII
         Set-Content -LiteralPath (Join-Path $stage 'payload\pkg\b.txt') -Value 'watch-fail-317b' -Encoding ASCII
         New-Zip (Join-Path $stage 'fail317.zip') $stage @('payload')
@@ -365,8 +372,9 @@ try {
     # ---------- 317-8: watcher copy skipped (archive-like result, silent mode) keeps extraction ----------
     try {
         $d = New-CaseDir 'watch-copy-skip'
+        $local = Join-Path $d 'localappdata'
         $watch = Join-Path $d 'downloads'; $dest = Join-Path $d 'dest'; $stage = Join-Path $d 'stage'
-        New-Item -ItemType Directory -Path $watch, $dest, "$stage\payload" -Force | Out-Null
+        New-Item -ItemType Directory -Path $local, $watch, $dest, "$stage\payload" -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $stage 'payload\inner.txt') -Value 'inner-317' -Encoding ASCII
         New-Zip (Join-Path $stage 'inner.zip') $stage @('payload')
         $outerStage = Join-Path $d 'outerstage'

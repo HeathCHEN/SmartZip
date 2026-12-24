@@ -5,12 +5,12 @@ SmartZip 更新说明
 SmartZip 4.15-candidate68（build 116）
 ==================================================
 【新增与增强】
-- 下载监视通知合并：自动解压结束后如果本次还需要自动复制（`copyTo=1` 且实际进入复制），不再提前单独弹「解压完成」，而是等复制完成、失败或取消后只弹一条合并通知，中英文同步：成功显示「解压完成、复制完成：文件名 / 结果：成功」（英文 `Extraction completed, copy completed: filename / Result: Success`），失败如实显示「解压完成、复制失败：文件名 / 结果：失败（原因）」，取消显示「解压完成、复制已取消：文件名 / 结果：已取消」，结果仍是压缩包被跳过时显示「解压完成、复制已跳过：文件名 / 结果：成功（已跳过复制：结果仍是压缩包）」。开工通知时机不变；未走复制流程、解压本身失败等仍保持原「解压完成」文案与时机。
+- 下载监视分阶段通知：自动解压结束（复制前）先弹「解压完成：文件名」+ 成功/失败结果摘要；如果本次还需要自动复制（`copyTo=1` 且实际进入复制），复制完成后再单独弹一条「复制完成：文件名」通知，如实说明结果（成功 / 失败（原因）/ 已取消 / 已跳过（结果仍是压缩包）），中英文同步（英文 `Extraction completed: ...` 与 `Copy completed: ...`）。两条通知分开提示、不合并，均遵循 `watchNotifyExtractDone` 开关，不受 `watchSilent`/`resultNotify` 影响；开工通知时机不变；未走复制流程仍只弹「解压完成」，解压本身失败时如实显示失败原因且不弹复制完成。
 - 「文件处理 → 复制结果」页开关文案改为「复制成功后删除原解压结果，只保留复制副本」（`delAfterCopy`，默认仍为 0）：复制成功后删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍按「常规」页的 `delSource`/`delWhenHasPass` 规则处理。普通解压和下载监视自动解压两条链路均已验证；复制失败、取消或跳过时保留解压结果不删除。修复监视链路在产物删除后记录产物路径为空的问题（仍记录原产物路径），删除成功后向资源管理器发送 Shell 删除/刷新通知。
 - 设置窗口「复制结果」页从「解压设置」分组移到「文件处理」分组（排在「排除与重命名」之后），图标、页面标题和设置项 id 不变，导航、搜索定位与既有深链保持兼容；同步更新中英文设置说明与 README、功能说明、使用说明、ini.md、SmartZip-Agent.md 中涉及位置和开关名称的描述。
 【验证】
-- 新增 tools/test-item317-copy-watch.ps1（8 项，接入 selftest.ps1 U43_*：普通解压 archive-name/direct 布局复制后删除、delSource 规则、复制失败保留、下载监视复制保留/复制后删除/失败/跳过与监视记录产物路径）与 tools/test-item317-watch-copy-notify.ps1（7 项真实 toast：合并成功/失败/删除/跳过/取消、英文合并通知、未开启复制保持原通知）；更新 tools/test-i18n-ui.ps1（新增「文件处理 → 复制结果」归类、开关文案/默认关闭/切换保存与英文断言，共 24 项）、tools/selftest-ui.ps1 分组定位、tools/test-detect.ps1 与 tools/test-cli-agent.ps1 版本断言。
-- 在 Win11 测试机 SmartZipTest11 隔离工作区用合成夹具执行：test-item317-copy-watch 8/8 PASS、test-item317-watch-copy-notify 8/8 PASS（含前置 toast 访问）、test-i18n-ui 24/24 PASS、test-item301-watch-notify 14/14 PASS（旧通知行为回归）；主机无头回归 test-item317-copy-watch 8/8、test-detect 9/9、test-cli-agent 9/9 PASS。版本升至 4.15-candidate68（build 116）；未跑全量回归。
+- 新增 tools/test-item317-copy-watch.ps1（8 项，接入 selftest.ps1 U43_*：普通解压 archive-name/direct 布局复制后删除、delSource 规则、复制失败保留、下载监视复制保留/复制后删除/失败/跳过与监视记录产物路径）与 tools/test-item317-watch-copy-notify.ps1（真实 toast：解压完成/复制完成两条分开通知的顺序与文案、成功/失败/删除/跳过/取消、英文两条通知、未开启复制保持原通知、`watchNotifyExtractDone=0` 同时关闭完成类通知）；更新 tools/test-i18n-ui.ps1（新增「文件处理 → 复制结果」归类、开关文案/默认关闭/切换保存与英文断言）、tools/selftest-ui.ps1 分组定位、tools/test-detect.ps1 与 tools/test-cli-agent.ps1 版本断言。
+- 在 Win11 测试机 SmartZipTest11 隔离工作区用合成夹具执行：test-item317-copy-watch 8/8 PASS、test-item317-watch-copy-notify 9/9 PASS（含前置 toast 访问）、test-i18n-ui 24/24 PASS、test-item301-watch-notify 14/14 PASS（旧通知行为回归）；主机无头回归 test-item317-copy-watch 8/8、test-detect 9/9、test-cli-agent 9/9 PASS。版本仍为 4.15-candidate68（build 116）；未跑全量回归。
 ==================================================
 SmartZip 4.15
 ==================================================

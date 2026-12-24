@@ -163,6 +163,11 @@ class SmartZip
         this.worker := false
         ; 下载监视按右键「智能解压」流程执行：展示流程模式仍走交互 UI，静默模式由 --notify=off 统一静默。
         this.watchVaultPrompt := false
+        ; 下载监视分阶段通知：解压完成/复制完成分别触发时使用的当前监视项与一次性标记。
+        this.watchNotifyItem := 0
+        this.watchNotifyExtract := false
+        this.watchNotifyCopy := false
+        this.watchCopyFailureStart := 0
         ; 下载监视把源文件临时改名（xxx.解压中）时，用原路径生成正确的输出名/后缀/冲突编号。
         this.sourceAliasPath := ""
         this.resultPath := ""
@@ -324,6 +329,9 @@ class SmartZip
         this.delAfterCopy := 0
         this.copyCancelCleanup := 1
         this.copyCleanupText := ""
+        this.watchNotifyExtract := false
+        this.watchNotifyCopy := false
+        this.watchCopyFailureStart := 0
         this.deletedAfterCopy := Map()
         this.resultNotify := 1
         this.openFolderAfter := 0
@@ -4966,7 +4974,38 @@ class SmartZip
         }
     }
 
+    ; 下载监视需要在复制开始前先弹「解压完成」、复制结束后再单独弹「复制完成」；
+    ; 这里用包装器在复制核心前后触发通知，普通解压和未开启复制时不做任何事。
     CopyOutputs()
+    {
+        this.NotifyWatchCopyStage("before")
+        this.CopyOutputsCore()
+        this.NotifyWatchCopyStage("after")
+    }
+
+    NotifyWatchCopyStage(phase)
+    {
+        if !this.watchNotifyItem || !this.copyTo
+            return
+        if phase = "before"
+        {
+            if this.watchNotifyExtract
+                return
+            this.watchNotifyExtract := true
+            this.watchCopyFailureStart := this.failures.Length
+            WatchService.NotifyWatchExtractStage(this.watchNotifyItem, this)
+            ; 让系统先接收并展示「解压完成」通知，再开始复制，避免复制瞬间完成时
+            ; 紧随其后的「复制完成」通知把前一条顶掉（尤其是跳过复制/空目标等快速路径）。
+            Sleep(250)
+            return
+        }
+        if this.watchNotifyCopy
+            return
+        this.watchNotifyCopy := true
+        WatchService.NotifyWatchCopyStage(this.watchNotifyItem, this, this.watchCopyFailureStart)
+    }
+
+    CopyOutputsCore()
     {
         if this.worker || !this.copyTo || this.copyWasCancelled
             return
@@ -12558,7 +12597,7 @@ class WatchService
                 WatchLog("解压方式: " WatchModeStatusText())
                 this.NotifyExtractStart(item)
                 started := true
-                result := this.Extract(progress ? progress.marked : item.path, item.path)
+                result := this.Extract(progress ? progress.marked : item.path, item.path, item)
 
                 if result.ok && !result.deleteFailures.Length
                     outcome := "done"
@@ -12651,7 +12690,14 @@ class WatchService
             this.Record(item, "失败", failureReason, "", modeName)
         }
         if started
-            this.NotifyExtractDone(item, outcome, failureReason, result.HasProp("copy") ? result.copy : 0)
+        {
+            extractNotified := result.HasProp("extractNotified") && result.extractNotified
+            copyNotified := result.HasProp("copyNotified") && result.copyNotified
+            if !extractNotified
+                this.NotifyExtractDone(item, outcome, failureReason)
+            if !copyNotified && result.HasProp("copy") && IsObject(result.copy) && result.copy.attempted
+                this.NotifyCopyDone(item, result.copy)
+        }
     }
 
     ; 同一文件/同一指纹的一次自动解压任务最多只弹一次开始和一次完成 toast，
@@ -12665,7 +12711,7 @@ class WatchService
         entry := this.ctx.notified.Get(key, 0)
         if !entry || entry.sig != sig
         {
-            entry := { sig: sig, started: false, done: false }
+            entry := { sig: sig, started: false, done: false, copy: false }
             this.ctx.notified[key] := entry
         }
         if phase = "started"
@@ -12673,6 +12719,12 @@ class WatchService
             if entry.started
                 return false
             entry.started := true
+        }
+        else if phase = "copy"
+        {
+            if entry.copy
+                return false
+            entry.copy := true
         }
         else
         {
@@ -12693,74 +12745,126 @@ class WatchService
         TrayTip((LocIsEnglish() ? "Extraction started: " : "开始解压：") WatchNotifySummary(name, 96), LocTr("SmartZip 下载监视"), 1)
     }
 
-    static NotifyExtractDone(item, outcome, failureReason, copyInfo := 0)
+    static NotifyExtractDone(item, outcome, failureReason)
     {
         if !WatchNotifyEnabled("watchNotifyExtractDone")
             return
         if !this.NotifyOnce(item, "done")
             return
         SplitPath(item.path, &name)
-        merged := IsObject(copyInfo) && copyInfo.attempted
         if LocIsEnglish()
         {
-            titlePrefix := "Extraction completed: "
-            if merged
-            {
-                if copyInfo.state = "done"
-                    titlePrefix := "Extraction completed, copy completed: "
-                else if copyInfo.state = "failed"
-                    titlePrefix := "Extraction completed, copy failed: "
-                else if copyInfo.state = "cancelled"
-                    titlePrefix := "Extraction completed, copy cancelled: "
-                else
-                    titlePrefix := "Extraction completed, copy skipped: "
-            }
-            if merged && copyInfo.state = "cancelled"
-                summary := "Result: Cancelled"
-            else if outcome = "done"
-            {
-                if merged && copyInfo.state = "skipped"
-                    summary := "Result: Success (copy skipped: result is still an archive)"
-                else if merged && copyInfo.partialSkipped
-                    summary := "Result: Success (some results are still archives and were not copied)"
-                else
-                    summary := "Result: Success"
-            }
+            if outcome = "done"
+                summary := "Result: Success"
             else if outcome = "failed" || outcome = "deleteFailed"
                 summary := "Result: Failed (" WatchNotifySummary(LocTr(failureReason ? failureReason : "未知原因")) ")"
             else
                 summary := "Result: Incomplete (" WatchNotifySummary(LocTr(failureReason ? failureReason : "原因未知")) ")"
-            TrayTip(titlePrefix WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
+            TrayTip("Extraction completed: " WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
             return
         }
-        titlePrefix := "解压完成："
-        if merged
-        {
-            if copyInfo.state = "done"
-                titlePrefix := "解压完成、复制完成："
-            else if copyInfo.state = "failed"
-                titlePrefix := "解压完成、复制失败："
-            else if copyInfo.state = "cancelled"
-                titlePrefix := "解压完成、复制已取消："
-            else
-                titlePrefix := "解压完成、复制已跳过："
-        }
-        if merged && copyInfo.state = "cancelled"
-            summary := "结果：已取消"
-        else if outcome = "done"
-        {
-            if merged && copyInfo.state = "skipped"
-                summary := "结果：成功（已跳过复制：结果仍是压缩包）"
-            else if merged && copyInfo.partialSkipped
-                summary := "结果：成功（部分结果仍是压缩包，未复制）"
-            else
-                summary := "结果：成功"
-        }
+        if outcome = "done"
+            summary := "结果：成功"
         else if outcome = "failed" || outcome = "deleteFailed"
             summary := "结果：失败（" WatchNotifySummary(failureReason ? failureReason : "未知原因") "）"
         else
             summary := "结果：未完成（" WatchNotifySummary(failureReason ? failureReason : "原因未知") "）"
-        TrayTip(titlePrefix WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
+        TrayTip("解压完成：" WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
+    }
+
+    ; 下载监视分阶段通知：复制前触发「解压完成」（只反映解压阶段，不包含接下来的复制结果）。
+    static NotifyWatchExtractStage(item, zip)
+    {
+        otherReason := ""
+        otherFailureCount := 0
+        for failure in zip.failures
+        {
+            isDeleteFailure := InStr(failure.reason, "删除源文件失败") ? true : false
+            if !isDeleteFailure
+                otherFailureCount++
+            if !isDeleteFailure && !otherReason
+                otherReason := failure.reason
+        }
+        reason := otherReason
+        if !reason && zip.skips.Length
+            reason := zip.skips[1].reason
+        if !reason && zip.wasCancelled
+            reason := "已取消解压或密码输入"
+        if !reason && !zip.successCount
+            reason := zip.failReason ? zip.failReason : "没有生成解压结果"
+        outcome := "failed"
+        if (zip.successCount > 0) && otherFailureCount = 0 && !zip.skips.Length && !zip.wasCancelled
+            outcome := "done"
+        else if this.SplitVolumesIncompleteReason(reason)
+            outcome := "splitIncomplete"
+        else if this.IncompleteReason(reason)
+            outcome := "waitIncomplete"
+        this.NotifyExtractDone(item, outcome, reason)
+    }
+
+    ; 下载监视分阶段通知：复制结束后单独触发「复制完成」（成功/失败/取消/跳过如实写入结果行）。
+    static NotifyWatchCopyStage(item, zip, failureStart)
+    {
+        state := ""
+        if zip.copyWasCancelled
+            state := "cancelled"
+        else if zip.copyFailed
+            state := "failed"
+        else if zip.copySucceeded
+            state := "done"
+        else if zip.copyWasSkipped || zip.mojibakeSkippedCopy
+            state := "skipped"
+        if !state
+            return
+        reason := ""
+        if failureStart >= 0
+            for i, failure in zip.failures
+                if (i > failureStart) && !reason
+                    reason := failure.reason
+        if state = "skipped" && !reason
+            reason := zip.mojibakeSkippedCopy ? "检测到乱码，已跳过复制" : "结果仍是压缩包"
+        this.NotifyCopyDone(item, { attempted: true, state: state, reason: reason, partialSkipped: zip.copyWasSkipped && zip.copySucceeded })
+    }
+
+    static NotifyCopyDone(item, copyInfo)
+    {
+        if !WatchNotifyEnabled("watchNotifyExtractDone")
+            return
+        if !this.NotifyOnce(item, "copy")
+            return
+        SplitPath(item.path, &name)
+        state := copyInfo.state
+        reason := copyInfo.reason ? copyInfo.reason : ""
+        if LocIsEnglish()
+        {
+            if state = "cancelled"
+                summary := "Result: Cancelled"
+            else if state = "failed"
+                summary := "Result: Failed (" WatchNotifySummary(LocTr(reason ? reason : "未知原因")) ")"
+            else if state = "skipped"
+                summary := "Result: Skipped (" WatchNotifySummary(LocTr(reason ? reason : "结果仍是压缩包")) ")"
+            else if reason != ""
+                summary := "Result: Failed (" WatchNotifySummary(LocTr(reason)) ")"
+            else if copyInfo.partialSkipped
+                summary := "Result: Success (some results are still archives and were not copied)"
+            else
+                summary := "Result: Success"
+            TrayTip("Copy completed: " WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
+            return
+        }
+        if state = "cancelled"
+            summary := "结果：已取消"
+        else if state = "failed"
+            summary := "结果：失败（" WatchNotifySummary(reason ? reason : "未知原因") "）"
+        else if state = "skipped"
+            summary := "结果：已跳过（" WatchNotifySummary(reason ? reason : "结果仍是压缩包") "）"
+        else if reason != ""
+            summary := "结果：失败（" WatchNotifySummary(reason) "）"
+        else if copyInfo.partialSkipped
+            summary := "结果：成功（部分结果仍是压缩包，未复制）"
+        else
+            summary := "结果：成功"
+        TrayTip("复制完成：" WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
     }
 
     ; 开始解压前把单个源文件临时改名为“原名.解压中”。分卷源文件不改名（改名会破坏
@@ -12929,7 +13033,7 @@ class WatchService
         return reason && InStr(reason, "分卷不齐全，停止解压") > 0
     }
 
-    static Extract(path, originalPath := "")
+    static Extract(path, originalPath := "", item := 0)
     {
         zip := this.ctx.zip
         silent := WatchSilent()
@@ -12943,16 +13047,21 @@ class WatchService
         args.Push(path)
         try zip.Init(args)
         catch as err
-            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0 }
+            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: false, copyNotified: false }
         ; .解压中 只是磁盘占用后缀：输出文件夹名、扩展名识别与冲突编号按原始源路径计算。
         zip.sourceAliasPath := originalPath ? originalPath : ""
         zip.setShow := true
         zip.guiShow := false
         ; 静默模式不能弹密码库解锁窗口；展示流程模式可像右键一样解锁/提示。
         zip.watchVaultPrompt := false
+        ; 开启复制时，复制包装器会在解压完成/复制完成两个阶段分别触发通知。
+        zip.watchNotifyItem := item
+        zip.watchNotifyExtract := false
+        zip.watchNotifyCopy := false
+        zip.watchCopyFailureStart := 0
         try zip.Exec()
         catch as err
-            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0 }
+            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy }
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径；
         ; 开启「复制成功后删除原解压结果」时产物已按设置删除，但仍记录原产物路径供监视记录显示。
         outputs := []
@@ -12979,8 +13088,8 @@ class WatchService
                 outputs.Push(normalized)
         }
         deleteFailures := zip.HasProp("sourceDeleteFailures") ? zip.sourceDeleteFailures : []
-        ; 下载监视通知需要知道这次解压后是否真的走了复制流程，以及复制结果/取消/跳过状态。
-        copyInfo := { enabled: zip.copyTo ? true : false, attempted: false, state: "", partialSkipped: false }
+        ; 下载监视分阶段通知的兜底信息（正常复制路径已在复制包装器前后分别触发）。
+        copyInfo := { enabled: zip.copyTo ? true : false, attempted: false, state: "", reason: "", partialSkipped: false }
         if zip.copyTo
         {
             if zip.copyWasCancelled
@@ -13015,8 +13124,13 @@ class WatchService
             reason := "已取消解压或密码输入"
         else if !zip.successCount
             reason := zip.failReason ? zip.failReason : "没有生成解压结果"
+        if copyInfo.state = "failed"
+            copyInfo.reason := otherReason ? otherReason : reason
+        else if copyInfo.state = "skipped" && !copyInfo.reason
+            copyInfo.reason := zip.mojibakeSkippedCopy ? "检测到乱码，已跳过复制" : "结果仍是压缩包"
         ok := (zip.successCount > 0) && otherFailureCount = 0 && !zip.skips.Length && !zip.wasCancelled
-        return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures, copy: copyInfo }
+        return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures, copy: copyInfo,
+            extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy }
     }
 
     static Mark(item, status)

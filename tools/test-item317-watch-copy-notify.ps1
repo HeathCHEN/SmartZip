@@ -1,14 +1,15 @@
 ﻿# Targeted toast verification for item 317 (run on the Win11 interactive test VM):
-# 1) Watcher auto-extraction with copyTo=1 shows only one merged done toast after copying:
-#    "解压完成、复制完成：文件 / 结果：成功" (no early "解压完成：" toast);
-# 2) Copy failure shows "解压完成、复制失败：文件 / 结果：失败（原因）" and keeps extracted files;
-# 3) copyTo=1 + delAfterCopy=1 shows merged success toast, keeps copy + source archive, removes
-#    the original extraction result from the watch folder, and keeps the record output path;
-# 4) Archive-like result skipped in silent mode shows "解压完成、复制已跳过：..." and keeps result;
-# 5) English UI uses English merged wording/title;
-# 6) copyTo=0 keeps the original "解压完成：" wording and timing;
-# 7) Display-flow mode cancelling the copy window shows "解压完成、复制已取消：..." and keeps
-#    extraction results (delAfterCopy must not delete on cancel).
+# 1) Watcher auto-extraction with copyTo=1 shows two separate toasts: "解压完成：文件 / 结果：成功"
+#    when extraction completes, then "复制完成：文件 / 结果：成功" after copying (not merged);
+# 2) Copy failure shows "解压完成：... / 结果：成功" then "复制完成：... / 结果：失败（原因）" and keeps extracted files;
+# 3) copyTo=1 + delAfterCopy=1 shows separate extract/copy done toasts, keeps copy + source archive,
+#    removes the original extraction result from the watch folder, and keeps the record output path;
+# 4) Archive-like result skipped in silent mode shows "复制完成：... / 结果：已跳过（...）" and keeps result;
+# 5) English UI uses two separate English notifications/title;
+# 6) copyTo=0 keeps the original "解压完成：" wording and timing (no copy-completed toast);
+# 7) Display-flow mode cancelling the copy window shows separate extract success + copy cancelled toasts
+#    and keeps extraction results (delAfterCopy must not delete on cancel);
+# 8) watchNotifyExtractDone=0 suppresses both extract-done and copy-done toasts (start toast still shows).
 # Uses synthetic fixtures and isolated LOCALAPPDATA/watch folders; never touches real downloads.
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -317,11 +318,14 @@ function Reset-CaseDirs([string]$caseName) {
     New-Item -ItemType Directory -Path $local, $watch, $dest, $stage -Force | Out-Null
     return [pscustomobject]@{ Root = $dir; Local = $local; Watch = $watch; Dest = $dest; Stage = $stage }
 }
-function Get-DoneToasts($items) {
-    return @($items | Where-Object { $_.Body -match '^(解压完成|Extraction completed)' })
-}
 function Get-StartToasts($items) {
     return @($items | Where-Object { $_.Body.StartsWith('开始解压：') -or $_.Body.StartsWith('Extraction started:') })
+}
+function Get-ExtractDoneToasts($items) {
+    return @($items | Where-Object { $_.Body.StartsWith('解压完成：') -or $_.Body.StartsWith('Extraction completed:') })
+}
+function Get-CopyDoneToasts($items) {
+    return @($items | Where-Object { $_.Body.StartsWith('复制完成：') -or $_.Body.StartsWith('Copy completed:') })
 }
 
 $script:activeProc = $null
@@ -337,7 +341,7 @@ try {
     Report 'precondition_notification_center_records_toasts' ($access -eq 'Allowed') ("access=$access")
     if ($access -ne 'Allowed') { throw '系统通知访问未授权，无法验证真实 toast' }
 
-    # ---------- 317N-1: copy success -> single merged toast, extraction kept when delAfterCopy=0 ----------
+    # ---------- 317N-1: copy success -> separate extract-done and copy-done toasts, extraction kept when delAfterCopy=0 ----------
     try {
         $case = Reset-CaseDirs 'copy-success'
         $fixture = New-FolderZipFixture $case.Stage 'copyok.zip' 'payload' @('a.txt', 'b.txt')
@@ -351,25 +355,30 @@ try {
         $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
         Copy-Item -LiteralPath $fixture (Join-Path $case.Watch 'copyok.zip') -Force
         $rec = Wait-ExtractionResult $case.Local 'copyok.zip' '已解压' 30
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 10)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
         $startToasts = @(Get-StartToasts $newExtract)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Title -eq 'SmartZip 下载监视' -and
-            $done.Body.StartsWith('解压完成、复制完成：copyok.zip') -and $done.Body.Contains('结果：成功')
-        $noOldWording = @($newExtract | Where-Object { $_.Body.StartsWith('解压完成：') }).Count -eq 0
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Title -eq 'SmartZip 下载监视' -and
+            $extractToast.Body.StartsWith('解压完成：copyok.zip') -and $extractToast.Body.Contains('结果：成功')
+        $copyOk = $copyToast -and $copyToast.Title -eq 'SmartZip 下载监视' -and
+            $copyToast.Body.StartsWith('复制完成：copyok.zip') -and $copyToast.Body.Contains('结果：成功')
+        $separateOk = $extractToast -and $copyToast -and ($extractToast.Id -ne $copyToast.Id) -and ($extractToast.Time -le $copyToast.Time)
+        $noMerged = @($newExtract | Where-Object { $_.Body.Contains('、复制') -or $_.Body.Contains('copy completed,') -or $_.Body.StartsWith('解压完成、') }).Count -eq 0
         $keptOk = (Test-Path -LiteralPath (Join-Path $case.Watch 'payload\a.txt')) -and (Test-Path -LiteralPath (Join-Path $case.Dest 'payload\a.txt'))
         $sourceOk = Test-Path -LiteralPath (Join-Path $case.Watch 'copyok.zip')
-        $ok = $rec -and ($startToasts.Count -eq 1) -and ($doneToasts.Count -eq 1) -and $doneOk -and $noOldWording -and $keptOk -and $sourceOk -and ($newExtract.Count -eq 2)
+        $ok = $rec -and ($startToasts.Count -eq 1) -and $extractOk -and $copyOk -and $separateOk -and $noMerged -and $keptOk -and $sourceOk -and ($newExtract.Count -eq 3)
         if ($ok) { Save-Desktop 'item317-toast-copy-success.png' }
-        Report 'watch_copy_success_single_merged_toast' ([bool]$ok) (
-            "records=$([bool]$rec) startN=$($startToasts.Count) doneN=$($doneToasts.Count) merged=$doneOk noOld=$noOldWording kept=$keptOk sourceKept=$sourceOk new=[" + (Format-NotifList $newExtract) + "]")
+        Report 'watch_copy_success_two_separate_toasts' ([bool]$ok) (
+            "records=$([bool]$rec) startN=$($startToasts.Count) extractOk=$extractOk copyOk=$copyOk separate=$separateOk noMerged=$noMerged kept=$keptOk sourceKept=$sourceOk new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_success_single_merged_toast' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_success_two_separate_toasts' $false $_.Exception.Message }
 
-    # ---------- 317N-2: copy failure -> merged copy-failed toast, extraction kept ----------
+    # ---------- 317N-2: copy failure -> extract done + copy failed toasts, extraction kept ----------
     try {
         $case = Reset-CaseDirs 'copy-fail'
         $fixture = New-FolderZipFixture $case.Stage 'copyfail.zip' 'payload' @('a.txt', 'b.txt')
@@ -383,23 +392,26 @@ try {
         $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
         Copy-Item -LiteralPath $fixture (Join-Path $case.Watch 'copyfail.zip') -Force
         $rec = Wait-ExtractionResult $case.Local 'copyfail.zip' '失败' 30
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 10)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Title -eq 'SmartZip 下载监视' -and
-            $done.Body.StartsWith('解压完成、复制失败：copyfail.zip') -and $done.Body.Contains('结果：失败（') -and $done.Body.Contains('目标文件夹为空')
-        $noOldWording = @($newExtract | Where-Object { $_.Body.StartsWith('解压完成：') }).Count -eq 0
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Body.StartsWith('解压完成：copyfail.zip') -and $extractToast.Body.Contains('结果：成功')
+        $copyOk = $copyToast -and $copyToast.Title -eq 'SmartZip 下载监视' -and
+            $copyToast.Body.StartsWith('复制完成：copyfail.zip') -and $copyToast.Body.Contains('结果：失败（') -and $copyToast.Body.Contains('目标文件夹为空')
         $keptOk = (Test-Path -LiteralPath (Join-Path $case.Watch 'payload\a.txt')) -and (Test-Path -LiteralPath (Join-Path $case.Watch 'copyfail.zip'))
-        $ok = $rec -and ($doneToasts.Count -eq 1) -and $doneOk -and $noOldWording -and $keptOk
+        $ok = $rec -and ($startToasts.Count -eq 1) -and $extractOk -and $copyOk -and $keptOk -and ($newExtract.Count -eq 3)
         if ($ok) { Save-Desktop 'item317-toast-copy-fail.png' }
-        Report 'watch_copy_failure_merged_toast_keeps_extracted' ([bool]$ok) (
-            "result=$($rec.Result) doneN=$($doneToasts.Count) merged=$doneOk noOld=$noOldWording kept=$keptOk new=[" + (Format-NotifList $newExtract) + "]")
+        Report 'watch_copy_failure_two_toasts_keeps_extracted' ([bool]$ok) (
+            "result=$($rec.Result) extractOk=$extractOk copyOk=$copyOk kept=$keptOk new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_failure_merged_toast_keeps_extracted' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_failure_two_toasts_keeps_extracted' $false $_.Exception.Message }
 
-    # ---------- 317N-3: copyTo + delAfterCopy=1 -> merged toast, extraction removed, copy/source kept ----------
+    # ---------- 317N-3: copyTo + delAfterCopy=1 -> separate toasts, extraction removed, copy/source kept ----------
     try {
         $case = Reset-CaseDirs 'copy-del'
         $fixture = New-FolderZipFixture $case.Stage 'copydel.zip' 'payload' @('a.txt', 'b.txt')
@@ -413,24 +425,28 @@ try {
         $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
         Copy-Item -LiteralPath $fixture (Join-Path $case.Watch 'copydel.zip') -Force
         $rec = Wait-ExtractionResult $case.Local 'copydel.zip' '已解压' 30
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 10)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Body.StartsWith('解压完成、复制完成：copydel.zip') -and $done.Body.Contains('结果：成功')
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Body.StartsWith('解压完成：copydel.zip') -and $extractToast.Body.Contains('结果：成功')
+        $copyOk = $copyToast -and $copyToast.Body.StartsWith('复制完成：copydel.zip') -and $copyToast.Body.Contains('结果：成功')
         $copiedOk = (Test-Path -LiteralPath (Join-Path $case.Dest 'payload\a.txt')) -and (Test-Path -LiteralPath (Join-Path $case.Dest 'payload\b.txt'))
         $extractedGone = -not (Test-Path -LiteralPath (Join-Path $case.Watch 'payload'))
         $sourceOk = Test-Path -LiteralPath (Join-Path $case.Watch 'copydel.zip')
         $recordOutputOk = $rec -and ($rec.Output.Length -gt 0) -and ($rec.Output -ieq (Join-Path $case.Watch 'payload'))
-        $ok = $rec -and ($doneToasts.Count -eq 1) -and $doneOk -and $copiedOk -and $extractedGone -and $sourceOk -and $recordOutputOk
+        $ok = $rec -and ($startToasts.Count -eq 1) -and $extractOk -and $copyOk -and $copiedOk -and $extractedGone -and $sourceOk -and $recordOutputOk -and ($newExtract.Count -eq 3)
         if ($ok) { Save-Desktop 'item317-toast-copy-del.png' }
-        Report 'watch_copy_del_after_merged_toast_and_cleanup' ([bool]$ok) (
-            "doneN=$($doneToasts.Count) merged=$doneOk copied=$copiedOk extractedGone=$extractedGone sourceKept=$sourceOk recordOutputOk=$recordOutputOk new=[" + (Format-NotifList $newExtract) + "]")
+        Report 'watch_copy_del_after_two_toasts_and_cleanup' ([bool]$ok) (
+            "extractOk=$extractOk copyOk=$copyOk copied=$copiedOk extractedGone=$extractedGone sourceKept=$sourceOk recordOutputOk=$recordOutputOk new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_del_after_merged_toast_and_cleanup' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_del_after_two_toasts_and_cleanup' $false $_.Exception.Message }
 
-    # ---------- 317N-4: archive-like result skipped -> merged copy-skipped toast, result kept ----------
+    # ---------- 317N-4: archive-like result skipped -> copy skipped toast, result kept ----------
     try {
         $case = Reset-CaseDirs 'copy-skip'
         $innerStage = Join-Path $case.Stage 'inner'
@@ -451,21 +467,25 @@ try {
         $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
         Copy-Item -LiteralPath $outer (Join-Path $case.Watch 'copy-skip.zip') -Force
         $rec = Wait-ExtractionResult $case.Local 'copy-skip.zip' '已解压' 30
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 10)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Body.StartsWith('解压完成、复制已跳过：copy-skip.zip') -and $done.Body.Contains('结果：成功（已跳过复制：结果仍是压缩包）')
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Body.StartsWith('解压完成：copy-skip.zip') -and $extractToast.Body.Contains('结果：成功')
+        $copyOk = $copyToast -and $copyToast.Body.StartsWith('复制完成：copy-skip.zip') -and $copyToast.Body.Contains('结果：已跳过（') -and $copyToast.Body.Contains('结果仍是压缩包')
         $keptOk = (Test-Path -LiteralPath (Join-Path $case.Watch 'inner.zip')) -and (Test-Path -LiteralPath (Join-Path $case.Watch 'copy-skip.zip'))
         $notCopied = -not (Test-Path -LiteralPath (Join-Path $case.Dest 'inner.zip'))
-        $ok = $rec -and ($doneToasts.Count -eq 1) -and $doneOk -and $keptOk -and $notCopied
-        Report 'watch_copy_skipped_merged_toast' ([bool]$ok) (
-            "doneN=$($doneToasts.Count) merged=$doneOk kept=$keptOk notCopied=$notCopied new=[" + (Format-NotifList $newExtract) + "]")
+        $ok = $rec -and ($startToasts.Count -eq 1) -and $extractOk -and $copyOk -and $keptOk -and $notCopied -and ($newExtract.Count -eq 3)
+        Report 'watch_copy_skipped_two_toasts' ([bool]$ok) (
+            "extractOk=$extractOk copyOk=$copyOk kept=$keptOk notCopied=$notCopied new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_skipped_merged_toast' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_skipped_two_toasts' $false $_.Exception.Message }
 
-    # ---------- 317N-5: English merged toast + English notification title ----------
+    # ---------- 317N-5: English separate extract/copy notifications + English title ----------
     try {
         $case = Reset-CaseDirs 'copy-english'
         $fixture = New-FolderZipFixture $case.Stage 'copyen.zip' 'payload' @('a.txt', 'b.txt')
@@ -479,21 +499,26 @@ try {
         $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
         Copy-Item -LiteralPath $fixture (Join-Path $case.Watch 'copyen.zip') -Force
         $rec = Wait-ExtractionResult $case.Local 'copyen.zip' '已解压' 30
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 10)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
         $startToasts = @(Get-StartToasts $newExtract)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Title -eq 'SmartZip Download Watch' -and
-            $done.Body.StartsWith('Extraction completed, copy completed: copyen.zip') -and $done.Body.Contains('Result: Success')
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Title -eq 'SmartZip Download Watch' -and
+            $extractToast.Body.StartsWith('Extraction completed: copyen.zip') -and $extractToast.Body.Contains('Result: Success')
+        $copyOk = $copyToast -and $copyToast.Title -eq 'SmartZip Download Watch' -and
+            $copyToast.Body.StartsWith('Copy completed: copyen.zip') -and $copyToast.Body.Contains('Result: Success')
         $startOk = ($startToasts.Count -eq 1) -and $startToasts[0].Body.StartsWith('Extraction started: copyen.zip')
-        $ok = $rec -and $doneOk -and $startOk -and ($newExtract.Count -eq 2)
+        $noMerged = @($newExtract | Where-Object { $_.Body.Contains('copy completed,') -or $_.Body.Contains('Extraction completed, copy') }).Count -eq 0
+        $ok = $rec -and $extractOk -and $copyOk -and $startOk -and $noMerged -and ($newExtract.Count -eq 3)
         if ($ok) { Save-Desktop 'item317-toast-copy-en.png' }
-        Report 'watch_english_merged_toast' ([bool]$ok) (
-            "records=$([bool]$rec) startOk=$startOk doneN=$($doneToasts.Count) merged=$doneOk new=[" + (Format-NotifList $newExtract) + "]")
+        Report 'watch_english_two_separate_toasts' ([bool]$ok) (
+            "records=$([bool]$rec) startOk=$startOk extractOk=$extractOk copyOk=$copyOk noMerged=$noMerged new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_english_merged_toast' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_english_two_separate_toasts' $false $_.Exception.Message }
 
     # ---------- 317N-6: copyTo=0 keeps original "解压完成：" wording/timing ----------
     try {
@@ -512,16 +537,18 @@ try {
         $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 8)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Body.StartsWith('解压完成：nocopy.zip') -and $done.Body.Contains('结果：成功') -and (!$done.Body.Contains('复制完成'))
-        $ok = $rec -and ($doneToasts.Count -eq 1) -and $doneOk
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Body.StartsWith('解压完成：nocopy.zip') -and $extractToast.Body.Contains('结果：成功')
+        $ok = $rec -and ($startToasts.Count -eq 1) -and $extractOk -and ($copyToasts.Count -eq 0) -and ($newExtract.Count -eq 2)
         Report 'watch_no_copy_keeps_original_toast' ([bool]$ok) (
-            "doneN=$($doneToasts.Count) oldWording=$doneOk new=[" + (Format-NotifList $newExtract) + "]")
+            "startN=$($startToasts.Count) extractOk=$extractOk copyN=$($copyToasts.Count) new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
     } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_no_copy_keeps_original_toast' $false $_.Exception.Message }
 
-    # ---------- 317N-7: display-flow copy cancel -> merged copy-cancelled toast, extraction kept ----------
+    # ---------- 317N-7: display-flow copy cancel -> extract done + copy cancelled toasts, extraction kept ----------
     try {
         $case = Reset-CaseDirs 'copy-cancel'
         # Many small files so the interactive copy progress window stays open long enough to cancel.
@@ -553,20 +580,51 @@ try {
             [void][SzItem317Native]::CloseWindow([IntPtr]$copyWindowHwnd)
         }
         $rec = Wait-ExtractionResult $case.Local 'cancelcopy.zip' '已解压' 35
-        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 2 10)
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 3 12)
         Start-Sleep -Milliseconds 900
         $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
-        $doneToasts = @(Get-DoneToasts $newExtract)
-        $done = if ($doneToasts.Count -eq 1) { $doneToasts[0] } else { $null }
-        $doneOk = $done -and $done.Body.StartsWith('解压完成、复制已取消：cancelcopy.zip') -and $done.Body.Contains('结果：已取消')
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $extractToast = if ($extractToasts.Count -eq 1) { $extractToasts[0] } else { $null }
+        $copyToast = if ($copyToasts.Count -eq 1) { $copyToasts[0] } else { $null }
+        $extractOk = $extractToast -and $extractToast.Body.StartsWith('解压完成：cancelcopy.zip') -and $extractToast.Body.Contains('结果：成功')
+        $copyOk = $copyToast -and $copyToast.Body.StartsWith('复制完成：cancelcopy.zip') -and $copyToast.Body.Contains('结果：已取消')
         $keptOk = Test-Path -LiteralPath (Join-Path $case.Watch 'payload\f0.txt')
         $sourceOk = Test-Path -LiteralPath (Join-Path $case.Watch 'cancelcopy.zip')
-        $ok = $cancelSeen -and $rec -and ($doneToasts.Count -eq 1) -and $doneOk -and $keptOk -and $sourceOk
+        $ok = $cancelSeen -and $rec -and ($startToasts.Count -eq 1) -and $extractOk -and $copyOk -and $keptOk -and $sourceOk -and ($newExtract.Count -eq 3)
         if ($ok) { Save-Desktop 'item317-toast-copy-cancel.png' }
-        Report 'watch_copy_cancelled_merged_toast_keeps_extracted' ([bool]$ok) (
-            "copyWindow=$cancelSeen doneN=$($doneToasts.Count) merged=$doneOk kept=$keptOk sourceKept=$sourceOk new=[" + (Format-NotifList $newExtract) + "]")
+        Report 'watch_copy_cancelled_two_toasts_keeps_extracted' ([bool]$ok) (
+            "copyWindow=$cancelSeen extractOk=$extractOk copyOk=$copyOk kept=$keptOk sourceKept=$sourceOk new=[" + (Format-NotifList $newExtract) + "]")
         Stop-CaseWatcher
-    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_cancelled_merged_toast_keeps_extracted' $false $_.Exception.Message }
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_copy_cancelled_two_toasts_keeps_extracted' $false $_.Exception.Message }
+
+    # ---------- 317N-8: watchNotifyExtractDone=0 suppresses both extract-done and copy-done toasts ----------
+    try {
+        $case = Reset-CaseDirs 'notify-off'
+        $fixture = New-FolderZipFixture $case.Stage 'notifyoff.zip' 'payload' @('a.txt', 'b.txt')
+        Clear-WatchData $case.Local
+        Write-WatchIni $case.Watch @{ copyTo = 1; copyToDir = $case.Dest; delAfterCopy = 0; watchSilent = 1; watchNotifyExtractDone = 0 }
+        $baseIds = @(Get-Ids (Get-SmartZipNotifications))
+        $script:activeLocal = $case.Local; $script:activeProc = Start-WatcherProcess $case.Local
+        $watchPid = Wait-WatchPidFile $case.Local 10
+        if (!$watchPid) { throw 'watcher 未启动' }
+        Start-Sleep -Milliseconds 500
+        $phaseBase = @(Get-Ids (Get-SmartZipNotifications))
+        Copy-Item -LiteralPath $fixture (Join-Path $case.Watch 'notifyoff.zip') -Force
+        $rec = Wait-ExtractionResult $case.Local 'notifyoff.zip' '已解压' 30
+        $newExtract = @(Wait-NewSmartZipNotifications $phaseBase 1 8)
+        Start-Sleep -Milliseconds 900
+        $newExtract = @(Get-NewSmartZipNotifications $phaseBase)
+        $startToasts = @(Get-StartToasts $newExtract)
+        $extractToasts = @(Get-ExtractDoneToasts $newExtract)
+        $copyToasts = @(Get-CopyDoneToasts $newExtract)
+        $copiedOk = Test-Path -LiteralPath (Join-Path $case.Dest 'payload\a.txt')
+        $ok = $rec -and ($startToasts.Count -eq 1) -and ($extractToasts.Count -eq 0) -and ($copyToasts.Count -eq 0) -and $copiedOk -and ($newExtract.Count -eq 1)
+        Report 'watch_notify_switch_controls_both_done_toasts' ([bool]$ok) (
+            "result=$($rec.Result) startN=$($startToasts.Count) extractN=$($extractToasts.Count) copyN=$($copyToasts.Count) copied=$copiedOk new=[" + (Format-NotifList $newExtract) + "]")
+        Stop-CaseWatcher
+    } catch { try { Stop-CaseWatcher } catch { }; Report 'watch_notify_switch_controls_both_done_toasts' $false $_.Exception.Message }
 } catch {
     Report 'unexpected_error' $false $_.Exception.ToString()
 } finally {
