@@ -66,6 +66,7 @@ namespace SmartZip.Settings
         private Button homeUpdateButton;
         private Button aboutCheckUpdateButton;
         private readonly TextBlock watchStatus = Hint("正在读取监视状态…");
+        private CheckBox watchShowChainCheck;
         private bool updateAvailable;
         private WatchLogView watchLogView;
         private readonly DataGrid logTable = new DataGrid();
@@ -373,6 +374,10 @@ namespace SmartZip.Settings
                     Number("logLevel", "调试日志详细程度", 5,
                         "填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
+            watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
+                "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
+            watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
+            watchShowChainCheck.Unchecked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             AddPage("下载监视", "运行与日志", "\uE896",
                 Section("监视下载文件夹",
                     Check("watchEnabled", "启用下载目录监视",
@@ -380,6 +385,7 @@ namespace SmartZip.Settings
                     WatchFoldersField("可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。"),
                     Check("watchAuto", "自动解压新下载的压缩包",
                         "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。"),
+                    watchShowChainCheck,
                     watchStatus),
                 Section("系统通知",
                     Check("watchNotifyStartup", "下载监视启动时通知",
@@ -811,9 +817,16 @@ namespace SmartZip.Settings
             pages.Add(new SettingsPage(title, group, glyph, ScrollablePage(title, content)));
         }
 
+        private bool ShowChainVisible()
+        {
+            if (watchShowChainCheck != null)
+                return watchShowChainCheck.IsChecked == true;
+            return false;
+        }
+
         private FrameworkElement WatchRecordsSection()
         {
-            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"), () => Send("watch-prune"));
+            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"), () => Send("watch-prune"), ShowChainVisible);
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
             var heading = Text("监视记录", 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);

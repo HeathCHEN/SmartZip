@@ -1,0 +1,113 @@
+deploy-console (deploy-only from VM-tested package Releases\SmartZip_4.15-candidate69)
+backup created: F:\系统软件\SmartZip\backup_before_4.15-candidate69_20261225_024351
+ini migration exit=2 (expected: no input file)
+
+--- deploy-verify.txt ---
+verify-time=2026-12-25T02:44:14.6556395+08:00
+backup=F:\系统软件\SmartZip\backup_before_4.15-candidate69_20261225_024351
+deployedVersion=117 beforeVersion=116
+watchShowChain=0
+unexpectedIniKeys=
+watcherPid=77956
+watchCommand="F:\系统软件\SmartZip\SmartZip.exe" --watch
+watchMode=version=1 mode=realtime realtime=2 polling=0 degraded=
+deployExeSHA=9B407DCA120D52775E99333DB76F726368DA7BB4FE077317051486C8FB08AE76
+pkgExeSHA=9B407DCA120D52775E99333DB76F726368DA7BB4FE077317051486C8FB08AE76
+exeMatch=True
+deploySettingsSHA=1728DC180374968908E7E3E4D9B44133B4E0474925F3B396CFECCA567EFC984D
+pkgSettingsSHA=1728DC180374968908E7E3E4D9B44133B4E0474925F3B396CFECCA567EFC984D
+settingsMatch=True
+zipSHA256=476FDC08B0E8B3585F86320EBE61B98A81A6F904C9382422EA3F219DE9A150C7
+
+--- deploy-verify.json ---
+{
+  "Time": "2026-12-25T02:43:50.287143+08:00",
+  "StopLog": [
+    "remainingWatchers=0"
+  ],
+  "BeforeProcesses": [],
+  "BackupDirs": [
+    "F:\\系统软件\\SmartZip\\backup_before_4.15-candidate69_20261225_024351"
+  ],
+  "BackupVerified": true,
+  "BuildExitCode": 0,
+  "PackageMatch": {
+    "SmartZip.exe": true,
+    "SmartZip.Settings.exe": true,
+    "Contextmenu.exe": true,
+    "README.md": true,
+    "ini.md": true,
+    "功能说明.md": true,
+    "SmartZip-Agent.md": true
+  },
+  "DeployedInfo": {
+    "version": "4.15-candidate69",
+    "build": 117,
+    "buildTime": "2026/12/25 03:30:00",
+    "app": "SmartZip",
+    "executable": "F:\\系统软件\\SmartZip\\SmartZip.exe",
+    "scriptPath": "F:\\系统软件\\SmartZip\\SmartZip.exe",
+    "scriptDir": "F:\\系统软件\\SmartZip",
+    "iniPath": "F:\\系统软件\\SmartZip\\SmartZip.ini",
+    "iniExists": true,
+    "sevenZipDir": "C:\\Program Files\\7-Zip\\",
+    "sevenZipExe": "C:\\Program Files\\7-Zip\\\\7z.exe",
+    "sevenZipExists": true,
+    "sevenZipVersion": "19.00",
+    "bundledSevenZipVersion": "26.05 ZS v1.5.7 R1",
+    "vaultProtected": false,
+    "resultVersion": 1,
+    "commands": [
+      "x",
+      "a",
+      "copy",
+      "t",
+      "list",
+      "plan",
+      "info",
+      "detect",
+      "xhere",
+      "preview",
+      "xc",
+      "xto",
+      "o"
+    ],
+    "headlessCommands": [
+      "x",
+      "a",
+      "copy",
+      "t",
+      "list",
+      "plan",
+      "info",
+      "detect",
+      "xhere"
+    ]
+  },
+  "InfoExitCode": 0,
+  "ChangedIniKeys": [
+    "temp|version (116 -> 117)",
+    "set|watchShowChain (new: 0)"
+  ],
+  "IniOtherValuesPreserved": true,
+  "DeployedWatchShowChain": "0",
+  "DeployedVersion": "117",
+  "WatchStateSame": {
+    "watch-state.txt": true,
+    "watch-records.txt": true
+  },
+  "WatchPidBefore": 66252,
+  "WatchPid": 77956,
+  "WatchProcessAlive": true,
+  "WatchMode": "version=1\nmode=realtime\nrealtime=2\npolling=0\ndegraded=",
+  "BeforeVersion": "116",
+  "AfterProcesses": [
+    {
+      "Pid": 77956,
+      "Name": "SmartZip.exe",
+      "CommandLine": "\"F:\\系统软件\\SmartZip\\SmartZip.exe\" --watch",
+      "Path": "F:\\系统软件\\SmartZip\\SmartZip.exe"
+    }
+  ],
+  "UnexpectedIniKeys": []
+}

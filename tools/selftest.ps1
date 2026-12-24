@@ -1586,6 +1586,17 @@ $item317Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item317-copy-watch.ps1' 'U43_item317_copy_watch' 'U43_' $item317Cases 'headless-item317'
 
+$item318Cases = [ordered]@{
+    'nested3_active_layer_mark_progress_chain_no_residue' = 'U44_watch_nested3_marks_progress_chain'
+    'nested_failure_restores_inner_name_no_residue' = 'U44_watch_nested_failure_restore'
+    'nested_incomplete_split_restores_names_no_residue' = 'U44_watch_nested_split_restore'
+    'cli_nested_extraction_never_marks_inprogress' = 'U44_cli_nested_no_inprogress'
+    'leftover_nested_inprogress_recovered_and_processed' = 'U44_watch_leftover_nested_recover'
+    'show_chain_off_migrates_default_hides_progress_chain' = 'U44_watch_show_chain_off_default'
+    'nested_del_source_deletes_restored_outer_no_residue' = 'U44_watch_nested_del_source'
+}
+Invoke-HeadlessScript 'test-item318-watch-chain.ps1' 'U44_item318_watch_chain' 'U44_' $item318Cases 'headless-item318'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

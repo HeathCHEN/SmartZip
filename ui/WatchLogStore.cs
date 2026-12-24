@@ -20,6 +20,7 @@ namespace SmartZip.Settings
         internal string Reason = "";
         internal string Output = "";
         internal string Mode = "";
+        internal string Chain = "";
 
         internal string Key
         {
@@ -108,7 +109,8 @@ namespace SmartZip.Settings
                         Result = Decode(fields[5]),
                         Reason = Decode(fields[6]),
                         Output = Decode(fields[7]),
-                        Mode = fields.Length > 8 ? Decode(fields[8]) : ""
+                        Mode = fields.Length > 8 ? Decode(fields[8]) : "",
+                        Chain = fields.Length > 9 ? Decode(fields[9]) : ""
                     });
                 }
                 return entries;

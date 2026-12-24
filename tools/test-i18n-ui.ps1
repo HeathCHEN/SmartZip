@@ -443,6 +443,26 @@ try {
     Save-Window $window 'zh-copy-results-light.png'
     Report 'copy_results_page_in_file_processing_zh' ([bool]($copyInFiles -and !$copyInExtraction -and $copyDescOk -and $copyToggleOk)) (
         "inFileProcessing=$([bool]$copyInFiles) inExtractionSettings=$([bool]$copyInExtraction) descOk=$copyDescOk defaultOff=$copyDefaultOff toggleSaved=$copyToggleOk")
+    $chainInCopyResults = Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox)
+
+    # 下载监视页：新增「显示嵌套解压链路与进度」开关（默认关闭、旧 ini 自动补 0、切换写入 ini），不在复制结果页
+    Select-Page $window '运行与日志' '下载监视'
+    $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } '找不到下载监视链路显示开关'
+    $chainPageTexts = @(Collect-Texts $window) -join ' '
+    $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路') -and
+        $chainPageTexts.Contains('关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。')
+    $chainDefaultOff = $chainCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
+    $chainIniDefault = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8) -match '(?m)^watchShowChain\s*=\s*0\s*$'
+    $chainToggleOk = $false
+    try {
+        $chainCheck.GetCurrentPattern($togglePattern).Toggle()
+        $chainToggleOk = Wait-IniValue 'watchShowChain' '1' 4
+        $chainCheck.GetCurrentPattern($togglePattern).Toggle()
+        $chainToggleOk = $chainToggleOk -and (Wait-IniValue 'watchShowChain' '0' 4)
+    } catch { }
+    Save-Window $window 'zh-download-watch-chain-light.png'
+    Report 'watch_show_chain_switch_on_download_watch_zh' ([bool](-not $chainInCopyResults -and $chainDescOk -and $chainDefaultOff -and $chainIniDefault -and $chainToggleOk)) (
+        "notInCopyResults=$(-not [bool]$chainInCopyResults) descOk=$chainDescOk defaultOff=$chainDefaultOff iniDefault=$chainIniDefault toggleSaved=$chainToggleOk")
 
     # ================= 2) 常规页下拉切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
@@ -546,8 +566,13 @@ try {
     $watchOk = $watchTexts.Contains('Extracted') -and $watchTexts.Contains('Skipped') -and $watchTexts.Contains('Encrypted archive') -and
         $watchTexts.Contains('Silent background') -and $watchTexts.Contains('Show extraction flow') -and
         $watchTexts.Contains('Time:') -and $watchTexts.Contains('Result:')
+    $enChainCheck = Find-ByName $window 'Show nested extraction chain and progress' ([Windows.Automation.ControlType]::CheckBox)
+    $enChainDescOk = $watchTexts.Contains('When on, nested auto-extraction in the download watcher shows the current extraction layer and chain in the watch status line, tray tooltip, watch record details, and completion notification summary') -and
+        $watchTexts.Contains('When off, no extra chain/progress information is shown and existing notifications and behavior stay unchanged. Off by default.')
     Report 'english_download_watch_records_and_detail' ([bool]($watchLeft.Count -eq 0 -and $watchOk)) (
         "valuesOk=$watchOk leftCJK=$($watchLeft.Count) [" + ($watchLeft -join ' || ') + "]")
+    Report 'english_download_watch_chain_switch' ([bool]($enChainCheck -and $enChainDescOk)) (
+        "check=$([bool]$enChainCheck) descOk=$enChainDescOk")
 
     # 搜索设置（英文）
     $searchBox = Wait-Ui { Find-ByName $window 'Search settings' ([Windows.Automation.ControlType]::Edit) } 'English search box not found' 8

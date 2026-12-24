@@ -7,10 +7,10 @@
 ;@Ahk2Exe-SetFileVersion 4.15.0.0
 ;@Ahk2Exe-SetProductVersion 4.15.0
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 116
-MainVersion := "4.15-candidate68"
+buildVersion := 117
+MainVersion := "4.15-candidate69"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/25 02:00:00"
+buileTime := "2026/12/25 03:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -170,6 +170,12 @@ class SmartZip
         this.watchCopyFailureStart := 0
         ; 下载监视把源文件临时改名（xxx.解压中）时，用原路径生成正确的输出名/后缀/冲突编号。
         this.sourceAliasPath := ""
+        ; 下载监视嵌套解压：当前活跃层的 .解压中 占用、别名映射和链路/进度（item 318）。
+        this.watchChainLayers := []
+        this.watchChainStack := []
+        this.watchActiveLayer := 0
+        this.watchAliasPaths := Map()
+        this.watchSourcePath := ""
         this.resultPath := ""
         this.commandReportPath := ""
         this.childReportPath := ""
@@ -1415,7 +1421,7 @@ class SmartZip
                     if part != -1
                         return
                     if loopPath
-                        this.RecycleItem(path, A_LineNumber, true)
+                        this.WatchRecycleNestedSource(path, A_LineNumber)
                     else
                         this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
                 }
@@ -1470,7 +1476,7 @@ class SmartZip
                 if success && part = -1
                 {
                     if loopPath
-                        this.RecycleItem(path, A_LineNumber, true)
+                        this.WatchRecycleNestedSource(path, A_LineNumber)
                     else if this.delSource || this.delWhenHasPass
                         this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
                 }
@@ -1491,7 +1497,7 @@ class SmartZip
                 if part != -1
                     return
                 if loopPath
-                    this.RecycleItem(path, A_LineNumber, true)
+                    this.WatchRecycleNestedSource(path, A_LineNumber)
                 else
                     this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
             }
@@ -1653,13 +1659,30 @@ class SmartZip
             nestingStage := this.StageBegin("嵌套解压", "group")
             timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
             this.exitCode := -1
-            this.Unzip(path, depth)
+            ; 仅下载监视自动解压时：当前嵌套层也临时改名为“原名.解压中”（单卷才改名），
+            ; 无论成功/失败/取消/跳过都由 finally 恢复原名，再沿用既有中间层删除逻辑。
+            layer := this.WatchLayerEnter(path, depth, part)
+            extractPath := layer && layer.marked ? layer.marked : path
+            restoredPath := path
+            try
+            {
+                this.Unzip(extractPath, depth)
+            }
+            finally
+            {
+                if layer
+                {
+                    restoredLayer := this.WatchLayerLeave(layer)
+                    if restoredLayer
+                        restoredPath := restoredLayer
+                }
+            }
             this.Loging("解压嵌套 <--> " path, A_LineNumber)
             this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
                 this.BaseName(path))
 
-            if !this.exitCode && part = -1 && FileExist(path) && FileGetTime(path) = timeSave && FileGetSize(path) = sizeSave	;!exitCode &&
-                this.RecycleItem(path, A_LineNumber)
+            if !this.exitCode && part = -1 && FileExist(restoredPath) && FileGetTime(restoredPath) = timeSave && FileGetSize(restoredPath) = sizeSave	;!exitCode &&
+                this.RecycleItem(restoredPath, A_LineNumber)
         }
 
         ; 解压后处理
@@ -4978,6 +5001,8 @@ class SmartZip
     ; 这里用包装器在复制核心前后触发通知，普通解压和未开启复制时不做任何事。
     CopyOutputs()
     {
+        if this.watchNotifyItem && this.copyTo && WatchShowChain()
+            this.WatchChainPublish("copying")
         this.NotifyWatchCopyStage("before")
         this.CopyOutputsCore()
         this.NotifyWatchCopyStage("after")
@@ -7220,12 +7245,216 @@ class SmartZip
 
     DisplayArchivePath(path)
     {
+        alias := this.WatchAliasLookup(path)
+        if alias != ""
+            return alias
         if !this.HasProp("sourceAliasPath") || !this.sourceAliasPath
             return path
         if WatchIsInProgressPath(path)
             && StrLower(WatchStripInProgressSuffix(path)) = StrLower(this.sourceAliasPath)
             return this.sourceAliasPath
         return path
+    }
+
+    ; ===== 下载监视嵌套解压：当前层 .解压中 占用、原路径别名与链路/进度（item 318） =====
+    ; 右键解压、CLI x 等普通解压的 watchNotifyItem 为 0，下面的标记/进度/别名逻辑完全不生效。
+    WatchAliasRegister(originalPath, markedPath := "")
+    {
+        if !this.HasProp("watchAliasPaths") || !this.watchAliasPaths
+            this.watchAliasPaths := Map()
+        if !originalPath
+            return
+        original := WatchNormalizePath(originalPath)
+        this.watchAliasPaths[WatchPathKey(original)] := original
+        if markedPath
+        {
+            marked := WatchNormalizePath(markedPath)
+            if marked && StrLower(marked) != StrLower(original)
+                this.watchAliasPaths[WatchPathKey(marked)] := original
+        }
+    }
+
+    WatchAliasLookup(path)
+    {
+        if !path || !this.HasProp("watchAliasPaths") || !this.watchAliasPaths
+            return ""
+        key := WatchPathKey(path)
+        return this.watchAliasPaths.Has(key) ? this.watchAliasPaths[key] : ""
+    }
+
+    WatchPrepare(originalPath, markedPath := "")
+    {
+        if !this.watchNotifyItem
+            return
+        this.watchChainLayers := []
+        this.watchChainStack := []
+        this.watchActiveLayer := 0
+        this.watchSourcePath := WatchNormalizePath(originalPath)
+        SplitPath(this.watchSourcePath, &sourceName)
+        if !sourceName
+            sourceName := this.watchSourcePath
+        this.watchChainLayers.Push(sourceName)
+        this.watchChainStack.Push({ name: sourceName, layer: 1, path: this.watchSourcePath })
+        if markedPath
+        {
+            marked := WatchNormalizePath(markedPath)
+            if WatchIsInProgressPath(marked) && FileExist(marked)
+                this.watchActiveLayer := { original: this.watchSourcePath, marked: marked }
+        }
+        WatchIgnoreNotifyPath(this.watchSourcePath)
+        if this.watchActiveLayer
+            WatchIgnoreNotifyPath(this.watchActiveLayer.marked)
+        this.WatchChainPublish("extracting")
+    }
+
+    WatchChainPublish(phase)
+    {
+        if !this.watchNotifyItem
+            return ""
+        if !WatchShowChain()
+        {
+            WatchSetTrayProgress("")
+            return ""
+        }
+        sourceName := this.watchChainLayers.Length ? this.watchChainLayers[1] : ""
+        currentName := sourceName
+        layer := 1
+        if this.watchChainStack.Length
+        {
+            top := this.watchChainStack[this.watchChainStack.Length]
+            currentName := top.name
+            layer := top.layer
+        }
+        return WatchProgressPublish(phase, sourceName, currentName, layer, this.watchChainLayers)
+    }
+
+    WatchLayerEnter(path, depth, part)
+    {
+        if !this.watchNotifyItem || !path
+            return 0
+        original := WatchNormalizePath(path)
+        SplitPath(original, &layerName)
+        if !layerName
+            layerName := original
+        layer := { original: original, marked: "", name: layerName, layer: depth + 1 }
+        this.watchChainLayers.Push(layerName)
+        this.watchChainStack.Push({ name: layerName, layer: depth + 1, path: original })
+        ; 只保留当前正在解压层的 .解压中：进入内层前先把外层等待中的占用后缀恢复原名。
+        if this.watchActiveLayer
+            this.WatchLayerRestoreActive()
+        ; 分卷成员不改名（改名会破坏 7-Zip 的分卷序号识别）；只在单卷时标记。
+        if part = -1 && FileExist(original) && !DirExist(original)
+        {
+            marked := original WatchInProgressSuffix()
+            if !FileExist(marked) && !DirExist(marked)
+            {
+                try FileMove(original, marked, 0)
+                catch as err
+                    WatchLog("嵌套源文件改名 .解压中 失败: " original " / " err.Message)
+                if FileExist(marked) && !FileExist(original)
+                {
+                    this.WatchAliasRegister(original, marked)
+                    WatchIgnoreNotifyPath(original)
+                    WatchIgnoreNotifyPath(marked)
+                    ShellNotifyRenamed(original, marked)
+                    WatchLog("嵌套层改名 .解压中: " original " -> " marked)
+                    layer.marked := marked
+                    this.watchActiveLayer := { original: original, marked: marked }
+                }
+            }
+            else
+                WatchLog("跳过嵌套 .解压中 改名（目标已存在）: " marked)
+        }
+        this.WatchChainPublish("extracting")
+        if WatchShowChain()
+            WatchLog("下载监视嵌套进度: " WatchProgressText(WatchProgressInfo()))
+        return layer
+    }
+
+    WatchLayerRestore(active)
+    {
+        if !active || !active.marked
+            return ""
+        marked := active.marked
+        original := active.original
+        if !FileExist(marked) || DirExist(marked)
+            return ""
+        target := original
+        if FileExist(target) || DirExist(target)
+        {
+            target := WatchUniqueRecoverPath(original)
+            WatchLog("恢复 .解压中 文件名时原名已存在，已另存为: " marked " -> " target)
+        }
+        try FileMove(marked, target, 0)
+        catch as err
+        {
+            WatchLog("恢复 .解压中 文件名失败: " marked " -> " target " / " err.Message)
+            return ""
+        }
+        if !FileExist(target)
+            return ""
+        ; 中间层恢复原名后若需要 delSource 删除源文件，删除队列里的占用路径同步改成恢复后的原名。
+        if this.HasProp("pendingDeleteSources") && this.pendingDeleteSources
+            for index, queued in this.pendingDeleteSources
+                if StrLower(WatchNormalizePath(queued)) = StrLower(marked)
+                    this.pendingDeleteSources[index] := target
+        WatchLog("恢复 .解压中 文件名: " marked " -> " target)
+        ShellNotifyRenamed(marked, target)
+        return target
+    }
+
+    WatchLayerRestoreActive()
+    {
+        if !this.watchActiveLayer
+            return ""
+        active := this.watchActiveLayer
+        this.watchActiveLayer := 0
+        return this.WatchLayerRestore(active)
+    }
+
+    WatchLayerLeave(layer)
+    {
+        if !this.watchNotifyItem
+            return ""
+        restored := ""
+        if layer && layer.original
+            restored := layer.original
+        if layer && layer.marked && this.watchActiveLayer && this.watchActiveLayer.marked = layer.marked
+        {
+            restored := this.WatchLayerRestore(this.watchActiveLayer)
+            this.watchActiveLayer := 0
+            if !restored
+                restored := layer.original
+        }
+        if this.watchChainStack.Length > 1
+            this.watchChainStack.Pop()
+        this.WatchChainPublish(this.watchChainStack.Length > 1 ? "extracting" : "finishing")
+        return restored
+    }
+
+    ; 嵌套中间层解压成功后按既有规则删除（7-Zip 主路径/手动密码/回退引擎共用）。
+    ; 若该层当前带着下载监视的 .解压中 占用后缀，先恢复原名再删除，避免残留 .解压中
+    ; 或被回收站记录成带后缀的中间文件。
+    WatchRecycleNestedSource(path, lineNum := 0)
+    {
+        target := path
+        if this.watchNotifyItem && this.watchActiveLayer && this.watchActiveLayer.marked
+            && StrLower(WatchNormalizePath(this.watchActiveLayer.marked)) = StrLower(WatchNormalizePath(path))
+        {
+            restored := this.WatchLayerRestoreActive()
+            if restored
+                target := restored
+        }
+        this.RecycleItem(target, lineNum, true)
+    }
+
+    WatchCleanup()
+    {
+        if !this.watchNotifyItem
+            return
+        if this.watchActiveLayer
+            this.WatchLayerRestoreActive()
+        WatchProgressEnd()
     }
 
     IsSingleOutput(topLevelCount, fileCount) => topLevelCount = 1 || fileCount = 1
@@ -9317,6 +9546,8 @@ class ini
             watchNotifyStartup: [1, "set"],
             watchNotifyExtractStart: [1, "set"],
             watchNotifyExtractDone: [1, "set"],
+            ; 下载监视嵌套解压链路/进度显示开关（1 显示状态行/托盘提示/记录详情/通知摘要，0 关闭；默认 0 保守不刷屏）。
+            watchShowChain: [0, "set"],
             ; 下载监视解压时是否静默后台运行（1 不弹窗不显示流程，0 按右键智能解压流程展示界面）。
             watchSilent: [1, "set"],
             watchRecursive: [1, "set"],
@@ -10494,6 +10725,7 @@ IniCreate()
         ini.setWrite("watchNotifyStartup", 1)
         ini.setWrite("watchNotifyExtractStart", 1)
         ini.setWrite("watchNotifyExtractDone", 1)
+        ini.setWrite("watchShowChain", 0)
         ini.setWrite("watchSilent", 1)
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
@@ -10640,6 +10872,9 @@ IniCreate()
             ini.setWrite("watchNotifyExtractStart", 1)
         if ini.Read("watchNotifyExtractDone", , "set") = ""
             ini.setWrite("watchNotifyExtractDone", 1)
+        ; 新增下载监视嵌套链路/进度显示开关；老配置自动补保守默认值 0（关闭，不加额外界面信息）。
+        if ini.Read("watchShowChain", , "set") = ""
+            ini.setWrite("watchShowChain", 0)
         ; 新增下载监视静默选项；老配置保持原有的后台静默行为。
         if ini.Read("watchSilent", , "set") = ""
             ini.setWrite("watchSilent", 1)
@@ -10732,6 +10967,7 @@ WatchLogPath() => WatchDataDir() "\watch.log"
 WatchStatePath() => WatchDataDir() "\watch-state.txt"
 WatchModePath() => WatchDataDir() "\watch-mode.txt"
 WatchRecordsPath() => WatchDataDir() "\watch-records.txt"
+WatchProgressPath() => WatchDataDir() "\watch-progress.txt"
 
 ; 监视模块里源包/产物身份一律使用完整规范化路径：分隔符统一为反斜杠、折叠重复分隔符、
 ; 去掉末尾分隔符（保留盘符/UNC 根）、大小写不敏感。不同目录下的同名文件因此始终是
@@ -10904,11 +11140,20 @@ WatchSourceDir(path)
     return parent
 }
 
-WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
+WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "", mode := "", chain := "")
 {
     line := "record" Chr(9) CacheEncode(String(time)) Chr(9) CacheEncode(String(path)) Chr(9) CacheEncode(String(name)) Chr(9) CacheEncode(String(sourceDir)) Chr(9) CacheEncode(String(result)) Chr(9) CacheEncode(String(reason)) Chr(9) CacheEncode(String(output))
     ; 第 9 列记录本次实际采用的方式（静默后台 / 展示解压流程）；旧记录没有该列也能正常读取。
-    return mode = "" ? line : line Chr(9) CacheEncode(String(mode))
+    if mode != ""
+        line .= Chr(9) CacheEncode(String(mode))
+    ; 第 10 列记录完整嵌套链路（仅在下载监视开启链路显示时写入）；旧记录没有该列也能正常读取。
+    if chain != ""
+    {
+        if mode = ""
+            line .= Chr(9)
+        line .= Chr(9) CacheEncode(String(chain))
+    }
+    return line
 }
 
 WatchWriteTextAtomic(path, text)
@@ -11008,12 +11253,12 @@ WatchWriteMigratedLocked(path, text)
         WatchWriteTextAtomic(path, text)
 }
 
-WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
+WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "", mode := "", chain := "")
 {
     recPath := WatchRecordsPath()
     if !WatchEnsureDir()
         return
-    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output, mode) Chr(10)
+    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output, mode, chain) Chr(10)
     try
         WithConfigFileLock(recPath, () => WatchAppendRecordLocked(recPath, line))
     catch
@@ -11325,6 +11570,9 @@ WatchStatusText()
         text := "运行中：" modeLabel JoinWatchDirs(valid) "（" detail "）"
         if missing.Length
             text .= "；忽略不存在的文件夹：" JoinWatchDirs(missing)
+        progressText := WatchStatusProgressText()
+        if progressText != ""
+            text .= "；" progressText
         return text
     }
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
@@ -11370,6 +11618,9 @@ WatchStatusTextEnglish()
         text := "Running: " modeLabel JoinWatchDirs(valid) " (" detail ")"
         if missing.Length
             text .= "; ignoring missing folders: " JoinWatchDirs(missing)
+        progressText := WatchStatusProgressText()
+        if progressText != ""
+            text .= "; " progressText
         return text
     }
     return "Enabled, but the watcher is not running. It will start after saving settings or signing in again."
@@ -11406,6 +11657,168 @@ WatchNotifyEnabled(key)
     if value = ""
         return 1
     return Integer(value) ? 1 : 0
+}
+
+; 下载监视链路/进度显示独立开关（item 318）：只控制附加的链路与进度 UI；
+; 默认 0（保守，不增加界面信息），写入后即时生效，不重启后台 watcher。
+WatchShowChain()
+{
+    try IniText.Invalidate(ini.path)
+    value := ini.Read("watchShowChain", 0, "set")
+    if value = ""
+        return 0
+    return Integer(value) ? 1 : 0
+}
+
+WatchProgressEncode(text)
+{
+    return StrReplace(CacheEncode(String(text)), "|", "%7C")
+}
+
+WatchProgressDecode(text)
+{
+    return CacheDecode(StrReplace(String(text), "%7C", "|"))
+}
+
+WatchChainArrowText(chain)
+{
+    text := ""
+    if chain
+        for name in chain
+            text .= (text != "" ? " → " : "") name
+    return text
+}
+
+; 链路/进度文件由 watcher 进程在进入/离开嵌套层、复制和结束时原子更新；
+; 设置页状态行与各项 UI 只读该文件，避免跨进程轮询解析日志。
+WatchProgressWrite(active, phase, sourceName, currentName, layer, chain)
+{
+    if !WatchEnsureDir()
+        return
+    chainText := ""
+    if chain
+        for name in chain
+            chainText .= (chainText != "" ? "|" : "") WatchProgressEncode(name)
+    text := "version=1`n"
+        . "active=" (active ? 1 : 0) "`n"
+        . "phase=" phase "`n"
+        . "source=" WatchProgressEncode(sourceName) "`n"
+        . "current=" WatchProgressEncode(currentName) "`n"
+        . "layer=" layer "`n"
+        . "chain=" chainText "`n"
+        . "updated=" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "`n"
+    WatchWriteTextAtomic(WatchProgressPath(), text)
+}
+
+WatchProgressClear()
+{
+    try FileDelete(WatchProgressPath())
+}
+
+WatchProgressInfo()
+{
+    info := { active: false, phase: "", source: "", current: "", layer: 0, chain: [], updated: "" }
+    if !WatchShowChain()
+        return info
+    path := WatchProgressPath()
+    if !FileExist(path)
+        return info
+    try text := FileRead(path, "UTF-8")
+    catch
+        return info
+    if SubStr(text, 1, 1) = Chr(0xFEFF)
+        text := SubStr(text, 2)
+    for line in StrSplit(text, "`n", "`r")
+    {
+        pos := InStr(line, "=")
+        if !pos
+            continue
+        key := SubStr(line, 1, pos - 1), value := SubStr(line, pos + 1)
+        if key = "active"
+            info.active := Integer(value) != 0
+        else if key = "phase"
+            info.phase := value
+        else if key = "source"
+            info.source := WatchProgressDecode(value)
+        else if key = "current"
+            info.current := WatchProgressDecode(value)
+        else if key = "layer"
+            info.layer := Integer(value)
+        else if key = "chain"
+        {
+            for part in StrSplit(value, "|")
+                if part != ""
+                    info.chain.Push(WatchProgressDecode(part))
+        }
+        else if key = "updated"
+            info.updated := value
+    }
+    return info
+}
+
+WatchProgressText(info)
+{
+    if !info || !info.active
+        return ""
+    chainText := WatchChainArrowText(info.chain)
+    if LocIsEnglish()
+    {
+        if info.phase = "copying"
+            return "Copying outputs (chain " chainText ")"
+        if info.phase = "finishing"
+            return "Finishing extraction (chain " chainText ")"
+        if info.layer > 1
+            return "Extracting " info.current " (layer " info.layer ", from " info.source "; chain " chainText ")"
+        return "Extracting " info.current " (layer 1; chain " chainText ")"
+    }
+    if info.phase = "copying"
+        return "正在复制结果（链路 " chainText "）"
+    if info.phase = "finishing"
+        return "正在完成解压（链路 " chainText "）"
+    if info.layer > 1
+        return "正在解压 " info.current "（第 " info.layer " 层，来自 " info.source "；链路 " chainText "）"
+    return "正在解压 " info.current "（第 1 层；链路 " chainText "）"
+}
+
+WatchSetTrayProgress(text)
+{
+    if !WatchService.ctx
+        return
+    if text != ""
+        A_IconTip := WatchNotifySummary(text, 120)
+    else
+        A_IconTip := LocTr("SmartZip 下载监视")
+}
+
+WatchProgressPublish(phase, sourceName, currentName, layer, chain)
+{
+    if !WatchShowChain()
+        return ""
+    WatchProgressWrite(phase != "", phase, sourceName, currentName, layer, chain)
+    info := { active: phase != "", phase: phase, source: sourceName, current: currentName, layer: layer, chain: chain }
+    text := WatchProgressText(info)
+    WatchSetTrayProgress(text)
+    return text
+}
+
+WatchProgressEnd()
+{
+    WatchProgressClear()
+    WatchSetTrayProgress("")
+}
+
+WatchStatusProgressText()
+{
+    if !WatchShowChain()
+        return ""
+    return WatchProgressText(WatchProgressInfo())
+}
+
+WatchIgnoreNotifyPath(path)
+{
+    if !path || !WatchService.ctx || !WatchService.ctx.ignoreNotifyKeys
+        return
+    WatchService.ctx.ignoreNotifyKeys[WatchPathKey(path)] := true
 }
 
 ; 通知正文概要：单行、压缩空白并按需截断，确保失败原因不会把系统通知撑爆。
@@ -11619,6 +12032,7 @@ class WatchService
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
         WatchRecordsEnsureMigrated()
+        WatchProgressClear()
         WatchWritePid()
         try
         {
@@ -12075,12 +12489,30 @@ class WatchService
         try this.LaunchSettings()
     }
 
-    static Record(item, result, reason := "", output := "", mode := "")
+    static Record(item, result, reason := "", output := "", mode := "", chain := "")
     {
         SplitPath(item.path, &name)
         if mode = ""
             mode := WatchModeName()
-        WatchAppendRecord(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), item.path, name, WatchSourceDir(item.path), result, reason, output, mode)
+        WatchAppendRecord(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), item.path, name, WatchSourceDir(item.path), result, reason, output, mode, chain)
+    }
+
+    ; 监视记录/详情里的完整链路：a.rar → b.rar → c.rar → 产物（只在 watchShowChain 开启时写入）。
+    static ChainRecordText(chainLayers, outputPath := "")
+    {
+        text := WatchChainArrowText(chainLayers)
+        if outputPath != ""
+        {
+            SplitPath(outputPath, &outName)
+            if outName != ""
+            {
+                ; 失败时可能保留中间层压缩包作为产物，避免出现“b.zip → b.zip”的重复末项。
+                lastLayer := chainLayers && chainLayers.Length ? chainLayers[chainLayers.Length] : ""
+                if !lastLayer || StrLower(outName) != StrLower(lastLayer)
+                    text .= (text != "" ? " → " : "") outName
+            }
+        }
+        return text
     }
 
     static TogglePause()
@@ -12219,6 +12651,7 @@ class WatchService
             try this.hidden.Destroy()
         try FileDelete(WatchPidPath())
         try FileDelete(WatchModePath())
+        WatchProgressClear()
         WatchLog("目录监视已停止")
         this.ctx := 0
     }
@@ -12643,60 +13076,68 @@ class WatchService
             this.DrainNotifyNow()
             this.ctx.extracting := false
             this.FlushNotifyEvents()
-            if progress
-            {
-                this.ctx.ignoreNotifyKeys.Delete(WatchPathKey(progress.original))
-                this.ctx.ignoreNotifyKeys.Delete(WatchPathKey(progress.marked))
-            }
+            ; 外层的 .解压中 与嵌套当前层改名/恢复/删除事件都已排空，统一清掉本轮忽略键。
+            this.ctx.ignoreNotifyKeys := Map()
+            WatchProgressEnd()
         }
         ; 等占用后缀恢复、目录事件处理完并解除忽略后再写入最终状态和记录，
         ; 这样用户/测试看到完成或失败标记后立即挪动源文件，事件不会被误忽略。
+        ; 链路信息（仅 watchShowChain 开启时写入记录和通知摘要）。
+        chainLayers := result.HasProp("chain") && result.chain ? result.chain : []
+        if !chainLayers.Length
+        {
+            SplitPath(item.path, &itemName)
+            chainLayers := [itemName]
+        }
+        chainText := ""
+        if WatchShowChain()
+            chainText := this.ChainRecordText(chainLayers, result.outputs.Length ? result.outputs[1] : "")
         if outcome = "incomplete"
         {
             this.Mark(item, "waiting")
             WatchLog("分卷还没到齐: " item.path)
-            this.Record(item, "等待", "分卷还没到齐", "", modeName)
+            this.Record(item, "等待", "分卷还没到齐", "", modeName, chainText)
         }
         else if outcome = "done"
         {
             this.MarkDone(item, result.outputs)
             WatchLog("自动解压完成: " item.path)
             this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
-                result.outputs.Length ? result.outputs[1] : "", modeName)
+                result.outputs.Length ? result.outputs[1] : "", modeName, chainText)
         }
         else if outcome = "deleteFailed"
         {
             this.MarkDeleteFailed(item, result.outputs)
             WatchLog("自动解压完成但删除源文件失败: " item.path " / " failureReason)
-            this.Record(item, "失败", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName)
+            this.Record(item, "失败", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName, chainText)
         }
         else if outcome = "waitIncomplete"
         {
             this.Mark(item, "waiting")
             WatchLog("解压时发现分卷未到齐，等待后重试: " item.path " / " failureReason)
-            this.Record(item, "等待", failureReason, "", modeName)
+            this.Record(item, "等待", failureReason, "", modeName, chainText)
         }
         else if outcome = "splitIncomplete"
         {
             ; 保留 failed 标记便于用户补齐分卷后“重试未完成项”，记录结果写“跳过”和明确原因。
             this.Mark(item, "failed")
             WatchLog("分卷不齐全，停止解压: " item.path " / " failureReason)
-            this.Record(item, "跳过", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName)
+            this.Record(item, "跳过", failureReason, result.outputs.Length ? result.outputs[1] : "", modeName, chainText)
         }
         else if outcome = "failed"
         {
             this.Mark(item, "failed")
             WatchLog("自动解压失败: " item.path " / " failureReason)
-            this.Record(item, "失败", failureReason, "", modeName)
+            this.Record(item, "失败", failureReason, "", modeName, chainText)
         }
         if started
         {
             extractNotified := result.HasProp("extractNotified") && result.extractNotified
             copyNotified := result.HasProp("copyNotified") && result.copyNotified
             if !extractNotified
-                this.NotifyExtractDone(item, outcome, failureReason)
+                this.NotifyExtractDone(item, outcome, failureReason, chainLayers)
             if !copyNotified && result.HasProp("copy") && IsObject(result.copy) && result.copy.attempted
-                this.NotifyCopyDone(item, result.copy)
+                this.NotifyCopyDone(item, result.copy, chainLayers)
         }
     }
 
@@ -12745,13 +13186,22 @@ class WatchService
         TrayTip((LocIsEnglish() ? "Extraction started: " : "开始解压：") WatchNotifySummary(name, 96), LocTr("SmartZip 下载监视"), 1)
     }
 
-    static NotifyExtractDone(item, outcome, failureReason)
+    ; 结束通知摘要里的链路行：只在开关开启且确实是嵌套链路（>1 层）时附带，绝不逐层弹通知。
+    static NotifyChainLine(chainLayers)
+    {
+        if !WatchShowChain() || !chainLayers || !IsObject(chainLayers) || chainLayers.Length <= 1
+            return ""
+        return (LocIsEnglish() ? "Chain: " : "链路：") WatchNotifySummary(WatchChainArrowText(chainLayers), 120)
+    }
+
+    static NotifyExtractDone(item, outcome, failureReason, chainLayers := 0)
     {
         if !WatchNotifyEnabled("watchNotifyExtractDone")
             return
         if !this.NotifyOnce(item, "done")
             return
         SplitPath(item.path, &name)
+        chainLine := this.NotifyChainLine(chainLayers)
         if LocIsEnglish()
         {
             if outcome = "done"
@@ -12760,7 +13210,10 @@ class WatchService
                 summary := "Result: Failed (" WatchNotifySummary(LocTr(failureReason ? failureReason : "未知原因")) ")"
             else
                 summary := "Result: Incomplete (" WatchNotifySummary(LocTr(failureReason ? failureReason : "原因未知")) ")"
-            TrayTip("Extraction completed: " WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
+            body := "Extraction completed: " WatchNotifySummary(name, 96) Chr(10) summary
+            if chainLine != ""
+                body .= Chr(10) chainLine
+            TrayTip(body, LocTr("SmartZip 下载监视"), 1)
             return
         }
         if outcome = "done"
@@ -12769,7 +13222,10 @@ class WatchService
             summary := "结果：失败（" WatchNotifySummary(failureReason ? failureReason : "未知原因") "）"
         else
             summary := "结果：未完成（" WatchNotifySummary(failureReason ? failureReason : "原因未知") "）"
-        TrayTip("解压完成：" WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
+        body := "解压完成：" WatchNotifySummary(name, 96) Chr(10) summary
+        if chainLine != ""
+            body .= Chr(10) chainLine
+        TrayTip(body, "SmartZip 下载监视", 1)
     }
 
     ; 下载监视分阶段通知：复制前触发「解压完成」（只反映解压阶段，不包含接下来的复制结果）。
@@ -12799,7 +13255,8 @@ class WatchService
             outcome := "splitIncomplete"
         else if this.IncompleteReason(reason)
             outcome := "waitIncomplete"
-        this.NotifyExtractDone(item, outcome, reason)
+        chain := zip.HasProp("watchChainLayers") ? zip.watchChainLayers : 0
+        this.NotifyExtractDone(item, outcome, reason, chain)
     }
 
     ; 下载监视分阶段通知：复制结束后单独触发「复制完成」（成功/失败/取消/跳过如实写入结果行）。
@@ -12823,10 +13280,11 @@ class WatchService
                     reason := failure.reason
         if state = "skipped" && !reason
             reason := zip.mojibakeSkippedCopy ? "检测到乱码，已跳过复制" : "结果仍是压缩包"
-        this.NotifyCopyDone(item, { attempted: true, state: state, reason: reason, partialSkipped: zip.copyWasSkipped && zip.copySucceeded })
+        chain := zip.HasProp("watchChainLayers") ? zip.watchChainLayers : 0
+        this.NotifyCopyDone(item, { attempted: true, state: state, reason: reason, partialSkipped: zip.copyWasSkipped && zip.copySucceeded }, chain)
     }
 
-    static NotifyCopyDone(item, copyInfo)
+    static NotifyCopyDone(item, copyInfo, chainLayers := 0)
     {
         if !WatchNotifyEnabled("watchNotifyExtractDone")
             return
@@ -12835,6 +13293,7 @@ class WatchService
         SplitPath(item.path, &name)
         state := copyInfo.state
         reason := copyInfo.reason ? copyInfo.reason : ""
+        chainLine := this.NotifyChainLine(chainLayers)
         if LocIsEnglish()
         {
             if state = "cancelled"
@@ -12849,7 +13308,10 @@ class WatchService
                 summary := "Result: Success (some results are still archives and were not copied)"
             else
                 summary := "Result: Success"
-            TrayTip("Copy completed: " WatchNotifySummary(name, 96) Chr(10) summary, LocTr("SmartZip 下载监视"), 1)
+            body := "Copy completed: " WatchNotifySummary(name, 96) Chr(10) summary
+            if chainLine != ""
+                body .= Chr(10) chainLine
+            TrayTip(body, LocTr("SmartZip 下载监视"), 1)
             return
         }
         if state = "cancelled"
@@ -12864,7 +13326,10 @@ class WatchService
             summary := "结果：成功（部分结果仍是压缩包，未复制）"
         else
             summary := "结果：成功"
-        TrayTip("复制完成：" WatchNotifySummary(name, 96) Chr(10) summary, "SmartZip 下载监视", 1)
+        body := "复制完成：" WatchNotifySummary(name, 96) Chr(10) summary
+        if chainLine != ""
+            body .= Chr(10) chainLine
+        TrayTip(body, "SmartZip 下载监视", 1)
     }
 
     ; 开始解压前把单个源文件临时改名为“原名.解压中”。分卷源文件不改名（改名会破坏
@@ -13047,9 +13512,10 @@ class WatchService
         args.Push(path)
         try zip.Init(args)
         catch as err
-            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: false, copyNotified: false }
+            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: false, copyNotified: false, chain: [] }
         ; .解压中 只是磁盘占用后缀：输出文件夹名、扩展名识别与冲突编号按原始源路径计算。
         zip.sourceAliasPath := originalPath ? originalPath : ""
+        zip.WatchAliasRegister(originalPath ? originalPath : path, path)
         zip.setShow := true
         zip.guiShow := false
         ; 静默模式不能弹密码库解锁窗口；展示流程模式可像右键一样解锁/提示。
@@ -13059,9 +13525,15 @@ class WatchService
         zip.watchNotifyExtract := false
         zip.watchNotifyCopy := false
         zip.watchCopyFailureStart := 0
+        ; 下载监视链路/进度与嵌套当前层 .解压中 标记由 SmartZip 实例在执行期维护。
+        zip.WatchPrepare(originalPath ? originalPath : path, path)
         try zip.Exec()
         catch as err
-            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy }
+        {
+            zip.WatchCleanup()
+            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy, chain: zip.watchChainLayers.Clone() }
+        }
+        zip.WatchCleanup()
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径；
         ; 开启「复制成功后删除原解压结果」时产物已按设置删除，但仍记录原产物路径供监视记录显示。
         outputs := []
@@ -13130,7 +13602,8 @@ class WatchService
             copyInfo.reason := zip.mojibakeSkippedCopy ? "检测到乱码，已跳过复制" : "结果仍是压缩包"
         ok := (zip.successCount > 0) && otherFailureCount = 0 && !zip.skips.Length && !zip.wasCancelled
         return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures, copy: copyInfo,
-            extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy }
+            extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy,
+            chain: zip.HasProp("watchChainLayers") && zip.watchChainLayers ? zip.watchChainLayers.Clone() : [] }
     }
 
     static Mark(item, status)
