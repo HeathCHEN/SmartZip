@@ -1,0 +1,9 @@
+CASE|doc_covers_new_and_key_cli_topics|PASS|length=28748 missing=[]
+CASE|info_stdout_json_and_result_file|PASS|code=0 version=4.15-candidate68 build=116 sevenZip=26.05 ZS v1.5.7 R1 file=True err=[]
+CASE|plan_volumes_result_and_errors|PASS|code=0 selected=2 groups=1 vols=6 missingExit=2 missingErr=[SmartZip: 输入路径不存在：C:\Users\Administrator\AppData\Local\Temp\sz-cli-final-6b3f26af00e14e2b9706a78e722b3faa\no-such-file.zip] badOpt=2 exists=2
+CASE|list_plain_limit_polyglot_errors|PASS|code=0 entries=3 files=2 folders=1 limitOk=True polyOk=True badLimit=2 missing=2
+CASE|list_encrypted_needs_password|PASS|noPw=1/压缩包已加密，需要密码（可用 --password=... 或密码库） wrongPw=1 rightPw=0/ok
+CASE|check_checks_json_password_and_missing_volume|PASS|plain=0/True noPw=1/压缩包已加密，密码库中没有可用密码 wrongPw=1 rightPw=0/True missingVol=1/压缩包不完整，文件可能还没下载完或已被截断
+CASE|extract_password_xhere_and_result_pipeline|PASS|xWrong=1 xRight=0 passwordArgLeaked=False xhere=True pipeline=True
+CASE|argument_and_input_error_exit_codes|PASS|xMissing=2/[SmartZip: 输入路径不存在：C:\Users\Administrator\AppData\Local\Temp\sz-cli-final-6b3f26af00e14e2b9706a78e722b3faa\no-such.zip] tBad=2/[SmartZip: 无效的命令参数：--bad=1] infoBad=2/[SmartZip: info 不接受位置参数或无效参数：extra] infoExists=2/[SmartZip: --result 需要尚不存在的 .json 绝对路径，且父目录须已存在。]
+CASE|no_gui_windows_or_processes_left|PASS|leftProcesses=0 titles=[]

@@ -1372,7 +1372,7 @@ try {
     }
 
     Test-Case 'U23_unc_path_status' {
-        Select-Page $settings '复制结果' '解压设置'
+        Select-Page $settings '复制结果' '文件处理'
         $field = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
         $original = $field.GetCurrentPattern($valuePattern).Current.Value
         try {
@@ -1454,7 +1454,7 @@ try {
             # 相对路径按程序目录解析，与运行时 RelativePath 规则一致
             $targetField.GetCurrentPattern($valuePattern).SetValue('示例资料')
             $null = Wait-Ui { Find-Element $settings '解压结果保存位置：文件夹可读取。' } '相对 targetDir 没有显示读取通过'
-            Select-Page $settings '复制结果' '解压设置'
+            Select-Page $settings '复制结果' '文件处理'
             $copyField = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
             $originalCopy = $copyField.GetCurrentPattern($valuePattern).Current.Value
             try {

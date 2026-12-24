@@ -1574,6 +1574,18 @@ $item281Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item281-nested-volume.ps1' 'U42_item281_nested_volume' 'U42_' $item281Cases 'headless-item281'
 
+$item317Cases = [ordered]@{
+    'cli_copy_del_after_removes_extracted_keeps_copy_and_source' = 'U43_cli_copy_del_after_keeps_copy'
+    'cli_copy_del_after_direct_layout_removes_all_top_level' = 'U43_cli_copy_del_after_direct'
+    'cli_copy_del_after_respects_del_source' = 'U43_cli_copy_del_after_del_source'
+    'cli_copy_failure_keeps_extracted_result' = 'U43_cli_copy_failure_keeps'
+    'watch_copy_keeps_extracted_and_records_output' = 'U43_watch_copy_keeps_and_records'
+    'watch_copy_del_after_removes_extracted_keeps_copy_source_and_record' = 'U43_watch_copy_del_after_removes'
+    'watch_copy_failure_keeps_extracted_and_records_failure' = 'U43_watch_copy_failure_keeps'
+    'watch_copy_skipped_keeps_extracted_result' = 'U43_watch_copy_skipped_keeps'
+}
+Invoke-HeadlessScript 'test-item317-copy-watch.ps1' 'U43_item317_copy_watch' 'U43_' $item317Cases 'headless-item317'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

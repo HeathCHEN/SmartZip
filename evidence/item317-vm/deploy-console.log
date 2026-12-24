@@ -1,0 +1,27 @@
+
+Time              : 2026-12-25T01:19:03.6202276+08:00
+StopLog           : {watcher pid=29684 closedWindows=1, SmartZip.exe pid=26168 closeMainWindow=False windows=[136834|H|F:\系统软件\SmartZip\SmartZip.exe ; 202496|H|Default IME], SmartZip.Settings.exe pid=25184 closeMainW
+                    indow=True windows=[595944|H|CiceroUIWndFrame ; 1185616|V|SmartZip 设置 ; 333850|H|CiceroUIWndFrame ; 2233490|H|.NET-BroadcastEventWindow.4.0.0.0.13a5cc3.0 ; 989112|H|MediaContextNotificationWindow ; 
+                    136840|H|SystemResourceNotifyWindow ; 333840|H|MSCTFIME UI ; 16586278|H|HintWnd ; 51188768|H|Sogou_TSF_UI ; 1251252|H|Default IME]}
+BuildExitCode     : 0
+BackupDirs        : {F:\系统软件\SmartZip\backup_before_4.15-candidate68_20261225_011856}
+DeployedInfo      : @{version=4.15-candidate68; build=116; buildTime=2026/12/25 02:00:00; app=SmartZip; executable=F:\系统软件\SmartZip\SmartZip.exe; scriptPath=F:\系统软件\SmartZip\SmartZip.exe; scriptDir=F:\系统软件\Sm
+                    artZip; iniPath=F:\系统软件\SmartZip\SmartZip.ini; iniExists=True; sevenZipDir=C:\Program Files\7-Zip\; sevenZipExe=C:\Program Files\7-Zip\\7z.exe; sevenZipExists=True; sevenZipVersion=19.00; bundledS
+                    evenZipVersion=26.05 ZS v1.5.7 R1; vaultProtected=False; resultVersion=1; commands=System.Object[]; headlessCommands=System.Object[]}
+InfoExitCode      : 0
+PackageMatch      : {[Contextmenu.exe, True], [SmartZip-Agent.md, True], [功能说明.md, True], [ini.md, True]…}
+ChangedIniKeys    : {changed:temp/version [115 -> 116]}
+WatchPid          : 37072
+WatchProcessAlive : True
+WatchMode         : version=1
+                    mode=realtime
+                    realtime=2
+                    polling=0
+                    degraded=
+WatchStateSame    : {[watch-records.txt, True], [watch-state.txt, True]}
+BeforeProcesses   : {@{Pid=29684; Name=SmartZip.exe; CommandLine="F:\系统软件\SmartZip\SmartZip.exe" --watch; Path=F:\系统软件\SmartZip\SmartZip.exe}, @{Pid=26168; Name=SmartZip.exe; CommandLine="F:\系统软件\SmartZip\Sma
+                    rtZip.exe" ; Path=F:\系统软件\SmartZip\SmartZip.exe}, @{Pid=25184; Name=SmartZip.Settings.exe; CommandLine="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.26168.1609901499 26168 setting
+                    s light zh-CN; Path=F:\系统软件\SmartZip\SmartZip.Settings.exe}}
+AfterProcesses    : {@{Pid=37072; Name=SmartZip.exe; CommandLine="F:\系统软件\SmartZip\SmartZip.exe" --watch; Path=F:\系统软件\SmartZip\SmartZip.exe}}
+
+

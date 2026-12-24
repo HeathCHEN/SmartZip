@@ -1,0 +1,8 @@
+﻿CASE|precondition_notification_center_records_toasts|PASS|access=Allowed
+CASE|watch_copy_success_single_merged_toast|PASS|records=True startN=1 doneN=1 merged=True noOld=True kept=True sourceKept=True new=[[SmartZip 下载监视 | 开始解压：copyok.zip]; [SmartZip 下载监视 | 解压完成、复制完成：copyok.zip / 结果：成功]]
+CASE|watch_copy_failure_merged_toast_keeps_extracted|PASS|result=失败 doneN=1 merged=True noOld=True kept=True new=[[SmartZip 下载监视 | 开始解压：copyfail.zip]; [SmartZip 下载监视 | 解压完成、复制失败：copyfail.zip / 结果：失败（已启用复制到文件夹，但目标文件夹为空）]]
+CASE|watch_copy_del_after_merged_toast_and_cleanup|PASS|doneN=1 merged=True copied=True extractedGone=True sourceKept=True recordOutputOk=True new=[[SmartZip 下载监视 | 开始解压：copydel.zip]; [SmartZip 下载监视 | 解压完成、复制完成：copydel.zip / 结果：成功]]
+CASE|watch_copy_skipped_merged_toast|PASS|doneN=1 merged=True kept=True notCopied=True new=[[SmartZip 下载监视 | 开始解压：copy-skip.zip]; [SmartZip 下载监视 | 解压完成、复制已跳过：copy-skip.zip / 结果：成功（已跳过复制：结果仍是压缩包）]]
+CASE|watch_english_merged_toast|PASS|records=True startOk=True doneN=1 merged=True new=[[SmartZip Download Watch | Extraction started: copyen.zip]; [SmartZip Download Watch | Extraction completed, copy completed: copyen.zip / Result: Success]]
+CASE|watch_no_copy_keeps_original_toast|PASS|doneN=1 oldWording=True new=[[SmartZip 下载监视 | 开始解压：nocopy.zip]; [SmartZip 下载监视 | 解压完成：nocopy.zip / 结果：成功]]
+CASE|watch_copy_cancelled_merged_toast_keeps_extracted|PASS|copyWindow=True doneN=1 merged=True kept=True sourceKept=True new=[[SmartZip 下载监视 | 开始解压：cancelcopy.zip]; [SmartZip 下载监视 | 解压完成、复制已取消：cancelcopy.zip / 结果：已取消]]

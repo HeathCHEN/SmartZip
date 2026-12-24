@@ -1,0 +1,9 @@
+CASE|doc_covers_detect_command_and_schema|PASS|length=28748 missing=[]
+CASE|info_lists_detect|PASS|code=0 build=116 commands=x,a,copy,t,list,plan,info,detect,xhere,preview,xc,xto,o
+CASE|detect_core_formats_suffix_and_embedded|PASS|code=0 status=ok items=6 plain=True/ZIP disguised=True/True fake=True movie=off4096/end4521 bigoff=archFalse/foundTrue/off2560000
+CASE|detect_split_complete_missing_onlyfirst_zero|PASS|code=1 status=partial complete=True/6 laterVol=True/C:\Users\Administrator\AppData\Local\Temp\sz-detect-final-ff4adefb49844c9bbc48bf3d69efda4f\fixtures\main\split\split.zip.001 gap=partial/gap.zip.003/6 onlyfirst=partial/exp zero=partial/分卷不齐全，停止解压：分卷为空（zero.zip.002）
+CASE|detect_batch_result_and_exit_codes|PASS|batch=True missing=2 badOpt=2 badDir=2 exists=2 writeFail=3/[SmartZip: 无法写入结果文件：(5) 拒绝访问。]
+CASE|detect_verify_encoding_deep_precheck|PASS|verify=1/plainTrue/secretFalse/gap缺少分卷：gap.zip.003 verifyPw=0/True encoding=0/garbledTrue/lockFalse encodingPw=True codePage=True deep=True precheck=True/True/conflicts1
+CASE|detect_password_not_persisted_no_task_log|PASS|code=0 status=ok verify=True encReadable=True iniDiff=0 newFiles=[] logExists=False
+CASE|internal_extract_nested_split_check_list_precheck_regression|PASS|movie=True(embedded+log) disguised=True nested=True splitFail=True precheck=True t=True list=True
+CASE|no_gui_or_background_processes_left|PASS|left=0

@@ -1,6 +1,6 @@
 # SmartZip 命令行说明（供 AI Agent 使用）
 
-本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15（build 115）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
+本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15-candidate68（build 116）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
 
 > **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list`、`detect` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
 
@@ -62,7 +62,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 | `--rules=on\|off` | 默认 `on` | 是否应用 ini 中的排除/删除/重命名规则；即使 `off`，本次命令行显式传入的 `--rename-ext`/`--exclude-*` 仍生效。 |
 | `--exclude-ext=<ext>` / `--exclude-name=<文字>` | 均可重复；扩展名不含点，名称不能含 `*?<>:/\|` | 本次解压时让 7-Zip 跳过指定扩展名/名称包含指定文字的项目（`-x!` 规则）。 |
 | `--copy-to=<绝对目录>` 或 `off` | 默认沿用 ini `copyTo`/`copyToDir` | 把解压结果复制到指定目录（可自动创建缺失目录），或 `off` 关闭本次复制。 |
-| `--copy-source=keep\|delete` | 默认 `keep`（或 ini `delAfterCopy`） | 复制成功后保留或删除原解压位置中的本次产物。 |
+| `--copy-source=keep\|delete` | 默认 `keep`（或 ini `delAfterCopy`；设置页「文件处理 → 复制结果」的「复制成功后删除原解压结果，只保留复制副本」） | 复制成功后保留或删除原解压位置中的本次产物（原解压结果），只保留复制副本；复制失败、取消或结果仍含压缩包被跳过时保留解压产物。 |
 | `--source=keep\|delete\|delete-if-password` | 默认 `keep`（或 ini `delSource`/`delWhenHasPass`） | `keep` 保留外层原包；`delete` 全部成功后把原包移入回收站；`delete-if-password` 只回收成功使用密码解开的原包。 |
 | `--fallback=none\|bsdtar\|winrar\|both` | 默认沿用 ini `bsdtarFallback`/`winrarFallback`（默认均开启） | 7-Zip 失败后的备用引擎；`both` 先 bsdtar 再 WinRAR/UnRAR；`none` 不兜底。 |
 | `--parallel=<0..64>` | 默认 `0`（或 ini `parallel`） | 多输入 `x` 时同时处理的外层压缩包数量；`1` 逐个处理，`0` 同时启动所有输入。单输入无效果。 |
