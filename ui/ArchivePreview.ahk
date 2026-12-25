@@ -2428,7 +2428,8 @@ class ArchivePreview
         return 15000
     }
 
-    VerifyPasswordFor(target, headerLocked, candidate, cancel := 0, fallbackBudgetMs := 0)
+    ; 手动输入/显式预览内层默认给 8 秒有界完整校验预算；自动密码库由 VerifyPassword 传入剩余总预算。
+    VerifyPasswordFor(target, headerLocked, candidate, cancel := 0, fallbackBudgetMs := 8000)
     {
         if !target || !FileExist(target) || DirExist(target)
             return "no"

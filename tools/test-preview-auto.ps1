@@ -1453,6 +1453,49 @@ function Case-UnknownBudgetPrompt($fx) {
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Remove-Item Env:SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS -ErrorAction SilentlyContinue; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
+function Case-LargeManualWrongRejected($fx) {
+    $name = 'manual-wrong-large-stored-rejected'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'none' 'light' 1
+    $sample = Join-Path $ws 'seven-large-stored.7z'; Copy-Item $fx.sevenLargeStored $sample -Force
+    $wrong = 'WrongManual99!'
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; FirstDialog = $false; WrongRejected = $false; TagHiddenAfterWrong = $false; SecondDialog = $false; TagName = ''; Tree = ''; CopyOk = $false; ProbeHasPlaintext = $true; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $dialog = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 25
+        if (!$dialog) { throw 'first manual password dialog did not appear' }
+        $out.FirstDialog = $true
+        Set-DialogPassword $dialog $wrong
+        Start-Sleep -Milliseconds 150
+        Click-Button $dialog '确定' | Out-Null
+        Start-Sleep -Milliseconds 600
+        $w = Get-Window (Get-PreviewWindow)
+        $tag1 = Get-FoundPasswordState $w
+        $out.TagHiddenAfterWrong = ($null -eq $tag1) -or $tag1.Offscreen
+        $dialog2 = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 25
+        if (!$dialog2) { throw 'wrong manual password on large stored 7z was not rejected (dialog did not reappear)' }
+        $out.WrongRejected = $true
+        $out.SecondDialog = $true
+        Save-WindowShot (Dialog-WindowHandle 'SmartZip - 输入压缩包密码') 'c37-manual-wrong-retry-dialog' | Out-Null
+        Set-DialogPassword $dialog2 $Password
+        Start-Sleep -Milliseconds 150
+        Click-Button $dialog2 '确定' | Out-Null
+        $tag = Wait-FoundPassword $Password 20
+        if ($tag) { $out.TagName = $tag.Name }
+        $names = Wait-TreeContains 'bigfile\.bin' 20
+        $embedded = Wait-EmbeddedSettled 30
+        $copy = Test-CopyPasswordTag $Password 'c37-manual-wrong-copy'
+        $out.CopyOk = $copy.Ok
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $out.Tree = (@(Get-TreeNames $w) -join ',')
+        $plog = Get-PreviewProbeLog $ws
+        $out.ProbeHasPlaintext = ($plog.IndexOf($Password, [StringComparison]::Ordinal) -ge 0) -or ($plog.IndexOf($wrong, [StringComparison]::Ordinal) -ge 0)
+        Save-WindowShot (Get-PreviewWindow) 'c37-manual-wrong-done' | Out-Null
+        $out.Ok = $out.FirstDialog -and $out.TagHiddenAfterWrong -and $out.WrongRejected -and ($null -ne $tag) -and ($out.Tree -match 'bigfile\.bin') -and $out.CopyOk -and (-not $out.ProbeHasPlaintext)
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
 try {
     Log ('start c32 bin=' + $BinDir + ' user=' + $env:USERNAME + ' session=' + (Get-Process -Id $PID).SessionId)
     Close-ShellWindows
@@ -1463,6 +1506,7 @@ try {
     Case-LargeEntryVaultHit $fx 'seven-stored-large-vault-hit' $fx.sevenLargeStored 'bigfile\.bin' 'c35-seven-stored'
     Case-LargeEntryVaultHit $fx 'rar5-large-vault-hit' $fx.rar5Large 'RJ01557100\.KQ' 'c35-rar5'
     Case-UnknownBudgetPrompt $fx
+    Case-LargeManualWrongRejected $fx
     Case-NestedConverged $fx
     Case-MissManual $fx
     Case-InnerManualExplicit $fx

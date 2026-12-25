@@ -2,6 +2,14 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.4
+==================================================
+[Fixes]
+- Manual password entry and explicit "Preview inner" now also receive an 8-second bounded full-verification budget for large 7z stored entries (Copy+7zAES), RAR4, and other formats without a lightweight verifier: wrong passwords are explicitly rejected within the budget and prompt for retry instead of being accepted as a hit, while correct passwords verify within the budget; only when an extremely large entry cannot complete verification within the budget does the previous "could not quickly verify; retried with your input" unverified fallback apply.
+- Automatic password-library verification still uses the remaining 15-second total budget with the same streaming/unknown handling as 4.15.3.
+[Verification]
+- On the Win11 test VM SmartZipTest11, tools/test-preview-auto.ps1 passed 21/21: added `manual-wrong-large-stored-rejected` (a wrong manual password for a 200 MB stored 7z entry is rejected and the prompt reappears; the correct password then auto-hits and shows the copyable tag); the previous 20 preview cases (ZIP AES/ZipCrypto, 7z compressed/stored 200 MB, RAR5 compressed 200 MB, unknown-budget prompt, and regressions) all pass.
+==================================================
 SmartZip 4.15.3
 ==================================================
 [Fixes]
