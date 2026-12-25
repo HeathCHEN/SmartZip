@@ -26,3 +26,10 @@
 ## 4. 共享车道
 
 - 同一工作区同时只允许一个执行者构建；构建前确认没有其他 worker 在同一 worktree 跑构建，避免 `build/`、`Releases/` 的 exe 哈希被并发覆盖。
+
+## 5. 下载监视测试与单实例
+
+- SmartZip 下载监视是全局单实例（固定互斥量 `Local\SmartZip.Watch`，最新版本接管旧版本，同版本/旧版本不重复启动）。测试不得再通过独立互斥量并行启动多个 watcher。
+- 所有会启动/操作真实 watcher 或打开设置页监视功能的测试脚本必须调用 `Start-SmartZipWatchTestSession`（见 `tools/watch-test-session.ps1`）：它串行化 watcher 测试、暂停当前正在运行的监视进程，并在测试进程退出后由 watchdog 停掉残留 watcher、恢复原监视进程。`tools/selftest.ps1` 启动的独立用例继承 `SMARTZIP_WATCH_TEST_SESSION`，不要自行再次接管。
+- 运行 watcher 测试期间本机监视会短暂暂停并在结束后恢复；不要在主人正在等待下载自动解压时运行长时间 watcher/UI 套件，优先在测试机/虚拟机执行全量回归。测试结束确认只剩恢复后的一个监视进程。
+- 测试占用会话默认设置 `SMARTZIP_WATCH_TEST_SILENCE=1`，产品 `WatchTrayTip` 会跳过测试 watcher 的启动/开始解压/解压完成/复制完成等托盘和系统通知，禁止把合成测试文件名（如 `trim.zip`、`busy.KQ`）弹进主人的桌面通知中心；个别专门验证真实 toast 的脚本才传 `-AllowNotifications` 显式放开。watchdog 恢复正式监视进程前会清除该变量，保证正式下载仍有正常通知。

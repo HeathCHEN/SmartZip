@@ -151,6 +151,9 @@ cmdLog=0
 passProbe=1
 passProbeThreads=0
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchRecursive=0
 watchInterval=3600
@@ -166,15 +169,13 @@ function Clear-WatchData {
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item264.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         Clear-WatchData
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
@@ -327,8 +328,8 @@ try {
     }
     $done = Wait-Until {
         $state = Read-Text (Join-Path $local 'SmartZip\watch-state.txt')
-        return ((Test-Path -LiteralPath (Join-Path $watchDir 'split.7z\part1.bin')) -and
-            (Test-Path -LiteralPath (Join-Path $watchDir 'split.7z\part2.bin')) -and ($state -match '\tdone\t'))
+        return ((Test-Path -LiteralPath (Join-Path $watchDir 'part1.bin')) -and
+            (Test-Path -LiteralPath (Join-Path $watchDir 'part2.bin')) -and ($state -match '\tdone\t'))
     } 45
     $records = @(Read-Records (Join-Path $local 'SmartZip\watch-records.txt'))
     $rec = @($records | Where-Object { $_.Name -eq 'split.7z.001' }) | Select-Object -First 1

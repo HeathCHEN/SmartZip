@@ -183,15 +183,13 @@ function Clear-WatchData {
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item318.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         Clear-WatchData
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {

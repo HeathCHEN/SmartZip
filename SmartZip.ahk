@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.5.0
-;@Ahk2Exe-SetProductVersion 4.15.5
+;@Ahk2Exe-SetFileVersion 4.15.6.0
+;@Ahk2Exe-SetProductVersion 4.15.6
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 120
-MainVersion := "4.15.5"
+buildVersion := 121
+MainVersion := "4.15.6"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/25 23:30:00"
+buileTime := "2026/12/26 00:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -31,6 +31,7 @@ app := "SmartZip"
 #Include modules\TaskLog.ahk
 #Include modules\Notify.ahk
 #Include modules\WatchState.ahk
+#Include modules\WatchVolumes.ahk
 #Include modules\WatchService.ahk
 #Include modules\Cli.ahk
 ; ---- 共享 UI 组件与页面入口（依赖公共模块）----

@@ -276,6 +276,9 @@ embeddedAuto=1
 nesting=1
 nestingMuilt=1
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchSilent=1
 watchRecursive=0
@@ -310,9 +313,8 @@ function Invoke-SmartZip([string[]]$arguments, [string]$workDir, [int]$timeoutSe
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item281.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         foreach ($f in 'watch.pid','watch.log','watch-state.txt','watch-mode.txt','watch-records.txt') {
             Remove-Item -LiteralPath (Join-Path $local ('SmartZip\' + $f)) -Force -ErrorAction SilentlyContinue
@@ -320,7 +322,6 @@ function Start-Watcher {
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
@@ -484,8 +485,8 @@ try {
     $resPath = Join-Path $d 'result.json'
     $r = Invoke-SmartZip @('x', '--notify=off', '--open-folder=off', "--result=$resPath", (Join-Path $out 'outer.zip')) $out 20
     $res = Read-Result $resPath
-    $out1 = Join-Path $out ('outer\data.7z\big1.bin')
-    $out2 = Join-Path $out ('outer\data.7z\big2.bin')
+    $out1 = Join-Path $out 'big1.bin'
+    $out2 = Join-Path $out 'big2.bin'
     $filesOk = (Test-Path -LiteralPath $out1) -and (Test-Path -LiteralPath $out2) -and
         ((Get-Sha256 $out1) -eq (Get-Sha256 (Join-Path $src 'big1.bin'))) -and
         ((Get-Sha256 $out2) -eq (Get-Sha256 (Join-Path $src 'big2.bin')))
@@ -511,8 +512,8 @@ try {
     $resPath = Join-Path $d 'result.json'
     $r = Invoke-SmartZip @('x', '--notify=off', '--open-folder=off', "--result=$resPath", (Join-Path $out 'outer.zip')) $out 20
     $res = Read-Result $resPath
-    $out1 = Join-Path $out ('outer\movie\big1.bin')
-    $out2 = Join-Path $out ('outer\movie\big2.bin')
+    $out1 = Join-Path $out 'big1.bin'
+    $out2 = Join-Path $out 'big2.bin'
     $filesOk = (Test-Path -LiteralPath $out1) -and (Test-Path -LiteralPath $out2) -and
         ((Get-Sha256 $out1) -eq (Get-Sha256 $fixture.Big1)) -and
         ((Get-Sha256 $out2) -eq (Get-Sha256 $fixture.Big2))

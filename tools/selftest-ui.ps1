@@ -20,7 +20,7 @@ $clockFile = Join-Path $workspacePath 'appearance-clock.txt'
 Set-Content -LiteralPath $clockFile -Value '2026-12-11T12:00:00' -Encoding Ascii
 $env:SMARTZIP_CLOCK_FILE = $clockFile
 $env:SMARTZIP_THEME_TICK_MS = '300'
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.UiTest.Watch'
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 # 路径检查超时缩短到 1.5s，只为让不可达 UNC 用例在 UI 测试等待时间内快速显示超时原因。
 # 生产默认值不受影响（网络路径 12 秒）。
 $env:SMARTZIP_PATHCHECK_TIMEOUT_MS = '1500'

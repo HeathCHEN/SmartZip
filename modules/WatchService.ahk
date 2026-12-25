@@ -13,28 +13,37 @@ class WatchService
 
     static Run()
     {
-        if WatchIsRunning()
-            return
-        this.mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", WatchMutexName(), "Ptr")
-        if !this.mutex
-            return
-        if A_LastError = 183
+        claim := WatchClaimOwnership()
+        if !claim.ok
         {
-            DllCall("CloseHandle", "Ptr", this.mutex)
-            this.mutex := 0
+            if claim.reason = "running"
+            {
+                owner := claim.HasProp("owner") ? claim.owner : 0
+                newer := !owner || !owner.version || WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build) <= 0
+                WatchLog("已有" (newer ? "相同或更新" : "其他") "版本的 SmartZip 下载监视在运行（" WatchOwnerText(owner) "），本实例不重复启动")
+            }
+            else if claim.reason = "stop-failed"
+            {
+                WatchLog("无法停止旧版 SmartZip 下载监视进程（" WatchOwnerText(claim.HasProp("owner") ? claim.owner : 0) "），本实例不重复启动")
+            }
+            else
+                WatchLog("无法取得下载监视单实例锁：" claim.reason)
             return
         }
+        this.mutex := claim.mutex
 
         sevenZipDir := RelativePath(ini.zipDir)
         if !sevenZipDir || !FileExist(sevenZipDir "\7z.exe") || !FileExist(sevenZipDir "\7zG.exe") || !FileExist(sevenZipDir "\7zFM.exe")
         {
             WatchLog("找不到 7-Zip，目录监视未启动")
+            this.ReleaseOwnership()
             return
         }
         zip := SmartZip(sevenZipDir)
         if !zip.HasProp("7z") || !FileExist(zip.7z)
         {
             WatchLog("找不到 7-Zip，目录监视未启动")
+            this.ReleaseOwnership()
             return
         }
         zip.setShow := true
@@ -44,10 +53,13 @@ class WatchService
         this.hidden.OnEvent("Close", (*) => ExitApp(0))
         this.hidden.Show("Hide")
 
-        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), prompt: 0, notify: 0, change: 0,
-            extracting: false, watchDirs: [], stableRetryUntil: 0,
+        this.ctx := { zip: zip, state: WatchLoadState(), seen: Map(), content: Map(), volumeMeta: Map(), prompt: 0, notify: 0, change: 0,
+            extracting: false, checkingVolumes: false, volumeResuming: false,
+            pendingVolumes: WatchLoadPendingVolumes(), watchDirs: [], stableRetryUntil: 0,
             pendingRemoved: [], pendingArrived: [], notifyOverflow: false, notifyOverflowRoots: [],
             ignoreNotifyKeys: Map(), notified: Map() }
+        if this.ctx.pendingVolumes.entries.Length
+            WatchLog("已载入待补齐分卷记录: " this.ctx.pendingVolumes.entries.Length " 项")
         ; 启动时先清理上次留下的失效标记（源文件/产物已不存在或旧版 skipped），
         ; 避免旧标记挡住同路径新文件；仍存在的产物继续保留，不会重复解压。
         this.PruneMissingState()
@@ -369,6 +381,8 @@ class WatchService
             this.ctx.seen.Delete(key)
         if this.ctx.content && this.ctx.content.Has(key)
             this.ctx.content.Delete(key)
+        if this.ctx.volumeMeta && this.ctx.volumeMeta.Has(key)
+            this.ctx.volumeMeta.Delete(key)
         if this.ctx.notified && this.ctx.notified.Has(key)
             this.ctx.notified.Delete(key)
         return changed
@@ -471,7 +485,7 @@ class WatchService
         A_TrayMenu.Add(LocTr("退出下载监视"), (*) => ExitApp(0))
         A_TrayMenu.Default := LocTr("打开 SmartZip 设置")
         if WatchNotifyEnabled("watchNotifyStartup")
-            TrayTip(LocTr("下载监视已启动"), LocTr("SmartZip 下载监视"), 1)
+            WatchTrayTip(LocTr("下载监视已启动"), LocTr("SmartZip 下载监视"))
     }
 
     static TrayIconPath()
@@ -525,7 +539,7 @@ class WatchService
         this.trayPaused := !this.trayPaused
         A_TrayMenu.ToggleCheck(LocTr("暂停监视"))
         A_IconTip := this.trayPaused ? LocTr("SmartZip 下载监视（已暂停）") : LocTr("SmartZip 下载监视")
-        TrayTip(this.trayPaused ? LocTr("已暂停扫描") : LocTr("已继续扫描"), LocTr("SmartZip 下载监视"), 1)
+        WatchTrayTip(this.trayPaused ? LocTr("已暂停扫描") : LocTr("已继续扫描"), LocTr("SmartZip 下载监视"))
     }
 
     static ScanNow()
@@ -537,7 +551,7 @@ class WatchService
             A_TrayMenu.ToggleCheck(LocTr("暂停监视"))
             A_IconTip := LocTr("SmartZip 下载监视")
         }
-        TrayTip(LocTr("正在扫描监视文件夹…"), LocTr("SmartZip 下载监视"), 1)
+        WatchTrayTip(LocTr("正在扫描监视文件夹…"), LocTr("SmartZip 下载监视"))
     }
 
     static WatchSettingsSignature()
@@ -565,6 +579,19 @@ class WatchService
             remaining := (entry.since + stableMs) - now
             if earliest < 0 || remaining < earliest
                 earliest := remaining
+        }
+        ; 已凑齐、等待稳定时间的分卷组也要按稳定期唤醒下一轮快速复查，
+        ; 不能等到 watchInterval（可能被设为 3600 秒）才继续解压。
+        if this.ctx.pendingVolumes && this.ctx.pendingVolumes.entries.Length
+        {
+            for pendingEntry in this.ctx.pendingVolumes.entries
+            {
+                if !pendingEntry.wasComplete || !pendingEntry.sigTime
+                    continue
+                remaining := (pendingEntry.sigTime + stableMs) - now
+                if earliest < 0 || remaining < earliest
+                    earliest := remaining
+            }
         }
         return earliest
     }
@@ -657,8 +684,21 @@ class WatchService
         try FileDelete(WatchPidPath())
         try FileDelete(WatchModePath())
         WatchProgressClear()
+        this.ReleaseOwnership()
         WatchLog("目录监视已停止")
         this.ctx := 0
+    }
+
+    static ReleaseOwnership()
+    {
+        if this.mutex
+        {
+            handle := this.mutex
+            this.mutex := 0
+            WatchReleaseOwnership(handle)
+        }
+        else
+            WatchReleaseOwnership(0)
     }
 
     static Tick()
@@ -674,7 +714,7 @@ class WatchService
         this.PruneMissingState()
         if !dirs.Length
             return
-        ready := [], seenKeys := Map(), inProgressFound := []
+        scanned := [], seenKeys := Map(), inProgressFound := []
         mode := ini.watchRecursive ? "R" : "F"
         for dir in dirs
         {
@@ -692,9 +732,7 @@ class WatchService
                 if seenKeys.Has(key)
                     continue
                 seenKeys[key] := true
-                item := this.Candidate(path)
-                if item
-                    ready.Push(item)
+                scanned.Push(path)
             }
         }
         for markedPath in inProgressFound
@@ -715,6 +753,20 @@ class WatchService
             for key, entry in this.ctx.notified.Clone()
                 if !seenKeys.Has(key)
                     this.ctx.notified.Delete(key)
+        ; 目录变动后先复查暂存的分卷等待项，再观察新文件是否补齐了某个分卷组。
+        this.CheckPendingVolumes()
+        for path in scanned
+            this.ObserveVolumeFile(path)
+        this.CheckPendingVolumes()
+        ready := []
+        for path in scanned
+        {
+            if !FileExist(path) || DirExist(path)
+                continue
+            item := this.Candidate(path)
+            if item
+                ready.Push(item)
+        }
         if !ready.Length
             return
         if ini.watchAuto
@@ -726,9 +778,11 @@ class WatchService
         }
         else
         {
-            TrayTip(LocIsEnglish() ? (ready.Length " archives ready to extract") : ("发现 " ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"), 1)
+            WatchTrayTip(LocIsEnglish() ? (ready.Length " archives ready to extract") : ("发现 " ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"))
             this.ShowPrompt(ready)
         }
+        ; 本轮解压可能刚好产出了另一组缺失分卷，立刻快速复查。
+        this.CheckPendingVolumes()
     }
 
     ; 已从监视目录移走/删除的源文件、已删除/挪走的产物目录都不再保留处理标记：
@@ -746,6 +800,506 @@ class WatchService
         }
     }
 
+    static RecordPendingFromIncompleteItem(item)
+    {
+        if !item || !item.path
+            return
+        report := ArchiveDetect.InspectSplit(item.path)
+        if IsObject(report) && report.isVolume && !report.complete
+            this.RecordPendingVolume(report, item.path, "", "")
+    }
+
+    ; 目录扫描时观察分卷文件：文件名分卷不齐全时立即暂存；已有等待项时顺便合并新到分卷。
+    static ObserveVolumeFile(path)
+    {
+        if !this.ctx || !this.ctx.pendingVolumes || !path
+            return
+        p := WatchNormalizePath(path)
+        if WatchIsInProgressPath(p) || !FileExist(p) || DirExist(p)
+            return
+        SplitPath(p, &name, , &ext)
+        ext := StrLower(ext)
+        if this.TempFile(name, ext) || this.UnderOutput(p)
+            return
+        hasPending := this.ctx.pendingVolumes.entries.Length > 0
+        knownName := this.ArchiveName(name, ext)
+        volumeName := name ~= "i)\.(?:part\d+\.rar|[r-z]\d\d|0\d{2,})$"
+        if !hasPending && !volumeName
+            return
+        if hasPending && !knownName && !volumeName && ext != ""
+            return
+        vol := ArchiveDetect.Volumes(p)
+        if vol.kind = "single" && !hasPending
+            return
+        report := ArchiveDetect.InspectSplit(p)
+        if IsObject(report) && report.isVolume && !report.complete
+            this.RecordPendingVolume(report, p, "", "")
+    }
+
+    static PendingEntryExists(entry)
+    {
+        if !this.ctx || !this.ctx.pendingVolumes
+            return false
+        for e in this.ctx.pendingVolumes.entries
+            if e = entry
+                return true
+        return false
+    }
+
+    static RemovePendingEntry(entry)
+    {
+        kept := []
+        for e in this.ctx.pendingVolumes.entries
+            if !(e = entry)
+                kept.Push(e)
+        this.ctx.pendingVolumes.entries := kept
+    }
+
+    static PendingEntryAcceptsReport(entry, report, seed)
+    {
+        if !entry || !report
+            return false
+        if seed
+        {
+            seedKey := WatchPathKey(seed)
+            for p in entry.members
+                if WatchPathKey(p) = seedKey
+                    return true
+            if entry.first && WatchPathKey(entry.first) = seedKey
+                return true
+        }
+        if !report.HasProp("dir") || !report.dir || !entry.dir
+            return false
+        if WatchPathKey(report.dir) != WatchPathKey(entry.dir)
+            return false
+        fmt := report.HasProp("kind") ? report.kind : ""
+        sameBase := report.HasProp("baseName") && report.baseName && entry.baseName && StrLower(report.baseName) = StrLower(entry.baseName)
+        if StrLower(entry.format) = StrLower(fmt)
+            return sameBase || fmt = "rar5" || fmt = "rar4"
+        return sameBase
+    }
+
+    static MergePendingReport(entry, report, seed)
+    {
+        if report.HasProp("dir") && report.dir
+            entry.dir := WatchNormalizePath(report.dir)
+        if report.HasProp("baseName") && report.baseName
+            entry.baseName := report.baseName
+        if report.HasProp("kind") && report.kind
+            entry.kind := report.kind
+        if report.HasProp("first") && report.first
+            entry.first := WatchPendingPath(report.first)
+        if seed && !entry.seed
+            entry.seed := WatchPendingPath(seed)
+        if seed && FileExist(seed)
+            entry.seed := WatchPendingPath(seed)
+        members := WatchReportMemberPaths(report)
+        if !members.Length && seed
+            members := [WatchPendingPath(seed)]
+        kept := [], seen := Map()
+        for p in entry.members
+            if FileExist(p)
+                WatchPathListAdd(kept, seen, p)
+        for p in members
+            if FileExist(p) || (entry.first && WatchPathKey(p) = WatchPathKey(entry.first))
+                WatchPathListAdd(kept, seen, p)
+        if entry.first && entry.first != ""
+            WatchPathListAdd(kept, seen, entry.first)
+        entry.members := kept
+        entry.reason := report.HasProp("reason") && report.reason ? report.reason : entry.reason
+    }
+
+    static RecordPendingVolume(report, seedPath, sourcePath, sourceSig)
+    {
+        if !this.ctx || !this.ctx.pendingVolumes || !IsObject(report) || !report.isVolume || report.complete
+            return 0
+        seed := WatchPendingPath(seedPath ? seedPath : (report.HasProp("first") ? report.first : ""))
+        dir := report.HasProp("dir") && report.dir ? WatchNormalizePath(report.dir) : ""
+        if !dir && seed
+        {
+            SplitPath(seed, , &seedDir)
+            dir := WatchNormalizePath(seedDir ? seedDir : A_WorkingDir)
+        }
+        base := report.HasProp("baseName") && report.baseName ? report.baseName : ArchiveDetect.GroupBaseName(seed)
+        fmt := report.HasProp("kind") && report.kind ? report.kind : "volume"
+        entry := 0
+        for old in this.ctx.pendingVolumes.entries
+        {
+            if this.PendingEntryAcceptsReport(old, report, seed)
+            {
+                entry := old
+                break
+            }
+        }
+        isNew := !entry
+        beforeMembers := isNew ? "" : WatchPendingJoinList(entry.members)
+        beforeSources := isNew ? "" : WatchPendingJoinList(entry.sources)
+        beforeFirst := isNew ? "" : entry.first
+        beforeReason := isNew ? "" : entry.reason
+        if !entry
+        {
+            now := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+            entry := { id: fmt "|" WatchPathKey(dir) "|" StrLower(base), dir: dir, baseName: base,
+                format: fmt, kind: fmt, first: "", members: [], sources: [], created: now, updated: now,
+                reason: "", seed: seed, sig: "", sigTime: 0, wasComplete: false }
+            this.ctx.pendingVolumes.entries.Push(entry)
+        }
+        this.MergePendingReport(entry, report, seed)
+        if sourcePath
+        {
+            src := WatchPendingPath(sourcePath)
+            isMember := false
+            for p in entry.members
+                if WatchPathKey(p) = WatchPathKey(src)
+                    isMember := true
+            if entry.first && WatchPathKey(entry.first) = WatchPathKey(src)
+                isMember := true
+            if !isMember && FileExist(src)
+            {
+                exists := false
+                for old in entry.sources
+                    if WatchPathKey(old) = WatchPathKey(src)
+                        exists := true
+                if !exists
+                    entry.sources.Push(src)
+            }
+        }
+        changed := isNew || beforeMembers != WatchPendingJoinList(entry.members) || beforeSources != WatchPendingJoinList(entry.sources) || beforeFirst != entry.first || beforeReason != entry.reason
+        if changed
+        {
+            entry.updated := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+            WatchSavePendingVolumes(this.ctx.pendingVolumes)
+            WatchLog("分卷还没到齐，已暂存等待后续分卷: " seed " / " entry.reason)
+        }
+        return entry
+    }
+
+    static PendingSeedPath(entry)
+    {
+        if !entry
+            return ""
+        if entry.seed && FileExist(entry.seed)
+            return WatchPendingPath(entry.seed)
+        for p in entry.members
+            if p && FileExist(p)
+                return WatchPendingPath(p)
+        if entry.first && FileExist(entry.first)
+            return WatchPendingPath(entry.first)
+        return ""
+    }
+
+    static PendingReportSignature(report)
+    {
+        text := (report.HasProp("kind") ? report.kind : "") "|" (report.complete ? "1" : "0")
+        arr := []
+        for p in WatchReportMemberPaths(report)
+        {
+            try arr.Push(StrLower(p) "|" FileGetSize(p) "|" FileGetTime(p, "M"))
+            catch
+                arr.Push(StrLower(p))
+        }
+        ; 路径顺序不影响签名
+        loop arr.Length - 1
+        {
+            i := A_Index
+            while i >= 1 && StrCompare(arr[i], arr[i + 1]) > 0
+            {
+                tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
+                i--
+            }
+        }
+        for line in arr
+            text .= "|" line
+        if report.HasProp("missing")
+            for name in report.missing
+                text .= "|m:" name
+        crc := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", text, "UInt", StrLen(text) * 2, "UInt")
+        return Format("{:08X}", crc & 0xFFFFFFFF)
+    }
+
+    static RefreshPendingVolume(entry)
+    {
+        seed := this.PendingSeedPath(entry)
+        if !seed
+            return { complete: false, ready: false, changed: false, report: 0 }
+        report := ArchiveDetect.InspectSplit(seed)
+        if !IsObject(report)
+            return { complete: false, ready: false, changed: false, report: 0 }
+        if !report.isVolume
+            return { complete: false, ready: false, changed: false, report: report }
+        this.MergePendingReport(entry, report, seed)
+        sig := this.PendingReportSignature(report)
+        now := A_TickCount
+        changed := false
+        if !report.complete
+        {
+            if entry.wasComplete || entry.sig != sig
+            {
+                entry.wasComplete := false
+                entry.sig := sig
+                entry.sigTime := now
+                changed := true
+            }
+            return { complete: false, ready: false, changed: changed, report: report }
+        }
+        if !entry.wasComplete || entry.sig != sig
+        {
+            entry.wasComplete := true
+            entry.sig := sig
+            entry.sigTime := now
+            changed := true
+            return { complete: true, ready: false, changed: changed, report: report }
+        }
+        if (now - entry.sigTime) < WatchStable() * 1000
+            return { complete: true, ready: false, changed: changed, report: report }
+        for p in WatchReportMemberPaths(report)
+            if FileExist(p) && this.FileLocked(p)
+            {
+                entry.sigTime := now
+                return { complete: true, ready: false, changed: changed, report: report }
+            }
+        return { complete: true, ready: true, changed: changed, report: report }
+    }
+
+    static ResumePendingVolume(entry, report)
+    {
+        if this.ctx.extracting || this.ctx.volumeResuming
+            return
+        first := report.HasProp("first") ? WatchPendingPath(report.first) : ""
+        if !first || !FileExist(first)
+            return
+        firstVol := ArchiveDetect.Volumes(first)
+        item := { path: first, sig: firstVol.signature, vol: firstVol, resumed: true, pendingId: entry.id }
+        WatchLog("分卷已齐全，从第一卷继续自动解压: " first)
+        this.ctx.volumeResuming := true
+        try this.Process(item)
+        finally this.ctx.volumeResuming := false
+        if this.PendingEntryExists(entry)
+        {
+            this.RemovePendingEntry(entry)
+            WatchSavePendingVolumes(this.ctx.pendingVolumes)
+            WatchLog("分卷齐全但继续解压未完成，已移除等待项: " entry.id)
+        }
+    }
+
+    static CheckPendingVolumes()
+    {
+        if !this.ctx || !this.ctx.pendingVolumes || this.ctx.extracting || this.ctx.checkingVolumes
+            return 0
+        if !this.ctx.pendingVolumes.entries.Length
+            return 0
+        this.ctx.checkingVolumes := true
+        processed := 0
+        changed := false
+        try
+        {
+            dirsInfo := []
+            for d in WatchDirs()
+                dirsInfo.Push({ root: WatchPathKey(d), exists: DirExist(d) })
+            snapshot := this.ctx.pendingVolumes.entries.Clone()
+            for entry in snapshot
+            {
+                if !this.PendingEntryExists(entry)
+                    continue
+                seed := this.PendingSeedPath(entry)
+                if !seed && (!entry.first || !FileExist(entry.first))
+                {
+                    if entry.dir && WatchPathUnavailable(entry.dir, dirsInfo)
+                        continue
+                    this.RemovePendingEntry(entry)
+                    WatchLog("清理失效的分卷等待项: " entry.id)
+                    changed := true
+                    continue
+                }
+                refresh := this.RefreshPendingVolume(entry)
+                if refresh.changed
+                    changed := true
+                if !refresh.complete || !refresh.ready || !IsObject(refresh.report)
+                    continue
+                report := refresh.report
+                fp := WatchVolumeGroupFingerprint(report)
+                if fp && WatchPendingDoneHas(this.ctx.pendingVolumes, fp)
+                {
+                    this.MarkVolumeMembersDone(report, "", "")
+                    this.RemovePendingEntry(entry)
+                    WatchLog("分卷组已处理过，跳过重复解压: " entry.id)
+                    changed := true
+                    continue
+                }
+                first := report.HasProp("first") ? WatchPendingPath(report.first) : ""
+                if !first || !FileExist(first)
+                    continue
+                this.ResumePendingVolume(entry, report)
+                processed++
+                changed := true
+            }
+            if changed
+                WatchSavePendingVolumes(this.ctx.pendingVolumes)
+        }
+        finally
+        {
+            this.ctx.checkingVolumes := false
+        }
+        return processed
+    }
+
+    static PendingMatchesCompletedEntry(entry, report, members, first)
+    {
+        if !entry || !report
+            return false
+        if entry.first && first && WatchPathKey(entry.first) = WatchPathKey(first)
+            return true
+        for em in entry.members
+            for m in members
+                if WatchPathKey(em) = WatchPathKey(m)
+                    return true
+        if entry.dir && report.HasProp("dir") && report.dir && WatchPathKey(entry.dir) = WatchPathKey(report.dir)
+        {
+            fmt := report.HasProp("kind") ? report.kind : ""
+            if StrLower(entry.format) = StrLower(fmt)
+            {
+                if entry.baseName && report.HasProp("baseName") && report.baseName && StrLower(entry.baseName) = StrLower(report.baseName)
+                    return true
+                if fmt = "rar5" || fmt = "rar4"
+                    return true
+            }
+        }
+        return false
+    }
+
+    static MarkVolumeMembersDone(report, output, itemPath)
+    {
+        if !this.ctx || !this.ctx.state
+            return
+        members := WatchReportMemberPaths(report)
+        now := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+        for p in members
+        {
+            if !p
+                continue
+            sig := ArchiveDetect.Volumes(p).signature
+            this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: sig, status: "done",
+                time: now, output: output ? output : p }
+        }
+        if output
+            this.AddOutputRoot(output)
+    }
+
+    static DeleteVolumeFiles(paths, label, protect := "")
+    {
+        protectKey := protect ? WatchPathKey(protect) : ""
+        for p in paths
+        {
+            if !p || !FileExist(p) || DirExist(p)
+                continue
+            if protectKey && WatchPathKey(p) = protectKey
+                continue
+            try FileRecycle(p)
+            catch
+            {
+            }
+            if FileExist(p)
+                try FileDelete(p)
+            if FileExist(p)
+                WatchLog("删除" label "失败: " p)
+            else
+            {
+                ShellNotifyDeleted(p)
+                WatchLog("已删除" label ": " p)
+            }
+        }
+    }
+
+    static ResolveCompletedVolumeSet(info, report, item, result)
+    {
+        if !this.ctx || !this.ctx.pendingVolumes
+            return
+        members := WatchReportMemberPaths(report)
+        first := report.HasProp("first") ? WatchPendingPath(report.first) : ""
+        nested := info.HasProp("nested") ? info.nested : false
+        output := result.outputs.Length ? result.outputs[1] : ""
+        matched := []
+        for entry in this.ctx.pendingVolumes.entries.Clone()
+        {
+            if this.PendingMatchesCompletedEntry(entry, report, members, first)
+            {
+                matched.Push(entry)
+                if entry.sources.Length
+                    nested := true
+            }
+        }
+        sources := [], seenSrc := Map()
+        for entry in matched
+        {
+            for src in entry.sources
+                WatchPathListAdd(sources, seenSrc, src)
+            this.RemovePendingEntry(entry)
+        }
+        this.MarkVolumeMembersDone(report, output, item.path)
+        fp := WatchVolumeGroupFingerprint(report)
+        if fp
+            WatchPendingMarkDone(this.ctx.pendingVolumes, fp)
+        ; 嵌套解出的分卷属于中间产物总是回收；直接下载的分卷按删除源文件设置处理。
+        shouldDelete := nested || (ini.delSource ? true : false)
+        if shouldDelete
+            this.DeleteVolumeFiles(members, "分卷", output)
+        modeName := WatchModeName()
+        nowText := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+        for src in sources
+        {
+            if first && WatchPathKey(src) = WatchPathKey(first)
+                continue
+            if !FileExist(src)
+                continue
+            stateItem := this.ctx.state.items.Get(WatchPathKey(src), 0)
+            sig := stateItem ? stateItem.sig : ArchiveDetect.Volumes(src).signature
+            this.ctx.state.items[WatchPathKey(src)] := { path: src, sig: sig, status: "done",
+                time: nowText, output: output }
+            if FileExist(src)
+            {
+                this.Record({ path: src, sig: sig }, "已解压", "分卷齐全后自动继续解压", output, modeName)
+                if ini.delSource
+                    this.DeleteVolumeFiles([src], "中间压缩包", output)
+            }
+        }
+        WatchSaveState(this.ctx.state)
+        WatchSavePendingVolumes(this.ctx.pendingVolumes)
+        if matched.Length || shouldDelete
+            WatchLog("分卷已齐全并完成解压清理: " (first ? first : item.path))
+    }
+
+    static HandleExtractionVolumes(item, result, outcome)
+    {
+        if !result || !this.ctx || !this.ctx.pendingVolumes
+            return
+        if result.HasProp("pendingVolumes")
+        {
+            for info in result.pendingVolumes
+            {
+                if !IsObject(info)
+                    continue
+                rep := info.HasProp("report") ? info.report : info
+                seed := info.HasProp("path") ? info.path : (rep.HasProp("first") ? rep.first : item.path)
+                this.RecordPendingVolume(rep, seed, item.path, item.sig)
+            }
+        }
+        if !result.ok || !result.HasProp("completedVolumes")
+            return
+        seen := Map()
+        for info in result.completedVolumes
+        {
+            if !IsObject(info)
+                continue
+            rep := info.HasProp("report") ? info.report : info
+            fp := WatchVolumeGroupFingerprint(rep)
+            if fp && seen.Has(fp)
+                continue
+            if fp
+                seen[fp] := true
+            this.ResolveCompletedVolumeSet(info, rep, item, result)
+        }
+    }
+
     static Candidate(path)
     {
         path := WatchNormalizePath(path)
@@ -759,8 +1313,17 @@ class WatchService
             return 0
         knownName := this.ArchiveName(name, ext)
         ; 内容识别开关与右键「智能解压」一致：关闭 embeddedAuto 时仍兼容已知压缩后缀。
-        if !knownName && (!this.ContentRecognitionEnabled() || this.ContentExcludedExt(ext))
-            return 0
+        if !knownName
+        {
+            if !this.ContentRecognitionEnabled()
+                return 0
+            if this.ContentExcludedExt(ext)
+            {
+                ; 普通 .exe 仍排除；只有 PE + 尾部归档的自解压可执行文件走内容识别。
+                if !this.SfxWatchExt(ext) || !ArchiveDetect.SfxCandidate(path)
+                    return 0
+            }
+        }
         vol := ArchiveDetect.Volumes(path)
         if !vol.isFirst || WatchPathKey(vol.first) != WatchPathKey(path)
             return 0
@@ -813,6 +1376,8 @@ class WatchService
                     this.ctx.seen.Delete(key)
                     return 0
                 }
+                if this.SkipIncompleteVolumeCandidate(path, vol, sig)
+                    return 0
                 return { path: path, vol: vol, sig: sig }
             }
         }
@@ -828,7 +1393,42 @@ class WatchService
             return 0
         if this.FileLocked(path)
             return 0
+        if this.SkipIncompleteVolumeCandidate(path, vol, sig)
+            return 0
         return { path: path, vol: vol, sig: sig }
+    }
+
+    ; 文件名看起来是单卷时，再按压缩包内置头信息判断它是否其实是分卷成员：
+    ; - 分卷不齐全：暂存等待并跳过，不再当作损坏包/单独硬解；
+    ; - 分卷齐全但不是第一卷：统一由第一卷触发解压，避免每个分卷各解一份。
+    static SkipIncompleteVolumeCandidate(path, vol, sig)
+    {
+        if !IsObject(vol) || vol.kind != "single"
+            return false
+        report := this.ContentVolumeReport(path, sig)
+        if !IsObject(report) || !report.isVolume
+            return false
+        if !report.complete
+        {
+            this.RecordPendingVolume(report, path, "", "")
+            return true
+        }
+        if !report.first || !FileExist(report.first)
+            return true
+        return WatchPathKey(report.first) != WatchPathKey(path)
+    }
+
+    static ContentVolumeReport(path, sig)
+    {
+        if !this.ctx.volumeMeta
+            this.ctx.volumeMeta := Map()
+        key := WatchPathKey(path)
+        entry := this.ctx.volumeMeta.Get(key, 0)
+        if entry && entry.sig = sig
+            return entry.report
+        report := ArchiveDetect.InspectSplit(path)
+        this.ctx.volumeMeta[key] := { sig: sig, report: report }
+        return report
     }
 
     ; 与右键「智能解压」一致：老配置缺 embeddedAuto 字段时按开启处理。
@@ -857,6 +1457,13 @@ class WatchService
         return ext != "" && names.Has(StrLower(ext))
     }
 
+    ; 被 ContentExcludedExt 排除、但允许按“自解压归档”内容识别的可执行后缀。
+    static SfxWatchExt(ext)
+    {
+        ext := StrLower(ext)
+        return ext = "exe" || ext = "com" || ext = "scr"
+    }
+
     ; 内容识别快判（不整文件扫描）：yes=确认是压缩包，no=确认不是，pending=可能是内嵌包，
     ; 需等文件稳定后调用 ProbeContentArchive() 复用 EmbeddedArchive.Probe 按需探测。
     ; 结果按路径+指纹缓存在 this.ctx.content，文件没变化时下一轮不会重复读取。
@@ -872,6 +1479,8 @@ class WatchService
             state := "yes"
         else if (EmbeddedArchive.NativeMagic(path) != "")
             state := "pending"
+        else if ArchiveDetect.SfxCandidate(path)
+            state := "pending"
         else if this.ctx.zip.IsArchiveFile(path)
             state := "yes"
         cache[key] := { sig: sig, state: state }
@@ -882,8 +1491,17 @@ class WatchService
     {
         key := WatchPathKey(path)
         cache := this.ctx.content
-        probe := EmbeddedArchive.Probe(path)
-        archive := IsObject(probe) && probe.found
+        archive := false
+        if ArchiveDetect.IsPeFile(path)
+        {
+            ; PE 可执行文件只按自解压归档识别，避免普通程序/安装器里夹带的数据被误触发。
+            archive := IsObject(ArchiveDetect.SfxInfo(path))
+        }
+        else
+        {
+            probe := EmbeddedArchive.Probe(path)
+            archive := IsObject(probe) && probe.found
+        }
         cache[key] := { sig: sig, state: archive ? "yes" : "no" }
         return archive
     }
@@ -998,7 +1616,7 @@ class WatchService
         silent := WatchSilent()
         modeName := WatchModeName()
         info := { encrypted: false, incomplete: false }
-        result := { ok: false, reason: "", outputs: [], deleteFailures: [] }
+        result := { ok: false, reason: "", outputs: [], deleteFailures: [], pendingVolumes: [], completedVolumes: [] }
         progress := 0
         outcome := ""
         failureReason := ""
@@ -1009,7 +1627,10 @@ class WatchService
         {
             info := this.ArchiveInfo(item.path)
             if info.incomplete
+            {
+                this.RecordPendingFromIncompleteItem(item)
                 outcome := "incomplete"
+            }
             else
             {
                 ; 解压占用期间把源文件改名为“原名.解压中”，让用户一眼看到正在解压；
@@ -1079,6 +1700,8 @@ class WatchService
         }
         ; 等占用后缀恢复、目录事件处理完并解除忽略后再写入最终状态和记录，
         ; 这样用户/测试看到完成或失败标记后立即挪动源文件，事件不会被误忽略。
+        ; 分卷等待/完成清理在写最终状态前完成，避免看到 done 时源分卷/中间产物还没删完。
+        this.HandleExtractionVolumes(item, result, outcome)
         ; 链路信息（仅 watchShowChain 开启时写入记录和通知摘要）。
         chainLayers := result.HasProp("chain") && result.chain ? result.chain : []
         if !chainLayers.Length
@@ -1099,7 +1722,9 @@ class WatchService
         {
             this.MarkDone(item, result.outputs)
             WatchLog("自动解压完成: " item.path)
-            this.Record(item, "已解压", info.encrypted ? "加密压缩包已自动匹配密码" : "",
+            doneReason := info.encrypted ? "加密压缩包已自动匹配密码"
+                : (item.HasProp("resumed") && item.resumed ? "分卷齐全后自动继续解压" : "")
+            this.Record(item, "已解压", doneReason,
                 result.outputs.Length ? result.outputs[1] : "", modeName, chainText)
         }
         else if outcome = "deleteFailed"
@@ -1135,6 +1760,17 @@ class WatchService
                 this.NotifyExtractDone(item, outcome, failureReason, chainLayers)
             if !copyNotified && result.HasProp("copy") && IsObject(result.copy) && result.copy.attempted
                 this.NotifyCopyDone(item, result.copy, chainLayers)
+        }
+        ; 失败/缺卷等未成功任务留下的外层/内层产物（如加密的内层压缩包）也要登记为产物根，
+        ; 避免下一次扫描把同一个子文件当成新的下载再单独开任务/记录。
+        if outcome != "done" && result.HasProp("outputs") && IsObject(result.outputs) && result.outputs.Length
+        {
+            added := false
+            for out in result.outputs
+                if this.AddOutputRoot(out)
+                    added := true
+            if added
+                WatchSaveState(this.ctx.state)
         }
     }
 
@@ -1180,7 +1816,7 @@ class WatchService
         if !this.NotifyOnce(item, "started")
             return
         SplitPath(item.path, &name)
-        TrayTip((LocIsEnglish() ? "Extraction started: " : "开始解压：") WatchNotifySummary(name, 96), LocTr("SmartZip 下载监视"), 1)
+        WatchTrayTip((LocIsEnglish() ? "Extraction started: " : "开始解压：") WatchNotifySummary(name, 96), LocTr("SmartZip 下载监视"))
     }
 
     ; 结束通知摘要里的链路行：只在开关开启且确实是嵌套链路（>1 层）时附带，绝不逐层弹通知。
@@ -1210,7 +1846,7 @@ class WatchService
             body := "Extraction completed: " WatchNotifySummary(name, 96) Chr(10) summary
             if chainLine != ""
                 body .= Chr(10) chainLine
-            TrayTip(body, LocTr("SmartZip 下载监视"), 1)
+            WatchTrayTip(body, LocTr("SmartZip 下载监视"))
             return
         }
         if outcome = "done"
@@ -1222,7 +1858,7 @@ class WatchService
         body := "解压完成：" WatchNotifySummary(name, 96) Chr(10) summary
         if chainLine != ""
             body .= Chr(10) chainLine
-        TrayTip(body, "SmartZip 下载监视", 1)
+        WatchTrayTip(body, "SmartZip 下载监视")
     }
 
     ; 下载监视分阶段通知：复制前触发「解压完成」（只反映解压阶段，不包含接下来的复制结果）。
@@ -1308,7 +1944,7 @@ class WatchService
             body := "Copy completed: " WatchNotifySummary(name, 96) Chr(10) summary
             if chainLine != ""
                 body .= Chr(10) chainLine
-            TrayTip(body, LocTr("SmartZip 下载监视"), 1)
+            WatchTrayTip(body, LocTr("SmartZip 下载监视"))
             return
         }
         if state = "cancelled"
@@ -1326,7 +1962,7 @@ class WatchService
         body := "复制完成：" WatchNotifySummary(name, 96) Chr(10) summary
         if chainLine != ""
             body .= Chr(10) chainLine
-        TrayTip(body, "SmartZip 下载监视", 1)
+        WatchTrayTip(body, "SmartZip 下载监视")
     }
 
     ; 开始解压前把单个源文件临时改名为“原名.解压中”。分卷源文件不改名（改名会破坏
@@ -1498,7 +2134,7 @@ class WatchService
         args.Push(path)
         try zip.Init(args)
         catch as err
-            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: false, copyNotified: false, chain: [] }
+            return { ok: false, reason: "无法启动解压：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: false, copyNotified: false, chain: [], pendingVolumes: [], completedVolumes: [] }
         ; .解压中 只是磁盘占用后缀：输出文件夹名、扩展名识别与冲突编号按原始源路径计算。
         zip.sourceAliasPath := originalPath ? originalPath : ""
         zip.WatchAliasRegister(originalPath ? originalPath : path, path)
@@ -1517,7 +2153,9 @@ class WatchService
         catch as err
         {
             zip.WatchCleanup()
-            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy, chain: zip.watchChainLayers.Clone() }
+            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy, chain: zip.watchChainLayers.Clone(),
+                pendingVolumes: zip.HasProp("watchPendingVolumes") ? zip.watchPendingVolumes.Clone() : [],
+                completedVolumes: zip.HasProp("watchCompletedVolumes") ? zip.watchCompletedVolumes.Clone() : [] }
         }
         zip.WatchCleanup()
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径；
@@ -1544,6 +2182,29 @@ class WatchService
             }
             else if zip.HasProp("deletedAfterCopy") && zip.deletedAfterCopy.Has(out)
                 outputs.Push(normalized)
+        }
+        ; 嵌套解出的分卷组会在后续步骤里作为中间产物回收，不能把分卷本身当成最终产物
+        ; 写进记录/状态（否则会挡住分卷清理，也会让记录显示错误产物路径）。
+        if zip.HasProp("watchCompletedVolumes") && zip.watchCompletedVolumes
+        {
+            volumeKeys := Map()
+            for info in zip.watchCompletedVolumes
+            {
+                if !IsObject(info)
+                    continue
+                rep := info.HasProp("report") ? info.report : info
+                for vp in WatchReportMemberPaths(rep)
+                    volumeKeys[WatchPathKey(vp)] := true
+            }
+            if volumeKeys.Count
+            {
+                filteredOutputs := []
+                for out in outputs
+                    if !volumeKeys.Has(WatchPathKey(out))
+                        filteredOutputs.Push(out)
+                if filteredOutputs.Length
+                    outputs := filteredOutputs
+            }
         }
         deleteFailures := zip.HasProp("sourceDeleteFailures") ? zip.sourceDeleteFailures : []
         ; 下载监视分阶段通知的兜底信息（正常复制路径已在复制包装器前后分别触发）。
@@ -1589,7 +2250,9 @@ class WatchService
         ok := (zip.successCount > 0) && otherFailureCount = 0 && !zip.skips.Length && !zip.wasCancelled
         return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures, copy: copyInfo,
             extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy,
-            chain: zip.HasProp("watchChainLayers") && zip.watchChainLayers ? zip.watchChainLayers.Clone() : [] }
+            chain: zip.HasProp("watchChainLayers") && zip.watchChainLayers ? zip.watchChainLayers.Clone() : [],
+            pendingVolumes: zip.HasProp("watchPendingVolumes") && zip.watchPendingVolumes ? zip.watchPendingVolumes.Clone() : [],
+            completedVolumes: zip.HasProp("watchCompletedVolumes") && zip.watchCompletedVolumes ? zip.watchCompletedVolumes.Clone() : [] }
     }
 
     static Mark(item, status, outputs := "")
@@ -1612,15 +2275,18 @@ class WatchService
     {
         path := WatchNormalizePath(path)
         if !path || !FileExist(path)
-            return
+            return false
         low := WatchPathKey(path)
         for dir in this.ctx.watchDirs
         {
             root := WatchPathKey(dir)
             if !root || WatchPathIsUnder(root, low)
-                return
+                return false
         }
+        if this.ctx.state.outputs.Has(low)
+            return false
         this.ctx.state.outputs[low] := { path: path, time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") }
+        return true
     }
 
     static ShowPrompt(items)

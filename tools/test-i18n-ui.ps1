@@ -28,7 +28,7 @@ foreach ($n in @('SmartZip.exe','SmartZip.Settings.exe','ico.ico','SmartZip-Agen
 }
 Copy-Item -LiteralPath (Join-Path $packagePath '7-zip') (Join-Path $ws '7-zip') -Recurse -Force
 $env:LOCALAPPDATA = Join-Path $OutDir 'localappdata'; New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.I18nUi.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $dataDir = Join-Path $env:LOCALAPPDATA 'SmartZip'; New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 $iniPath = Join-Path $ws 'SmartZip.ini'
 $wsAbs = (Resolve-Path -LiteralPath $ws).Path

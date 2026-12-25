@@ -109,6 +109,9 @@ passProbeThreads=0
 embeddedAuto=1
 nesting=1
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchSilent=1
 watchRecursive=0
@@ -126,15 +129,13 @@ function Clear-WatchData {
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item266.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         Clear-WatchData
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
@@ -225,12 +226,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $src 'outer.zip') (Join-Path $watchDir 'outer.zip') -Force
     $done = Wait-Until {
         $item = Read-StateItem (Join-Path $local 'SmartZip\watch-state.txt') (Join-Path $watchDir 'outer.zip')
-        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\mid\a.txt')))
+        return ($item -and $item.Status -eq 'done' -and (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\a.txt')))
     } 30
     Start-Sleep -Milliseconds 400
     $rec = Get-WatchRecord 'outer.zip'
-    $aOk = (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\mid\a.txt')) -and ((Read-Text (Join-Path $watchDir 'wrap\mid\a.txt')).Trim() -eq 'folder-266-a')
-    $bOk = (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\mid\b.txt')) -and ((Read-Text (Join-Path $watchDir 'wrap\mid\b.txt')).Trim() -eq 'folder-266-b')
+    $aOk = (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\a.txt')) -and ((Read-Text (Join-Path $watchDir 'wrap\a.txt')).Trim() -eq 'folder-266-a')
+    $bOk = (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\b.txt')) -and ((Read-Text (Join-Path $watchDir 'wrap\b.txt')).Trim() -eq 'folder-266-b')
     $extraOk = Test-Path -LiteralPath (Join-Path $watchDir 'wrap\extra.txt')
     $midGone = -not (Test-Path -LiteralPath (Join-Path $watchDir 'wrap\mid.KQ'))
     $finalDir = Join-Path $watchDir 'wrap'

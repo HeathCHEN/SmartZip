@@ -990,6 +990,8 @@
             . ',"fakeExtension":' (item.fakeExtension ? "true" : "false")
             . ',"isArchive":' (item.isArchive ? "true" : "false")
             . ',"format":' this.JsonString(item.format)
+            . ',"sfx":' (item.sfx ? "true" : "false")
+            . ',"sfxStub":' this.JsonString(item.sfxStub)
             . ',"split":{"isVolume":' (split.isVolume ? "true" : "false")
             . ',"complete":' (split.completeKnown ? (split.complete ? "true" : "false") : "null")
             . ',"kind":' this.JsonString(split.kind)

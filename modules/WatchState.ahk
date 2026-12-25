@@ -10,6 +10,16 @@ WatchDataDir()
     return dir "\SmartZip"
 }
 
+; 全局监视锁/接管元数据不随测试隔离的 LOCALAPPDATA 改变。
+WatchGlobalDataDir()
+{
+    dir := ""
+    try dir := RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders", "Local AppData")
+    if !dir
+        dir := EnvGet("USERPROFILE") "\AppData\Local"
+    return RTrim(dir, "\") "\SmartZip"
+}
+
 WatchPidPath() => WatchDataDir() "\watch.pid"
 
 WatchLogPath() => WatchDataDir() "\watch.log"
@@ -419,9 +429,282 @@ WatchReadPid()
 
 WatchMutexName()
 {
-    ; 测试可用独立互斥量，避免和本机正在运行的下载监视抢锁。
-    name := EnvGet("SMARTZIP_WATCH_MUTEX")
-    return name ? name : "Local\SmartZip.Watch"
+    ; 下载监视是全局单实例：所有版本、所有程序副本共用固定互斥量。
+    ; 不允许通过环境变量改名，避免测试/便携副本与正式版重复监视。
+    return "Local\SmartZip.Watch"
+}
+
+WatchArbiterMutexName()
+{
+    return "Local\SmartZip.Watch.Arbiter"
+}
+
+WatchOwnerRegKey()
+{
+    ; 不放在 HKCU\Software\SmartZip 下：密码库会话缓存用 REG_OPTION_VOLATILE 创建
+    ; HKCU\Software\SmartZip\PasswordVaultSession-v1 时会把父键一起变成易失键，
+    ; 在易失父键下无法创建稳定的 WatchOwner 子键（Win32 1021）。
+    return "HKCU\Software\SmartZipWatchOwner"
+}
+
+WatchVersionParts(text)
+{
+    parts := []
+    for segment in StrSplit(Trim(String(text)), ".")
+    {
+        if RegExMatch(segment, "^\d+", &m)
+            parts.Push(Integer(m[0]))
+        else
+            parts.Push(0)
+    }
+    while parts.Length < 4
+        parts.Push(0)
+    return parts
+}
+
+; 返回 1/0/-1：正数表示 a 比 b 新。版本号先比较，版本相同时比较 build。
+WatchCompareVersion(aVersion, aBuild, bVersion, bBuild)
+{
+    a := WatchVersionParts(aVersion)
+    b := WatchVersionParts(bVersion)
+    count := a.Length > b.Length ? a.Length : b.Length
+    loop count
+    {
+        av := A_Index <= a.Length ? a[A_Index] : 0
+        bv := A_Index <= b.Length ? b[A_Index] : 0
+        if av > bv
+            return 1
+        if av < bv
+            return -1
+    }
+    if aBuild > 0 && bBuild > 0
+    {
+        if aBuild > bBuild
+            return 1
+        if aBuild < bBuild
+            return -1
+    }
+    return 0
+}
+
+WatchOwnerText(info)
+{
+    if !info
+        return "未知"
+    version := info.version != "" ? info.version : "未知版本"
+    if info.HasProp("build") && info.build > 0
+        version .= " (build " info.build ")"
+    if info.HasProp("pid") && info.pid
+        version .= " PID " info.pid
+    return version
+}
+
+WatchIsWatcherProcess(pid)
+{
+    if !pid || !ProcessExist(pid)
+        return false
+    try name := StrLower(ProcessGetName(pid))
+    catch
+        return false
+    return name = "smartzip.exe" || name = "autohotkey64.exe" || name = "autohotkey32.exe"
+}
+
+WatchReadOwner()
+{
+    text := ""
+    try text := RegRead(WatchOwnerRegKey(), "Owner")
+    if !text
+        return 0
+    ; 格式: version|build|pid|exe|started（Windows 路径不含 |）
+    fields := StrSplit(text, "|")
+    if fields.Length < 5
+        return 0
+    info := {pid: 0, version: fields[1], build: 0, exe: fields[4], started: fields[5], legacy: false}
+    try info.build := Integer(fields[2])
+    try info.pid := Integer(fields[3])
+    if !info.pid || !WatchIsWatcherProcess(info.pid)
+        return 0
+    if info.exe != "" && RegExMatch(StrLower(info.exe), "\.exe$")
+    {
+        actual := ""
+        try actual := ProcessGetPath(info.pid)
+        if actual != "" && StrLower(actual) != StrLower(info.exe)
+            return 0
+    }
+    return info
+}
+
+WatchWriteOwner()
+{
+    pid := DllCall("GetCurrentProcessId", "UInt")
+    ; 与 ProcessGetPath 保持同一路径形式（可能为 8.3 短路径），读取时才能精确校验 PID 未被复用。
+    exe := ""
+    try exe := ProcessGetPath(pid)
+    if !exe
+        exe := A_ScriptFullPath
+    text := MainVersion "|" buildVersion "|" pid "|" exe "|" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+    try RegWrite(text, "REG_SZ", WatchOwnerRegKey(), "Owner")
+    catch as err
+    {
+        try WatchLog("写入下载监视所有者信息失败: " err.Message)
+        return false
+    }
+    return true
+}
+
+WatchClearOwner(expectedPid := 0)
+{
+    if expectedPid
+    {
+        info := WatchReadOwner()
+        if info && info.pid != expectedPid
+            return
+    }
+    try RegDelete(WatchOwnerRegKey(), "Owner")
+}
+
+; 旧版（尚无接管元数据）监视进程：从真实 LOCALAPPDATA 的 watch.pid 找 PID，
+; 再读取该进程可执行文件的版本号用于新旧版本仲裁。
+WatchLegacyOwner()
+{
+    path := WatchGlobalDataDir() "\watch.pid"
+    if !FileExist(path)
+        return 0
+    pid := 0
+    try pid := Integer(Trim(FileRead(path, "UTF-8")))
+    if !pid || !WatchIsWatcherProcess(pid)
+        return 0
+    exe := ""
+    try exe := ProcessGetPath(pid)
+    version := ""
+    if exe
+        try version := ZipVersionString(exe)
+    if !version && exe
+        try version := FileGetVersion(exe)
+    return {pid: pid, version: version, build: 0, exe: exe, started: "", legacy: true}
+}
+
+WatchCurrentOwner()
+{
+    info := WatchReadOwner()
+    if info
+        return info
+    if WatchIsRunning()
+        return WatchLegacyOwner()
+    return 0
+}
+
+WatchClearGlobalPid(expectedPid := 0)
+{
+    path := WatchGlobalDataDir() "\watch.pid"
+    if !FileExist(path)
+        return
+    try
+    {
+        pid := Integer(Trim(FileRead(path, "UTF-8")))
+        if !expectedPid || pid = expectedPid
+            FileDelete(path)
+    }
+}
+
+; 让旧监视进程走正常退出流程（清理 .解压中/状态/互斥量）；窗口不存在时不强行结束未知 SmartZip 进程。
+WatchStopOwnerProcess(owner)
+{
+    if !owner || !owner.pid
+        return true
+    pid := owner.pid
+    if !WatchIsWatcherProcess(pid)
+        return true
+    prev := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    hwnd := WinExist("SmartZip 目录监视 ahk_pid " pid)
+    if hwnd
+        try PostMessage(0x0010, 0, 0, , "ahk_id " hwnd)
+    DetectHiddenWindows(prev)
+    deadline := A_TickCount + 3000
+    while A_TickCount < deadline
+    {
+        if !ProcessExist(pid)
+            return true
+        Sleep(50)
+    }
+    if !hwnd && owner.HasProp("legacy") && owner.legacy
+        return false
+    if WatchIsWatcherProcess(pid)
+        try ProcessClose(pid)
+    deadline := A_TickCount + 3000
+    while A_TickCount < deadline
+    {
+        if !ProcessExist(pid)
+            return true
+        Sleep(50)
+    }
+    return !ProcessExist(pid)
+}
+
+; 在仲裁互斥量内取得全局监视所有权：最新版本可接管旧监视进程；
+; 相同或更旧版本发现已有更新版本在运行时直接放弃启动。
+WatchClaimOwnership()
+{
+    myPid := DllCall("GetCurrentProcessId", "UInt")
+    arbiter := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", WatchArbiterMutexName(), "Ptr")
+    acquired := false
+    if arbiter
+        acquired := DllCall("WaitForSingleObject", "Ptr", arbiter, "UInt", 15000, "UInt") = 0
+    try
+    {
+        if !acquired
+            return {ok: false, reason: "busy"}
+        owner := WatchCurrentOwner()
+        if owner && owner.pid = myPid
+            owner := 0
+        if owner
+        {
+            cmp := WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build)
+            if cmp <= 0
+                return {ok: false, reason: "running", cmp: cmp, owner: owner}
+            if !WatchStopOwnerProcess(owner)
+                return {ok: false, reason: "stop-failed", owner: owner}
+            deadline := A_TickCount + 3000
+            while A_TickCount < deadline && WatchIsRunning()
+                Sleep(50)
+        }
+        mutex := 0
+        loop 20
+        {
+            mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", WatchMutexName(), "Ptr")
+            if !mutex
+                return {ok: false, reason: "mutex-failed"}
+            if A_LastError != 183
+                break
+            DllCall("CloseHandle", "Ptr", mutex)
+            mutex := 0
+            cur := WatchCurrentOwner()
+            if cur
+                return {ok: false, reason: "running", cmp: 0, owner: cur}
+            Sleep(50)
+        }
+        if !mutex
+            return {ok: false, reason: "running", owner: WatchCurrentOwner()}
+        WatchWriteOwner()
+        return {ok: true, mutex: mutex}
+    }
+    finally
+    {
+        if acquired
+            DllCall("ReleaseMutex", "Ptr", arbiter)
+        if arbiter
+            DllCall("CloseHandle", "Ptr", arbiter)
+    }
+}
+
+WatchReleaseOwnership(handle)
+{
+    pid := DllCall("GetCurrentProcessId", "UInt")
+    WatchClearOwner(pid)
+    WatchClearGlobalPid(pid)
+    if handle
+        try DllCall("CloseHandle", "Ptr", handle)
 }
 
 WatchIsRunning()
@@ -442,17 +725,23 @@ WatchRunCommand()
 
 StartWatcher()
 {
-    if WatchIsRunning()
+    myPid := DllCall("GetCurrentProcessId", "UInt")
+    owner := WatchCurrentOwner()
+    if owner && owner.pid != myPid && WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build) <= 0
         return true
+    oldPid := owner ? owner.pid : 0
     try
         Run(WatchRunCommand(), A_ScriptDir, "Hide")
     catch
         return false
-    ; 新进程要初始化脚本和 7-Zip 之后才会创建互斥量，这里稍等它起来，状态文字才不会误报
-    loop 20
+    ; 新进程要初始化脚本和 7-Zip 之后才会创建互斥量并写入所属版本，这里稍等它接管完成，
+    ; 状态文字才不会误报（新版本可能需要先结束旧的监视进程）。
+    deadline := A_TickCount + 5000
+    while A_TickCount < deadline
     {
         Sleep(100)
-        if WatchIsRunning()
+        cur := WatchCurrentOwner()
+        if cur && cur.pid != myPid && cur.pid != oldPid
             return true
     }
     return false
@@ -460,12 +749,18 @@ StartWatcher()
 
 StopWatcher()
 {
-    prev := A_DetectHiddenWindows
-    DetectHiddenWindows(true)
-    hwnd := WinExist("SmartZip 目录监视")
-    if hwnd
-        try PostMessage(0x0010, 0, 0, , "ahk_id " hwnd)
-    DetectHiddenWindows(prev)
+    myPid := DllCall("GetCurrentProcessId", "UInt")
+    owner := WatchCurrentOwner()
+    if owner
+    {
+        if owner.pid = myPid
+            return false
+        ; 旧版本设置页不能停掉更新版本的监视进程。
+        if owner.version != "" && WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build) < 0
+            return false
+        if !WatchStopOwnerProcess(owner)
+            return false
+    }
     loop 20
     {
         if !WatchIsRunning()
@@ -474,16 +769,32 @@ StopWatcher()
     }
     if WatchIsRunning()
     {
-        pid := WatchReadPid()
-        if pid && ProcessExist(pid)
+        prev := A_DetectHiddenWindows
+        DetectHiddenWindows(true)
+        hwnd := WinExist("SmartZip 目录监视")
+        if hwnd
+            try PostMessage(0x0010, 0, 0, , "ahk_id " hwnd)
+        DetectHiddenWindows(prev)
+        loop 20
         {
-            name := StrLower(ProcessGetName(pid))
-            if name = "smartzip.exe" || name = "autohotkey64.exe" || name = "autohotkey32.exe"
-                try ProcessClose(pid)
+            if !WatchIsRunning()
+                break
+            Sleep(100)
         }
-        Sleep(200)
+        if WatchIsRunning()
+        {
+            pid := WatchReadPid()
+            if pid && pid != myPid && WatchIsWatcherProcess(pid)
+                try ProcessClose(pid)
+            Sleep(200)
+        }
     }
+    if WatchIsRunning()
+        return false
+    WatchClearOwner()
+    WatchClearGlobalPid()
     try FileDelete(WatchPidPath())
+    return true
 }
 
 SetWatchAutostart(enabled)
@@ -588,6 +899,9 @@ WatchStatusText()
             missing.Push(dir)
     if !valid.Length
         return "已启用，但监视文件夹不存在：" JoinWatchDirs(missing)
+    owner := WatchCurrentOwner()
+    if owner && owner.version != "" && WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build) < 0
+        return "运行中：由较新的 SmartZip " owner.version " 提供下载监视；本版本不重复启动。"
     if WatchIsRunning()
     {
         modeInfo := WatchModeInfo()
@@ -635,6 +949,9 @@ WatchStatusTextEnglish()
             missing.Push(dir)
     if !valid.Length
         return "Enabled, but watched folders do not exist: " JoinWatchDirs(missing)
+    owner := WatchCurrentOwner()
+    if owner && owner.version != "" && WatchCompareVersion(MainVersion, buildVersion, owner.version, owner.build) < 0
+        return "Running: download watch is provided by newer SmartZip " owner.version "; this version does not start a duplicate watcher."
     if WatchIsRunning()
     {
         modeInfo := WatchModeInfo()
@@ -687,6 +1004,15 @@ WatchModeStatusText()
     if LocIsEnglish()
         return WatchSilent() ? "Silent background extraction (no progress/result windows)" : "Show extraction flow normally"
     return WatchSilent() ? "静默后台解压（不弹进度/结果窗口）" : "按正常流程展示解压流程"
+}
+
+; 下载监视托盘/系统通知统一入口：测试占用会话时用环境变量静音，避免把合成测试文件的
+; 「开始解压/解压完成」通知弹到主人桌面通知中心（恢复的正式监视进程不继承该变量）。
+WatchTrayTip(text, title := "SmartZip 下载监视")
+{
+    if EnvGet("SMARTZIP_WATCH_TEST_SILENCE") = "1"
+        return
+    TrayTip(text, title, 1)
 }
 
 ; 下载监视系统通知独立开关：只由各自 ini 键决定，不受 watchSilent/resultNotify 影响。

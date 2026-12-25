@@ -201,6 +201,9 @@ logLevel=5
 cmdLog=1
 targetDir=$outW
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchDir=$dirA
 watchAuto=1
 watchRecursive=0
@@ -208,9 +211,9 @@ watchInterval=3600
 watchStable=1
 "@
     [IO.File]::WriteAllText($iniPath, $iniBase + "`r`n", $enc)
-    $oldLocal = $env:LOCALAPPDATA; $oldMutex = $env:SMARTZIP_WATCH_MUTEX
+    $oldLocal = $env:LOCALAPPDATA
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Test234.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     $wp = $null
     try {
         $wp = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
@@ -238,7 +241,7 @@ watchStable=1
         Report 'watcher_wakes_on_watchdir_interval_change' $ok ("found=" + $found + " elapsedSec=" + $elapsed + " exited=" + $wp.HasExited + " logStart=" + [bool]($logW -match '开始自动解压'))
     } finally {
         if ($wp -and -not $wp.HasExited) { try { $wp.Kill() } catch {} }
-        $env:LOCALAPPDATA = $oldLocal; $env:SMARTZIP_WATCH_MUTEX = $oldMutex
+        $env:LOCALAPPDATA = $oldLocal
     }
 } catch { Report 'watcher_wakes_on_watchdir_interval_change' $false $_.Exception.Message }
 

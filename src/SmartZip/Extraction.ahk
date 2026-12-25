@@ -168,11 +168,14 @@
             if splitState.isVolume && !splitState.complete
             {
                 reason := splitState.reason
+                this.WatchNotePendingVolume(splitState, i)
                 this.AddFailure(i, reason)
                 if !loopPath && !this.SilentMode()
                     this.ShowVolumeNotices([reason])
                 continue
             }
+            if splitState.isVolume && splitState.complete && !loopPath
+                this.WatchNoteCompletedVolume(splitState, i, false)
             ; 下载监视会把源文件临时改名为“原名.解压中”：磁盘读取仍用带后缀的实际路径，
             ; 但输出文件夹名、扩展名识别和冲突命名必须按去掉后缀的原文件名计算。
             displayI := this.DisplayArchivePath(i)
@@ -254,7 +257,10 @@
                                 ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
                                 ; endKnown=false（例如 RAR5 -hp）不切“假 end”，直接把原文件交给后端。
                                 endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
-                                if ((probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
+                                ; 自解压可执行文件（PE + 尾部归档）直接把原文件交给 7-Zip 即可，
+                                ; 不切出 300MB 级切片副本；其余非零偏移内嵌包仍按原逻辑切片。
+                                sfxDirect := probe.HasOwnProp("sfx") && probe.sfx
+                                if (!sfxDirect && (probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
                                     aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
                                 if (aliasPath = "" && this.wasCancelled)
                                     scanCancelled := true
@@ -343,11 +349,12 @@
 
             this.AddStep("输出: " this.FileCount(tmpDir) " 个文件 / " this.DirSize(tmpDir) " 字节")
 
-            if !loopPath && this.outputLayout = "direct"
+            if this.outputLayout = "direct"
             {
-                MoveDirectOutputs(i, tmpDir)
+                MoveDirectOutputs(i, tmpDir, loopPath ? A_WorkingDir : "", !loopPath)
                 this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok", "直接解压到目标位置")
-                this.CopyOutputs()
+                if !loopPath
+                    this.CopyOutputs()
                 continue
             }
 
@@ -373,6 +380,16 @@
             }
 
             singleItem := this.IsSingleOutput(count, notDir)
+            ; smart 布局（未开启同名文件夹）遇到多个顶层项目时不再新建以压缩包命名的文件夹，
+            ; 直接把各顶层项目放进目标目录（保留压缩包自身结构）；嵌套解压同样适用。
+            if !singleItem && !archiveFolder
+            {
+                MoveDirectOutputs(i, tmpDir, A_WorkingDir, !loopPath)
+                this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok", "直接解压到目标位置")
+                if !loopPath
+                    this.CopyOutputs()
+                continue
+            }
             if singleItem
             {
                 ; 单个文件夹包含单个文件时，沿用智能解压的单文件产物。
@@ -464,15 +481,17 @@
         }
 
 
-        MoveDirectOutputs(archive, tempFolder)
+        MoveDirectOutputs(archive, tempFolder, targetDir := "", countSuccess := true)
         {
+            if !targetDir
+                targetDir := this.defaultDir
             items := [], moved := []
             loop files tempFolder "\*.*", "DF"
                 items.Push(A_LoopFileFullPath)
             for source in items
             {
                 SplitPath(source, &name)
-                destination := this.MoveDirectItem(source, RTrim(this.defaultDir, "\") "\" name)
+                destination := this.MoveDirectItem(source, RTrim(targetDir, "\") "\" name)
                 if destination = source
                 {
                     this.AddFailure(archive, "无法移动解压结果：" name)
@@ -483,7 +502,7 @@
                 moved.Push(destination)
             }
             try DirDelete(tempFolder)
-            if moved.Length
+            if moved.Length && countSuccess
                 this.successCount++
             for path in moved
             {
@@ -841,10 +860,11 @@
         UnZipNesting(path, ext, depth := 1)
         {
             ; 压缩包后缀或内容识别到压缩包都继续解（改扩展名/内嵌偏移 0 的包也按智能解压流程续解）；
-            ; 关闭内容识别时仍只按压缩后缀续解。
-            if (!this.IsArchiveExt(ext) && !this.embeddedAuto)
+            ; 关闭内容识别时仍只按压缩后缀续解；分卷后续卷（.002/.z02 等）可能没有压缩头，
+            ; 按文件名识别为分卷时也要进入后续的分卷齐全性判断，不能当成普通产物跳过。
+            if (!this.IsArchiveExt(ext) && !this.embeddedAuto && ArchiveDetect.Volumes(path).kind = "single")
                 return
-            if !this.IsArchiveExt(ext) && !this.IsArchiveFile(path)
+            if !this.IsArchiveExt(ext) && !this.IsArchiveFile(path) && ArchiveDetect.Volumes(path).kind = "single"
                 return
 
             ; 分卷成员先做完整性判定：不齐全立即停止，不再继续扫描内嵌/列目录/试密码/递归；
@@ -854,6 +874,7 @@
             {
                 if !splitState.complete
                 {
+                    this.WatchNotePendingVolume(splitState, path)
                     this.AddFailure(path, splitState.reason)
                     return
                 }
@@ -917,6 +938,8 @@
             this.Loging("解压嵌套 <--> " path, A_LineNumber)
             this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
                 this.BaseName(path))
+            if !this.exitCode
+                this.WatchNoteCompletedVolume(splitState, path, true)
 
             if !this.exitCode && part = -1 && FileExist(restoredPath) && FileGetTime(restoredPath) = timeSave && FileGetSize(restoredPath) = sizeSave	;!exitCode &&
                 this.RecycleItem(restoredPath, A_LineNumber)
@@ -1056,7 +1079,13 @@
         {
             this.detectedArchiveFormat := result.format
             endKnown := !result.HasOwnProp("endKnown") || result.endKnown
-            if endKnown
+            if result.HasOwnProp("sfx") && result.sfx
+            {
+                stub := result.HasOwnProp("sfxStub") ? result.sfxStub : "PE 自解压"
+                this.AddStep("自解压压缩包: " stub "，内嵌 " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
+                    . "，直接交给 7-Zip）")
+            }
+            else if endKnown
                 this.AddStep("内嵌压缩包: " result.format " 偏移 " result.offset "（从 0 起算，结束 " result.end
                     . "，有效候选 " result.candidates " 个，取文件顺序第一个）")
             else

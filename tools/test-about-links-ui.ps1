@@ -27,7 +27,7 @@ foreach ($n in @('SmartZip.exe', 'SmartZip.Settings.exe', 'ico.ico', 'SmartZip-A
 }
 Copy-Item -LiteralPath (Join-Path $packagePath '7-zip') (Join-Path $ws '7-zip') -Recurse -Force
 $env:LOCALAPPDATA = Join-Path $OutDir 'localappdata'; New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.AboutUi.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $env:SMARTZIP_THEME_TICK_MS = '300'
 $clockFile = Join-Path $OutDir 'appearance-clock.txt'
 Set-Content -LiteralPath $clockFile -Value '2026-12-11T12:00:00' -Encoding Ascii

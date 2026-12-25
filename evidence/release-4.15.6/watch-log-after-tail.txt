@@ -1,0 +1,30 @@
+[2026-12-26 00:56:22] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6406.zip -> C:\Users\Administrator\Downloads\C6406.zip.解压中
+[2026-12-26 00:56:52] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6406.zip.解压中 -> C:\Users\Administrator\Downloads\C6406.zip
+[2026-12-26 00:56:55] 已删除源文件: C:\Users\Administrator\Downloads\C6406_1.zip
+[2026-12-26 00:56:55] 自动解压完成: C:\Users\Administrator\Downloads\C6406_1.zip
+[2026-12-26 00:56:55] 开始自动解压: C:\Users\Administrator\Downloads\C6487.zip
+[2026-12-26 00:56:55] 解压方式: 静默后台解压（不弹进度/结果窗口）
+[2026-12-26 00:57:10] 恢复 .解压中 文件名时原名已存在，已另存为: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487_1.zip
+[2026-12-26 00:57:10] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487_1.zip
+[2026-12-26 00:57:10] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6487.zip -> C:\Users\Administrator\Downloads\C6487.zip.解压中
+[2026-12-26 00:57:34] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487.zip
+[2026-12-26 00:57:38] 已删除源文件: C:\Users\Administrator\Downloads\C6487_1.zip
+[2026-12-26 00:57:38] 自动解压完成: C:\Users\Administrator\Downloads\C6487.zip
+[2026-12-26 00:57:38] 开始自动解压: C:\Users\Administrator\Downloads\C6487_1226_003903.zip
+[2026-12-26 00:57:38] 解压方式: 静默后台解压（不弹进度/结果窗口）
+[2026-12-26 00:57:41] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6487_1226_003903.zip.解压中 -> C:\Users\Administrator\Downloads\C6487_1226_003903.zip
+[2026-12-26 00:57:41] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6487.zip -> C:\Users\Administrator\Downloads\C6487.zip.解压中
+[2026-12-26 00:57:56] 恢复 .解压中 文件名时原名已存在，已另存为: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487_1.zip
+[2026-12-26 00:57:56] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487_1.zip
+[2026-12-26 00:57:57] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6487.zip -> C:\Users\Administrator\Downloads\C6487.zip.解压中
+[2026-12-26 00:58:21] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6487.zip.解压中 -> C:\Users\Administrator\Downloads\C6487.zip
+[2026-12-26 00:58:23] 已删除源文件: C:\Users\Administrator\Downloads\C6487_1226_003903.zip
+[2026-12-26 00:58:24] 自动解压完成: C:\Users\Administrator\Downloads\C6487_1226_003903.zip
+[2026-12-26 00:58:24] 清理失效处理标记: 3 项
+[2026-12-26 00:58:24] 目录监视已停止
+[2026-12-26 01:18:43] 已删除源文件: C:\Users\Administrator\Downloads\C6159_1226_002813.zip
+[2026-12-26 01:57:40] 已删除源文件: C:\Users\Administrator\Downloads\C6576_1226_012546.zip
+[2026-12-26 02:05:49] 已删除源文件: E:\Downloads\C6576\C6576(01)_1.zip
+[2026-12-26 02:05:52] 已删除源文件: E:\Downloads\C6576\C6576(01).zip
+[2026-12-26 02:17:00] 清理失效处理标记: 12 项
+[2026-12-26 02:17:00] 目录监视已启动

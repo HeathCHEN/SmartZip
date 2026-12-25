@@ -41,7 +41,7 @@ $dataDir = Join-Path $localAppData 'SmartZip'
 $watchDir = Join-Path $OutDir 'downloads'
 New-Item -ItemType Directory -Path $dataDir, $watchDir -Force | Out-Null
 $env:LOCALAPPDATA = $localAppData
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item301.Ui.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $enc = New-Object System.Text.UTF8Encoding($false)
 
 function Write-BaseIni([string]$appearance) {

@@ -257,7 +257,7 @@ $enc = New-Object System.Text.UTF8Encoding($false)
 $suffix = '.解压中'
 $env:LOCALAPPDATA = Join-Path $OutDir 'localappdata-main'
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Item318Ui.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession -AllowNotifications
 
 function New-NestedFixture([string]$stage, [string]$baseName, [string]$leafContent) {
     $dir = Join-Path $stage $baseName

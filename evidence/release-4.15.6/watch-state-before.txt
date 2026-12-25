@@ -1,0 +1,18 @@
+﻿version	1
+item	C:\Users\Administrator\Downloads\C6159_1226_002813.zip	307D3111	waiting	2026-12-26 00:34:49	
+item	C:\Users\Administrator\Downloads\C6159_1226_003517.zip	423D2489	waiting	2026-12-26 00:50:39	
+output	C:\Users\Administrator\Downloads\B5049	2026-12-26 00:34:49
+output	C:\Users\Administrator\Downloads\C6017_1226_000757	2026-12-26 00:08:45
+output	C:\Users\Administrator\Downloads\C6359	2026-12-26 00:34:08
+output	C:\Users\Administrator\Downloads\C6359_1	2026-12-26 00:37:29
+output	C:\Users\Administrator\Downloads\C6406	2026-12-26 00:53:08
+output	C:\Users\Administrator\Downloads\C6406_1	2026-12-26 00:54:05
+output	C:\Users\Administrator\Downloads\C6406_2	2026-12-26 00:55:05
+output	C:\Users\Administrator\Downloads\C6406_3	2026-12-26 00:56:55
+output	C:\Users\Administrator\Downloads\C6487	2026-12-26 00:57:38
+output	C:\Users\Administrator\Downloads\C6487_1	2026-12-26 00:58:24
+output	E:\Downloads\コトネイロ	2026-12-25 00:54:13
+output	E:\Downloads\达芬奇\ST3651540\会社員の覗き見 V1.11	2026-12-25 23:42:20
+output	E:\Downloads\达芬奇\コトネイロ	2026-12-25 23:39:00
+output	E:\Downloads\达芬奇\会社員の覗き見 V1.11	2026-12-25 23:41:02
+output	E:\Downloads\达芬奇\达芬奇20.0.23\达芬奇20_1	2026-12-19 00:04:18

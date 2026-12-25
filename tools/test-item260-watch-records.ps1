@@ -67,6 +67,9 @@ logLevel=5
 passProbe=1
 passProbeThreads=0
 watchEnabled=$enabled
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchRecursive=0
 watchInterval=3600
@@ -77,14 +80,12 @@ watchStable=3
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item260.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
@@ -188,12 +189,12 @@ try {
 "@ + "`r`n"
     [IO.File]::WriteAllText((Join-Path $dataDir 'watch.log'), $legacyLog, $enc)
     Write-WatchIni $watchDir 0
-    $oldLocal = $env:LOCALAPPDATA; $oldMutex = $env:SMARTZIP_WATCH_MUTEX
-    $env:LOCALAPPDATA = $local2; $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item260.Legacy.' + [guid]::NewGuid().ToString('N')
+    $oldLocal = $env:LOCALAPPDATA
+    $env:LOCALAPPDATA = $local2; . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         $p = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
         $null = $p.WaitForExit(12000)
-    } finally { $env:LOCALAPPDATA = $oldLocal; $env:SMARTZIP_WATCH_MUTEX = $oldMutex }
+    } finally { $env:LOCALAPPDATA = $oldLocal }
     $recordsPath = Join-Path $dataDir 'watch-records.txt'
     $created = Wait-Until { Test-Path -LiteralPath $recordsPath } 5
     $records = @(Read-Records $recordsPath)

@@ -158,7 +158,8 @@
         this.Send(contexts*)
         this.Send(shortcuts*)
 
-        if ini.watchEnabled && !WatchIsRunning() && WatchHasExistingDir()
+        ; 最新版本打开设置时可直接接管旧版监视进程；相同或更旧版本由 StartWatcher 判定为不重复启动。
+        if ini.watchEnabled && WatchHasExistingDir()
             StartWatcher()
         this.Send("watch-status", WatchStatusText())
 

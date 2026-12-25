@@ -26,7 +26,7 @@ $sz7 = Join-Path $ws '7-zip\7z.exe'
 $localAppData = Join-Path $OutDir 'localappdata'
 New-Item -ItemType Directory -Path $localAppData -Force | Out-Null
 $env:LOCALAPPDATA = $localAppData
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item264.Ui.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $dataDir = Join-Path $localAppData 'SmartZip'
 $watchDir = Join-Path $OutDir 'downloads'
 New-Item -ItemType Directory -Path $dataDir, $watchDir, (Join-Path $OutDir 'src') -Force | Out-Null

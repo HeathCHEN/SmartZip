@@ -29,8 +29,8 @@ New-Item -ItemType Directory -Path $app, $arch, $src -Force | Out-Null
 # 试密码续跑记录写到测试目录里，避免污染本机真实缓存
 $env:LOCALAPPDATA = Join-Path $root 'AppData'
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
-# 下载监视使用全局互斥量；测试用独立名称，避免和本机正在运行的监视进程互相抢锁。
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Test.' + $PID
+# 下载监视是全局单实例：测试开始前暂停本机监视进程，结束后由 watchdog 恢复，避免多实例重复监视。
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 Copy-Item (Join-Path $pkg 'SmartZip.exe') $app
 $settingsExe = Join-Path $pkg 'SmartZip.Settings.exe'
 if (Test-Path -LiteralPath $settingsExe) { Copy-Item -LiteralPath $settingsExe -Destination $app }
@@ -544,7 +544,7 @@ function Get-PasswordUses([string]$password) {
 # ---------- cases ----------
 Run-Unzip 'C01_zip_folder' "$arch\zip_folder.zip" @('pkg\a.txt', 'pkg\b.txt')
 Run-Unzip 'C02_zip_single_file' "$arch\zip_single.zip" @('one.txt')
-Run-Unzip 'C03_zip_multi_root' "$arch\zip_multiroot.zip" @('zip_multiroot\f1.txt', 'zip_multiroot\f2.txt')
+Run-Unzip 'C03_zip_multi_root' "$arch\zip_multiroot.zip" @('f1.txt', 'f2.txt')
 Run-Unzip 'C04_nested_single_zip' "$arch\nested_single.zip" @('inner.txt')
 Run-Unzip 'C06_pw_zipcrypto' "$arch\pw_crypto.zip" @('secret.txt')
 Run-Unzip 'C07_pw_aes256' "$arch\pw_aes.zip" @('secret.txt')
@@ -586,7 +586,7 @@ $offOk = [bool]($r.Log -match '内嵌压缩包: ZIP 偏移 2500000（从 0 起�
 Add-Result 'C14c_embedded_offset_log' ($r.Exited -and $offOk -and (Test-Path "$d\movie.txt")) ('exit=' + $r.Code + ' offsetLog=' + $offOk)
 Run-Unzip 'C14e_zip_tail10m' "$arch\zip_tail10m.zip" @('movie.txt')
 Run-FailCase 'C14d_plain_mp4' "$arch\plain_video.mp4"
-Run-Unzip 'C15_exclude_ext' "$arch\excl.zip" @('excl\keep.txt') @('excl\skip.tmp')
+Run-Unzip 'C15_exclude_ext' "$arch\excl.zip" @('keep.txt') @('skip.tmp')
 
 Set-AppIni 'extractToSameNameFolder' '1'
 Run-Unzip 'F01_same_name_single' "$arch\zip_single.zip" @('zip_single\one.txt') @('one.txt')
@@ -647,8 +647,8 @@ Add-Result 'C11_tar_bz2' $ok ('notes.txt找到=' + $found + ' log=' + (Get-LogSt
 $d = New-Case 'C16_exclude_name'
 Copy-Item "$arch\excl.zip" $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'excl.zip')) $d 40
-$badGone = -not (Test-Path (Join-Path $d 'excl\bad_name.txt'))
-$keepOn = Test-Path (Join-Path $d 'excl\keep.txt')
+$badGone = -not (Test-Path (Join-Path $d 'bad_name.txt'))
+$keepOn = Test-Path (Join-Path $d 'keep.txt')
 $ok = $r.Exited -and $badGone -and $keepOn
 Add-Result 'C16_exclude_name' $ok ('bad_name.txt不存在=' + $badGone + ' keep保留=' + $keepOn)
 
@@ -656,8 +656,8 @@ Add-Result 'C16_exclude_name' $ok ('bad_name.txt不存在=' + $badGone + ' keep�
 $d = New-Case 'C17_rename_name'
 Copy-Item "$arch\excl.zip" $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'excl.zip')) $d 40
-$renamed = Test-Path (Join-Path $d 'excl\foo.txt')
-$oldGone = -not (Test-Path (Join-Path $d 'excl\666666foo.txt'))
+$renamed = Test-Path (Join-Path $d 'foo.txt')
+$oldGone = -not (Test-Path (Join-Path $d '666666foo.txt'))
 $ok = $r.Exited -and $renamed -and $oldGone
 Add-Result 'C17_rename_name' $ok ('foo.txt=' + $renamed + ' 原名不存在=' + $oldGone)
 
@@ -717,16 +717,16 @@ Add-Result 'C21_conflict_twice' ($r.Exited -and $both) ('pkg与pkg_1都在=' + $
 $d = New-Case 'C22_split_first_volume'
 Get-ChildItem "$arch\split.zip.*" | Copy-Item -Destination $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'split.zip.001')) $d 60
-$ok = $r.Exited -and (Test-Path (Join-Path $d 'split.zip\big1.bin')) -and (Test-Path (Join-Path $d 'split.zip\big2.bin'))
-Add-Result 'C22_split_first_volume' $ok ('big1=' + (Test-Path (Join-Path $d 'split.zip\big1.bin')) + ' big2=' + (Test-Path (Join-Path $d 'split.zip\big2.bin')) + ' log=' + (Get-LogStatus $r.Log))
+$ok = $r.Exited -and (Test-Path (Join-Path $d 'big1.bin')) -and (Test-Path (Join-Path $d 'big2.bin'))
+Add-Result 'C22_split_first_volume' $ok ('big1=' + (Test-Path (Join-Path $d 'big1.bin')) + ' big2=' + (Test-Path (Join-Path $d 'big2.bin')) + ' log=' + (Get-LogStatus $r.Log))
 
 # C23 选中后续分卷：第一卷存在时自动归一到第一卷并解压（不能把后卷当独立压缩包硬解）
 $d = New-Case 'C23_split_not_first'
 Get-ChildItem "$arch\split.zip.*" | Copy-Item -Destination $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'split.zip.002')) $d 60
 $c23ok = $r.Exited -and ($r.Code -eq 0) -and ((Get-LogStatus $r.Log) -eq '成功') -and
-    (Test-Path (Join-Path $d 'split.zip\big1.bin')) -and (Test-Path (Join-Path $d 'split.zip\big2.bin'))
-Add-Result 'C23_split_not_first' $c23ok ('exit=' + $r.Code + ' auto=' + (Test-Path (Join-Path $d 'split.zip\big1.bin')) + ' log=' + (Get-LogStatus $r.Log))
+    (Test-Path (Join-Path $d 'big1.bin')) -and (Test-Path (Join-Path $d 'big2.bin'))
+Add-Result 'C23_split_not_first' $c23ok ('exit=' + $r.Code + ' auto=' + (Test-Path (Join-Path $d 'big1.bin')) + ' log=' + (Get-LogStatus $r.Log))
 
 # C24 compress single file
 $d = New-Case 'C24_compress_single'
@@ -754,9 +754,9 @@ Copy-Item "$arch\zip_single.zip" $d -Force
 Copy-Item "$arch\zip_multiroot.zip" $d -Force
 $r = Invoke-Sz @('x', (Join-Path $d 'zip_single.zip'), (Join-Path $d 'zip_multiroot.zip')) $d 60 -KeepRunning
 $deadline = (Get-Date).AddSeconds(40)
-while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt'))) { break }; Start-Sleep -Milliseconds 500 }
-$ok = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f2.txt'))
-Add-Result 'C26_multi_two_archives' $ok ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) + ' f2=' + (Test-Path (Join-Path $d 'zip_multiroot\f2.txt')))
+while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'f1.txt'))) { break }; Start-Sleep -Milliseconds 500 }
+$ok = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'f1.txt')) -and (Test-Path (Join-Path $d 'f2.txt'))
+Add-Result 'C26_multi_two_archives' $ok ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'f1.txt')) + ' f2=' + (Test-Path (Join-Path $d 'f2.txt')))
 Stop-TestProcess
 
 # C28 unknown password
@@ -805,7 +805,7 @@ Run-Unzip 'C36_nested_three_levels' "$arch\nested3.zip" @('deep.txt')
 Run-Unzip 'C37_nested_7z_in_zip' "$arch\nested_7z_in_zip.zip" @('sub\x.txt', 'sub\y.txt')
 Run-Unzip 'C38_rename_exp' "$arch\leading_space.zip" @('lead.txt')
 Run-Unzip 'C39_single_file_fold' "$arch\single_fold.zip" @('only.txt')
-Run-Unzip 'C40_zero_byte_file' "$arch\zero_byte.zip" @('zero_byte\empty.txt', 'zero_byte\keep.txt')
+Run-Unzip 'C40_zero_byte_file' "$arch\zero_byte.zip" @('empty.txt', 'keep.txt')
 Run-Unzip 'C43_emoji_name' "$arch\emoji.zip" @('😀表情.txt')
 
 # C41 many files
@@ -923,10 +923,10 @@ Copy-Item "$arch\t7z.7z" $d -Force
 Set-AppIni 'parallel' '2'
 $r = Invoke-Sz @('x', (Join-Path $d 'zip_single.zip'), (Join-Path $d 'zip_multiroot.zip'), (Join-Path $d 't7z.7z')) $d 60 -KeepRunning
 $deadline = (Get-Date).AddSeconds(45)
-while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))) { break }; Start-Sleep -Milliseconds 500 }
+while ((Get-Date) -lt $deadline) { if ((Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))) { break }; Start-Sleep -Milliseconds 500 }
 Reset-AppIni
-$ok3 = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))
-Add-Result 'C51_parallel_two' $ok3 ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'zip_multiroot\f1.txt')) + ' subx=' + (Test-Path (Join-Path $d 'sub\x.txt')))
+$ok3 = (Test-Path (Join-Path $d 'one.txt')) -and (Test-Path (Join-Path $d 'f1.txt')) -and (Test-Path (Join-Path $d 'sub\x.txt'))
+Add-Result 'C51_parallel_two' $ok3 ('one=' + (Test-Path (Join-Path $d 'one.txt')) + ' f1=' + (Test-Path (Join-Path $d 'f1.txt')) + ' subx=' + (Test-Path (Join-Path $d 'sub\x.txt')))
 Stop-TestProcess
 # ---------- 第三批用例：不同软件 / 复杂嵌套 / 特殊场景 ----------
 Run-Unzip 'N01_zip_windows_builtin' "$arch\ca_win.zip" @('pkg\a.txt', 'pkg\b.txt')
@@ -934,7 +934,7 @@ Run-Unzip 'N02_zip_bsdtar' "$arch\zip_bsdtar.zip" @('pkg\a.txt', 'pkg\b.txt')
 Run-Unzip 'N03_zip_bzip2_method' "$arch\zip_bzip2.zip" @('pkg\a.txt', 'pkg\b.txt')
 Run-Unzip 'N04_zip_lzma_method' "$arch\zip_lzma.zip" @('pkg\a.txt', 'pkg\b.txt')
 if ($hasMakeCab) {
-    Run-Unzip 'N05_cab' "$arch\cabtest.cab" @('cabtest\a.txt', 'cabtest\b.txt')
+    Run-Unzip 'N05_cab' "$arch\cabtest.cab" @('a.txt', 'b.txt')
 } else {
     Add-Skip 'N05_cab' 'makecab 不可用'
 }
@@ -1596,6 +1596,30 @@ $item318Cases = [ordered]@{
     'nested_del_source_deletes_restored_outer_no_residue' = 'U44_watch_nested_del_source'
 }
 Invoke-HeadlessScript 'test-item318-watch-chain.ps1' 'U44_item318_watch_chain' 'U44_' $item318Cases 'headless-item318'
+
+$item327Cases = [ordered]@{
+    'detect_sfx_exe_and_plain_exe' = 'U45_detect_sfx_and_plain_exe'
+    'verify_and_extract_sfx_exe' = 'U45_verify_extract_sfx_exe'
+    'watch_sfx_extracted_plain_exe_ignored' = 'U45_watch_sfx_extracted_plain_ignored'
+    'nested_sfx_extracted_and_recycled' = 'U45_nested_sfx_extracted_recycled'
+    'no_processes_left' = 'U45_no_processes_left'
+}
+Invoke-HeadlessScript 'test-item327-sfx.ps1' 'U45_item327_sfx' 'U45_' $item327Cases 'headless-item327'
+
+$watchSingleCases = [ordered]@{
+    'first_watcher_starts_and_claims' = 'U46_watch_single_first_starts'
+    'same_version_duplicate_refused' = 'U46_watch_single_same_version_refused'
+    'older_version_cannot_take_over_newer' = 'U46_watch_single_older_refused'
+    'newer_version_stops_old_and_takes_over' = 'U46_watch_single_newer_takes_over'
+    'graceful_stop_clears_owner' = 'U46_watch_single_stop_clears_owner'
+}
+Invoke-HeadlessScript 'test-watch-single-instance.ps1' 'U46_watch_single_instance' 'U46_' $watchSingleCases 'headless-watch-single'
+
+$watchNestedCollisionCases = [ordered]@{
+    'nested_collision_no_leftover_or_child_task' = 'U47_watch_nested_collision_cleanup'
+    'nested_failure_output_not_retriggered' = 'U47_watch_nested_failure_output_marker'
+}
+Invoke-HeadlessScript 'test-watch-nested-collision.ps1' 'U47_watch_nested_collision' 'U47_' $watchNestedCollisionCases 'headless-watch-nested-collision'
 
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {

@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Path $localAppData -Force | Out-Null
 $dataDir = Join-Path $localAppData 'SmartZip'
 New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 $env:LOCALAPPDATA = $localAppData
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.CliRefUi.' + [guid]::NewGuid().ToString('N')
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $enc = New-Object System.Text.UTF8Encoding($false)
 $docPath = Join-Path $ws 'SmartZip-Agent.md'
 $docText = if (Test-Path -LiteralPath $docPath) { [IO.File]::ReadAllText($docPath, [Text.Encoding]::UTF8) } else { '' }

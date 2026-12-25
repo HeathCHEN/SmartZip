@@ -1,0 +1,5 @@
+BEFORE:
+  PID 29092 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 42640 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.29092.41457170 29092 settings light zh-CN
+closing settings PID 42640 hwnd=22745966
+AFTER remaining=0

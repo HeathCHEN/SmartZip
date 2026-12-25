@@ -132,6 +132,9 @@ passProbeThreads=0
 embeddedAuto=1
 nesting=1
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchSilent=1
 watchRecursive=1
@@ -155,15 +158,13 @@ function Clear-WatchData {
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item275.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         Clear-WatchData
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {
@@ -274,6 +275,8 @@ try {
     Set-Content -LiteralPath (Join-Path $stage 'b.txt') -Value 'b-275' -Encoding ASCII
     New-Zip (Join-Path $stage 'named.zip') $stage @('a.txt','b.txt')
     Write-WatchIni @($watchDir) 0
+    $iniPath = Join-Path $ws 'SmartZip.ini'
+    [IO.File]::WriteAllText($iniPath, ([IO.File]::ReadAllText($iniPath).Replace('extractToSameNameFolder=0', 'extractToSameNameFolder=1')), $enc)
     $wp = Start-Watcher
     $src = Join-Path $watchDir 'named.zip'
     Copy-Item -LiteralPath (Join-Path $stage 'named.zip') $src -Force
@@ -394,14 +397,12 @@ try {
     )
     [IO.File]::WriteAllText($statePath, ($seed -join "`n") + "`n", $enc)
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item275.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         $wp = Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
     $recovered = Wait-Until {
         return (Test-Path -LiteralPath $orig) -and !(Test-Path -LiteralPath $marked) -and

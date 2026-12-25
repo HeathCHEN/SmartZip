@@ -3404,13 +3404,14 @@ class ArchivePreview
                 folderName := this.zip.ArchiveOutputFolderName(this.path, "archive-name")
                 items := [this.OutputFolder(prefix folderName, items)]
             }
-            else if items.Length > 1
-                items := [this.OutputFolder(prefix baseName, items)]
             else
             {
-                item := items[1]
-                SplitPath(this.zip.PathDupl(prefix item.name, item.folder), &name)
-                item.name := name
+                ; 未开启「为每个压缩包创建同名文件夹」时：顶层项目直接放到目标目录，不再套压缩包名文件夹。
+                for item in items
+                {
+                    SplitPath(this.zip.PathDupl(prefix item.name, item.folder), &name)
+                    item.name := name
+                }
             }
         }
         this.output := { items: items }

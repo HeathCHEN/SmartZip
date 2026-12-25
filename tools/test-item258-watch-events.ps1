@@ -95,6 +95,9 @@ dynamicPassSort=1
 autoAddPass=0
 logLevel=5
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchAuto=1
 watchRecursive=$recursive
 watchInterval=$interval
@@ -116,16 +119,14 @@ function Read-Mode {
 }
 function Start-Watcher {
     $oldLocal = $env:LOCALAPPDATA
-    $oldMutex = $env:SMARTZIP_WATCH_MUTEX
     $env:LOCALAPPDATA = $local
-    $env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.Watch.Item258.' + [guid]::NewGuid().ToString('N')
+    . (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
     try {
         Remove-Item -LiteralPath (Join-Path $local 'SmartZip\watch.pid') -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $local 'SmartZip\watch-mode.txt') -Force -ErrorAction SilentlyContinue
         return Start-Process -FilePath $exe -ArgumentList '--watch' -WorkingDirectory $ws -PassThru -WindowStyle Hidden
     } finally {
         $env:LOCALAPPDATA = $oldLocal
-        $env:SMARTZIP_WATCH_MUTEX = $oldMutex
     }
 }
 function Wait-Until([scriptblock]$probe, [int]$seconds) {

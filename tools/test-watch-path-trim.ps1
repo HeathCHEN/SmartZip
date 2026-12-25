@@ -1,4 +1,4 @@
-# Targeted headless check: a pre-existing ini watchDir with trailing full-width whitespace
+﻿# Targeted headless check: a pre-existing ini watchDir with trailing full-width whitespace
 # (U+3000) must still be trimmed before the watcher checks/extracts the folder.
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -33,6 +33,9 @@ zipDir=$ws\7-zip
 icon=
 autoUpdate=0
 watchEnabled=1
+watchNotifyStartup=0
+watchNotifyExtractStart=0
+watchNotifyExtractDone=0
 watchDir=$dl$fullWidthSpace
 watchAuto=1
 watchRecursive=0
@@ -45,7 +48,7 @@ openFolderAfter=0
 "@
 [IO.File]::WriteAllText((Join-Path $ws 'SmartZip.ini'), $ini + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 $env:LOCALAPPDATA = $local
-$env:SMARTZIP_WATCH_MUTEX = 'Local\SmartZip.WatchTrimTest'
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
 $p = $null
 $ok = $false
 try {
@@ -59,7 +62,6 @@ try {
 } finally {
     if ($p -and -not $p.HasExited) { try { $p.Kill() } catch {} }
     $env:LOCALAPPDATA = $oldLocal
-    Remove-Item Env:SMARTZIP_WATCH_MUTEX -ErrorAction SilentlyContinue
 }
 $status = if ($ok) { 'PASS' } else { 'FAIL' }
 Write-Output "CASE|AHK_old_ini_watchDir_fullwidth_space|$status|extracted=$ok"

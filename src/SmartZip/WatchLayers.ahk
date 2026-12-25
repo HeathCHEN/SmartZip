@@ -27,6 +27,52 @@
         return this.watchAliasPaths.Has(key) ? this.watchAliasPaths[key] : ""
     }
 
+    ; 记录当前下载任务自己产生的嵌套中间层路径：这些文件只是为了继续解压而临时落在
+    ; 监视目录中，任务结束/失败时一律回收，并屏蔽其目录事件，绝不能残留成新的下载任务。
+    WatchIntermediateTrack(path)
+    {
+        if !this.watchNotifyItem || !path
+            return
+        if !this.HasProp("watchIntermediatePaths") || !this.watchIntermediatePaths
+            this.watchIntermediatePaths := Map()
+        p := WatchNormalizePath(path)
+        if !p || (this.HasProp("watchSourcePath") && StrLower(p) = StrLower(this.watchSourcePath))
+            return
+        this.watchIntermediatePaths[WatchPathKey(p)] := p
+        WatchIgnoreNotifyPath(p)
+    }
+
+    WatchIntermediateCleanup()
+    {
+        if !this.watchNotifyItem || !this.HasProp("watchIntermediatePaths") || !this.watchIntermediatePaths
+            return
+        for key, p in this.watchIntermediatePaths.Clone()
+        {
+            this.watchIntermediatePaths.Delete(key)
+            if !FileExist(p) && !DirExist(p)
+                continue
+            if this.HasProp("watchSourcePath") && StrLower(WatchNormalizePath(p)) = StrLower(this.watchSourcePath)
+                continue
+            ; 失败/缺卷等情况下已作为本次任务的产物保留（例如加密的内层压缩包），
+            ; 不能当作中间垃圾删掉；仅删除不会交付给用户的临时嵌套中间层。
+            keep := false
+            if this.HasProp("outputs") && IsObject(this.outputs)
+            {
+                for out in this.outputs
+                {
+                    if StrLower(WatchNormalizePath(out)) = StrLower(WatchNormalizePath(p))
+                    {
+                        keep := true
+                        break
+                    }
+                }
+            }
+            if keep
+                continue
+            try this.RecycleItem(p, A_LineNumber, true)
+        }
+    }
+
     WatchPrepare(originalPath, markedPath := "")
     {
         if !this.watchNotifyItem
@@ -34,6 +80,9 @@
         this.watchChainLayers := []
         this.watchChainStack := []
         this.watchActiveLayer := 0
+        this.watchIntermediatePaths := Map()
+        this.watchPendingVolumes := []
+        this.watchCompletedVolumes := []
         this.watchSourcePath := WatchNormalizePath(originalPath)
         SplitPath(this.watchSourcePath, &sourceName)
         if !sourceName
@@ -81,9 +130,10 @@
         SplitPath(original, &layerName)
         if !layerName
             layerName := original
-        layer := { original: original, marked: "", name: layerName, layer: depth + 1 }
+        layer := { original: original, marked: "", name: layerName, layer: depth + 1, restored: "" }
         this.watchChainLayers.Push(layerName)
         this.watchChainStack.Push({ name: layerName, layer: depth + 1, path: original })
+        this.WatchIntermediateTrack(original)
         ; 只保留当前正在解压层的 .解压中：进入内层前先把外层等待中的占用后缀恢复原名。
         if this.watchActiveLayer
             this.WatchLayerRestoreActive()
@@ -99,12 +149,12 @@
                 if FileExist(marked) && !FileExist(original)
                 {
                     this.WatchAliasRegister(original, marked)
-                    WatchIgnoreNotifyPath(original)
-                    WatchIgnoreNotifyPath(marked)
+                    this.WatchIntermediateTrack(original)
+                    this.WatchIntermediateTrack(marked)
                     ShellNotifyRenamed(original, marked)
                     WatchLog("嵌套层改名 .解压中: " original " -> " marked)
                     layer.marked := marked
-                    this.watchActiveLayer := { original: original, marked: marked }
+                    this.watchActiveLayer := { original: original, marked: marked, layer: layer }
                 }
             }
             else
@@ -138,6 +188,11 @@
         }
         if !FileExist(target)
             return ""
+        ; 恢复出的原名/唯一名称属于当前任务自己产生的嵌套中间层：屏蔽事件并在任务结束时回收；
+        ; 顶层下载源恢复由 delSource/重试流程管理，不能当成中间层删除。
+        WatchIgnoreNotifyPath(target)
+        if active.HasProp("layer") && active.layer
+            this.WatchIntermediateTrack(target)
         ; 中间层恢复原名后若需要 delSource 删除源文件，删除队列里的占用路径同步改成恢复后的原名。
         if this.HasProp("pendingDeleteSources") && this.pendingDeleteSources
             for index, queued in this.pendingDeleteSources
@@ -154,7 +209,10 @@
             return ""
         active := this.watchActiveLayer
         this.watchActiveLayer := 0
-        return this.WatchLayerRestore(active)
+        restored := this.WatchLayerRestore(active)
+        if restored && active.HasProp("layer") && active.layer
+            active.layer.restored := restored
+        return restored
     }
 
     WatchLayerLeave(layer)
@@ -166,11 +224,18 @@
             restored := layer.original
         if layer && layer.marked && this.watchActiveLayer && this.watchActiveLayer.marked = layer.marked
         {
-            restored := this.WatchLayerRestore(this.watchActiveLayer)
-            this.watchActiveLayer := 0
-            if !restored
+            restoredNow := this.WatchLayerRestoreActive()
+            if restoredNow
+                restored := restoredNow
+            else if layer.HasProp("restored") && layer.restored
+                restored := layer.restored
+            else
                 restored := layer.original
+            if restored
+                layer.restored := restored
         }
+        else if layer && layer.HasProp("restored") && layer.restored
+            restored := layer.restored
         if this.watchChainStack.Length > 1
             this.watchChainStack.Pop()
         this.WatchChainPublish(this.watchChainStack.Length > 1 ? "extracting" : "finishing")
@@ -199,5 +264,27 @@
             return
         if this.watchActiveLayer
             this.WatchLayerRestoreActive()
+        this.WatchIntermediateCleanup()
         WatchProgressEnd()
+    }
+
+    ; 下载监视解压时记录不齐全的分卷组，交给 WatchService 暂存并在后续文件到达时快速复查。
+    WatchNotePendingVolume(splitState, path)
+    {
+        if !this.watchNotifyItem || !splitState || !splitState.isVolume || splitState.complete
+            return
+        if !this.HasProp("watchPendingVolumes") || !this.watchPendingVolumes
+            this.watchPendingVolumes := []
+        this.watchPendingVolumes.Push({ report: splitState, path: WatchNormalizePath(path) })
+    }
+
+    ; 记录本次已经成功解压的完整分卷组；WatchService 在整次任务成功后统一清理分卷、
+    ; 更新关联的等待记录，并确保同一组只从第一卷解压一次。
+    WatchNoteCompletedVolume(splitState, path, nested)
+    {
+        if !this.watchNotifyItem || !splitState || !splitState.isVolume || !splitState.complete
+            return
+        if !this.HasProp("watchCompletedVolumes") || !this.watchCompletedVolumes
+            this.watchCompletedVolumes := []
+        this.watchCompletedVolumes.Push({ report: splitState, path: WatchNormalizePath(path), nested: nested ? true : false })
     }

@@ -201,6 +201,23 @@ SmartZip.ahk                入口：版本、组装 #Include、启动流程（v
   - 主人 `SmartZip.ini` 逐键核对：key count 122 → 122，无缺失/无新增键，**仅** `temp|version` 119 → 120（`watchShowChain=0` 原已存在）；`deployed-info.json` 显示 `version=4.15.5`、`build=120`、`buildTime=2026/12/25 23:30:00`，`info` 退出码 0。
   - watcher 恢复：部署后已按部署前运行状态恢复 `"F:\系统软件\SmartZip\SmartZip.exe" --watch`（PID `11240`，`watch.pid=11240`；`watch-mode.txt`：`version=1 mode=realtime realtime=2 polling=0 degraded=`）；`watch-state.txt` 与 `watch-records.txt` 的 SHA256 与部署前一致（未误处理主人真实下载目录）；部署目录仅 1 个后台 watcher、可见窗口 0。证据：`evidence/release-4.15.5/deploy-pre.txt`、`deploy-stop.log`、`deploy-verify.txt`、`watcher-restored.txt`、`deployed-info.json`。
 
+
+## 4.15.6 后续修复：重构后链路回归对比（2026-12-26）
+
+4.15.5 部署后主人反馈「反复解压/子任务被当成独立任务」「开关没开还被原文件名文件夹包住」「RAR5 `.r32` 无法预览」，同时有另一个会话在同一 worktree 做了第一轮修复。本轮按旧流程逐条对比链路并收尾：
+
+- **下载监视嵌套中间层链路（旧流程对比）**：旧版 4.15.4 在解压外层包时，嵌套内层由 `UnZipNesting` 处理；4.15.5 加入 item 318 当前层 `.解压中` 后，内层压缩包（以及恢复 `.解压中` 遇同名冲突另存的 `_1` 文件）留在监视目录，被递归扫描当成新下载再开任务，形成「子任务独立/反复解压/生成 `_1/_2/_3` 文件夹」循环。修复：`WatchLayers` 记录当前任务产生的全部嵌套中间层（`WatchIntermediateTrack/Cleanup`），恢复 `.解压中` 时登记实际恢复路径（含 `_1` 唯一名）并屏蔽目录事件，成功结束统一回收；失败/部分完成保留的内层产物在 `WatchService` 登记为产物根，不再被扫描重触发；`WatchRecord`/`WatchCleanup` 链路同步补齐。
+- **开关与输出布局链路（旧流程对比）**：`smart` 布局在 4.10.5 起对多个顶层项目默认用压缩包名建文件夹，导致关闭「为每个压缩包创建同名文件夹」时仍出现原文件名文件夹（嵌套解压也套一层）。修复：关闭开关时 `smart` 的多个顶层项目直接放进目标目录（保留包内自带文件夹结构；外层和嵌套解压都不额外套同名文件夹），只有开关开启时按压缩包名创建并收纳嵌套产物；`ArchivePreview.PlanOutput` 预览预计结果同步。相关旧测试按新默认行为更新（多顶层夹具改为直接产物；单顶层文件夹语义保留）。
+- **预览与分卷识别链路（旧流程对比）**：`ArchiveDetect.Volumes` 对 `.r00/.r01/.../.r32` 老式 RAR4 卷命名不区分内容，把实际是 RAR5 单卷的 `.r32` 判成缺 30 多个老卷；`preview` 在 `partSkip=1` 下直接报「这是后续分卷。请从第一卷预览」而无法打开。修复：文件内容为 RAR5 魔数时跳过老式 RAR4 文件名分组，按 RAR5 内容/内置卷号或单卷处理；`detect` 报 `split.isVolume=false, kind=single`，`preview` 正常打开并提示密码；`x`/下载监视同样按单卷处理。新增 `tools/test-preview-layout.ps1` 用 RAR5 合成夹具改名 `.r32` 实测交互式预览窗口列出条目。
+- **监视单实例、所有者元数据与测试会话链路**：4.15.5 与本机测试/多副本可能并行多个 watcher，且测试 watcher 会把合成文件名弹到桌面通知中心。修复：固定全局互斥量 `Local\SmartZip.Watch` + `HKCU\Software\SmartZipWatchOwner` 记录版本/PID/路径，新版本可接管旧版本，同/旧版本不重复启动；所有者键改到独立稳定键（原 `HKCU\Software\SmartZip` 会被 `PasswordVault` 的 volatile 会话缓存变成易失父键，稳定的 `WatchOwner` 子键写入失败 1021）；测试统一 `watch-test-session.ps1`/`watch-test-watchdog.ps1` 串行暂停/恢复真实监视，测试 watcher 默认静音（toast 专项才 `-AllowNotifications`）。
+- **附带 WIP 整理**：SFX 自解压识别（PE overlay ZIP/RAR4/RAR5/7z）、下载分卷等待/补齐续解（`modules/WatchVolumes.ahk` + `ArchiveDetect` 内容卷元数据/`InspectRar5Set`）、新增 U45-U47 无头测试与定向测试；`test-watch-volume-pending` 按默认 smart 多顶层直接输出更新。
+
+### 4.15.6 验证与部署
+- Win11 VM `selftest.ps1`：**TOTAL=236 PASS=223 FAIL=0 SKIP=13**；`selftest-ui.ps1` **26/26**；`test-preview-auto.ps1` **21/21**。
+- 定向：`test-preview-layout.ps1` **5/5**（多顶层默认不套文件夹、开关开启套文件夹、嵌套不额外套、`.r32` detect 单卷、交互式预览列出条目）；`test-watch-volume-pending.ps1` **5/5**；`test-item327-sfx.ps1` **5/5**；`test-watch-single-instance.ps1` **5/5**；`test-watch-nested-collision.ps1` **2/2**；`test-item317-copy-watch.ps1` **8/8**。
+- 构建：`Releases\SmartZip_4.15.6`，版本 `4.15.6 (build 121)`，zip SHA256 `17063B33235EFF19D3136F67802FE4025BAA284F47896AF5A44CF9F23E64B391`；`SmartZip.exe` SHA256 `D26F67EE984B48D6A6FF9534C99F0EB32C846726D9C1D0B379716CD783F040DB`。
+- 部署到 `F:\系统软件\SmartZip`：备份 `backup_before_4.15.6_20261226_021659`；部署后 `SmartZip.exe` FileVersion `4.15.6.0` / ProductVersion `4.15.6`，`SmartZip.Settings.exe`/`Contextmenu.exe`/文档哈希与包一致；主人 `SmartZip.ini` 逐键核对仅 `temp|version` 120→121，无新增/缺失（key count 124 前后一致，`watchShowChain` 原已存在）；部署前 watcher 已被前一轮修复停掉，部署后按 `watchEnabled=1` 启动 PID 3904（`mode=realtime realtime=2 polling=0`），并把旧版本遗留的 `E:\Downloads\C6576` 登记为输出根，避免旧 `.r32/zip` 残留被新 watcher 再次当成新下载（watch-records 哈希部署前后一致；旧 `_1.zip` 文件保留未删除）。`deploy-verify.txt` 的 `post_start_bad_c6576_extract_lines=2` 是部署前 02:05 的旧日志行，02:17 新 watcher 启动后未再处理 C6576，详见 `deploy-note.txt`。
+
 ## 部署状态
 
 已按主人/协调者要求部署到 `F:\系统软件\SmartZip`（版本 `4.15.5` / build `120`），部署前已备份并逐键核对主人 `SmartZip.ini` 仅迁移 `version=119→120`；watcher 已恢复且 watch-state/watch-records 哈希未变。最终提交已推送到 `origin/main`（提交 SHA 见回报）。

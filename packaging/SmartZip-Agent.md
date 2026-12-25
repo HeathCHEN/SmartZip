@@ -1,6 +1,6 @@
 # SmartZip 命令行说明（供 AI Agent 使用）
 
-本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.5（build 120）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
+本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.6（build 121）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
 
 > **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list`、`detect` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
 
@@ -373,10 +373,10 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 字段说明：
 
-- `isArchive`：按内容可被 SmartZip 直接识别/打开（含改错后缀的原生压缩包和 MP4+ZIP 尾部目录）；普通文件为 `false`。`format`：真实格式标签（`ZIP`、`RAR4`、`RAR5`、`7z`、`CAB`、`xz`、`gzip`、`bzip2`、`tar`、`ISO`、`zstd`、`lz4`、`lz5`、`brotli` 等），无法识别时为空字符串。`brotli` 无魔数时沿用后缀兜底。
+- `isArchive`：按内容可被 SmartZip 直接识别/打开（含改错后缀的原生压缩包、MP4+ZIP 尾部目录，以及 PE 可执行文件尾部带结构有效的 ZIP/RAR4/RAR5/7z 归档的自解压包）；普通文件为 `false`。`format`：真实格式标签（`ZIP`、`RAR4`、`RAR5`、`7z`、`CAB`、`xz`、`gzip`、`bzip2`、`tar`、`ISO`、`zstd`、`lz4`、`lz5`、`brotli` 等），无法识别时为空字符串。`brotli` 无魔数时沿用后缀兜底。`sfx` 表示是否为自解压可执行文件，`sfxStub` 给出识别到的存根类型（如 `WinRAR SFX`、`7-Zip SFX`、`Bandizip SFX`、`PE 自解压`）；自解压 `.exe`/`.com`/`.scr` 的 `extensionMismatch` 与 `renamed` 均为 `false`。`x`/`t` 会把自解压可执行文件直接交给 7-Zip 解压/校验，不再切出内嵌切片副本。
 - `extensionLooksArchive`：后缀是否在压缩包扩展名表（含配置 + 内置）；`extensionMismatch`：后缀与内容是否不一致（改错后缀 `.mp4` 的真 ZIP、伪 `.zip` 文本都会为 `true`）；`renamed`：真压缩包但后缀不是压缩包后缀；`fakeExtension`：后缀像压缩包但内容不是可识别压缩包。
 - `split`：`isVolume` 是否分卷组成员；`complete` 仅分卷成员为 `true/false`，非分卷为 `null`；`kind` 为 `single`/`rar-part`/`numeric`/`zip-split`/`rar-old`；`first` 为归一第一卷；`presentVolumes` 为当前存在的卷数；`expectedVolumes` 为根据命名/内容能确定的期望总卷数（未知为 `null`）；`missing` 为缺失卷文件名数组（`其余分卷` 表示单卷 RAR 带卷标记但找不到同组其他卷）；`zero` 为空卷路径数组；`reason` 为不齐全原因；`contentFormat`/`headerEncrypted`/`needsMoreVolumes` 来自内容层面的分卷识别。
-- `embedded`：`found` 表示在容器中发现内嵌/隐藏压缩包（任意偏移，`offset` 从 0 起算、`end` 不含在区间内、`endKnown=false` 时 `end=null`）；干净原生包 `found=false`；分卷成员跳过单独扫描（`failure="skipped-volume"`）；`failure` 可为 `none`/`no-candidate`/`damaged`/`error`/`skipped-volume`；`damaged` 为结构确认失败的可疑候选数；`encrypted` 表示识别到加密头。
+- `embedded`：`found` 表示在容器中发现内嵌/隐藏压缩包（任意偏移，`offset` 从 0 起算、`end` 不含在区间内、`endKnown=false` 时 `end=null`）；干净原生包 `found=false`；分卷成员跳过单独扫描（`failure="skipped-volume"`）；`failure` 可为 `none`/`no-candidate`/`damaged`/`error`/`skipped-volume`；`damaged` 为结构确认失败的可疑候选数；`encrypted` 表示识别到加密头。自解压可执行文件在 `embedded` 中报告尾部归档的 `format`/`offset`/`end`（`reason` 以「发现自解压压缩包」开头），顶层 `isArchive=true`、`sfx=true`、`reason` 以「自解压压缩包（<sfxStub>，内嵌 ...）」说明。
 - `verify`（仅 `--verify=on`）：`checked=true`；`ok` 校验是否通过；`reason`/`warning` 同 `t`；`encrypted`/`corrupt`/`invalid`/`incomplete`/`missing`/`code` 为 7-Zip 校验摘要；`volumes`/`size` 整组卷数与总字节。
 - `encoding`（仅 `--encoding=on`）：`readable` 目录是否可读；`locked`/`encrypted`/`incomplete` 同上；`garbled` 是否检测到疑似 GBK 乱码文件名；`codePage` 为命令行指定编码，`detectedCodePage` 为自动按 UTF-8(65001) 重试成功后的编码，`recommendedCodePage` 为建议编码；`entries` 条目数；`reason` 说明。
 - `nested`（仅 `--deep=on`）：只读列目录并列出扩展名属于压缩包扩展名表的嵌套条目（`formatHint` 为按后缀推测的格式，非内容验证）；`truncated=true` 表示达到 200 条上限；不解包、不递归。
@@ -508,5 +508,5 @@ $packed
 - **`detect` 的字段语义**：普通非压缩包文件也可能 `status=ok`（检测完成），判断是否为压缩包看 `isArchive`/`format`，判断隐藏内容看 `embedded.found`，判断分卷看 `split.isVolume`/`split.complete`/`split.missing`；改错后缀看 `extensionMismatch`/`renamed`/`fakeExtension`。分卷成员不单独扫描 `embedded`（`failure="skipped-volume"`）；`--deep=on` 只按扩展名列出嵌套条目、不解包；`--encoding=on`/`--deep=on` 对加密但未提供密码的包会给出 `readable=false` 及原因（不会弹密码框）；`--precheck=on` 需要 `--precheck-dir` 为已存在绝对目录（省略时用首个输入所在目录）。`detect --password` 不写日志、不更新上次密码/密码库。
 - **`info` 不暴露秘密**：只返回路径/版本/是否保护等元数据；不会读取或输出密码库/密码/压缩包内容。
 - **内部参数**：`--watch`、`--sz-worker`、`--sz-result=`、`--sz-report=`、`--sz-default-dir=`、`--sz-task=`、`--sz-start=`、`--sz-batch=`、`--sz-plan`、`--sz-plan-out=`、`--sz-code-page=`、`--sz-vault-probe`、`--sz-vault-path=`、`--sz-vault-probe-out=` 属于内部进程协作/右键菜单/下载监视/测试用途，不保证跨版本兼容；脚本请使用上述公共命令/选项。
-- **下载监视脚本提示**：`--watch` 后台行为由 `SmartZip.ini`（`watchEnabled`、`watchAuto`、`watchSilent`、`watchShowChain` 等）控制；`watchShowChain`（默认 0，只控制显示）开启后在下载监视状态行、托盘提示、监视记录详情/第 10 列与完成通知摘要显示嵌套链路 `a.rar → b.rar → c.rar → 产物`，不影响命令行 `x`/右键解压，也不会给普通解压产生 `.解压中` 文件标记。
+- **下载监视脚本提示**：`--watch` 后台行为由 `SmartZip.ini`（`watchEnabled`、`watchAuto`、`watchSilent`、`watchShowChain` 等）控制；下载监视全局单实例（固定互斥量 `Local\SmartZip.Watch`，最新版本接管旧版本，同版本/旧版本不重复启动，所有者元数据在 `HKCU\Software\SmartZipWatchOwner`）；`watchShowChain`（默认 0，只控制显示）开启后在下载监视状态行、托盘提示、监视记录详情/第 10 列与完成通知摘要显示嵌套链路 `a.rar → b.rar → c.rar → 产物`，不影响命令行 `x`/右键解压，也不会给普通解压产生 `.解压中` 文件标记。
 - **真实数据处理**：`--source=delete` 会把外层源包移入回收站；`a --delete-source=on` 使用 7-Zip `-sdel` 永久删除源文件；不可恢复，调用前确认用户意图。
