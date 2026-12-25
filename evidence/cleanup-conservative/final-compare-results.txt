@@ -1,0 +1,9 @@
+﻿CASE|ini_migration_bytes_identical|PASS|base=DDBEDE7585CF new=DDBEDE7585CF
+CASE|ini_migration_exit_identical|PASS|base=2 new=2
+CASE|ini_migration_has_expected_keys|PASS|appearance/language/watchDirs/version
+CASE|cli_info_json_identical|PASS|len=826 exit=0
+CASE|cli_detect_json_identical|PASS|len=1511 exit=0
+CASE|cli_list_json_identical|PASS|len=554 exit=0
+CASE|extract_result_report_identical|PASS|exit=0 jsonLen=202
+CASE|extract_output_hash_identical|PASS|sha=7AA840A77FD1
+TOTAL=8 FAIL=0

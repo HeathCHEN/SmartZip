@@ -1,104 +1,186 @@
-# SmartZip 主程序「保守收敛整理」记录（2026-12-25）
+# SmartZip 主程序「保守收敛 + 按页面/职责初步分区」记录（2026-12-25）
 
-## 范围与约束
+## 基线、范围与约束
 
-- 基线：`origin/main` = `d65445a`（build 117，`SmartZip.ahk` 约 504 KB / 13,265 行，`ui/ArchivePreview.ahk` 4,197 行）。
-- 目标：只做行为等价的去重、抽小 helper、清理确定无调用的死代码和错位注释，不改变功能、默认值、界面文案、日志/通知格式、配置键、CLI 行为、压缩/解压逻辑，不引入分层架构。
-- 并行避让：`ui/ArchivePreview.ahk` 正由 item 324 的 worker 修改并会发布新版本，本次未改动该文件，也未改动 `F:\系统软件\SmartZip` 部署目录。
-- 未提升 `MainVersion`/`buildVersion`（保持 `4.15.2` / build 117），版本号留给合并/发布前由协调者统一处理，避免与 item 324 的发布冲突。
-- 所有等价性判断基于逐段核对两个实现的差异；每个合并项都保留原分支中真正不同的参数/文案/编码/顺序。
+- 最终基线：`origin/main` = `fed7b08`（4.15.4 / build 119，b0cbac3/fed7b08 已含 item 324 的 7z/RAR5 预览修复）。工作分支 `HeathCHEN/cleanup-conservative` 已 rebase 到该基线。
+- 目标：
+  1. 保守去重、抽小 helper、清理确定零调用的死代码和错位注释，行为等价；
+  2. 按界面 tab/页面入口大致分区分文件，公共核心按职责拆成独立模块文件，UI/入口只依赖公共模块；
+  3. 不改变功能、默认值、界面文案、日志/通知格式、配置键、CLI 行为、压缩/解压逻辑；不新增 AI API；不部署。
+- 并行避让：`ui/ArchivePreview.ahk` 由 item 324/326 的 worker 维护，本次整文件未改；`Contextmenu.ahk`、`Update.ps1`、`packaging/` 也未改。未修改 `F:\系统软件\SmartZip`。
+- 版本号保持基线 `4.15.4` / build 119（未自行升版本，避免与 item 324/326 发布冲突；合并/发布前由协调者统一处理）。
+- 共两个提交：
+  - `b467815`：第一阶段保守去重、死代码清理、`IniCreate` 默认值迁移表驱动（见下）。
+  - 第二阶段：按页面/职责拆分文件（模块/class 内 #Include 纯移动 + TaskLog/Notify 独立化），列于本文件后续章节。
 
-## 改动清单（合并前 → 合并后，行为等价依据）
+## 第一阶段：保守去重与死代码清理（提交 b467815）
 
-1. **重复的 JSON 字符串转义实现**
-   - 位置：`SmartZip.ahk` 原 `SmartZip.JsonString`（约 L5651-5660）与顶层 `CliJsonString`（约 L13255-13264）逐字符相同。
-   - 现在：抽出顶层 `JsonEscape(value)`（L12744 起），`JsonString`（L5522）和 `CliJsonString` 都只做一行委托。
-   - 等价依据：转义规则（`\`、`"`、控制字符 `\\uXXXX`）与空串返回 `""` 原样保留；调用点与输出不变。
+1. **JSON 字符串转义重复**：`SmartZip.JsonString` 与顶层 `CliJsonString` 逐字符相同 → 抽出 `modules/Util.ahk` 的 `JsonEscape(value)`，两处方法只做委托。
+2. **命名互斥量 + Critical 重复**：`WithConfigFileLock` 与 `SmartZip.WithTaskLogLock` 的 CreateMutexW/Critical/Wait/Release 模板 → `modules/Util.ahk` 的 `WithNamedMutex(mutexName, timeoutMs, timeoutMessage, action)`；保留原互斥量名（`Local\SmartZip.Config.` / `Local\SmartZip.Tasks.`）、原超时（15000/3000ms）与原错误文案。
+3. **自身命令行前缀重复**：`StartTask`、`WatchRunCommand`、`WatchService.LaunchSettings`、`PasswordVault.ProbeNetwork`、`SettingsPanel.Close` 的 `A_IsCompiled ? ...` → `Util.SelfExecutableCommand()`；引号/空格完全一致。
+4. **与 `ArchiveDetect` 重复的小工具**：`SmartZip.HasFileName` / `WatchService.HasName`（与 `ArchiveDetect.HasName` 相同）、`JoinFileNames` ↔ `JoinNames`、`BaseName` ↔ `FileName`、`ArchiveSetSize` ↔ `SetSize`、`IsArchiveFile` ↔ `ArchiveDetect.IsArchiveFile`；删除重复实现并委托 `ArchiveDetect`。
+5. **时间倒序插入排序重复**：`PreviewCacheTrim` 与 `CleanOldBackups` 相同循环 → `Util.SortByTimeDesc(arr)`。
+6. **`IniCreate` 老配置默认值迁移重复分支**：原约 100 行逐项 `if ini.Read(...) = "" ini.setWrite(...)` → 按原顺序分组循环，默认值统一取 `ini.map` 已有默认表；`language` 校验、`watchDir` 单目录→多目录迁移、菜单中文默认、`mojibakeExe` 特殊处理保持原样。首次新建文件段未改。
+7. **密码库 INI 节过滤重复**：`WriteExternalPasswordMetadata` 与 `WritePasswordLibrary` 相同的去 `password*` 节/保留 `[temp]` lastPass 循环 → `modules/PasswordLibrary.ahk` 的 `StripPasswordSections(original, lastPass, writeLastPass)`；调用方传 `true` / `!mode`，保留加密模式不写明文 lastPass 的差异。
+8. **原子写结果/状态重复**：
+   - `WriteCommandReport`、`WriteJsonResultFile`、`CliInfo --result` 三处相同临时文件+FileMove(0)+错误输出/清理 → `WriteResultFileAtomic(path, text, errorLabel)`（保留“任务结果”/“结果文件”文案、UTF-8-RAW、不覆盖已存在文件、返回码 0/3）。
+   - `WatchWriteTextAtomic`、`WatchWriteStateAtomic`、`WatchService.WriteModeFile`、`RecordTaskResult` 预览缓存写入的临时文件+FileMove(1) 模板 → `WriteTextAtomic(path, text, encoding)`；保留各自 UTF-8 / UTF-8-RAW 编码。
+9. **监视状态清理/溢出判断重复**：`FlushNotifyEvents` 三处溢出根判断 → `WatchService.InAnyRoot`；`ApplyNotifyPaths` removed/arrived 与 `RecoverInProgressFile` 的清标记循环 → `WatchService.ForgetPathState(key, includeOutputs)`（保留 arrived 不清 output 的差异）。
+10. **其他小重复/整理**：
+    - `WatchService.MarkDone/MarkDeleteFailed/Mark` 合并为 `Mark(item, status, outputs := "")`（无 outputs 不登记产物根）；`PromptExtract/PromptLater` 共用 `TakePrompt()`。
+    - 幂等的 PowerShell 路径选择合并为 `Util.PowerShellExe()`。
+    - `WatchInterval/WatchStable` 的 3..3600 秒钳制 → `WatchState.ClampWatchSeconds`。
+    - `WatchIsInProgressPath/WatchStripInProgressSuffix` 改用已有 `WatchInProgressSuffix()`，不再硬编码 `".解压中"`。
+    - `LoadUnzipSettings`/`CopyCommand` 的 `ini.<key> = "" ? default : Integer(ini.<key>)` 11 处 → `IniStore.IniIntDefault(key, default)`。
+    - 把错放在 `WatchStatusTextEnglish` 上方的 `WatchSilent` 注释移回 `WatchSilent()` 前。
+11. **清理零调用死代码**：`UnzipParallel`（149 行）、`RunWorker`、`ReadWorkerResult`、`WaitForDirStable`、`CollectArchiveOutputs`、`MarkArchiveSourcesSkipped`，约 312 行；`--sz-worker` / `WriteResult` / `worker` 分支保留（内部参数文档仍列出）。
 
-2. **重复的命名互斥量 + Critical 包装**
-   - 位置：`WithConfigFileLock`（原 L8939-8965）与 `SmartZip.WithTaskLogLock`（原 L8103-8129）。
-   - 现在：抽出 `WithNamedMutex(mutexName, timeoutMs, timeoutMessage, action)`（L8506 起）；两个调用方分别传入原互斥量名（`Local\SmartZip.Config.` / `Local\SmartZip.Tasks.`）、原超时（15000 / 3000 ms）和原错误文案。
-   - 等价依据：`CreateMutexW`、`Critical("On")`、`WaitForSingleObject`、`ReleaseMutex`、`CloseHandle`、`Critical(wasCritical)` 顺序与返回值完全一致。
+## 第二阶段：按页面/职责分区与公共模块（本轮新增）
 
-3. **重复的程序自身命令行前缀拼接**
-   - 位置：`SmartZip.StartTask`（L7776）、`WatchService.LaunchSettings`（L12025）、`WatchRunCommand`（L11108）、`PasswordVault.ProbeNetwork`（`PasswordVault.ahk` L347）、`SettingsPanel.Close`（`ui/SettingsPanel.ahk` L1864）。
-   - 现在：抽出 `SelfExecutableCommand()`（L9010 起），编译版返回 `"<exe>"`、源码运行返回 `"<AutoHotkey>" "<script>"`；5 处改用同一 helper。
-   - 等价依据：逐处核对引号、空格和 `A_IsCompiled` 分支一致。
+### 文件结构与依赖方向
 
-4. **与 `ArchiveDetect` 重复的小工具/包装**
-   - 位置：`SmartZip.HasFileName` / `WatchService.HasName`（与 `ArchiveDetect.HasName` 相同）、`SmartZip.JoinFileNames` ↔ `ArchiveDetect.JoinNames`、`SmartZip.BaseName` ↔ `ArchiveDetect.FileName`、`SmartZip.ArchiveSetSize` ↔ `ArchiveDetect.SetSize`、`SmartZip.IsArchiveFile` ↔ `ArchiveDetect.IsArchiveFile`。
-   - 现在：统一调用 `ArchiveDetect` 实现；`SmartZip` 侧保留同名薄包装或直接替换调用点（L1870、L12031 等），删除两份重复的 `HasName`。
-   - 等价依据：`JoinNames`（默认 limit=5、省略号“等 N 个”）、`FileName`、`SetSize`、`HasName`（忽略大小写）、`IsArchiveFile`（`MagicFormat != ""`）逐行一致。
+```
+SmartZip.ahk                入口：版本、组装 #Include、启动流程（vault probe / --watch / info / Setting / CLI）
+├─ modules/                 共享核心模块（不依赖具体 tab/SettingsPanel/ArchivePreview/Contextmenu）
+│  ├─ Util.ahk              路径/文本/编码读取/JSON/命令行/互斥量等纯工具
+│  ├─ ArchiveSupport.ahk    内置扩展名、分卷编号/排序、ArchiveVolumes 兼容入口、7z 版本
+│  ├─ AppMaintenance.ahk    旧备份/临时目录清理、更新锁
+│  ├─ IniStore.ahk          IniText / ini / 默认值与迁移 / 配置锁（配置层）
+│  ├─ FileIo.ahk            文本编码读取、原子替换与结果 JSON 写入
+│  ├─ PasswordLibrary.ahk   密码库解析/修复/内外库读写/元数据（依赖 PasswordVault）
+│  ├─ PreviewCache.ahk      预览缓存指纹/路径/清理
+│  ├─ TaskLog.ahk           任务日志/时间轴格式化、详情与解析（独立静态类）
+│  ├─ Notify.ahk            消息框级联 + 结果/检查/跳过/分卷摘要弹窗（共享通知）
+│  ├─ WatchState.ahk        监视路径/记录/状态/目录列表/进程控制/状态文本
+│  ├─ WatchService.ahk      下载监视状态机（实时/轮询、候选、解压调用、托盘/提示）
+│  └─ Cli.ahk               无头 info 命令入口与 JSON
+├─ 既有独立核心模块：ArchiveDetect.ahk（检测/分卷/列表/校验/空间预检）、
+│  EmbeddedArchive.ahk（内嵌扫描/切片）、PasswordVault.ahk（保护/加密/会话）、
+│  ProbeCache.ahk（字典续跑缓存）、NetworkCopy.ahk（网络复制）
+├─ src/SmartZip/            SmartZip 实例方法按流程/页面入口分区（class SmartZip 内 #Include 展开）
+│  ├─ EntryAndCli.ahk       启动初始化/CLI 解析/Exec/plan/list/detect/报告/并行调度
+│  ├─ Common.ahk            失败/跳过/输出/阶段记录/路径引用小工具
+│  ├─ SettingsRuntime.ahk   LoadUnzipSettings、预览最小密码库初始化
+│  ├─ PasswordRuntime.ahk   任务密码候选/解锁/排序/保存/浏览器/口令提示
+│  ├─ FallbackEngines.ahk   并发试密码、字典读取、WinRAR/UnRAR/bsdtar 回退
+│  ├─ Extraction.ahk        文件处理：解压/嵌套/分卷归一/内嵌切片/输出移动布局规则
+│  ├─ ArchiveCheck.ahk      「检查压缩包」t：完整性/分卷校验与进度
+│  ├─ Mojibake.ahk          文件名乱码检测/修复计划/重命名
+│  ├─ Copy.ahk              「复制结果」：复制编排/本地与网络复制/取消回滚/进度 UI
+│  ├─ CompressOpen.ahk      「压缩设置」流程：CreateZip/CompressionArguments/o 打开
+│  ├─ ProgressRun.ahk       主进度窗(Gui)/Run7z/子进程 Job/7-Zip 输出解析/回收站
+│  ├─ Update.ahk            「主页/关于」更新检查与安装
+│  ├─ Tasks.ahk             「任务列表/任务与调试」：任务记录/时间轴状态机/暂停/取消/日志写入 + TaskLog 薄包装
+│  └─ NotifyWrappers.ahk    Notify 模块的兼容薄包装
+├─ ui/
+│  ├─ SettingsPanel.ahk     设置窗口 AHK 桥接入口（class SettingsPanel 壳）
+│  ├─ settings/             按设置页/职责拆分的后端
+│  │  ├─ Connection.ahk     Setting() 入口 + SmartZipWindowConnection 管道通信
+│  │  ├─ CoreShell.ahk      __New/Poll/Dispatch/Load/Close
+│  │  ├─ HomeAndGeneral.ahk 主页/常规/复制结果/规则/自定义通用保存、导入导出配置、更新/回滚、菜单名
+│  │  ├─ PasswordLibrary.ahk 密码库页：解锁/保护/增删改/分类/导入导出/字典导入
+│  │  ├─ Watch.ahk          下载监视页：应用设置/清状态/重启 watcher/状态刷新
+│  │  ├─ ShellMenu.ahk      关联/自定义页：右键菜单/发送到/经典菜单/快捷方式注册
+│  │  └─ TasksAndTools.ahk  任务列表/任务与调试/缓存页：日志与时间轴数据、任务操作、打开/清理缓存
+│  ├─ ArchivePreview.ahk    解压前预览窗口（item 324/326 维护中，本次不动）
+│  ├─ PopupStyle.ahk / Localization.ahk / LocalizationStrings.ahk 共享 UI 样式与本地化
+│  └─ *.cs                  WPF 设置窗口（已按页面/功能拆分为部分类文件，见下表）
+└─ Contextmenu.ahk          右键菜单入口（独立编译，未动）
+```
 
-5. **重复的时间倒序插入排序**
-   - 位置：`PreviewCacheTrim`（原 L9600-9608）与 `CleanOldBackups`（原 L9663-9671）完全相同的比较/交换循环。
-   - 现在：抽出 `SortByTimeDesc(arr)`（L9179 起），两处直接调用；输入数组仍是原地排序。
-   - 等价依据：`StrCompare(arr[i].time, arr[i+1].time) < 0` 比较与交换逻辑相同。
+依赖方向：`入口/UI 文件（SmartZip.ahk、src/SmartZip、ui/SettingsPanel、ui/settings、Contextmenu、C# 页面） → 共享核心模块（modules/* 与既有独立核心模块） → Util/ArchiveSupport`。公共核心模块不引用 `SettingsPanel`/`ArchivePreview`/`Contextmenu`；目前 `modules/WatchService.ahk` 仍在解压时实例化 `SmartZip(sevenZipDir)` 复用现有完整解压流水线（这是下一阶段抽 `ArchiveExtract` 服务时要解开的唯一反向依赖），其余核心模块均为纯函数/独立类，可脱离窗口调用。
 
-6. **`IniCreate` 老配置默认值迁移的重复分支**
-   - 位置：`IniCreate` 的 `if iniExist` 段原约 100 行逐项 `if ini.Read(...) = "" ini.setWrite(...)`（L10539-10640）。
-   - 现在：按原写入顺序分成 3 组循环（值读取已有的 `ini.map.%key%[1]` 默认表），`language` 校验、`watchDir` 旧单目录迁移、`watchDirs`、6 个菜单中文默认和 `mojibakeExe` 特殊处理原样保留（L10161 起）。
-   - 等价依据：逐项核对原键列表、默认值（均与 `ini.map` 一致）、写入顺序、空值处理与特殊分支；新文件首次创建段未改。
+### 实际 tab / 页面入口 ↔ 代码文件对应表
 
-7. **密码库 INI 节过滤/保留规则重复**
-   - 位置：`WriteExternalPasswordMetadata`（原 L9986-10031）与 `WritePasswordLibrary`（原 L10223-10296）中相同的“去 password* 节、保留 temp/lastPass、其余行原样保留”循环。
-   - 现在：抽出 `StripPasswordSections(original, lastPass, writeLastPass)`（L9576 起）；调用方传 `true` / `!mode`，保留“加密模式不写明文 lastPass”的差异。
-   - 等价依据：节名正则、temp 首次处理、lastPass 去除/追加与 `\r\n` 拼写完全一致。
+| 实际 tab / 入口 | 前端/窗口文件 | AHK 后端/流程文件 | 公共核心模块 |
+|---|---|---|---|
+| 主页（选择/拖入文件、快速访问、常用设置、导入导出配置、检查更新） | `ui/SettingsNavigation.cs`（BuildHome）、`ui/SettingsWindow.cs`（BuildPages 内联） | `ui/settings/HomeAndGeneral.ahk`、`src/SmartZip/EntryAndCli.ahk`、`src/SmartZip/Update.ahk`、`ui/settings/CoreShell.ahk`(Load) | `IniStore`、`AppMaintenance`、`Util`、`Notify` |
+| 常规 | `ui/SettingsLocalization.cs`、`ui/SettingsWindow.cs`(BuildPages: 常规) | `ui/settings/HomeAndGeneral.ahk`(Save)、`src/SmartZip/SettingsRuntime.ahk` | `IniStore`、`Util`、`ArchiveSupport` |
+| 复制结果 | `ui/SettingsWindow.cs`(BuildPages: 复制结果) | `ui/settings/HomeAndGeneral.ahk`、`src/SmartZip/Copy.ahk` | `NetworkCopy`、`IniStore`、`TaskLog` |
+| 密码库 | `ui/SettingsPasswordLibrary.cs`、`ui/SettingsWindow.cs`(BuildPages: 密码库) | `ui/settings/PasswordLibrary.ahk`、`src/SmartZip/PasswordRuntime.ahk`、`src/SmartZip/FallbackEngines.ahk` | `PasswordLibrary`、`PasswordVault`、`ProbeCache`、`IniStore`、`FileIo` |
+| 排除与重命名 | `ui/SettingsRuleLists.cs`、`ui/SettingsWindow.cs`(BuildPages: 排除与重命名) | `ui/settings/HomeAndGeneral.ahk`(SaveRuleSection)、`src/SmartZip/Extraction.ahk`(ExcludeArguments/RenameOutputName/FindExtensionRename) | `IniStore`、`Util` |
+| 备用工具 | `ui/SettingsWindow.cs`(BuildPages: 备用工具) | `src/SmartZip/FallbackEngines.ahk`、`src/SmartZip/Extraction.ahk`(FindWinRAR/MojibakeExePath)、`src/SmartZip/Mojibake.ahk` | `EmbeddedArchive`、`ArchiveDetect`、`FileIo` |
+| 压缩设置 | `ui/SettingsWindow.cs`(BuildPages: 压缩设置) | `src/SmartZip/CompressOpen.ahk`、`ui/settings/HomeAndGeneral.ahk`(Save) | `IniStore`、`ArchiveSupport`、`Util` |
+| 缓存结构 | `ui/SettingsWindow.cs`(BuildPages: 缓存结构) | `ui/settings/TasksAndTools.ahk`(OpenCache/ClearCache) | `PreviewCache`、`IniStore` |
+| 任务与调试 | `ui/SettingsWindow.cs`(BuildPages: 任务与调试 + BuildTasks) | `ui/settings/TasksAndTools.ahk`、`ui/settings/HomeAndGeneral.ahk`(Save)、`src/SmartZip/Tasks.ahk`、`src/SmartZip/ProgressRun.ahk` | `TaskLog`、`IniStore`、`FileIo` |
+| 下载监视 | `ui/SettingsWatchFolders.cs`、`ui/WatchLogView.cs`、`ui/WatchLogStore.cs`、`ui/SettingsWindow.cs`(BuildPages: 下载监视) | `ui/settings/Watch.ahk`、`src/SmartZip/EntryAndCli.ahk`(--watch 入口) | `WatchState`、`WatchService`、`ArchiveDetect`、`PasswordVault`、`FileIo`、`PopupStyle`、`Localization` |
+| 任务列表 | `ui/TaskTimelineView.cs`、`ui/ToolWindows.cs` | `ui/settings/TasksAndTools.ahk`(RenderLog/SendTimeline/Batch*/HandleTaskAction)、`src/SmartZip/Tasks.ahk` | `TaskLog`、`IniStore`、`FileIo` |
+| 命令行参考 | `ui/SettingsWindow.cs`(BuildCommandPage)、`ui/` 本地化 | `modules/Cli.ahk`(info)、`src/SmartZip/EntryAndCli.ahk`、`src/SmartZip/ArchiveCheck.ahk`、`src/SmartZip/CompressOpen.ahk`、`src/SmartZip/Copy.ahk`、`src/SmartZip/Extraction.ahk` | `ArchiveDetect`、`EmbeddedArchive`、`PasswordLibrary`、`FileIo`、`TaskLog` |
+| 关联（右键菜单/发送到/经典菜单） | `ui/SettingsWindow.cs`(BuildPages: 关联)、`ui/PopupStyle.ahk` | `ui/settings/ShellMenu.ahk`、`Contextmenu.ahk`（独立右键入口） | `Util`、`IniStore` |
+| 自定义（图标/菜单名称/参数） | `ui/SettingsWindow.cs`(BuildPages: 自定义) | `ui/settings/ShellMenu.ahk`、`ui/settings/HomeAndGeneral.ahk`(Save) | `IniStore`、`AppMaintenance` |
+| 新增内容 | `ui/SettingsReleaseNotes.cs`、`ui/Localization.cs` | `ui/settings/HomeAndGeneral.ahk`(version/update) | `AppMaintenance`、`Update.ps1` |
+| 关于 | `ui/SettingsWindow.cs`(BuildPages: 关于/AboutIconButton) | `ui/settings/HomeAndGeneral.ahk`(更新/回滚)、`src/SmartZip/Update.ahk` | `AppMaintenance`、`PasswordVault`(状态) |
+| 解压前预览窗口 | `ui/ArchivePreview.ahk`（item 324/326 维护中） | `src/SmartZip/EntryAndCli.ahk`(preview)、`src/SmartZip/SettingsRuntime.ahk`(PreparePreviewPasswordLibrary) | `PreviewCache`、`ArchiveDetect`、`EmbeddedArchive`、`PasswordLibrary`、`PasswordVault` |
+| 主流程弹窗（进度/密码提示/复制进度/检查进度/结果通知） | `ui/PopupStyle.ahk`、`src/SmartZip/ProgressRun.ahk`、`src/SmartZip/Copy.ahk`、`src/SmartZip/ArchiveCheck.ahk` | `modules/Notify.ahk` + `src/SmartZip/NotifyWrappers.ahk` | `TaskLog`、`Localization`、`PopupStyle` |
+| 右键菜单入口 | `Contextmenu.ahk`（独立编译） | 传参启动 `SmartZip.ahk` 入口 → `src/SmartZip/EntryAndCli.ahk` | `Util`、`IniStore` |
+| CLI / AI Agent 入口 | —（命令行） | `SmartZip.ahk` 启动分支（`--sz-vault-probe`/`--watch`/`info`/`Setting`/`zip.Init(A_Args).Exec()`）、`src/SmartZip/EntryAndCli.ahk`(Init/ParseCommandOptions/Exec/plan/list/detect/report)、`ArchiveCheck`(t)、`CompressOpen`(a/o)、`Copy`(copy)、`Extraction`(x/xhere/xto) | `Cli`、`ArchiveDetect`、`EmbeddedArchive`、`PasswordLibrary`、`FileIo` |
+| 后台下载监视进程 | `modules/WatchService.ahk` 起始 `WatchService.Run()` | `modules/WatchState.ahk` + `src/SmartZip/Extraction.ahk` 解压流水线（经 `SmartZip` 实例） | `ArchiveDetect`、`EmbeddedArchive`、`PasswordVault`、`ProbeCache` |
 
-8. **监视状态写入与结果 JSON 原子写重复**
-   - 位置：`WriteCommandReport`（原 L5580-5595）、`WriteJsonResultFile`（原 L5711-5730）、`CliInfo --result`（原 L13233-13250）三处“临时文件 + FileMove(0) + 错误输出 + 清理”。
-   - 现在：抽出 `WriteResultFileAtomic(path, text, errorLabel)`（L9893 起），保留 `UTF-8-RAW`、`FileMove(..., 0)`、末尾换行和错误文案（“任务结果”/“结果文件”）；`WriteCommandReport`、`WriteJsonResultFile`、`CliInfo` 改调它。
-   - 位置：`WatchWriteTextAtomic`、`WatchWriteStateAtomic`、`WatchService.WriteModeFile`、`RecordTaskResult` 预览缓存写入四处的“临时文件 + FileMove(1) + 吞掉失败清理”。
-   - 现在：抽出 `WriteTextAtomic(path, text, encoding)`（L9878 起），调用方保留原编码（`UTF-8-RAW` / `UTF-8`）。
-   - 等价依据：临时文件命名（`path.tmp.<pid>`）、编码、覆盖标志、失败处理与返回码（0/3）逐处核对一致。
+> C# WPF 设置窗口现有文件本来就是按页面/功能拆的：`SettingsNavigation.cs`（主页/导航/标题栏）、`SettingsLocalization.cs`（语言）、`SettingsPasswordLibrary.cs`（密码库）、`SettingsRuleLists.cs`（规则列表控件）、`SettingsWatchFolders.cs`（监视文件夹）、`TaskTimelineView.cs`（任务时间轴）、`WatchLogView.cs`/`WatchLogStore.cs`（监视记录）、`ToolWindows.cs`（预览/工具窗）、`SettingsPathCheck.cs`（路径校验）。常规/复制结果/排除与重命名/备用工具/压缩设置/缓存结构/任务与调试/下载监视/关联/自定义/关于的声明式布局仍集中在 `SettingsWindow.BuildPages`；这部分本轮未动（避免纯 UI 大改引入回归），列为下月 UI 分层项。
 
-9. **下载监视状态清理/溢出判断重复**
-   - 位置：`FlushNotifyEvents` 中 items/seen/content 三处相同的“是否在溢出的监视根下”循环（原 L11800-11837）；`ApplyNotifyPaths` 中 removed/arrived 两处与 `RecoverInProgressFile` 的 items/outputs/seen/content/notified 清理（原 L11905-11939、L12811-12825）。
-   - 现在：新增 `WatchService.InAnyRoot(key, roots)`（L11419）和 `ForgetPathState(key, includeOutputs := true)`（L11429）；`arrived` 仍传 `false` 保留 output 标记，`removed`/遗留恢复传 `true`。
-   - 等价依据：删除顺序、状态变更返回值、是否清 outputs 的差异均保持一致。
+### 已具备的独立调用入口与暴露为稳定 API/子命令还差什么
 
-10. **监视状态对象写入与提示窗关闭重复**
-    - `WatchService.Mark` / `MarkDone` / `MarkDeleteFailed`（原 L12956-12982）合并为 `Mark(item, status, outputs := "")`（L12466）：无 outputs 时 `output` 为空且不登记产物根，有 outputs 时同样先 `AddOutputRoot` 再 `WatchSaveState`。
-    - `WatchService.PromptExtract` / `PromptLater`（原 L13045-13071）的关闭提示窗逻辑抽出 `TakePrompt()`（L12544）。
-    - `PasswordVault` 与 `SettingsPanel` 的回滚/更新 PowerShell 路径选择合并为 `PowerShellExe()`（L9015 起）。
-    - `WatchInterval()` / `WatchStable()` 的 3..3600 秒钳制合并为 `ClampWatchSeconds(value)`（L10935 起）。
-    - `WatchIsInProgressPath` / `WatchStripInProgressSuffix` 改用已有的 `WatchInProgressSuffix()`，不再硬编码 `".解压中"`。
-    - `LoadUnzipSettings` / `CopyCommand` 的 `ini.<key> = "" ? default : Integer(ini.<key>)` 11 处合并为 `IniIntDefault(key, default)`（L10014 起），缺键/空值回退默认值语义不变。
-    - 把错放在 `WatchStatusTextEnglish` 上方的 `WatchSilent` 说明注释移回 `WatchSilent()` 前（纯注释移动）。
-
-11. **清理确定零调用的死代码（全仓 grep 与 AHK 方法/字符串调用检索均无引用）**
-    - `SmartZip.UnzipParallel`（原 L6173-6321，149 行）、`RunWorker`（原 L6323-6344）、`ReadWorkerResult`（原 L6346-6413）、`WaitForDirStable`（原 L2991-3014）、`CollectArchiveOutputs`（原 L4885-4910）、`MarkArchiveSourcesSkipped`（原 L4945-4967），共约 312 行。
-    - 保留 `--sz-worker`、`WriteResult`、`worker` 分支等内部协议代码，因为 `README`/`SmartZip-Agent.md` 把 `--sz-worker` 列为内部参数，外部脚本仍可能直接调用。
+| 模块 | 现有可独立调用入口（UI/CLI 已共用） | 还差什么才能暴露为稳定 API/子命令 |
+|---|---|---|
+| `ArchiveDetect` | `Volumes`、`InspectSplit`、`MagicFormat`、`ReadListing`、`EncodingSummary`、`NestedSummary`、`PrepareVerify`/`TestIntegrity`/`ApplyVerifyInfo`、`SpaceSummary`、`Detect`、`BuildVolumeGroups` | 已有 detect/list/plan/t 的 JSON 契约；需固定参数对象/返回 schema、错误码与文档（目前部分返回本地化 reason 字符串） |
+| `EmbeddedArchive` | `Probe(path, cancel, progress)`、`NativeAtZero`、`NativeMagic`、`Slice`、`Rar5HeaderEncrypted` | 独立文件仍在根目录且被 `tools/test-embedded.ahk` 引用；需固定回调/内存上限语义与错误分类文档 |
+| `ProbeCache` | `Open/Add/Has/Flush/Delete`、`Hash64`、`ArchiveKey` | 可独立测试；需注入数据目录与容量策略（目前读 `LOCALAPPDATA`）并定义缓存失效契约 |
+| `PasswordVault` | `Parse/Seal/Open/Unlock/Derive/Matches/Read/SourceSnapshot/WithSessionUnlock` | 需把加密/会话/弹窗解锁策略拆分，避免 API 路径触发 UI；错误类型结构化 |
+| `modules/PasswordLibrary.ahk` | `ReadPasswordSection/File`、`ParsePasswordLines/Library`、`WritePasswordLibrary`、`SetVaultLocation`、`RepairPasswordDatabase`、外部元数据读写 | 需显式注入配置路径（当前依赖全局 `ini` 单例）、返回结构化错误/结果、补充并发写契约 |
+| `modules/IniStore.ahk` | `IniText.*`、`ini.Read/Write/Delete/ReadLoop`、`IniCreate`、`EnsureIniCoreDefaults`、`IniIntDefault` | 需把迁移逻辑与新文件默认分离、配置对象显式化（去全局单例），生成 schema 文档 |
+| `modules/WatchState.ahk` | `WatchDirs/AddDir`、`WatchLoadState/SaveState`、`WatchPruneState`、`WatchStatusText`、`StartWatcher/StopWatcher`、记录读写等 | 需注入配置/数据目录；状态/记录格式已有稳定结构，可直接包装成 watch 子命令；需固定状态枚举 |
+| `modules/WatchService.ahk` | `WatchService.Run/Tick/Candidate/Process/Extract` 等静态状态机入口 | 目前直接 `SmartZip(...)` 实例化解压流程并读写全局 `ini`/托盘/提示窗；抽 `ArchiveExtract` 接口并做配置注入后可成后台服务 API |
+| `modules/TaskLog.ahk` | 静态 `Parse`、`ToText`、`Detail`、`Timeline`、`Total`、`FormatSize/Duration/StageStatusText/Action/IsTaskPath/CanRetryTask/CanControlTask` | 最接近可直接复用；需固定时间轴 tick/ms 单位、JSON 输出，并将 `Detail` 中的密码脱敏规则显式化 |
+| `modules/Notify.ahk` | `MsgBox`、`ShowResultNotify`、`ShowCheckNotify`、`ShowFailures`、`ShowSkipsOnly`、`ShowVolumeNotices` | 属 UI 弹窗模块，不建议直接作为 API；API 模式应改为返回结构化摘要/回调 |
+| `modules/FileIo.ahk` / `Util.ahk` | `ReadTextFileAuto`、`ReplaceTextFile`、`WriteTextAtomic`、`WriteResultFileAtomic`、path/JSON/quote/command helpers | 需明确编码探测/原子替换/静默失败语义；可作为内部公共库稳定 |
+| `modules/PreviewCache.ahk` | `PreviewFileHash`、`PreviewCacheFile/Dir`、`PreviewCacheTrim/Clear` | 需注入配置/目录；`CacheEncode/Decode` 在 Util 中可复用 |
+| `modules/Cli.ahk` | `CliInfo(argsArr)`（`info` 子命令） | 已是 CLI 入口；补 JSON schema 版本与字段稳定性说明即可 |
+| `src/SmartZip/*.ahk`（`SmartZip` 实例方法） | UI 与 CLI 已共用同一套方法：`Unzip`/`CreateZip`/`CopyOutputs`/`CheckArchives`/`OpenZip`/`Exec`/`ListArchives`/`DetectArchives`/`WriteCommandReport` 等 | 仍与实例状态（任务日志、全局 `ini`、弹窗/进度窗、密码提示）耦合；下一步需拆成 `ArchiveExtractService`、`ArchiveCompressService`、`CopyService`、`CheckService`、`UpdateService` 并注入日志/通知/配置，才能暴露稳定 API/子命令 |
+| `Contextmenu.ahk` | 独立 exe（命令行传参调用主程序） | 入口无需 API；保持参数兼容即可 |
 
 ## 故意没动及原因
 
-- `ui/ArchivePreview.ahk`：item 324 正在修改并会发布，整文件未动；看到的机会（缓存读取/写入的重复结构、多处相同的进程启动/关闭模板、节点字段追加重复）留待 item 324 收尾后或下月分层处理。
-- `Loging` 的脱敏与 `RedactSecrets`：`Loging` 只对 `-p` 脱敏，`RedactSecrets` 还处理 `--password=` 和“匹配:”行；合并会改变日志内容，非严格等价，保持原样并记录。
-- `NetworkCopy.IsRemote` / `WatchIsNetworkPath` / `PasswordVault.IsNetworkPath`：三处网络路径判断对 `//`、`\\?\`、相对路径/映射盘回退的处理有细微差异，未合并。
-- `DictionaryEncoding` / `ReadTextFileAuto` / `IniText.LoadOnce`：三处编码检测的 BOM/UTF-16 启发式和回退策略不同，未合并。
-- `SizeText` 与 `FormatSize`：小数位和单位不同（`SizeText` 保留 1 位，`FormatSize` 2 位），各自用于不同界面/日志文本，保留。
-- `WatchStatusText` / `WatchStatusTextEnglish`：结构相似但文案不同且含本地化细节，只移动了错位注释，未抽公共结构。
-- `IniCreate` 首次建文件默认值、`EnsureIniCoreDefaults` 与 `ini.map` 默认值仍有重复：新建/迁移/补齐行为不同，需要配合设置 schema 一起重构，本轮未扩大改动面。
-- `ui/` 其他共享代码（只扫描未改）：
-  - `ui/WatchLogStore.cs` 的旧日志解析与 AHK `WatchParseLegacyLog` 规则对应但分属两个进程/语言，留给下月统一格式定义；
-  - C# UI 存在 `ToolWindows.cs` / `WatchLogView.cs` 的 `ApplyFilter`、`Card`、`ToolButton` 类似辅助，`SettingsBackdrop.cs` / `SettingsNavigation.cs` 的 `CaptionButton` 类似辅助，`SettingsPathCheck.cs` 大量相似的无效路径返回分支；均为界面代码，改动需补 UI 回归，本轮不动。
-- 未改 `ArchiveDetect.ahk` / `EmbeddedArchive.ahk` / `ProbeCache.ahk` 内部（重复的文件开关块、7-Zip/UnRAR 输出版式解析等），仅在主程序侧改为复用 `ArchiveDetect` 已有静态 helper。
+- `ui/ArchivePreview.ahk`：item 324/326 正在修改并发布，整文件未动；内部重复的缓存读写结构、进程启动模板、节点字段追加等留待后续或下月分层。
+- `Loging` 脱敏 vs `RedactSecrets`：两者脱敏范围不同（`Loging` 只处理 `-p`，`RedactSecrets` 还处理 `--password=`/“匹配:”），合并非等价，保留并记录。
+- 网络路径判断三处（`NetworkCopy.IsRemote` / `WatchState.WatchIsNetworkPath` / `PasswordVault.IsNetworkPath`）、编码检测三处（`DictionaryEncoding` / `ReadTextFileAuto` / `IniText.LoadOnce`）、`SizeText` vs `FormatSize`：存在细微行为差异或不同输出精度，未合并。
+- `WatchStatusText` / `WatchStatusTextEnglish`：结构类似但文案/本地化细节点不同，未抽公共结构。
+- `IniCreate` 首次建文件默认值、`EnsureIniCoreDefaults` 与 `ini.map` 仍有重复：新建/迁移/补齐行为不同，应配合设置 schema 一起重构。
+- `modules/WatchService.ahk` 中仍有提示窗/托盘 UI 代码（WatchService.ShowPrompt/Notify/SetupTray 等）和 `SmartZip(...)` 解压调用；为了保持行为等价未拆 UI/服务两层，已列下月 P1。
+- C# 设置页声明式布局仍集中在 `SettingsWindow.BuildPages`/`BuildTasks`/`BuildCommandPage`；本轮只做 AHK 侧页面后端和公共模块拆分，未改 C#，避免扩大 UI 回归面。
+- 模块内部剩余重复：`EmbeddedArchive` 多处相同的文件开关/结构确认模板，`ArchiveDetect` 与 `WatchService` 对 7-Zip/UnRAR 输出文本的解析仍有各自版本，`ui/WatchLogStore.cs` 旧日志解析与 AHK `WatchParseLegacyLog` 对应但跨语言；均列入遗留清单。
+- 首次 `ui/SettingsPanel.ahk` 拆分后 `SettingsPanel` 方法仍通过 `#Include` 属于同一个 class；这是 AHK 项目低风险文件拆分方式，逻辑边界已按 tab/功能分开，真正独立类/服务化留在下月分层。
 
 ## 给下月分层准备的遗留问题清单（按优先级）
 
-- **P0 拆分 `SmartZip` 大类**：`SmartZip.ahk` 仍约 8.3k 行，`class SmartZip` 同时承担 CLI 参数解析、配置读取/迁移、解压编排、密码探测、任务日志/时间轴、输出整理、下载监视（顶层 `Watch*` + `WatchService` 约 1.7k 行）与 JSON 报告。建议先按边界拆出：设置/配置层、解压服务（含密码探测与回退引擎）、任务存储（log/timeline/result）、监视服务（状态/事件/记录）、报告写出层，`SmartZip.ahk` 只留入口和装配。
-- **P0 设置 schema 单一真源**：默认值/迁移目前分散在 `ini.map`、`IniCreate` 新建段、`IniCreate` 迁移段、`EnsureIniCoreDefaults`、`LoadUnzipSettings`、`ui/SettingsWindow.cs` 字段列表、`ui/Localization*.tsv`。建议用一份 schema（键、默认值、分区、迁移版本、是否隐藏）生成/驱动这些位置，并补“新建 ini / 旧 ini 迁移 / 核心默认补齐”三类快照测试，避免默认值漂移。
-- **P1 下载监视收敛为独立模块**：把顶层 `Watch*` 路径/记录/状态 helper 与 `WatchService` 收进独立 `class WatchStore`/`WatchRunner`，去掉对全局 `ini`/`SmartZip` 的直接依赖（通过参数/回调注入），并统一 C# `WatchLogStore.cs` 的旧日志解析规则。
-- **P1 密码库与密码库元数据统一模型**：内部 INI、外部明文、加密块（`PasswordVault.ahk`）目前有三套解析/写回入口；建议收敛为 `PasswordLibrary` 模型 + 单个原子写回函数，明确 `lastPass`/分类/使用次数的持久化边界。
-- **P1 错误分类/输出解析统一**：`ClassifyEmbeddedFailure`、`DescribePasswordProbe`、`ArchiveInfo`、`AnalyzeTestOutput` 各自解析 7-Zip/WinRAR/UnRAR/bsdtar 文本；建议抽后端输出解析器并统一失败原因枚举/本地化 key；同步核对 `Loging` 与 `RedactSecrets` 的脱敏差异（当前有行为不一致风险）。
-- **P2 路径/编码 helper 归位**：`TrimPathText`/`RelativePath`/`WatchNormalizePath`/`GetFullPathText`、三种编码检测、三种网络路径判断各自语义不同但命名相近，下月统一分层时给出明确命名与单测，避免误合并。
-- **P2 UI 桥接与生成物**：`ui/SettingsPanel.ahk` ↔ C# `SettingsWindow.cs` 的消息协议、`Localization*.tsv` → `LocalizationStrings.ahk`/`Localization.cs` 的生成链路建议显式化并补校验脚本；C# 内重复的小控件/过滤辅助可随 UI 层一起收敛。
-- **P2 预览模块（item 324 完成后）**：`ui/ArchivePreview.ahk` 仍 4.3k 行，含缓存格式、ZIP 尾部解析、进程控制、探测状态机；建议先抽出纯函数 helper 与缓存读写层，再进入主程序分层。
+- **P0 抽离解压/密码/压缩/检查/复制服务**：`SmartZip` 实例方法目前混合流程、日志、通知、UI 进度、全局 `ini`。优先将 `Extraction.ahk`（含嵌套/回退引擎/并发试密码）、`CompressOpen.ahk`、`ArchiveCheck.ahk`、`Copy.ahk`、`PasswordRuntime.ahk` 抽为可注入配置/日志/通知器的服务类；UI 与 CLI 只调用服务入口。这是让 `WatchService` 不再反向依赖 `SmartZip`、以及暴露稳定 API 的关键。
+- **P0 设置 schema 单一真源**：`ini.map`、`IniCreate` 新建段、`IniCreate` 迁移段、`EnsureIniCoreDefaults`、`LoadUnzipSettings`、`ui/SettingsWindow.cs`、`ui/Localization*.tsv` 仍是默认值/字段的多处来源；建议一份 schema 生成/驱动并补新包/旧配置/核心默认三种快照测试。
+- **P1 配置/路径注入去全局化**：`ini` 单例在入口 `Init`，公共模块（PasswordLibrary/WatchState/PreviewCache/FileIo）直接读写；需要 `Config` 对象/路径参数注入，提供 CLI `--config=` 和 API 调用路径。
+- **P1 密码库统一模型与错误模型**：`PasswordLibrary` + `PasswordVault` + 外部明文/加密块/任务 sealed 密码仍在多处转换；建议统一 `PasswordLibrary` 模型、结构化错误与原子写契约，同时消除 `ReplaceTextFile` 对 `PasswordVault.InvalidateSnapshot()` 的反向调用（当前 FileIo → PasswordVault 的依赖）。
+- **P1 监视服务分层**：`WatchService` 拆成 `WatchScanner`/`WatchRunner`（状态机）与 `WatchPromptUI`（托盘/提示/系统通知），移除对 `SmartZip`、`PopupStyle` 的直接耦合；统一 `WatchLogStore.cs` 与 `WatchParseLegacyLog` 的旧日志解析规则。
+- **P1 错误分类/输出解析统一**：`ClassifyEmbeddedFailure`、`DescribePasswordProbe`、`ArchiveInfo`、`AnalyzeTestOutput` 各自解析 7-Zip/WinRAR/UnRAR/bsdtar 输出；抽后端解析器与失败原因枚举，同时核对 `Loging`/`RedactSecrets` 脱敏差异。
+- **P2 C# 设置页 UI 页码化**：把 `SettingsWindow.BuildPages` 内联的常规/复制结果/规则/备用工具/压缩/缓存/任务/下载监视/关联/自定义/关于分成按页 partial 文件，并把页面事件到 AHK 的消息常量集中；AHK 侧已按 tab 拆好，可一一对应。
+- **P2 预览模块（item 326 收尾后）**：`ui/ArchivePreview.ahk` 仍 4.3k 行；抽出纯目录解析/缓存读写/进程控制 helper，再接入 `ArchiveExtract` 服务；避免与活跃分支冲突。
+- **P2 剩余核心内重复**：`EmbeddedArchive` 文件开关/结构确认模板、`ArchiveDetect` 与 `WatchService` 的 7-Zip 文本解析、`Util`/`FileIo` 往返依赖整理、`ArchiveVolumes` 等兼容包装清理（确认无外部脚本后）。
 
 ## 构建与测试证据
 
-（见下节，测试运行后补充）
+- 基线核对：`git fetch origin` 后 `origin/main` = `fed7b08`（4.15.4 / build 119），本分支已 rebase 到该提交；工作区在 `HeathCHEN/cleanup-conservative`。未部署。
+- 构建（未部署）：`pwsh -NoProfile -File .\build.ps1 -NoDeploy`
+  - 结果：`Successfully compiled as ... build\SmartZip.exe`、`Contextmenu.exe`；`Releases\SmartZip_4.15.4`，版本 `4.15.4 (build 119)`，发布包 zip SHA256 `8E88EDF670006FFF0ED08FE757E839C2E4F494FFD4E6EF3813A3B7F14219F4B7`（测试所用 `SmartZip.exe` 与最终重建哈希同为 `BAB2D51E67E0134C7399CEEE2D505A50544BBD70F6E6A76FA25F86794D83D1C9`）。日志：`evidence/cleanup-conservative/build.log`。
+- Win11 测试机 `SmartZipTest11`（隔离目录 `C:\SmartZipCleanupTest`、合成 ini/夹具/合成密码，未接触真实数据；测试通过 PowerShell Direct + `tester` 交互计划任务运行）：
+  - 全量无头 `tools/selftest.ps1 -Package C:\SmartZipCleanupTest\pkg -Keep`：**TOTAL=209 PASS=196 FAIL=0 SKIP=13**，退出码 0。日志：`evidence/cleanup-conservative/final-selftest.log`（13 SKIP 均为静默模式/测试机缺少 WinRAR/Python 的既有跳过项：C27/C28/C29/C50/N42/UI_suite、N06-N08、N34-N37、empty_folder_rar）。覆盖 zip/7z/tar/gz/bz2/xz/cab、密码库与 AES/RAR 加密、嵌套、改名/排除规则、分卷、损坏包、bsdtar 兜底、复制/并行、压缩、任务记录、下载监视（多目录/事件/记录/密码/Shell 通知/嵌套缺卷）、外部密码库、解压空间预检、ProbeCache 单测、vault-priority、watch-path-trim、empty-archive、item233/234 修复等。
+  - 全量界面 `tools/selftest-ui.ps1 -Package C:\SmartZipCleanupTest\pkg -Workspace ...\out\ui-ws -ScreenshotDir ...\out\ui-shots`：**26/26 PASS**，退出码 0。日志：`evidence/cleanup-conservative/final-selftest-ui.log`。覆盖设置控件/密码导出、密码库保护/重解锁/配置导入导出、任务密码提示与结果、独立解锁、预览切换展开/单文件/分页/加密缓存、代码页、CLI copy/compress/report、关闭密码库保护、更新说明、默认右键菜单、字典设置、路径状态、内置识别开关、监视多目录/路径空白、监视记录定位、外观模式/自动边界、任务密码显示、时间轴布局、UNC 路径、相对路径、关于页图标按钮。
+    - 环境说明：VM 里残留的 Windows `新通知`（`ShellExperienceHost` 通知窗）会抢占前台，导致 `SetForegroundWindow` 未被允许，基线包与整理包都会在依赖前台焦点的 U01/U02/U03/U04/U05/U09 失败；在测试舞台开始时关闭该通知窗后，基线与整理包 U01 均通过，随后全量 UI 26/26 全部通过。属于测试机通知环境问题，不是产品回归；不要据此误判。
+  - 解压前预览 `tools/test-preview-auto.ps1 -Root C:\SmartZipCleanupTest ...`（item 324 修复后的最新版脚本，含大 ZipCrypto/7z/RAR5 vault-hit、超预算提示、嵌套收敛、内层手动密码等）：**21/21 ok=True**，退出码 0。日志/摘要：`evidence/cleanup-conservative/final-preview-auto.log`、`final-preview-summary.tsv`。
+  - A/B 行为对比（同一 `origin/main` 基线临时编译 `SmartZip.baseline.exe` vs 整理后 `SmartZip.exe`，合成夹具）：
+    - 旧配置迁移 + 密码库修复后 `SmartZip.ini` 字节 SHA256 完全一致（`DDBEDE7585CF...`），退出码一致（2），`appearance=auto`/`language=zh-CN`/`watchDirs` 迁移/`version=119` 断言通过；
+    - `info --result` JSON 完全一致（826 字节，exit 0）；
+    - `detect --verify=on --encoding=on --precheck=on --result` JSON 完全一致（1511 字节，exit 0）；
+    - `list --result` JSON 完全一致（554 字节，exit 0）；
+    - `x --notify=off --open-folder=off --mojibake=off --result` 报告（路径归一后）完全一致（exit 0），解出文件 SHA256 一致。
+    - 结果文件：`evidence/cleanup-conservative/final-compare-results.txt`（`TOTAL=8 FAIL=0`）。
+- 说明：调试期 `selftest-ui` 首次因 VM 残留通知窗失败，已定位为测试机环境并复测通过；未修改/跳过任何产品断言或测试脚本（仅本地测试舞台增加关闭 VM 通知窗的前置步骤，未提交该舞台脚本）。
 
 ## 部署状态
 
-未部署。未改动 `F:\系统软件\SmartZip`，等待协调者与 item 324 的发布统一安排。
+未部署。未改动 `F:\系统软件\SmartZip`，未启动/停止主机桌面程序；等待协调者与 item 324/326 的发布统一安排后合并到 main。
