@@ -2,6 +2,15 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.2
+==================================================
+[Fixes]
+- Preview before extraction now verifies traditional ZipCrypto-encrypted ZIP entries directly from the central directory and the 12-byte ZipCrypto encryption header (using the modification-time high byte when the data-descriptor flag is set, otherwise the CRC high byte). Previously, an encrypted entry larger than the 16 MB quick-check limit (for example a non-standard `.zKiQp` archive containing one 3.1 GB encrypted entry) returned "unknown", so a correct password already present in the password library was reported as "password library miss (tried N entries)" and a manual prompt was shown. Verification is now instant without extracting the file and is not limited by entry size; AES ZIP archives still use the existing PBKDF2 check.
+- On a library hit, the locked outer archive unlocks, the directory is shown, and the copyable password tag appears on the right side of the file list without a false manual prompt; the password is not written to logs or settings.
+[Verification]
+- On the Win11 test VM SmartZipTest11, tools/test-preview-auto.ps1 passed 16/16, including the new synthetic `zipcrypto-large-vault-hit` case (`.zKiQp` + 18 MB ZipCrypto entry + synthetic password library, which failed under the old logic) verifying automatic hit, the password tag on the right side of the file list, click-to-copy, and Copied feedback; all existing preview regressions pass and ProbeLog/SmartZip.ini contain no plaintext password.
+- On the same VM, a sparse structure of the real sample (local header/encryption header + central directory/Zip64/EOCD metadata) with the real password passed only through memory/clipboard/named pipe (never written to disk, command line, logs, or ini, and never printed) auto-hit in preview with no manual prompt, showed `Password: <redacted> ⧉`, and copied successfully with Copied feedback; ProbeLog/SmartZip.ini contain no plaintext password. Preview-related tools/selftest-ui.ps1 cases U06/U13/U25 all pass.
+==================================================
 SmartZip 4.15.1
 ==================================================
 [New]

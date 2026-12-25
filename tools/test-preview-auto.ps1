@@ -647,6 +647,15 @@ function New-Fixtures31 {
     Push-Location $dLock
     try { & $seven a -t7z -mx=1 -mhe=on ('-p' + $Password) $locked7z 'locked.txt' | Out-Null } finally { Pop-Location }
 
+    # 复现 item324：非标准扩展名 .zKiQp、目录不加密但唯一条目用传统 ZipCrypto 加密且解压后 >16MB。
+    # 旧逻辑因条目超过 TestEncryptedEntry 的 16MB 上限返回 unknown，密码库命中也会被误判未命中。
+    $dZipCrypto = Join-Path $src 'zipcrypto'; New-Item -ItemType Directory -Path $dZipCrypto -Force | Out-Null
+    $bigKq = Join-Path $dZipCrypto 'RJ01557105.KQ'
+    $fs = [IO.File]::Create($bigKq); $fs.SetLength(18MB); $fs.Close()
+    $zipCryptSample = Join-Path $fx '01557100.zKiQp'
+    Push-Location $dZipCrypto
+    try { & $seven a -tzip -mx=1 ('-p' + $Password) '-mem=ZipCrypto' $zipCryptSample 'RJ01557105.KQ' | Out-Null } finally { Pop-Location }
+
     # 超过 200MB 的内层包：big_inner.zip 里放 205MB 的 big_payload.txt（store），外层 big.zip 用 deflate 压小
     $dBig = Join-Path $src 'big'; New-Item -ItemType Directory -Path $dBig -Force | Out-Null
     $bigTxt = Join-Path $dBig 'big_payload.txt'
@@ -669,8 +678,8 @@ function New-Fixtures31 {
     }
     try { Remove-Item $src -Recurse -Force } catch { }
     $drive = Get-PSDrive C
-    Log ('fixtures32 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' plainNested=' + (Test-Path $plainNested) + ' embeddedHidden=' + (Test-Path $embeddedHidden) + ' locked7z=' + (Test-Path $locked7z) + ' CfreeMB=' + [int]($drive.Free / 1MB))
-    return @{ outerAes = $outerAes; nested = $nested; innerMiss = $innerMiss; bigZip = $bigZip; plain = $plainZip; plainNested = $plainNested; embeddedHidden = $embeddedHidden; locked7z = $locked7z }
+    Log ('fixtures32 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' plainNested=' + (Test-Path $plainNested) + ' embeddedHidden=' + (Test-Path $embeddedHidden) + ' locked7z=' + (Test-Path $locked7z) + ' zipCryptSample=' + (Test-Path $zipCryptSample) + ' zipCryptSize=' + (Get-Item $zipCryptSample).Length + ' CfreeMB=' + [int]($drive.Free / 1MB))
+    return @{ outerAes = $outerAes; nested = $nested; innerMiss = $innerMiss; bigZip = $bigZip; plain = $plainZip; plainNested = $plainNested; embeddedHidden = $embeddedHidden; locked7z = $locked7z; zipCryptSample = $zipCryptSample }
 }
 
 # ---------- c31 cases ----------
@@ -1332,11 +1341,45 @@ function Case-UnlockButtonRedaction($fx) {
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
+function Case-ZipCryptLargeVaultHit($fx) {
+    $name = 'zipcrypto-large-vault-hit'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'outeronly' 'light' 1
+    $sample = Join-Path $ws '01557100.zKiQp'; Copy-Item $fx.zipCryptSample $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; Tree = ''; Embedded = ''; TagName = ''; CopyOk = $false; CopiedName = ''; Clipboard = ''; ProbeVerifyMatch = $false; ProbeVerifyUnknown = $false; ProbeHasPlaintext = $true; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $tag = Wait-FoundPassword $Password 25
+        if ($tag) { $out.TagName = $tag.Name }
+        $names = Wait-TreeContains 'RJ01557105\.KQ' 20
+        $embedded = Wait-EmbeddedSettled 30
+        $w = Get-Window (Get-PreviewWindow)
+        $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
+        $out.DialogSeen = ($dlg -ne $null)
+        if ($dlg) { Click-Button $dlg '取消' | Out-Null }
+        $out.Tree = (@(Get-TreeNames $w) -join ',')
+        $out.Embedded = $embedded
+        $copy = Test-CopyPasswordTag $Password 'c34-zipcrypto-copy'
+        $out.CopyOk = $copy.Ok; $out.CopiedName = $copy.CopiedName; $out.Clipboard = $copy.Clipboard
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $out.Tree = (@(Get-TreeNames $w) -join ',')
+        $plog = Get-PreviewProbeLog $ws
+        $out.ProbeVerifyMatch = ($plog -match 'password verify #\d+ match')
+        $out.ProbeVerifyUnknown = ($plog -match 'password verify #\d+ unknown')
+        $out.ProbeHasPlaintext = ($plog.IndexOf($Password, [StringComparison]::Ordinal) -ge 0)
+        Save-WindowShot (Get-PreviewWindow) 'c34-zipcrypto-large-done' | Out-Null
+        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match 'RJ01557105\.KQ') -and ($out.Embedded -match '本次没有实际检查内藏候选') -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
+        if (!$out.Ok) { $out.Note = ('dialog=' + $out.DialogSeen + ' tag=' + $out.TagName + ' tree=' + $out.Tree + ' copy=' + $out.CopyOk + ' clip=' + $out.Clipboard + ' match=' + $out.ProbeVerifyMatch + ' unknown=' + $out.ProbeVerifyUnknown) }
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
 try {
     Log ('start c32 bin=' + $BinDir + ' user=' + $env:USERNAME + ' session=' + (Get-Process -Id $PID).SessionId)
     Close-ShellWindows
     $fx = New-Fixtures31
     Case-OuterAuto $fx
+    Case-ZipCryptLargeVaultHit $fx
     Case-NestedConverged $fx
     Case-MissManual $fx
     Case-InnerManualExplicit $fx

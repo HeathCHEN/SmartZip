@@ -2414,9 +2414,11 @@ class ArchivePreview
     {
         if !target || !FileExist(target) || DirExist(target)
             return "no"
-        aes := this.ZipAesTarget(target)
-        if IsObject(aes) && aes.kind = "aes"
-            return this.CheckZipAesPassword(aes, candidate) ? "match" : "no"
+        enc := this.ZipEncryptionTarget(target)
+        if IsObject(enc) && enc.kind = "aes"
+            return this.CheckZipAesPassword(enc, candidate) ? "match" : "no"
+        if IsObject(enc) && enc.kind = "zipcrypto"
+            return this.CheckZipCryptoPassword(enc, candidate) ? "match" : "no"
         try listing := this.ReadPreviewListing(target, candidate, "", false, cancel)
         catch
         {
@@ -2533,21 +2535,21 @@ class ArchivePreview
         }
     }
 
-    ; zip AES 的密码校验值（WinZip AES）：PBKDF2-HMAC-SHA1(password, salt, 1000) 的最后 2 字节，
-    ; 与压缩包里的 2 字节校验值比对，毫秒级判断对错，不需要解压任何数据。
-    ZipAesTarget(path)
+    ; zip 加密密码校验信息：AES（WinZip AES）与 ZipCrypto（传统 PKWARE 加密）都只读目录/加密头，
+    ; 毫秒级判断对错，不需要解压任何数据，也不受大条目体积上限影响。
+    ZipEncryptionTarget(path)
     {
         if this.aesCache.Has(path)
             return this.aesCache[path]
         target := ""
-        try target := this.ParseZipAes(path)
+        try target := this.ParseZipEncryption(path)
         catch
             target := ""
         this.aesCache[path] := target
         return target
     }
 
-    ParseZipAes(path)
+    ParseZipEncryption(path)
     {
         f := 0
         try
@@ -2655,7 +2657,27 @@ class ArchivePreview
                         }
                     }
                     if method != 99 || strength < 1 || strength > 3
-                        return { kind: "other" }
+                    {
+                        ; 传统 ZipCrypto：读 12 字节加密头并取校验字节（bit 3 置位用修改时间高字节，
+                        ; 否则用 CRC 高字节），让 3.1GB 这类大条目也能快速校验密码。
+                        if method = 99
+                            return { kind: "other" }
+                        f.Seek(zipStart + localOff)
+                        lh := Buffer(30)
+                        if f.RawRead(lh, 30) != 30 || NumGet(lh, 0, "UInt") != 0x04034B50
+                            return ""
+                        dataOff := zipStart + localOff + 30 + NumGet(lh, 26, "UShort") + NumGet(lh, 28, "UShort")
+                        f.Seek(dataOff)
+                        zh := Buffer(12)
+                        if f.RawRead(zh, 12) != 12
+                            return ""
+                        header := Buffer(12)
+                        DllCall("ntdll\RtlMoveMemory", "Ptr", header, "Ptr", zh, "UPtr", 12)
+                        check := (flags & 8)
+                            ? ((NumGet(h, 12, "UShort") >> 8) & 0xFF)
+                            : ((NumGet(h, 16, "UInt") >> 24) & 0xFF)
+                        return { kind: "zipcrypto", header: header, check: check }
+                    }
                     keyLen := 32, saltLen := 16
                     if strength = 1
                         keyLen := 16, saltLen := 8
@@ -2710,6 +2732,55 @@ class ArchivePreview
             if provider
                 DllCall("bcrypt\BCryptCloseAlgorithmProvider", "Ptr", provider, "UInt", 0)
         }
+    }
+
+    ; 传统 ZipCrypto（PKWARE 加密）密码校验：只解密 12 字节加密头并比对最后一个校验字节。
+    ; 这样目录不加密但条目加密、且唯一条目超过 16MB 的 ZIP（例如 3.1GB 的 .zKiQp/.KQ 包）
+    ; 也能在密码库自动尝试时命中，不会再因为 TestEncryptedEntry 超限返回 unknown 被误判为未命中。
+    CheckZipCryptoPassword(info, password)
+    {
+        pass := Buffer(StrPut(password, "UTF-8"))
+        if pass.Size <= 1
+            return false
+        StrPut(password, pass, "UTF-8")
+        key0 := 0x12345678, key1 := 0x23456789, key2 := 0x34567890
+        one := Buffer(1)
+        try
+        {
+            loop pass.Size - 1
+            {
+                NumPut("UChar", NumGet(pass, A_Index - 1, "UChar"), one)
+                key0 := this.ZipCryptoCrc(key0, one)
+                key1 := ((key1 + (key0 & 0xFF)) * 134775813 + 1) & 0xFFFFFFFF
+                NumPut("UChar", (key1 >> 24) & 0xFF, one)
+                key2 := this.ZipCryptoCrc(key2, one)
+            }
+            header := info.header
+            loop 12
+            {
+                temp := (key2 | 2) & 0xFFFF
+                plain := NumGet(header, A_Index - 1, "UChar") ^ (((temp * (temp ^ 1)) >> 8) & 0xFF)
+                if A_Index = 12
+                    return plain = info.check
+                NumPut("UChar", plain, one)
+                key0 := this.ZipCryptoCrc(key0, one)
+                key1 := ((key1 + (key0 & 0xFF)) * 134775813 + 1) & 0xFFFFFFFF
+                NumPut("UChar", (key1 >> 24) & 0xFF, one)
+                key2 := this.ZipCryptoCrc(key2, one)
+            }
+            return false
+        }
+        finally
+        {
+            DllCall("ntdll\RtlZeroMemory", "Ptr", pass, "UPtr", pass.Size)
+        }
+    }
+
+    ZipCryptoCrc(crc, byteBuf)
+    {
+        ; RtlComputeCrc32 返回的是带前后取反的完整 CRC，这里还原成 ZipCrypto 逐字节更新用的原始 CRC。
+        inverted := DllCall("ntdll\RtlComputeCrc32", "UInt", (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF, "Ptr", byteBuf, "UInt", 1, "UInt")
+        return (inverted ^ 0xFFFFFFFF) & 0xFFFFFFFF
     }
 
     ExpandFileNode(node, depth, force := false)
