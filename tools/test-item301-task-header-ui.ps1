@@ -1,5 +1,5 @@
 ﻿# 定向界面验证（任务列表表头圆角，Win11 测试机 SmartZipTest11 交互桌面运行）：
-# 设置 → 运行与日志 → 任务列表 的「最近任务」表格表头左上/右上圆角；
+# 设置 → 任务日志 → 任务列表 的「最近任务」表格表头左上/右上圆角；
 # 明暗主题下截图 + 局部放大 + 像素采样；表头列、表体滚动、选中详情、追加任务自动刷新；
 # 同时确认只影响任务列表表格，不破坏标题栏/其他控件。使用合成任务日志与隔离工作区。
 param(
@@ -308,7 +308,7 @@ function Test-Theme([string]$theme, [string]$appearance) {
         $window = Wait-Settings 18
         [void][SzTaskHeaderNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
         Start-Sleep -Milliseconds 500
-        Select-Page $window '任务列表' '运行与日志'
+        Select-Page $window '任务列表' '任务日志'
         $table = Wait-Ui { $t = Get-TaskTable $window; if ($t -and (Is-OnScreen $window $t) -and $t.Current.BoundingRectangle.Height -ge 120) { $t } } '任务列表表格不可见' 15
         $topTask = Join-Path $filesDir 'task-25.zip'
         $null = Wait-Ui { Find-Text $window $topTask } '任务列表没有显示最新任务' 12

@@ -2,6 +2,33 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.8
+==================================================
+【修复】
+- 解压前预览恢复自动展开内层/内藏压缩包：撤销 4.15.1 的「只读预览收敛」。后台重新按当前嵌套/自动识别开关与规则逐步探测并展开嵌套压缩包、伪装后缀和隐藏内藏压缩包；优先复用本次已验证密码与密码库候选（非交互），密码库未命中时不再在后台弹手动密码框，只在条目上标记需要密码，用户可选中后点「预览内层」按需输入；窗口关闭后清理全部预览临时目录。预览密码标签随验证结果同步更新为当前内层/外层密码。
+- 预览窗口密码标签垂直居中：文件列表首行右侧「密码：…」标签不再固定顶部偏移，而是按首行实际位置和高度上下居中，窗口缩放/展开/字体变化后同步调整。
+- 修复 4.15.7 管道重构引入的 `--as-ext` 回归：显式指定后缀创建别名后，解压调用被误放进内嵌识别分支内，导致 `--as-ext=zip` 未真正交给解压引擎；已移到分支外恢复（自动识别开关开/关两种路径都可用）。
+- 修复合法私用区文件名被误判为乱码导致「部分成功」且不删源：如游戏资源 `EDM12 .ogg` 含私用区 Unicode 字符，旧 `IsGarbledName()` 一律当乱码；`mojibakeFix=1` 自动修复失败后静默拉起乱码工具并置 `mojibakeSkippedCopy=true`，使任务变「部分成功」并阻止删除源文件（即使 `copyTo=0`）。现在私用区字符只有在确实能按错误代码页还原成合理 UTF-8 文件名时才判乱码；且仅在启用 `copyTo` 时才因跳过自动复制标记 `mojibakeSkippedCopy`。新增 `mojibake_pua_filename_not_false_positive` 回归用例。
+- ArchivePreview 拆分与复用：原 `ui/ArchivePreview.ahk` 约 4600 行/146 个方法，按职责拆为 `ui/ArchivePreview/{Core,LoadTree,Probe,ProbeExpand,Password,Polyglot,Cache}.ahk`（入口 wrapper 仅保留字段与 `#Include`），并把无 UI 依赖的 ZIP 尾部/加密信息解析、ZipCrypto/AES 轻量校验抽到共享模块 `modules/ZipProbe.ahk`；缓存/清理继续复用 `modules/PreviewCache.ahk` 与 `modules/Util.ahk`。方法实现保持不变，减少单文件维护风险与预览/其他模块各改一份的重复。
+【界面】
+- 「文件处理 → 监听文件」底部的监视记录表格和记录详情区改为随页面可视高度自适应放大（表格约占 56%、详情约占 32%，并设有更大的下限与上限），窗口越高可同时看到的记录行数和详情内容越多；详情区始终显示，未选中记录时提示「选择一条记录查看详情。」，选中记录不再引起表格高度跳动；整页滚动、表格内部滚动、自动刷新、搜索和详情操作保持不变。
+- 「下载监视」页移到「文件处理」分组并改名为「监听文件」（排在「复制结果」之后），页面图标和设置项 id 不变；下载监视后台进程、托盘菜单、通知文案、监视记录、ini 键和 CLI 参数均保持原有名称与行为，导航、搜索定位与既有深链保持兼容。
+- 「备用工具」页从「文件处理」分组移到「解压设置」分组（排在「密码库」之后），页面标题、图标和设置项 id 不变，导航、搜索定位与既有深链保持兼容。
+- 「压缩设置」页从「文件处理」分组独立为单独的「压缩设置」大分类（默认展开，排在「文件处理」之后），页面标题、图标和设置项 id 不变，导航、搜索定位与既有深链保持兼容。
+- 「缓存结构」页从「文件处理」分组移到「运行与日志」分组（排在「命令行参考」之后），页面标题、图标和设置项 id 不变，导航、搜索定位与既有深链保持兼容。
+- 「任务与调试」页移除「调试」区块（`cmdLog` / `logLevel` 界面开关、打开配置文件、查看调试日志/命令行日志按钮），并把「任务运行」区块（分卷只从第一卷解压、报错接受比例、隐藏解压窗口大小、同时解压数量）移到「解压设置 → 常规」；原「任务与调试」页随内容迁空后移除，运行与日志分组保留任务列表、命令行参考和缓存结构；ini 键 `cmdLog` / `logLevel`、后台日志记录行为及既有配置完全兼容。
+【回归测试重新设计】
+- 新增 `docs/regression-test-plan.md` 与统一入口 `tools/run-regression.ps1`（quick/headless/ui/notify/full 分层 profile，独立解析每个子测试日志，即使脚本 exit 0 也会因 FAIL 行/`ok=False` 判失败；输出 `regression-summary.json`；缺少 WinRAR 等前置依赖时显式记录 `SKIPPED_PREREQ`）。
+- 新增 `tools/pipeline-unit.ahk` + `tools/test-pipeline-unit.ps1`：覆盖步骤 order 排序、when 过滤、洋葱逆向回溯、子帧深度优先、多子帧顺序、`frame.stop` 提前停止、up-only 步骤、多根帧与 finalize 作用域（9 项）。
+- 新增 `tools/test-settings-contract.ps1`：校验源码 include 可解析、版本/build/文档一致、LICENSE 与二次开发归属、发布包内容/模板 ini/内置 7-Zip ZS、设置控件 key 与 IniStore/ini.md/本地化/行为测试引用、CLI 命令文档、以及每个 `test-*.ps1` 均已在 runner 登记。
+- 新增 `tools/test-pipeline-matrix.ps1`（41 项无头行为矩阵）：布局 16 项（smart/direct/archive-name/archive-file-name/folder-name/同名开关/嵌套/冲突编号）、嵌套 8 项（nesting/nestingMuilt 四种组合、`--nested=all`、8 层上限）、内嵌 4 项（embeddedAuto 开关与 `--as-ext`）、分卷 3 项、密码与目录名密码 5 项、删源/复制 4 项、规则与多输入独立任务、合法私用区文件名防误判 1 项；每项检查退出码、输出树、结果 JSON 与临时目录无残留。
+- 新增 `tools/test-settings-switches-ui.ps1`：在设置界面逐一验证 12 个关键开关（同名文件夹、嵌套两项、删源两项、预检、自动识别、复制、复制后删除、缓存、分卷、监视链路）切换即写 ini、切回恢复，关闭重开保持；并用真实 CLI 验证同名文件夹/自动识别两个开关的行为联动。
+- 重设计 `tools/test-preview-auto.ps1`：将旧的 `nested-converged`/`embedded-no-probe` 改为 `nested-auto-probe`/`embedded-auto-probe`，验证自动展开内层/内藏、密码库复用、无后台密码框、密码标签可复制、关闭后临时目录清理；保留手动「预览内层」、错误密码拒绝、未知预算、搜索/提取/复制标签等用例；密码标签增加与首行垂直居中边界检查。
+- 历史独立测试继续保留，并在 runner manifest 中标注 `coveredBy`（已由 selftest U20–U47 覆盖），剩余交互式页面/通知/主题/语言测试纳入 `ui`/`notify` profile。
+【验证】
+- `quick` profile（Windows PowerShell 5.1）：`pipeline-unit` 9/9、`settings-contract` 26/26、`pipeline-matrix` 41/41 PASS；覆盖 `addDir2Pass`、`--as-ext`、PUA/mojibake、布局/嵌套/分卷/复制删源等。
+- Win11 VM SmartZipTest11：ArchivePreview 拆分后 `test-preview-auto.ps1` 21/21 PASS（自动展开内层/内藏、密码标签与首行垂直居中 delta=0、手动内层密码、临时目录清理）；`test-settings-switches-ui.ps1` 18/18 PASS（12 个开关即时写 ini/恢复、重开持久化、同名/自动识别真实行为联动）。
+==================================================
 SmartZip 4.15.7
 ==================================================
 【重构】

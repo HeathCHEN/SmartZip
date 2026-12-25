@@ -1,4 +1,4 @@
-﻿# 定向界面验证（item 306 + item 311）：设置界面中英双语切换、持久化、重启保持、明暗主题、
+# 定向界面验证（item 306 + item 311）：设置界面中英双语切换、持久化、重启保持、明暗主题、
 # 所有页面英文无残留中文（命令示例/用户名等必要处除外）、任务列表/下载监视/命令行参考、
 # 主页无语言浮卡、常规页语言下拉框样式/选项/展开选择、切换即时生效且不丢当前页面/设置/主题，
 # 以及代码页工具窗口英文。
@@ -392,7 +392,7 @@ function Check-Pages-English($window, [string]$theme, [string[]]$pages, [string[
     foreach ($spec in $pages) {
         $parts = $spec -split '\|',2; $group = $parts[0]; $page = $parts[1]
         Select-Page $window $group $page
-        if ($page -eq 'Tasks' -or $page -eq 'Download watch') { [void](Select-FirstGridRow $window) }
+        if ($page -eq 'Tasks' -or $page -eq 'File watch') { [void](Select-FirstGridRow $window) }
         $left = @(Chinese-Leftover $window)
         if ($left.Count -gt 0) { $failedPages += ($page + '[' + ($left -join ' || ') + ']'); $totalLeft += $left.Count }
         if ($screenshotPages -contains $page) {
@@ -446,7 +446,7 @@ try {
     $chainInCopyResults = Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox)
 
     # 下载监视页：新增「显示嵌套解压链路与进度」开关（默认关闭、旧 ini 自动补 0、切换写入 ini），不在复制结果页
-    Select-Page $window '运行与日志' '下载监视'
+    Select-Page $window '文件处理' '监听文件'
     $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } '找不到下载监视链路显示开关'
     $chainPageTexts = @(Collect-Texts $window) -join ' '
     $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路') -and
@@ -469,7 +469,7 @@ try {
     $generalZh = @(Collect-Texts $window) -join ' '
     $zhGeneralOk = $generalZh.Contains('解压行为') -and $generalZh.Contains('界面语言')
     # 参考同设置页现有压缩格式下拉框（zip/7z/tar 同一个隐式 ComboBox 样式）的高度。
-    Select-Page $window '文件处理' '压缩设置'
+    Select-Page $window '压缩设置' '压缩设置'
     $formatCombo = Find-ByName $window '压缩格式' ([Windows.Automation.ControlType]::ComboBox)
     $formatRect = Get-Rect $formatCombo
     $formatHeight = if ($formatRect) { $formatRect.Height } else { 0 }
@@ -525,14 +525,14 @@ try {
     Select-Page $window '' 'Home'
     $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
     Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
-    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','File processing|Exclude and rename','File processing|Copy results','File processing|Fallback tools','File processing|Archive settings','File processing|Structure cache','Run and logs|Tasks and debugging','Run and logs|Download watch','Run and logs|Tasks','Run and logs|Command line reference','Explorer|Integration','Explorer|Customize','|What''s new','|About')
-    $shotPages = @('Home', 'General', 'Tasks', 'Download watch', 'Command line reference')
+    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|Copy results','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Command line reference','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
+    $shotPages = @('Home', 'General', 'Tasks', 'File watch', 'Command line reference')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
     Report 'english_all_pages_no_residual_chinese_light' ($scan.TotalLeft -eq 0) (
         "pages=$($pages.Count) leftovers=$($scan.TotalLeft) failed=[" + ($scan.FailedPages -join ' ; ') + "]")
 
     # 任务页：真实任务日志 + 时间轴/文字详情英文
-    Select-Page $window 'Run and logs' 'Tasks'
+    Select-Page $window 'Task logs' 'Tasks'
     [void](Select-FirstGridRow $window)
     Start-Sleep -Milliseconds 900
     $taskTexts = @(Collect-Texts $window $true) -join "`n"
@@ -557,7 +557,7 @@ try {
         "labels=$taskLabelsOk timelineLeft=$($taskLeft.Count) [" + ($taskLeft -join ' || ') + "] detailLeft=$($detailLeft.Count) [" + ($detailLeft -join ' || ') + "] detailLabels=$detailHasLabels")
 
     # 下载监视页：带中文来源记录的表格/详情英文
-    Select-Page $window 'Run and logs' 'Download watch'
+    Select-Page $window 'File processing' 'File watch'
     [void](Select-FirstGridRow $window)
     Start-Sleep -Milliseconds 800
     $watchTexts = @(Collect-Texts $window $true) -join "`n"
@@ -587,7 +587,7 @@ try {
     Report 'english_settings_search' ([bool]$searchOk) ("searchTexts=[$($searchTexts -replace "`r?`n",' / ')]")
 
     # 命令行参考：复制按钮反馈与英文剪贴板内容
-    Select-Page $window 'Run and logs' 'Command line reference'
+    Select-Page $window 'Task logs' 'Command line reference'
     $cliTexts = @(Collect-Texts $window) -join ' '
     $copyBtn = Wait-Ui { $b = Find-ByName $window 'Copy call guide' ([Windows.Automation.ControlType]::Button); if ($b) { $b } } 'English copy guide button not found' 8
     try { [Windows.Forms.Clipboard]::Clear() } catch { }

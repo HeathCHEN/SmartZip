@@ -358,7 +358,7 @@ try {
     $window = Wait-Settings
     [void][SzItem318UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $window '运行与日志' '下载监视'
+    Select-Page $window '文件处理' '监听文件'
     $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } 'download watch chain switch not found'
     $defaultOff = $chainCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
     $null = Wait-Until { $t = @(Collect-Texts $window) -join "`n"; return $t -match '运行中：' } 8

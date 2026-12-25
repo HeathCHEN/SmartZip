@@ -79,6 +79,16 @@ function Clear-Clipboard {
     try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
     try { [System.Windows.Forms.Clipboard]::SetText('') } catch { }
 }
+function Close-PreviewWindow {
+    $w = Get-Window (Get-PreviewWindow)
+    if (!$w) { return }
+    try { $w.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() } catch { }
+    $until = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $until) {
+        if (!(Get-PreviewWindow)) { return }
+        Start-Sleep -Milliseconds 100
+    }
+}
 function New-Workspace([string]$name) {
     Clear-Clipboard
     $ws = Join-Path $Root ('cases\pw-' + $name)
@@ -297,10 +307,13 @@ function Wait-EmbeddedSettled([int]$seconds = 120) {
         $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
         if ($dlg) { Click-Button $dlg '取消' | Out-Null; throw 'unexpected manual password dialog' }
         $t = Get-EmbeddedStatus
-        if ($t -match '已检查 \d+ 个候选|本次没有实际检查内藏候选|已按后缀规则展开|只读预览') { return $t }
+        if ($t -match '已检查 \d+ 个候选|未发现内藏压缩包|已按后缀规则展开|已按当前嵌套设置跳过自动展开|没有可继续展开的嵌套压缩包|本次没有实际检查内藏候选|只读预览') { return $t }
         Start-Sleep -Milliseconds 100
     } while ((Get-Date) -lt $until)
     return (Get-EmbeddedStatus)
+}
+function Test-ProbeSettled([string]$text) {
+    return ($null -ne $text) -and ($text -notmatch '本次没有实际检查内藏候选|只读预览')
 }
 function Test-Contains([string]$text, [string]$part) {
     if ($null -eq $text -or $null -eq $part) { return $false }
@@ -704,7 +717,7 @@ function Case-OuterAuto($fx) {
     $name = 'outer-auto'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
     Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'hit' 'light' 1
     $iniPath = Join-Path $ws 'SmartZip.ini'
-    $out = [pscustomobject]@{ Case = $name; Ok = $false; Trying = ''; Tree = ''; SourceText = ''; NoChoiceUI = $false; UnlockVisible = $false; InputVisible = $false; DialogSeen = $false; Embedded = ''; PasswordTag = ''; TagRightSide = $false; CopyOk = $false; CopiedName = ''; Clipboard = ''; ProbeHasPlaintext = $true; IniPasswordCount = -1; Ms = -1; Note = '' }
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; Trying = ''; Tree = ''; SourceText = ''; NoChoiceUI = $false; UnlockVisible = $false; InputVisible = $false; DialogSeen = $false; Embedded = ''; PasswordTag = ''; TagRightSide = $false; TagCentered = $false; TagCenterDelta = -1; CopyOk = $false; CopiedName = ''; Clipboard = ''; ProbeHasPlaintext = $true; IniPasswordCount = -1; Ms = -1; Note = '' }
     try {
         $h = Start-Preview $fx.outerAes '350'
         $trying = ''; $until = (Get-Date).AddSeconds(20)
@@ -724,6 +737,17 @@ function Case-OuterAuto($fx) {
             [void][Em29]::GetWindowRect((Get-PreviewWindow), [ref]$winR)
             $out.PasswordTag = $tagState.Name
             $out.TagRightSide = ($tagState.Rect.Left -gt ($winR.Left + ($winR.Right - $winR.Left) * 0.35))
+            try {
+                $firstRow = $null
+                $treeItems = @($w.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::TreeItem)))
+                foreach ($ti in $treeItems) { if (-not $ti.Current.IsOffscreen) { $firstRow = $ti; break } }
+                if ($firstRow -and $tagState.Rect.Height -gt 0) {
+                    $rowRect = $firstRow.Current.BoundingRectangle
+                    $tagRect = $tagState.Rect
+                    $out.TagCenterDelta = [Math]::Abs(($tagRect.Top + $tagRect.Height / 2) - ($rowRect.Top + $rowRect.Height / 2))
+                    $out.TagCentered = ($out.TagCenterDelta -le 8)
+                }
+            } catch { }
         }
         $copy = Test-CopyPasswordTag $Password 'c31-outer-copy'
         $out.CopyOk = $copy.Ok; $out.CopiedName = $copy.CopiedName; $out.Clipboard = $copy.Clipboard
@@ -743,75 +767,38 @@ function Case-OuterAuto($fx) {
         $iniText = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
         $out.IniPasswordCount = ([regex]::Matches($iniText, [regex]::Escape($Password))).Count
         Save-WindowShot (Get-PreviewWindow) 'c31-outer-done' | Out-Null
-        $out.Ok = ($trying -match '第 \d+/4 条') -and ($out.Tree -match '报告\.txt') -and (-not $out.DialogSeen) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (-not $out.InputVisible) -and ($out.SourceText -match '密码来自密码库') -and ($null -ne $tagState) -and ($out.PasswordTag -match '密码') -and $out.TagRightSide -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and (-not $out.ProbeHasPlaintext) -and ($out.IniPasswordCount -eq 1)
-        if (!$out.Ok) { $out.Note = ('inputVisible=' + $out.InputVisible + ' tag=' + $out.PasswordTag + ' right=' + $out.TagRightSide + ' copy=' + $out.CopyOk + ' clip=' + $out.Clipboard + ' copiedName=' + $out.CopiedName + ' probePlain=' + $out.ProbeHasPlaintext + ' iniCount=' + $out.IniPasswordCount) }
+        $out.Ok = ($trying -match '第 \d+/4 条') -and ($out.Tree -match '报告\.txt') -and (-not $out.DialogSeen) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (-not $out.InputVisible) -and ($out.SourceText -match '密码来自密码库') -and ($null -ne $tagState) -and ($out.PasswordTag -match '密码') -and $out.TagRightSide -and $out.TagCentered -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and (-not $out.ProbeHasPlaintext) -and ($out.IniPasswordCount -eq 1)
+        if (!$out.Ok) { $out.Note = ('inputVisible=' + $out.InputVisible + ' tag=' + $out.PasswordTag + ' right=' + $out.TagRightSide + ' centered=' + $out.TagCentered + ' delta=' + $out.TagCenterDelta + ' copy=' + $out.CopyOk + ' clip=' + $out.Clipboard + ' copiedName=' + $out.CopiedName + ' probePlain=' + $out.ProbeHasPlaintext + ' iniCount=' + $out.IniPasswordCount) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
-function Case-NestedConverged($fx) {
-    $name = 'nested-converged'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+function Case-NestedAutoProbe($fx) {
+    $name = 'nested-auto-probe'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
     Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'hit' 'light' 1
-    $out = [pscustomobject]@{ Case = $name; Ok = $false; TreeOpen = ''; TreeL1 = ''; TreeL2 = ''; TreeL3 = ''; DialogOpen = $false; DialogInner = $false; DialogLevel3 = $false; InnerLogOpen = -1; InnerLogLibrary = -1; InnerLogL1 = -1; InnerLogL2 = -1; Embedded = ''; TagOuter = ''; CopyOuterOk = $false; TagInner = ''; CopyInnerOk = $false; TempDirsOpen = -1; Ms = -1; Note = '' }
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; TreeOpen = ''; Embedded = ''; DialogAny = $false; TagName = ''; CopyOk = $false; Clipboard = ''; ProbeLibrary = 0; ProbeLevel2 = 0; TempDirsAfterClose = -1; Ms = -1; Note = '' }
     try {
         $h = Start-Preview $fx.nested ''
-        $names = Wait-TreeContains 'level1\.zip' 45
+        $null = Wait-TreeContains 'final\.txt' 120
         $embedded = Wait-EmbeddedSettled 60
-        Start-Sleep -Milliseconds 2500
+        Start-Sleep -Milliseconds 700
         $w = Get-Window (Get-PreviewWindow)
-        $dlgOpen = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
-        if ($dlgOpen) { $out.DialogOpen = $true; Click-Button $dlgOpen '取消' | Out-Null }
+        $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
+        if ($dlg) { $out.DialogAny = $true; Click-Button $dlg '取消' | Out-Null }
         $out.TreeOpen = (@(Get-TreeNames $w) -join ',')
         $out.Embedded = $embedded
-        $out.TempDirsOpen = @(Get-TempNestedDirs $ws).Count
-        $plogOpen = Get-PreviewProbeLog $ws
-        $out.InnerLogOpen = ([regex]::Matches($plogOpen, 'inner password')).Count
-        $tagOuter = Wait-FoundPassword $Password 15
-        $out.TagOuter = if ($tagOuter) { $tagOuter.Name } else { '' }
-        $copyOuter = Test-CopyPasswordTag $Password 'c31-nested-outer-copy'
-        $out.CopyOuterOk = $copyOuter.Ok
-
-        # 显式点「预览内层」只展开第一层，并复用本次已确认的外层密码
-        $w = Get-Window (Get-PreviewWindow)
-        if (!(Select-TreeItem $w 'level1.zip')) { throw ('level1.zip not selectable; tree=' + $out.TreeOpen) }
-        if (!(Click-ButtonNamed $w '预览内层')) { throw '预览内层 button not found for level1' }
-        $null = Wait-TreeContains 'level2\.7z' 60
-        $out.TreeL1 = (@(Get-TreeNames (Get-Window (Get-PreviewWindow))) -join ',')
-
-        # 第二层使用内层独立密码：不会自动枚举密码库，必须由用户显式输入（即使密码库里有该密码）
-        $w = Get-Window (Get-PreviewWindow)
-        if (!(Select-TreeItem $w 'level2.7z')) { throw ('level2.7z not selectable; tree=' + $out.TreeL1) }
-        if (!(Click-ButtonNamed $w '预览内层')) { throw '预览内层 button not found for level2' }
-        $dialog = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 20
-        if (!$dialog) { throw 'explicit inner preview did not prompt for level2 password' }
-        $out.DialogInner = $true
-        Save-WindowShot (Dialog-WindowHandle 'SmartZip - 输入压缩包密码') 'c31-nested-inner-dialog' | Out-Null
-        Set-DialogPassword $dialog $InnerPassword
-        Start-Sleep -Milliseconds 150
-        Click-Button $dialog '确定' | Out-Null
-        $null = Wait-TreeContains 'level3\.zip' 60
-        $out.TreeL2 = (@(Get-TreeNames (Get-Window (Get-PreviewWindow))) -join ',')
-        $tagInner = Wait-FoundPassword $InnerPassword 20
-        $out.TagInner = if ($tagInner) { $tagInner.Name } else { '' }
-        $copyInner = Test-CopyPasswordTag $InnerPassword 'c31-nested-inner-copy'
-        $out.CopyInnerOk = $copyInner.Ok
-
-        # 第三层复用刚验证过的内层密码，不再弹框
-        $w = Get-Window (Get-PreviewWindow)
-        if (!(Select-TreeItem $w 'level3.zip')) { throw ('level3.zip not selectable; tree=' + $out.TreeL2) }
-        if (!(Click-ButtonNamed $w '预览内层')) { throw '预览内层 button not found for level3' }
-        $null = Wait-TreeContains 'final\.txt' 60
-        Start-Sleep -Milliseconds 500
-        $w = Get-Window (Get-PreviewWindow)
-        $out.TreeL3 = (@(Get-TreeNames $w) -join ',')
-        $dlgAfter = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
-        if ($dlgAfter) { $out.DialogLevel3 = $true; Click-Button $dlgAfter '取消' | Out-Null }
+        $tag = Wait-FoundPassword $InnerPassword 20
+        if ($tag) { $out.TagName = $tag.Name }
+        $copy = Test-CopyPasswordTag $InnerPassword 'c31-nested-auto-copy'
+        $out.CopyOk = $copy.Ok; $out.Clipboard = $copy.Clipboard
         $plog = Get-PreviewProbeLog $ws
-        $out.InnerLogLibrary = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=library')).Count
-        $out.InnerLogL1 = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=previous target=level1\.zip')).Count
-        $out.InnerLogL2 = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=previous target=level2\.7z')).Count
-        Save-WindowShot (Get-PreviewWindow) 'c31-nested-done' | Out-Null
-        $out.Ok = ($out.InnerLogOpen -eq 0) -and (-not $out.DialogOpen) -and ($out.Embedded -match '本次没有实际检查内藏候选') -and ($out.TempDirsOpen -eq 0) -and ($out.TreeOpen -match 'level1\.zip') -and ($out.TreeOpen -notmatch 'level2\.7z|final\.txt') -and ($null -ne $tagOuter) -and $out.CopyOuterOk -and ($out.TreeL1 -match 'level2\.7z') -and $out.DialogInner -and ($out.TreeL2 -match 'level3\.zip') -and ($null -ne $tagInner) -and $out.CopyInnerOk -and ($out.TreeL3 -match 'final\.txt') -and (-not $out.DialogLevel3) -and ($out.InnerLogLibrary -eq 0) -and ($out.InnerLogL1 -ge 1) -and ($out.InnerLogL2 -ge 1)
+        $out.ProbeLevel2 = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=library')).Count
+        $out.ProbeLibrary = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=library target=level2\.7z')).Count
+        Save-WindowShot (Get-PreviewWindow) 'c31-nested-auto-done' | Out-Null
+        Close-PreviewWindow; Start-Sleep -Milliseconds 800
+        $out.TempDirsAfterClose = @(Get-TempNestedDirs $ws).Count
+        $out.Ok = (-not $out.DialogAny) -and ($out.TreeOpen -match 'final\.txt') -and ($out.TreeOpen -match '深层说明\.txt') -and (Test-ProbeSettled $out.Embedded) -and ($null -ne $tag) -and (Test-Contains $out.TagName $InnerPassword) -and $out.CopyOk -and ($out.Clipboard -eq $InnerPassword) -and ($out.ProbeLibrary -ge 1) -and ($out.ProbeLevel2 -ge 1) -and ($out.TempDirsAfterClose -eq 0)
+        if (!$out.Ok) { $out.Note = ('tree=' + $out.TreeOpen + ' embedded=' + $out.Embedded + ' tag=' + $out.TagName + ' copy=' + $out.CopyOk + ' probeLib=' + $out.ProbeLevel2 + ' probeL2=' + $out.ProbeLibrary + ' tempAfter=' + $out.TempDirsAfterClose) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
@@ -928,7 +915,7 @@ function Case-InnerManualExplicit($fx) {
         $out.ProbeManual = ($plog -match 'inner password manual accepted target=inner-secret\.zip')
         $out.InnerLogLibrary = ([regex]::Matches($plog, 'inner password try #\d+/\d+ source=library')).Count
         Save-WindowShot (Get-PreviewWindow) 'c31-inner-miss-done' | Out-Null
-        $out.Ok = ($out.InnerLogBefore -eq 0) -and (-not $out.BackgroundDialog) -and ($out.TempDirsOpen -eq 0) -and ($out.TreeOpen -match 'inner-secret\.zip') -and ($out.TreeOpen -notmatch '内层答案\.txt') -and ($out.Embedded -match '本次没有实际检查内藏候选') -and ($null -ne $tagOuter) -and ($out.Tree -match '内层答案\.txt') -and $out.DialogSeen -and $out.ProbeInnerMiss -and $out.ProbeManual -and ($out.InnerLogLibrary -eq 0) -and ($null -ne $tagInner) -and $out.CopyInnerOk -and (Test-Contains $out.TagInner $InnerPassword) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (-not $out.InputVisible)
+        $out.Ok = ($out.InnerLogBefore -gt 0) -and (-not $out.BackgroundDialog) -and ($out.TempDirsOpen -eq 0) -and ($out.TreeOpen -match 'inner-secret\.zip') -and ($out.TreeOpen -notmatch '内层答案\.txt') -and (Test-ProbeSettled $out.Embedded) -and ($null -ne $tagOuter) -and ($out.Tree -match '内层答案\.txt') -and $out.DialogSeen -and $out.ProbeInnerMiss -and $out.ProbeManual -and ($out.InnerLogLibrary -ge 1) -and ($null -ne $tagInner) -and $out.CopyInnerOk -and (Test-Contains $out.TagInner $InnerPassword) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (-not $out.InputVisible)
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
@@ -1022,7 +1009,7 @@ function Case-Plain($fx) {
         $search.GetCurrentPattern($valuePattern).SetValue('')
         Start-Sleep -Milliseconds 400
         Save-WindowShot (Get-PreviewWindow) 'c31-plain' | Out-Null
-        $out.Ok = ($out.Tree -match 'alpha\.txt') -and (-not $out.DialogSeen) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (($out.PasswordStatus -eq '') -or ($out.PasswordStatus -notmatch '密码库|输入密码|尝试')) -and ($out.Embedded -match '本次没有实际检查内藏候选') -and $out.TagHidden -and ($out.SearchVisible -match 'alpha\.txt') -and ($out.SearchVisible -notmatch 'beta\.txt')
+        $out.Ok = ($out.Tree -match 'alpha\.txt') -and (-not $out.DialogSeen) -and $out.NoChoiceUI -and (-not $out.UnlockVisible) -and (($out.PasswordStatus -eq '') -or ($out.PasswordStatus -notmatch '密码库|输入密码|尝试')) -and (Test-ProbeSettled $out.Embedded) -and $out.TagHidden -and ($out.SearchVisible -match 'alpha\.txt') -and ($out.SearchVisible -notmatch 'beta\.txt')
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
@@ -1205,36 +1192,34 @@ function Case-InnerSubitem($fx) {
     $name = 'inner-subitem-extract'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
     Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'none' 'light' 1
     $sample = Join-Path $ws 'plain-nested.zip'; Copy-Item $fx.plainNested $sample -Force
-    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; TreeOpen = ''; TempDirsOpen = -1; Embedded = ''; BtnName = ''; BtnEnabled = $false; Extracted = $false; Ms = -1; Note = '' }
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; TreeOpen = ''; Embedded = ''; BtnName = ''; BtnEnabled = $false; Extracted = $false; TempDirsAfterClose = -1; Ms = -1; Note = '' }
     try {
         $h = Start-Preview $sample ''
-        $null = Wait-TreeContains 'inner-plain\.zip' 30
+        $null = Wait-TreeContains 'inner-final\.txt' 60
         $embedded = Wait-EmbeddedSettled 60
-        Start-Sleep -Milliseconds 2200
+        Start-Sleep -Milliseconds 600
         $w = Get-Window (Get-PreviewWindow)
         $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
         $out.DialogSeen = ($dlg -ne $null)
         if ($dlg) { Click-Button $dlg '取消' | Out-Null }
+        $w = Get-Window (Get-PreviewWindow)
         $out.TreeOpen = (@(Get-TreeNames $w) -join ',')
-        $out.TempDirsOpen = @(Get-TempNestedDirs $ws).Count
         $out.Embedded = $embedded
         Save-WindowShot (Get-PreviewWindow) 'c32-inner-subitem-open' | Out-Null
-        if (!(Select-TreeItem $w 'inner-plain.zip')) { throw ('inner-plain.zip not selectable; tree=' + $out.TreeOpen) }
-        if (!(Click-ButtonNamed $w '预览内层')) { throw '预览内层 button not found for inner-plain.zip' }
-        $null = Wait-TreeContains 'inner-final\.txt' 45
-        $w = Get-Window (Get-PreviewWindow)
-        if (!(Select-TreeItem $w 'inner-final.txt')) { throw 'inner-final.txt not selectable' }
-        Start-Sleep -Milliseconds 450
+        if (!(Select-TreeItem $w 'inner-final.txt')) { throw ('inner-final.txt not selectable; tree=' + $out.TreeOpen) }
+        Start-Sleep -Milliseconds 300
         $w = Get-Window (Get-PreviewWindow)
         $btn = Get-ButtonByPrefix $w '解压选中'
-        if (!$btn) { throw '解压选中 not found for inner subitem' }
+        if (!$btn) { throw '解压选中 not found for auto-expanded inner subitem' }
         $out.BtnName = $btn.Name; $out.BtnEnabled = [bool]$btn.Enabled
         $btn.Element.GetCurrentPattern($invoke).Invoke()
         $out.Extracted = Wait-FileReady (Join-Path $ws 'inner-final.txt') 30
         Start-Sleep -Milliseconds 400
         Save-WindowShot (Get-PreviewWindow) 'c32-inner-subitem-done' | Out-Null
-        $noAutoNested = ($out.TreeOpen -match 'inner-plain\.zip') -and ($out.TreeOpen -notmatch 'inner-final\.txt') -and ($out.TempDirsOpen -eq 0) -and ($out.Embedded -match '本次没有实际检查内藏候选')
-        $out.Ok = $noAutoNested -and (-not $out.DialogSeen) -and ($out.BtnName -eq '解压选中 (1)') -and $out.BtnEnabled -and $out.Extracted
+        Close-PreviewWindow; Start-Sleep -Milliseconds 800
+        $out.TempDirsAfterClose = @(Get-TempNestedDirs $ws).Count
+        $out.Ok = (-not $out.DialogSeen) -and (Test-ProbeSettled $out.Embedded) -and ($out.TreeOpen -match 'inner-final\.txt') -and ($out.BtnName -eq '解压选中 (1)') -and $out.BtnEnabled -and $out.Extracted -and ($out.TempDirsAfterClose -eq 0)
+        if (!$out.Ok) { $out.Note = ('tree=' + $out.TreeOpen + ' embedded=' + $out.Embedded + ' btn=' + $out.BtnName + ' enabled=' + $out.BtnEnabled + ' extracted=' + $out.Extracted + ' tempAfter=' + $out.TempDirsAfterClose) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
@@ -1283,32 +1268,34 @@ function Case-InnerReadingButton($fx) {
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
-function Case-EmbeddedNoProbe($fx) {
-    $name = 'embedded-no-probe'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+function Case-EmbeddedAutoProbe($fx) {
+    $name = 'embedded-auto-probe'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
     Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'hit' 'light' 1
     $sample = Join-Path $ws 'embedded-hidden.zip'; Copy-Item $fx.embeddedHidden $sample -Force
-    $out = [pscustomobject]@{ Case = $name; Ok = $false; Tree = ''; DialogSeen = $false; Embedded = ''; TempDirs = -1; ProbeSteps = -1; ProbeInner = -1; TagHidden = $false; HiddenFileVisible = $false; Ms = -1; Note = '' }
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; Tree = ''; DialogSeen = $false; Embedded = ''; ProbeSteps = -1; ProbeInner = -1; TagName = ''; CopyOk = $false; Clipboard = ''; TempDirsAfterClose = -1; Ms = -1; Note = '' }
     try {
         $h = Start-Preview $sample ''
-        $null = Wait-TreeContains 'video\.mp4' 30
+        $null = Wait-TreeContains 'hidden-secret\.txt' 120
         $embedded = Wait-EmbeddedSettled 60
-        Start-Sleep -Milliseconds 2500
+        Start-Sleep -Milliseconds 700
         $w = Get-Window (Get-PreviewWindow)
         $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
         $out.DialogSeen = ($dlg -ne $null)
         if ($dlg) { Click-Button $dlg '取消' | Out-Null }
-        $names = @(Get-TreeNames $w)
-        $out.Tree = (@($names) -join ',')
-        $out.HiddenFileVisible = ((@($names) -join '|') -match 'hidden-secret')
+        $out.Tree = (@(Get-TreeNames $w) -join ',')
         $out.Embedded = $embedded
-        $out.TempDirs = @(Get-TempNestedDirs $ws).Count
         $plog = Get-PreviewProbeLog $ws
         $out.ProbeSteps = ([regex]::Matches($plog, 'step begin|start probe')).Count
         $out.ProbeInner = ([regex]::Matches($plog, 'inner password|embedded found|embedded scanning')).Count
-        $tag = Get-FoundPasswordState $w
-        $out.TagHidden = ($null -eq $tag) -or $tag.Offscreen
-        Save-WindowShot (Get-PreviewWindow) 'c33-embedded-no-probe' | Out-Null
-        $out.Ok = ($out.Tree -match 'video\.mp4') -and (-not $out.HiddenFileVisible) -and (-not $out.DialogSeen) -and ($out.Embedded -match '本次没有实际检查内藏候选') -and ($out.TempDirs -eq 0) -and ($out.ProbeSteps -eq 0) -and ($out.ProbeInner -eq 0) -and $out.TagHidden
+        $tag = Wait-FoundPassword $InnerPassword 20
+        if ($tag) { $out.TagName = $tag.Name }
+        $copy = Test-CopyPasswordTag $InnerPassword 'c33-embedded-auto-copy'
+        $out.CopyOk = $copy.Ok; $out.Clipboard = $copy.Clipboard
+        Save-WindowShot (Get-PreviewWindow) 'c33-embedded-auto-probe' | Out-Null
+        Close-PreviewWindow; Start-Sleep -Milliseconds 800
+        $out.TempDirsAfterClose = @(Get-TempNestedDirs $ws).Count
+        $out.Ok = ($out.Tree -match 'hidden-secret\.txt') -and (-not $out.DialogSeen) -and ($out.Embedded -match '内藏压缩包') -and ($out.TempDirsAfterClose -eq 0) -and ($out.ProbeSteps -ge 1) -and ($out.ProbeInner -ge 1) -and ($null -ne $tag) -and (Test-Contains $out.TagName $InnerPassword) -and $out.CopyOk -and ($out.Clipboard -eq $InnerPassword)
+        if (!$out.Ok) { $out.Note = ('tree=' + $out.Tree + ' embedded=' + $out.Embedded + ' steps=' + $out.ProbeSteps + ' inner=' + $out.ProbeInner + ' tag=' + $out.TagName + ' copy=' + $out.CopyOk + ' tempAfter=' + $out.TempDirsAfterClose) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
@@ -1385,7 +1372,7 @@ function Case-ZipCryptLargeVaultHit($fx) {
         $out.ProbeVerifyUnknown = ($plog -match 'password verify #\d+ unknown')
         $out.ProbeHasPlaintext = ($plog.IndexOf($Password, [StringComparison]::Ordinal) -ge 0)
         Save-WindowShot (Get-PreviewWindow) 'c34-zipcrypto-large-done' | Out-Null
-        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match 'RJ01557105\.KQ') -and ($out.Embedded -match '本次没有实际检查内藏候选') -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
+        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match 'RJ01557105\.KQ') -and (Test-ProbeSettled $out.Embedded) -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
         if (!$out.Ok) { $out.Note = ('dialog=' + $out.DialogSeen + ' tag=' + $out.TagName + ' tree=' + $out.Tree + ' copy=' + $out.CopyOk + ' clip=' + $out.Clipboard + ' match=' + $out.ProbeVerifyMatch + ' unknown=' + $out.ProbeVerifyUnknown) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
@@ -1418,7 +1405,7 @@ function Case-LargeEntryVaultHit($fx, [string]$name, [string]$fixture, [string]$
         $out.ProbeVerifyUnknown = ($plog -match 'password verify #\d+ unknown')
         $out.ProbeHasPlaintext = ($plog.IndexOf($Password, [StringComparison]::Ordinal) -ge 0)
         Save-WindowShot (Get-PreviewWindow) ($shot + '-done') | Out-Null
-        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match $entryPattern) -and ($out.Embedded -match '本次没有实际检查内藏候选') -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.VerifyFirstNo -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
+        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match $entryPattern) -and (Test-ProbeSettled $out.Embedded) -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.VerifyFirstNo -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
         if (!$out.Ok) { $out.Note = ('dialog=' + $out.DialogSeen + ' tag=' + $out.TagName + ' tree=' + $out.Tree + ' copy=' + $out.CopyOk + ' firstNo=' + $out.VerifyFirstNo + ' match=' + $out.ProbeVerifyMatch + ' unknown=' + $out.ProbeVerifyUnknown) }
     } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
@@ -1507,12 +1494,12 @@ try {
     Case-LargeEntryVaultHit $fx 'rar5-large-vault-hit' $fx.rar5Large 'RJ01557100\.KQ' 'c35-rar5'
     Case-UnknownBudgetPrompt $fx
     Case-LargeManualWrongRejected $fx
-    Case-NestedConverged $fx
+    Case-NestedAutoProbe $fx
     Case-MissManual $fx
     Case-InnerManualExplicit $fx
     Case-BigInner $fx
     Case-Plain $fx
-    Case-EmbeddedNoProbe $fx
+    Case-EmbeddedAutoProbe $fx
     Case-UnlockButtonRedaction $fx
     Case-CancelTrying $fx
     Case-Selection $fx 'select-light' 'light' 'c31-select-light'

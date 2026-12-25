@@ -303,7 +303,7 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 成功后删除用过密码的原始压缩包	Delete password-protected originals after success
 可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。	Independent option. After full success, move only originals extracted with a password to the Recycle Bin. If the previous option is on, originals without passwords are also removed.
 任务结束后显示解压摘要	Show extraction summary after tasks finish
-任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「下载监视」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。	Show extraction status, generated files, copy locations, and failure reasons (shared by manual/context-menu extraction and watch display-flow mode). Watch system notifications are controlled separately by "Notify when extraction completes" on the Download Watch page. Failures and all-skipped tasks still show a prompt when this is off.
+任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。	Show extraction status, generated files, copy locations, and failure reasons (shared by manual/context-menu extraction and watch display-flow mode). Watch system notifications are controlled separately by "Notify when extraction completes" on the File watch page. Failures and all-skipped tasks still show a prompt when this is off.
 解压成功后打开结果文件夹	Open result folder after successful extraction
 至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。	Open the folder when at least one archive extracted successfully. If copying succeeded, open the copy location; otherwise the extraction location.
 解压前检查目标盘空间	Check disk space before extraction
@@ -398,10 +398,7 @@ WinRAR 安装位置	WinRAR installation location
 缓存维护	Cache maintenance
 打开缓存文件夹	Open cache folder
 清理预览缓存	Clear preview cache
-查看调试日志	Open debug log
-查看命令行日志	Open command log
-任务与调试	Tasks and debugging
-运行与日志	Run and logs
+任务日志	Task logs
 任务运行	Task execution
 分卷压缩包只从第一卷解压	Extract split archives from the first volume only
 自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。	Auto-skip recognized second and later volumes, e.g. "data.part2.rar". Keep all volumes in the same folder and start from the first.
@@ -411,13 +408,8 @@ WinRAR 安装位置	WinRAR installation location
 源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。	Archives smaller than this extract in the background; larger ones show the progress window. 0 shows progress for all archives.
 同时解压的压缩包数量	Simultaneous extractions
 一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。	Limit concurrent extraction tasks for multiple archives. 1 extracts one by one; 0 starts all pending tasks at once.
-调试	Debug
-记录解压工具的命令和输出	Log extractor commands and output
-将工具命令及其输出写入 SmartZip 文件夹中的 cmdLog.txt。记录可能包含文件路径和解压密码。	Write tool commands and output to cmdLog.txt in the SmartZip folder. Logs may contain file paths and extraction passwords.
-调试日志详细程度	Debug log detail level
-填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。	0 disables logging. Higher levels log more. 1 logs deletions, 2 adds renames, 3 adds command errors, 4 adds successful commands, 5 adds other debug info.
-打开配置文件	Open configuration file
-下载监视	Download watch
+监听文件	File watch
+监听文件设置	File watch settings
 监视下载文件夹	Watch folders
 启用下载目录监视	Enable download watch
 开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。	When enabled and saved, the watcher starts in the background immediately and on Windows sign-in. Disabling stops it immediately.

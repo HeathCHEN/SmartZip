@@ -45,8 +45,11 @@
             }
         }
 
-        ; 无法自动判断、用户选择手动或仍有残留时，沿用打开修复工具的流程
-        this.mojibakeSkippedCopy := true
+        ; 无法自动判断、用户选择手动或仍有残留时，沿用打开修复工具的流程。
+        ; 只有本次启用了自动复制时，才存在“跳过自动复制”需要标记；未启用复制时
+        ; 不能因此把整次解压标成部分成功或阻止删除源文件。
+        if this.copyTo
+            this.mojibakeSkippedCopy := true
 
         if !this.mojibakeExe || !FileExist(this.mojibakeExe)
         {
@@ -82,11 +85,19 @@
         for m in markers
             if InStr(name, m)
                 return true
-        ; GBK 把无法映射的字节写成私用区字符，正常文件名几乎不会出现
+        ; 私用区字符也可能是游戏资源里的合法文件名（例如 `EDM12 .ogg`），
+        ; 不能只凭出现私用区字符就判定乱码；只有确实能按某个错误代码页还原成
+        ; 可信 UTF-8 文件名时，才把它当作可修复的乱码。
+        hasPua := false
         loop parse name
             if (code := Ord(A_LoopField)) >= 0xE000 && code <= 0xF8FF
-                return true
-        return false
+            {
+                hasPua := true
+                break
+            }
+        if !hasPua
+            return false
+        return this.RepairMojibakeNameCore(name) != ""
     }
 
     ; 乱码名的还原思路与“日文乱码处理软件”一致：把当前名称按当时用错的代码页编回字节，
@@ -138,10 +149,8 @@
         return score
     }
 
-    RepairMojibakeName(name)
+    RepairMojibakeNameCore(name)
     {
-        if !this.IsGarbledName(name)
-            return ""
         ; 能触发检测的乱码几乎都来自“UTF-8 字节被别的代码页解码”，
         ; 所以只尝试还原成 UTF-8；还原不回来说明字节已经丢失，交给外部工具
         static sources := [932, 936, 1252, 950, 437, 850, 1251, 874, 949]
@@ -165,6 +174,13 @@
             }
         }
         return best
+    }
+
+    RepairMojibakeName(name)
+    {
+        if !this.IsGarbledName(name)
+            return ""
+        return this.RepairMojibakeNameCore(name)
     }
 
     BuildMojibakePlan()

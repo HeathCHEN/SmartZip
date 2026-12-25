@@ -47,7 +47,6 @@ namespace SmartZip.Settings
             Tuple.Create("解压到…", "先选择目标文件夹，再按当前设置把选中的压缩包解压到那里。"),
             Tuple.Create("解压到当前位置", "直接解压到压缩包所在文件夹，不再新建同名子文件夹。")
         };
-        private readonly Dictionary<string, Button> optionalButtons = new Dictionary<string, Button>();
         private readonly List<SettingsPage> pages = new List<SettingsPage>();
         private readonly CheckBox compactMode;
         private readonly Style settingDescriptionStyle = new Style(typeof(TextBlock));
@@ -272,13 +271,22 @@ namespace SmartZip.Settings
                     Check("delWhenHasPass", "成功后删除用过密码的原始压缩包",
                         "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
                     Check("resultNotify", "任务结束后显示解压摘要",
-                        "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「下载监视」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
+                        "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
                     Check("openFolderAfter", "解压成功后打开结果文件夹",
                         "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。"),
                     Check("extractPrecheck", "解压前检查目标盘空间",
                         "对 20 MB 以上的压缩包，解压前读取包内总大小，比较目标盘和临时盘的剩余空间；不足时先提示。同名项会提示将自动编号。"),
                     Check("embeddedAuto", "自动识别后缀伪装的压缩包",
                         "开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。")),
+                Section("任务运行",
+                    Check("partSkip", "分卷压缩包只从第一卷解压",
+                        "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
+                    Number("successPercent", "7-Zip 报错时接受结果的大小比例（%）", 100,
+                        "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
+                    Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
+                        "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
+                    Number("parallel", "同时解压的压缩包数量", 64,
+                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
                 Section("保存位置与解压工具",
                     PathField("targetDir", "解压结果保存位置",
                         "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
@@ -306,7 +314,7 @@ namespace SmartZip.Settings
                         "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。"),
                     Check("copyCancelCleanup", "取消时删除本次已复制的文件",
                         "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。")));
-            AddPage("备用工具", "文件处理", "\uE90F",
+            AddPage("备用工具", "解压设置", "\uE90F",
                 Section("备用解压工具",
                     Check("bsdtarFallback", "用 bsdtar 重试解压",
                         "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。"),
@@ -321,7 +329,7 @@ namespace SmartZip.Settings
                         "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
                     PathField("mojibakeExe", "文件名乱码修复工具位置",
                         "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
-            AddPage("压缩设置", "文件处理", "\uE7B8",
+            AddPage("压缩设置", "压缩设置", "\uE7B8",
                 Section("默认压缩设置",
                     Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
                     Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
@@ -339,46 +347,11 @@ namespace SmartZip.Settings
                     RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
                     RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
                     RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true)));
-            AddPage("缓存结构", "文件处理", "\uE81C",
-                Section("压缩包结构缓存",
-                    Check("previewCache", "记住压缩包结构",
-                        "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。"),
-                    Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
-                        "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。"),
-                    Number("previewCacheMaxDays", "缓存保留天数", 3650,
-                        "超过天数的缓存会被清理。填 0 表示不限制。"),
-                    Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
-                        "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。")),
-                Section("缓存维护",
-                    ButtonRow(Button("打开缓存文件夹", () => Send("open-cache")),
-                        Button("清理预览缓存", () => SendAfterSaving("clear-cache")))));
-
-            var debugLog = Button("查看调试日志", () => Send("open", "debug"));
-            var commandLog = Button("查看命令行日志", () => Send("open", "command"));
-            optionalButtons.Add("debug", debugLog);
-            optionalButtons.Add("command", commandLog);
-            debugLog.Visibility = commandLog.Visibility = Visibility.Collapsed;
-            AddPage("任务与调试", "运行与日志", "\uE756",
-                Section("任务运行",
-                    Check("partSkip", "分卷压缩包只从第一卷解压",
-                        "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
-                    Number("successPercent", "7-Zip 报错时接受结果的大小比例（%）", 100,
-                        "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
-                    Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
-                        "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
-                    Number("parallel", "同时解压的压缩包数量", 64,
-                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
-                Section("调试",
-                    Check("cmdLog", "记录解压工具的命令和输出",
-                        "将工具命令及其输出写入 SmartZip 文件夹中的 cmdLog.txt。记录可能包含文件路径和解压密码。"),
-                    Number("logLevel", "调试日志详细程度", 5,
-                        "填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。"),
-                    ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
                 "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             watchShowChainCheck.Unchecked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
-            AddPage("下载监视", "运行与日志", "\uE896",
+            AddPage("监听文件", "文件处理", "\uE896",
                 Section("监视下载文件夹",
                     Check("watchEnabled", "启用下载目录监视",
                         "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。"),
@@ -404,9 +377,23 @@ namespace SmartZip.Settings
                     Number("watchStable", "文件稳定多久才算下载完成（秒）", 3600,
                         "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。")),
                 WatchRecordsSection());
-            pages.Add(new SettingsPage(TaskPageTitle, "运行与日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
+            pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
 
             BuildCommandPage();
+
+            AddPage("缓存结构", "任务日志", "\uE81C",
+                Section("压缩包结构缓存",
+                    Check("previewCache", "记住压缩包结构",
+                        "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。"),
+                    Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
+                        "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。"),
+                    Number("previewCacheMaxDays", "缓存保留天数", 3650,
+                        "超过天数的缓存会被清理。填 0 表示不限制。"),
+                    Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
+                        "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。")),
+                Section("缓存维护",
+                    ButtonRow(Button("打开缓存文件夹", () => Send("open-cache")),
+                        Button("清理预览缓存", () => SendAfterSaving("clear-cache")))));
 
             AddPage("关联", "资源管理器", "\uE71B",
                 MenuSection("context", "右键菜单", "选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。"),
@@ -496,7 +483,7 @@ namespace SmartZip.Settings
         {
             var copy = Button("复制调用指南", CopyAgentCommands);
             copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            AddPage("命令行参考", "运行与日志", "\uE756",
+            AddPage("命令行参考", "任务日志", "\uE756",
                 Section("AI Agent 集成",
                     Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。"),
                     Hint("只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。"),
@@ -1367,8 +1354,6 @@ namespace SmartZip.Settings
                     RefreshPathChecks();
                     commandExecutable = data.Length > 6 ? data[6] : parentFolder + "\\SmartZip.exe";
                     commandScript = data.Length > 7 ? data[7] : "";
-                    optionalButtons["debug"].Visibility = data[4] == "1" ? Visibility.Visible : Visibility.Collapsed;
-                    optionalButtons["command"].Visibility = data[5] == "1" ? Visibility.Visible : Visibility.Collapsed;
                     PopulateReleaseNotes(data[1]);
                     break;
                 case "update-status":

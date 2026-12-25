@@ -333,7 +333,7 @@ try {
     $window = Wait-Settings 15
     [void][SzItem264Ui]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 50, 30, 960, 760, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $window '下载监视' '运行与日志'
+    Select-Page $window '监听文件' '文件处理'
 
     $silentToggle = Wait-Ui { Find-ByName $window '静默后台解压（不弹进度/结果窗口）' ([Windows.Automation.ControlType]::CheckBox) } '找不到静默后台解压开关'
     $recordsTable = Wait-Ui { Find-ByName $window '监视记录' ([Windows.Automation.ControlType]::DataGrid) } '找不到内嵌监视记录表格'
@@ -407,7 +407,7 @@ try {
         if ($r) { $r }
     } '静默模式没有写入正确记录' 10
     $null = Wait-Ui { Find-Text $window 'silent-ui.zip' } '记录表格没有自动刷新新记录' 10
-    $pageViewer = Find-ByName $window '下载监视设置'
+    $pageViewer = Find-ByName $window '监听文件设置'
     if ($pageViewer) {
         try { $pageViewer.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
     }

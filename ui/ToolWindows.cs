@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -281,6 +281,7 @@ namespace SmartZip.Settings
             private readonly ComboBox view = new ComboBox();
             private readonly TextBox destination = new TextBox { IsReadOnly = true, IsTabStop = false };
             private readonly TreeView tree = new TreeView();
+            private readonly Grid treeHost = new Grid();
             private readonly TextBlock summary = ToolText("");
             private readonly TextBlock detail = ToolText("", 13);
             private readonly TextBlock hint = ToolText("", 13);
@@ -494,11 +495,16 @@ namespace SmartZip.Settings
                     if (foundPassword.Length > 0)
                         RenderFoundPassword(false);
                 };
-                var treeHost = new Grid();
+                treeHost.ClipToBounds = true;
                 treeHost.Children.Add(treePanel);
                 treeHost.Children.Add(passwordTag);
                 layout.Children.Add(treeHost);
                 frame.Body.Content = layout;
+                tree.Loaded += (sender, args) => PositionPasswordTag();
+                tree.SizeChanged += (sender, args) => PositionPasswordTag();
+                tree.ItemContainerGenerator.StatusChanged += (sender, args) => PositionPasswordTag();
+                passwordTag.SizeChanged += (sender, args) => PositionPasswordTag();
+                tree.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((sender, args) => PositionPasswordTag()));
                 Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !view.IsDropDownOpen && !archive.IsDropDownOpen) Window.Close(); };
                 archive.SelectionChanged += (sender, args) =>
                 {
@@ -566,6 +572,8 @@ namespace SmartZip.Settings
                 passwordTagTimer.Stop();
                 RenderFoundPassword(false);
                 passwordTag.Visibility = Visibility.Visible;
+                PositionPasswordTag();
+                tree.Dispatcher.BeginInvoke(new Action(PositionPasswordTag), DispatcherPriority.Loaded);
             }
 
             private string FoundPasswordDetail()
@@ -594,6 +602,7 @@ namespace SmartZip.Settings
                 AutomationProperties.SetName(passwordTag,
                     copied ? prefix + foundPassword + Tr("，点击可再次复制", ", click to copy again")
                            : prefix + foundPassword + Tr("，点击复制", ", click to copy"));
+                PositionPasswordTag();
                 if (copied)
                 {
                     passwordTagTimer.Stop();
@@ -627,6 +636,28 @@ namespace SmartZip.Settings
                     AutomationProperties.SetName(passwordTag, Tr("复制失败：", "Copy failed: ") + foundPassword);
                 }
                 passwordTag.Focus();
+            }
+
+            private void PositionPasswordTag()
+            {
+                if (passwordTag.Visibility != Visibility.Visible || tree.Items.Count == 0)
+                    return;
+                var first = tree.Items[0] as TreeViewItem;
+                if (first == null)
+                    return;
+                FrameworkElement row = null;
+                try { row = first.Template != null ? first.Template.FindName("Row", first) as FrameworkElement : null; } catch { }
+                if (row == null || row.ActualHeight <= 0)
+                    return;
+                try
+                {
+                    Point origin = row.TranslatePoint(new Point(0, 0), treeHost);
+                    double top = origin.Y + Math.Max(0, (row.ActualHeight - passwordTag.ActualHeight) / 2);
+                    double marginTop = Math.Max(0, Math.Round(top));
+                    if (passwordTag.Margin.Top != marginTop)
+                        passwordTag.Margin = new Thickness(0, marginTop, 24, 0);
+                }
+                catch { }
             }
 
             private void ClearTree()
@@ -1137,6 +1168,7 @@ namespace SmartZip.Settings
                     SortItems(items);
                 ApplyFilter();
                 UpdateBatchButtons();
+                tree.Dispatcher.BeginInvoke(new Action(PositionPasswordTag), DispatcherPriority.Loaded);
             }
         }
     }

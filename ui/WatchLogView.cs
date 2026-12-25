@@ -22,14 +22,25 @@ namespace SmartZip.Settings
     /// </summary>
     internal sealed class WatchLogView : UserControl
     {
+        // Records table / detail pane default heights used while the view is not laid out yet.
+        // Once loaded they scale with the page viewport so tall windows use the extra room
+        // instead of keeping the two panes at a fixed, cramped size.
+        private const double MinTableHeight = 290;
+        private const double MaxTableHeight = 720;
+        private const double MinDetailHeight = 128;
+        private const double MaxDetailHeight = 330;
+
         private readonly string dataDir;
         private readonly DataGrid table = new DataGrid();
         private readonly TextBox search = new TextBox { MinWidth = 200 };
         private readonly TextBlock countText = new TextBlock();
         private readonly TextBlock noticeText = new TextBlock();
         private readonly TextBlock emptyText = new TextBlock();
+        private Grid tableContent;
         private Border detailCard;
         private readonly TextBox detailText = new TextBox();
+        private ScrollViewer pageScroll;
+        private bool adaptiveQueued;
         private Button copyPath;
         private Button openLocation;
         private Button openOutput;
@@ -56,11 +67,87 @@ namespace SmartZip.Settings
             DataGridHeaderRounding.Attach(table);
             Loaded += (sender, args) =>
             {
+                HookAdaptiveSizing();
                 Refresh(true);
                 timer.Start();
             };
-            Unloaded += (sender, args) => timer.Stop();
+            Unloaded += (sender, args) =>
+            {
+                UnhookAdaptiveSizing();
+                timer.Stop();
+            };
             timer.Tick += (sender, args) => Refresh(false);
+        }
+
+        private void HookAdaptiveSizing()
+        {
+            if (pageScroll != null)
+                return;
+            DependencyObject current = this;
+            while (current != null)
+            {
+                current = VisualTreeHelper.GetParent(current);
+                pageScroll = current as ScrollViewer;
+                if (pageScroll != null)
+                    break;
+            }
+            if (pageScroll == null)
+                return;
+            pageScroll.SizeChanged += OnPageScrollSizeChanged;
+            QueueAdaptiveHeights();
+        }
+
+        private void UnhookAdaptiveSizing()
+        {
+            if (pageScroll == null)
+                return;
+            pageScroll.SizeChanged -= OnPageScrollSizeChanged;
+            pageScroll = null;
+        }
+
+        private void OnPageScrollSizeChanged(object sender, SizeChangedEventArgs args)
+        {
+            QueueAdaptiveHeights();
+        }
+
+        private void QueueAdaptiveHeights()
+        {
+            if (adaptiveQueued)
+                return;
+            adaptiveQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                adaptiveQueued = false;
+                UpdateAdaptiveHeights();
+            }));
+        }
+
+        private void UpdateAdaptiveHeights()
+        {
+            if (pageScroll == null || tableContent == null || detailText == null)
+                return;
+            double viewport = pageScroll.ViewportHeight;
+            if (double.IsNaN(viewport) || viewport <= 0)
+                viewport = pageScroll.ActualHeight;
+            if (double.IsNaN(viewport) || viewport <= 0)
+                return;
+            // Size the table and detail pane from the visible page height so tall windows use
+            // the extra room instead of keeping both panes at a fixed, cramped size. The small
+            // reservation (84) covers the table/detail card borders and padding, the record
+            // section bottom margin and a little breathing room, so when the page is scrolled
+            // to the records the table header stays fully visible above the detail pane.
+            double combined = Clamp(viewport - 84, MinTableHeight + MinDetailHeight, MaxTableHeight + MaxDetailHeight);
+            double detailHeight = Math.Round(Clamp(combined * 0.32, MinDetailHeight, MaxDetailHeight));
+            double tableHeight = Math.Round(Clamp(combined - detailHeight, MinTableHeight, MaxTableHeight));
+            if (Math.Abs(tableContent.Height - tableHeight) > 0.5)
+                tableContent.Height = tableHeight;
+            if (Math.Abs(detailText.Height - detailHeight) > 0.5)
+                detailText.Height = detailHeight;
+        }
+
+        private static double Clamp(double value, double minimum, double maximum)
+        {
+            return value < minimum ? minimum : (value > maximum ? maximum : value);
         }
 
         private static string DefaultDataDir()
@@ -156,7 +243,7 @@ namespace SmartZip.Settings
             emptyText.HorizontalAlignment = HorizontalAlignment.Center;
             emptyText.VerticalAlignment = VerticalAlignment.Center;
             emptyText.IsHitTestVisible = false;
-            var tableContent = new Grid { Height = 212 };
+            tableContent = new Grid { Height = MinTableHeight };
             tableContent.Children.Add(table);
             tableContent.Children.Add(emptyText);
             var tableCard = Card(tableContent, "Surface");
@@ -186,7 +273,7 @@ namespace SmartZip.Settings
             detailText.Padding = new Thickness(0);
             detailText.TextWrapping = TextWrapping.Wrap;
             detailText.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            detailText.Height = 104;
+            detailText.Height = MinDetailHeight;
             detailText.SetResourceReference(Control.ForegroundProperty, "Ink");
             AutomationProperties.SetName(detailText, "记录详情");
             detailText.Text = "选择一条记录查看详情。";
@@ -195,7 +282,6 @@ namespace SmartZip.Settings
             detailCard = Card(detailPanel, "Surface");
             detailCard.Padding = new Thickness(8, 6, 8, 8);
             detailCard.Margin = new Thickness(0, 10, 0, 0);
-            detailCard.Visibility = Visibility.Collapsed;
             Grid.SetRow(detailCard, 2);
             root.Children.Add(detailCard);
             return root;
@@ -327,7 +413,6 @@ namespace SmartZip.Settings
         {
             var row = table.SelectedItem as WatchLogRow;
             bool hasRow = row != null;
-            detailCard.Visibility = hasRow ? Visibility.Visible : Visibility.Collapsed;
             copyPath.IsEnabled = openLocation.IsEnabled = hasRow;
             openOutput.IsEnabled = hasRow && !string.IsNullOrEmpty(row.Output) &&
                 (File.Exists(row.Output) || Directory.Exists(row.Output));

@@ -339,7 +339,7 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $output '文档/安装指南.txt'))) { throw '独立解锁窗口没有完成实际解压' }
         $log = [IO.File]::ReadAllText((Join-Path $workspacePath 'SmartZip.log'))
         if ($log.Contains($archivePassword)) { throw '任务日志记录了受保护的密码' }
-        Select-Page $settings '任务列表' '运行与日志'
+        Select-Page $settings '任务列表' '任务日志'
         $walker = [Windows.Automation.TreeWalker]::RawViewWalker
         $null = Wait-Ui {
             $row = Find-Element $settings $secretZip 'TextBlock'
@@ -605,7 +605,7 @@ try {
     }
 
     Test-Case 'U18_watch_path_whitespace_trim' {
-        Select-Page $settings '下载监视' '运行与日志'
+        Select-Page $settings '监听文件' '文件处理'
         $watchDir = Join-Path $workspacePath 'downloads\zip'
         New-Item -ItemType Directory -Path $watchDir -Force | Out-Null
         $field = Wait-Ui { Find-Element $settings '要监视的文件夹' 'TextBox' } '找不到要监视的文件夹输入框'
@@ -689,10 +689,10 @@ try {
             } finally {
                 $zipField.GetCurrentPattern($valuePattern).SetValue($zipOriginal)
             }
-            Select-Page $settings '下载监视' '运行与日志'
+            Select-Page $settings '监听文件' '文件处理'
         } finally {
             try {
-                Select-Page $settings '下载监视' '运行与日志'
+                Select-Page $settings '监听文件' '文件处理'
                 $fieldAgain = Wait-Ui { Find-Element $settings '要监视的文件夹' 'TextBox' } '清理时找不到要监视的文件夹输入框' 5
                 $fieldAgain.GetCurrentPattern($valuePattern).SetValue($originalDir)
                 if (!$originalEnabled) {
@@ -707,7 +707,7 @@ try {
     }
 
     Test-Case 'U29_watch_multi_dirs_ui' {
-        Select-Page $settings '下载监视' '运行与日志'
+        Select-Page $settings '监听文件' '文件处理'
         $watchToggle = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
         $addWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 添加' 'Button' } '找不到添加监视文件夹按钮'
         $pickWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 选文件夹' 'Button' } '找不到选择监视文件夹按钮'
@@ -892,7 +892,7 @@ try {
             } 'UNC 路径状态行未显示降级轮询'
         } finally {
             try {
-                Select-Page $settings '下载监视' '运行与日志'
+                Select-Page $settings '监听文件' '文件处理'
                 $toggleAgain = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '清理时找不到下载监视开关' 5
                 if (!$originalEnabled -and $toggleAgain.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
                     $toggleAgain.GetCurrentPattern($toggle).Toggle()
@@ -924,8 +924,8 @@ try {
     }
 
     Test-Case 'U30_watch_log_embedded_records_locate' {
-        Select-Page $settings '下载监视' '运行与日志'
-        $viewer = Find-Element $settings '下载监视设置'
+        Select-Page $settings '监听文件' '文件处理'
+        $viewer = Find-Element $settings '监听文件设置'
         if ($viewer) {
             try { $viewer.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
             Start-Sleep -Milliseconds 350
@@ -1090,7 +1090,7 @@ try {
         if ($logU -notmatch [regex]::Escape('-p' + $archivePassword)) { throw '未开保护时 log 没有保留明文密码' }
         if ($cmdLogU -match '-p\*\*\*' -or $cmdLogU -match '匹配:\s*\*\*\*') { throw '未开保护时 cmdLog 仍被脱敏' }
         if ($logU -match '-p\*\*\*' -or $logU -match '匹配:\s*\*\*\*') { throw '未开保护时 log 仍被脱敏' }
-        Select-Page $settings '任务列表' '运行与日志'
+        Select-Page $settings '任务列表' '任务日志'
         $null = Select-TaskRow $zipU
         $null = Wait-Ui {
             $open = Find-Element $script:settings '打开产物' 'Button'
@@ -1141,7 +1141,7 @@ try {
         if ($logP -match [regex]::Escape('-p' + $archivePassword)) { throw '受保护任务 log.txt 的 -p 未脱敏' }
         $cmdLogPath = Join-Path $workspacePath 'cmdLog.txt'
         if ((Test-Path -LiteralPath $cmdLogPath) -and [IO.File]::ReadAllBytes($cmdLogPath).Length -gt 0) { throw '开启密码库保护后 cmdLog 应继续禁用' }
-        Select-Page $settings '任务列表' '运行与日志'
+        Select-Page $settings '任务列表' '任务日志'
         $null = Select-TaskRow $zipP
         $null = Wait-Ui {
             $open = Find-Element $script:settings '打开产物' 'Button'
@@ -1295,7 +1295,7 @@ try {
             return $null
         }
 
-        Select-Page $script:settings '任务列表' '运行与日志'
+        Select-Page $script:settings '任务列表' '任务日志'
         $originalWidth = 0
         $originalHeight = 0
         try {

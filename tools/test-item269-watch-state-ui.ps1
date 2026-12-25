@@ -111,6 +111,27 @@ function Wait-Ui([scriptblock]$probe, [string]$message, [int]$seconds = 12) {
     } while ((Get-Date) -lt $until)
     throw $message
 }
+function Scroll-ElementNearTop($window, $element, [int]$topPad = 8) {
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器'
+    $sp = $viewer.GetCurrentPattern($scroll)
+    for ($i = 0; $i -lt 6; $i++) {
+        try {
+            $v = $viewer.Current.BoundingRectangle
+            $r = $element.Current.BoundingRectangle
+            $delta = $r.Top - ($v.Top + $topPad)
+            if ([Math]::Abs($delta) -le 8) { return $true }
+            $cur = $sp.Current
+            if ($cur.VerticalViewSize -le 0 -or $cur.VerticalScrollPercent -lt 0) { return $false }
+            $total = $v.Height / ($cur.VerticalViewSize / 100.0)
+            $p = $cur.VerticalScrollPercent + ($delta / $total) * 100.0
+            if ($p -lt 0) { $p = 0 }
+            if ($p -gt 100) { $p = 100 }
+            $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $p)
+        } catch { return $false }
+        Start-Sleep -Milliseconds 300
+    }
+    return $true
+}
 function Read-Window([string]$name) {
     foreach ($process in @(Get-Process SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object {
         try { $_.Path -eq $settingsExe } catch { $false }
@@ -192,13 +213,12 @@ try {
     $handle = [IntPtr]$win.Current.NativeWindowHandle
     [void][SzItem269Ui]::MoveWindow($handle, 60, 40, 900, 700, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $win '下载监视' '运行与日志'
+    Select-Page $win '监听文件' '文件处理'
     $table = Wait-Ui { Find-ByName $win '监视记录' ([Windows.Automation.ControlType]::DataGrid) } '下载监视页没有嵌入监视记录表格'
-    $viewer = Wait-Ui { Find-ByName $win '下载监视设置' } '找不到下载监视页面滚动容器'
-    try { $viewer.GetCurrentPattern($scroll).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
-    Start-Sleep -Milliseconds 400
     $pruneBtn = Wait-Ui { Find-ByName $win '清理失效标记' $buttonType } '找不到清理失效标记按钮' 10
     $clearBtn = Wait-Ui { Find-ByName $win '清空记录' $buttonType } '找不到清空记录按钮' 8
+    $null = Scroll-ElementNearTop $win $pruneBtn 12
+    Start-Sleep -Milliseconds 350
     $tableRect = $table.Current.BoundingRectangle
     $pruneRect = $pruneBtn.Current.BoundingRectangle
     $onScreen = $pruneBtn -and -not $pruneBtn.Current.IsOffscreen -and $pruneRect.Width -gt 0 -and $pruneRect.Height -gt 0

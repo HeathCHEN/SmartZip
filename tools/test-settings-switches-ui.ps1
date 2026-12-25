@@ -1,0 +1,227 @@
+# 回归重构：设置界面小开关矩阵（交互式 UI）。
+# 1) 逐一在设置界面切换关键开关，验证 ini 立即写入并恢复；2) 关闭/重开设置验证持久化；
+# 3) 用真实 CLI 解压验证 extractToSameNameFolder / embeddedAuto 两个开关确实驱动主流程。
+param(
+    [Parameter(Mandatory)][string]$Package,
+    [string]$OutDir = ''
+)
+$ErrorActionPreference = 'Stop'
+$packagePath = (Resolve-Path -LiteralPath $Package).Path
+if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-switch-ui-' + [guid]::NewGuid().ToString('N')) }
+$OutDir = [IO.Path]::GetFullPath($OutDir)
+if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+$ws = Join-Path $OutDir 'ws'
+New-Item -ItemType Directory -Path $ws -Force | Out-Null
+$exe = Join-Path $ws 'SmartZip.exe'
+$settingsExe = Join-Path $ws 'SmartZip.Settings.exe'
+$iniPath = Join-Path $ws 'SmartZip.ini'
+$seven = Join-Path $packagePath '7-zip\7z.exe'
+Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.exe') -Destination $exe
+Copy-Item -LiteralPath (Join-Path $packagePath 'SmartZip.Settings.exe') -Destination $settingsExe
+$env:LOCALAPPDATA = Join-Path $OutDir 'localappdata'
+$env:TEMP = Join-Path $OutDir 'temp'; $env:TMP = $env:TEMP
+New-Item -ItemType Directory -Path $env:LOCALAPPDATA, $env:TEMP -Force | Out-Null
+. (Join-Path $PSScriptRoot 'watch-test-session.ps1'); Start-SmartZipWatchTestSession
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+$types = [Windows.Automation.TreeScope]
+$uia = [Windows.Automation.AutomationElement]
+$invoke = [Windows.Automation.InvokePattern]::Pattern
+$toggle = [Windows.Automation.TogglePattern]::Pattern
+$expand = [Windows.Automation.ExpandCollapsePattern]::Pattern
+$failed = 0
+function Report([string]$name, [bool]$ok, [string]$detail = '') {
+    if (!$ok) { $script:failed++ }
+    $tag = if ($ok) { 'PASS' } else { 'FAIL' }
+    Write-Output ("CASE|$name|$tag|$detail")
+}
+function Find-Element($parent, [string]$name, [string]$class = '') {
+    if (!$parent) { return }
+    $match = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+    if ($class) {
+        $type = [Windows.Automation.PropertyCondition]::new($uia::ClassNameProperty, $class)
+        $match = [Windows.Automation.AndCondition]::new($match, $type)
+    }
+    try { return $parent.FindFirst($types::Descendants, $match) } catch [Windows.Automation.ElementNotAvailableException] { }
+}
+function Wait-Ui([scriptblock]$probe, [string]$message, [int]$seconds = 15) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do {
+        try { $result = & $probe; if ($result) { return $result } } catch [Windows.Automation.ElementNotAvailableException] { }
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $until)
+    throw $message
+}
+function Read-Window([string]$name) {
+    foreach ($proc in @(Get-Process SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $settingsExe } catch { $false } })) {
+        $nameMatch = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+        $procMatch = [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $proc.Id)
+        $windowMatch = [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Window)
+        $match = [Windows.Automation.AndCondition]::new($nameMatch, $procMatch, $windowMatch)
+        $window = $uia::RootElement.FindFirst($types::Children, $match)
+        if ($window) { return $window }
+    }
+}
+function Open-Settings {
+    # 与正式入口一致：无参启动 SmartZip.exe 由它拉起同目录 SmartZip.Settings.exe。
+    Start-Process -FilePath $exe -WorkingDirectory $ws | Out-Null
+    return (Wait-Ui { $w = Read-Window 'SmartZip 设置'; if ($w) { $b = Find-Element $w '导出配置' 'Button'; if ($b -and $b.Current.IsEnabled) { $w } } } '设置窗口未加载' 30)
+}
+function Close-Settings($window) {
+    if ($window) { try { $window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() } catch { } }
+    $until = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $until) {
+        $alive = @(Get-WorkspaceProcesses)
+        if ($alive.Count -eq 0) { return }
+        Start-Sleep -Milliseconds 120
+    }
+    foreach ($p in Get-WorkspaceProcesses) { try { $p.Kill() } catch { } }
+    Start-Sleep -Milliseconds 300
+}
+function Select-Page($window, [string]$page, [string]$group = '') {
+    if ($group) {
+        $exp = Wait-Ui { Find-Element $window $group 'Expander' } "找不到分组 $group"
+        try { $exp.GetCurrentPattern($expand).Expand() } catch { }
+    }
+    $button = Wait-Ui { $e = Find-Element $window $page 'Button'; if ($e -and $e.Current.IsEnabled) { $e } } "找不到页面 $page"
+    $button.GetCurrentPattern($invoke).Invoke()
+    Start-Sleep -Milliseconds 250
+}
+function Read-IniKey([string]$key) {
+    if (!(Test-Path -LiteralPath $iniPath)) { return $null }
+    $text = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
+    $m = [regex]::Match($text, '(?m)^' + [regex]::Escape($key) + '=([^\r\n]*)')
+    if (!$m.Success) { return $null }
+    return $m.Groups[1].Value.Trim()
+}
+function Wait-IniKey([string]$key, [string]$value, [int]$seconds = 8) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do {
+        if ((Read-IniKey $key) -eq $value) { return $true }
+        Start-Sleep -Milliseconds 80
+    } while ((Get-Date) -lt $until)
+    return $false
+}
+function Get-WorkspaceProcesses {
+    return @(Get-Process SmartZip, SmartZip.Settings -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $exe -or $_.Path -eq $settingsExe } catch { $false } })
+}
+function New-Zip([string]$out, [string]$dir, [string[]]$items) {
+    Push-Location -LiteralPath $dir
+    try { & $seven a -tzip -mx=1 $out @items | Out-Null; if ($LASTEXITCODE -ne 0) { throw "7z failed $out" } } finally { Pop-Location }
+}
+function Invoke-WorkspaceCli([string]$name, [string[]]$extra) {
+    $caseDir = Join-Path $OutDir ('cli-' + $name)
+    $outDir = Join-Path $caseDir 'out'; $resultFile = Join-Path $caseDir 'result.json'
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+    $cliArgs = @('x') + @(('--output=' + $outDir), '--notify=off', '--open-folder=off', '--mojibake=off', ('--result=' + $resultFile)) + $extra
+    $line = ($cliArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $p = Start-Process -FilePath $exe -ArgumentList $line -WorkingDirectory $ws -PassThru -WindowStyle Hidden
+    if (!$p.WaitForExit(45000)) { try { $p.Kill() } catch { }; return [pscustomobject]@{ Code = -999; OutDir = $outDir; Json = $null } }
+    $json = $null
+    if (Test-Path -LiteralPath $resultFile) { try { $json = Get-Content -LiteralPath $resultFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { } }
+    return [pscustomobject]@{ Code = $p.ExitCode; OutDir = $outDir; Json = $json }
+}
+
+$baseline = @(
+    '[set]', ('zipDir=' + (Join-Path $packagePath '7-zip')), 'appearance=light', 'autoUpdate=0', 'resultNotify=0', 'openFolderAfter=0',
+    'extractToSameNameFolder=0', 'nesting=0', 'nestingMuilt=0', 'delSource=0', 'delWhenHasPass=0', 'extractPrecheck=0',
+    'embeddedAuto=1', 'copyTo=0', 'delAfterCopy=0', 'previewCache=0', 'partSkip=1', 'watchShowChain=0', 'watchEnabled=0',
+    'mojibakeFix=0', 'winrarFallback=0', 'bsdtarFallback=0', 'cmdLog=0', 'logLevel=0'
+) -join "`r`n"
+[IO.File]::WriteAllText($iniPath, $baseline + "`r`n", (New-Object Text.UTF8Encoding($false)))
+
+# fixtures for behavior effect checks
+$srcMulti = Join-Path $OutDir 'src-multi'; New-Item -ItemType Directory -Path $srcMulti -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $srcMulti 'a.txt'), 'switch-a', [Text.Encoding]::UTF8)
+[IO.File]::WriteAllText((Join-Path $srcMulti 'b.txt'), 'switch-b', [Text.Encoding]::UTF8)
+$multiZip = Join-Path $OutDir 'multi.zip'; New-Zip $multiZip $srcMulti @('a.txt', 'b.txt')
+$disguised = Join-Path $OutDir 'disguised.mp4'; Copy-Item -LiteralPath $multiZip -Destination $disguised
+
+$window = $null
+try {
+    $window = Open-Settings
+    Report 'settings_window_opens' ($null -ne $window) ''
+
+    $switches = @(
+        @{ Key = 'extractToSameNameFolder'; Label = '为每个压缩包创建同名文件夹'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'nesting'; Label = '继续解压单个内层压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'nestingMuilt'; Label = '继续解压结果文件夹顶层的压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delSource'; Label = '全部成功后删除原始压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delWhenHasPass'; Label = '成功后删除用过密码的原始压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'extractPrecheck'; Label = '解压前检查目标盘空间'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'embeddedAuto'; Label = '自动识别后缀伪装的压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '复制结果'; Group = '文件处理' },
+        @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '复制结果'; Group = '文件处理' },
+        @{ Key = 'previewCache'; Label = '记住压缩包结构'; Page = '缓存结构'; Group = '任务日志' },
+        @{ Key = 'partSkip'; Label = '分卷压缩包只从第一卷解压'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'watchShowChain'; Label = '显示嵌套解压链路与进度'; Page = '监听文件'; Group = '文件处理' }
+    )
+    foreach ($sw in $switches) {
+        $key = $sw.Key; $label = $sw.Label
+        try {
+            Select-Page $window $sw.Page $sw.Group
+            $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
+            $before = Read-IniKey $key
+            if ($null -eq $before) { throw "ini 初始缺少键 $key" }
+            $desired = if ($before -eq '1') { '0' } else { '1' }
+            $box.GetCurrentPattern($toggle).Toggle()
+            $toOk = Wait-IniKey $key $desired
+            $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
+            $box.GetCurrentPattern($toggle).Toggle()
+            $backOk = Wait-IniKey $key $before
+            Report ('switch_roundtrip_' + $key) ($toOk -and $backOk) ("before=$before toggled=$desired toOk=$toOk backOk=$backOk now=" + (Read-IniKey $key))
+        } catch {
+            Report ('switch_roundtrip_' + $key) $false $_.Exception.Message
+        }
+    }
+
+    # 行为联动 1：UI 打开同名文件夹 -> CLI 输出应套压缩包名文件夹
+    Select-Page $window '常规' '解压设置'
+    $sameBox = Wait-Ui { Find-Element $window '为每个压缩包创建同名文件夹' 'CheckBox' } '找不到同名文件夹开关'
+    if ((Read-IniKey 'extractToSameNameFolder') -eq '0') { $sameBox.GetCurrentPattern($toggle).Toggle(); [void](Wait-IniKey 'extractToSameNameFolder' '1') }
+    Close-Settings $window; $window = $null
+    $r1 = Invoke-WorkspaceCli 'same-name-on' @($multiZip)
+    $sameOnOk = ($r1.Code -eq 0) -and (Test-Path -LiteralPath (Join-Path $r1.OutDir 'multi\a.txt')) -and (Test-Path -LiteralPath (Join-Path $r1.OutDir 'multi\b.txt'))
+    Report 'switch_effect_same_name_on_via_ui' $sameOnOk ('exit=' + $r1.Code + ' files=' + ((@(Get-ChildItem -LiteralPath $r1.OutDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($r1.OutDir.Length + 1) })) -join ','))
+
+    # 重开设置：开关必须保持开启；关闭后 CLI 不再套文件夹
+    $window = Open-Settings
+    Select-Page $window '常规' '解压设置'
+    $sameBox = Wait-Ui { Find-Element $window '为每个压缩包创建同名文件夹' 'CheckBox' } '重开后找不到同名文件夹开关'
+    $persistedOn = ($sameBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On)
+    Report 'switch_persists_after_reopen' $persistedOn ''
+    $sameBox.GetCurrentPattern($toggle).Toggle()
+    [void](Wait-IniKey 'extractToSameNameFolder' '0')
+    Close-Settings $window; $window = $null
+    $r2 = Invoke-WorkspaceCli 'same-name-off' @($multiZip)
+    $sameOffOk = ($r2.Code -eq 0) -and (Test-Path -LiteralPath (Join-Path $r2.OutDir 'a.txt')) -and (Test-Path -LiteralPath (Join-Path $r2.OutDir 'b.txt')) -and !(Test-Path -LiteralPath (Join-Path $r2.OutDir 'multi'))
+    Report 'switch_effect_same_name_off_via_ui' $sameOffOk ('exit=' + $r2.Code)
+
+    # 行为联动 2：UI 关闭 embeddedAuto -> 伪装后缀包失败；再开启 -> 成功
+    $window = Open-Settings
+    Select-Page $window '常规' '解压设置'
+    $embBox = Wait-Ui { Find-Element $window '自动识别后缀伪装的压缩包' 'CheckBox' } '找不到自动识别开关'
+    if ((Read-IniKey 'embeddedAuto') -eq '1') { $embBox.GetCurrentPattern($toggle).Toggle(); [void](Wait-IniKey 'embeddedAuto' '0') }
+    Close-Settings $window; $window = $null
+    $r3 = Invoke-WorkspaceCli 'embedded-off' @($disguised)
+    $embOffOk = ($r3.Code -eq 1) -and !(Test-Path -LiteralPath (Join-Path $r3.OutDir 'a.txt'))
+    Report 'switch_effect_embedded_off_via_ui' $embOffOk ('exit=' + $r3.Code)
+
+    $window = Open-Settings
+    Select-Page $window '常规' '解压设置'
+    $embBox = Wait-Ui { Find-Element $window '自动识别后缀伪装的压缩包' 'CheckBox' } '重开后找不到自动识别开关'
+    $embBox.GetCurrentPattern($toggle).Toggle()
+    [void](Wait-IniKey 'embeddedAuto' '1')
+    Close-Settings $window; $window = $null
+    $r4 = Invoke-WorkspaceCli 'embedded-on' @($disguised)
+    $embOnOk = ($r4.Code -eq 0) -and (Test-Path -LiteralPath (Join-Path $r4.OutDir 'a.txt')) -and (Test-Path -LiteralPath (Join-Path $r4.OutDir 'b.txt'))
+    Report 'switch_effect_embedded_on_via_ui' $embOnOk ('exit=' + $r4.Code)
+} catch {
+    Report 'settings_switches_ui_unexpected_error' $false ($_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber)
+} finally {
+    try { Close-Settings $window } catch { }
+    foreach ($p in Get-WorkspaceProcesses) { try { $p.Kill() } catch { } }
+}
+if ($failed -gt 0) { exit 1 }
+exit 0

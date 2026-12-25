@@ -234,7 +234,7 @@ function Inside-Horizontal($window, $element) {
     return $r.Width -gt 0 -and $r.Height -gt 0 -and $r.Left -ge ($w.Left - 0.5) -and $r.Right -le ($w.Right + 0.5)
 }
 function Set-Scroll($window, [double]$percent) {
-    $viewer = Wait-Ui { Find-ByName $window '下载监视设置' } '找不到下载监视页面滚动容器' 8
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器' 8
     try {
         $pattern = $viewer.GetCurrentPattern($scroll)
         $pattern.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent)
@@ -280,7 +280,7 @@ try {
         "startup=" + (IniHas '(?m)^watchNotifyStartup=1\s*$') + " start=" + (IniHas '(?m)^watchNotifyExtractStart=1\s*$') +
         " done=" + (IniHas '(?m)^watchNotifyExtractDone=1\s*$') + " oldKeysPreserved=$((IniHas '(?m)^watchSilent=1\s*$') -and (IniHas '(?m)^resultNotify=0\s*$'))")
 
-    Select-Page $window '下载监视' '运行与日志'
+    Select-Page $window '监听文件' '文件处理'
     $startupToggle = Find-NotifyToggle $window '下载监视启动时通知'
     $startToggle = Find-NotifyToggle $window '开始解压时通知'
     $doneToggle = Find-NotifyToggle $window '解压完成时通知'
@@ -364,7 +364,7 @@ try {
     $window = Wait-Settings 15
     [void][SzItem301UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 60, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 400
-    Select-Page $window '下载监视' '运行与日志'
+    Select-Page $window '监听文件' '文件处理'
     $startupToggle = Find-NotifyToggle $window '下载监视启动时通知'
     $startToggle = Find-NotifyToggle $window '开始解压时通知'
     $doneToggle = Find-NotifyToggle $window '解压完成时通知'
@@ -387,7 +387,7 @@ try {
     $window = Wait-Settings 15
     [void][SzItem301UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 60, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $window '下载监视' '运行与日志'
+    Select-Page $window '监听文件' '文件处理'
     $dStartup = Find-NotifyToggle $window '下载监视启动时通知'
     $dStart = Find-NotifyToggle $window '开始解压时通知'
     $dDone = Find-NotifyToggle $window '解压完成时通知'

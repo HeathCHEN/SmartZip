@@ -1,0 +1,136 @@
+# SmartZip 回归测试设计（2026-12-26 重新设计）
+
+旧回归的主要问题不是“用例少”，而是**设计不完整、入口分散、缺少开关/失败/回溯的系统性矩阵**：
+过去的 `selftest.ps1` 偏重“格式 + 历史 bug 复现”，大量 UI/预览/通知脚本没有统一入口；脚本各自为政，
+没有检查设置键/文档/本地化/许可/测试登记之间的契约；尤其缺少：
+- 布局 × 嵌套 × 内嵌 × 分卷 × 密码 × 复制/删源 × 失败的**组合矩阵**；
+- 步骤注册/排序/帧栈/提前停止/回溯语义的**引擎单测**；
+- 每个设置小开关是否真正写入 ini、重开后保持、并驱动真实主流程的**UI 开关矩阵**；
+- 预览自动展开内层/内藏、密码标签布局等交互回归；
+- 统一 runner、分层 profile、机器可读汇总、明确 skip 条件。
+
+本文件定义重新设计后的回归体系；测试脚本与 `tools/run-regression.ps1` 一一对应，
+`tools/test-settings-contract.ps1` 会强制检查“每个 `tools/test-*.ps1` 都已登记到 runner”。
+
+## 1. 分层设计
+
+| 层 | Profile | 内容 | 是否交互 | 目标 |
+| --- | --- | --- | --- | --- |
+| L0 契约/静态 | `quick` | `test-pipeline-unit.ps1`、`test-settings-contract.ps1`、`test-pipeline-matrix.ps1` | 否 | 引擎语义、设置键/doc/本地化/许可/版本/CLI/runner 登记契约、40 项解压行为矩阵；日常改动最快回归 |
+| L1 无头核心 | `headless` | `quick` + `selftest.ps1` + `test-detect.ps1` + `test-cli-agent.ps1` + `test-embedded.ps1` + `test-rar-fallback.ps1`(需 WinRAR，否则显式 SKIPPED_PREREQ) + `test-watch-volume-pending.ps1` | 否 | 全格式解压/密码/分卷/预览计划/CLI/detect/内嵌/SFX/下载监视无头链路 |
+| L2 交互界面 | `ui` | `selftest-ui.ps1`、`test-preview-auto.ps1`、`test-preview-layout.ps1`、`test-i18n-ui.ps1`、`test-theme-icons.ps1`、`test-about-links-ui.ps1`、`test-cli-reference-ui.ps1`、`test-settings-switches-ui.ps1`、各历史下载监视 UI 页面测试、`test-item280-explorer-refresh.ps1` | 是（桌面会话/STA） | 设置窗口全部页面、开关持久化与真实行为联动、预览（自动内层/内藏、密码标签、点击复制）、主题/图标/语言/任务列表/监视记录/资源管理器刷新 |
+| L3 通知 | `notify` | `test-item317-watch-copy-notify.ps1`、`test-item318-watch-chain-ui.ps1`、`test-item301-watch-notify.ps1`、`test-item301-watch-notify-ui.ps1` | 是（允许通知） | 下载监视分阶段 toast、完成/复制通知、链路摘要、通知开关，不能静音掩盖 |
+| L4 全量 | `full` | `headless` + `ui` + `notify` | 是（VM 桌面） | 发布前/大重构后的完整回归 |
+
+> `tools/test-settings-contract.ps1` 的 manifest 中 `covered-*` 项表示该脚本已作为 U20–U47 等用例被
+> `selftest.ps1` 聚合执行，不重复跑；它们仍登记在 runner manifest 中并出现在 JSON 的 `covered` 列表。
+
+## 2. 统一入口与结果
+
+```powershell
+# 快速契约/矩阵（主机或测试机均可）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\run-regression.ps1 `
+  -Package Releases\SmartZip_4.15.8 -Profile quick -OutDir build\regression-quick
+
+# 测试机完整回归（交互式桌面会话；脚本会串行化/暂停/恢复本机 watcher）
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scripts\run-regression.ps1 `
+  -Package C:\SmartZipCleanupTest\pkg -SourceRoot C:\SmartZipCleanupTest\source `
+  -Profile full -OutDir C:\SmartZipCleanupTest\out\regression-full
+```
+
+- 每个 suite 有独立 `suites\<name>\suite.log`、`suite.err.log` 和子目录；
+- 解析 `CASE|...|PASS/FAIL/SKIP|...`；`preview-auto` 解析 `summary.tsv` 的 `ok=True/False`；`embedded` 解析 `E2E-*`/`SLICE-*`；`theme` 解析 `name|PASS/FAIL|...`；
+- **即使脚本退出码为 0，只要解析到 FAIL 行或 `ok=False` 也判失败**（防止旧脚本 catch 后仍 exit 0 掩盖失败）；
+- 输出 `regression-summary.json`：每个 suite 的 exit/pass/fail/skip/耗时/日志路径与 covered 映射；
+- 退出码：任何 suite 失败/超时/缺脚本 = 1；前置依赖缺失（如主机无 WinRAR）记录 `SKIPPED_PREREQ`，不伪装成通过；
+- 每个 suite 之间等待 3 秒，避免 watchdog/进程/临时目录交叉影响；VM 中 watcher 测试由
+  `Start-SmartZipWatchTestSession` 串行化并在结束后恢复原监视。
+
+## 3. 新增/重设计测试内容
+
+### 3.1 `tools/pipeline-unit.ahk` + `test-pipeline-unit.ps1`（引擎单测）
+用 `tools/AutoHotkey64.exe` 直接驱动 `modules/Pipeline.ahk`，不启动 SmartZip：
+1. 注册顺序按 `order` 排序，`when=false` 不注册；
+2. 洋葱回溯：down 顺序、up 逆序；
+3. 子帧深度优先：父帧 down → 子帧完整 down/up → 父帧 up；
+4. 多子帧按 `children` 顺序依次完成；
+5. `frame.stop` 跳过剩余 down，但已进入步骤的 up 仍执行；
+6. 空 down 的 up-only 步骤（`copy-outputs` 模式）仍回溯；
+7. 多根帧串联与 `frame.isFinalize` 伪帧作用域。
+
+### 3.2 `tools/test-settings-contract.ps1`（L0 契约）
+- 源码 `#Include` 递归可解析（入口、设置面板、预览）；
+- `SmartZip.ahk` 版本/build ↔ `info` JSON ↔ exe 版本资源 ↔ README/ini.md/使用说明/Agent/中英文更新说明；
+- LICENSE 保留 vvyoko 2022 + HeathCHEN 2026；README/功能说明/使用说明/Agent 保留 MIT 二次开发归属；
+- 发布包必需文件、模板 ini 不含真实用户配置、内置 7-Zip ZS 26.05、包内 LICENSE 与源码一致；
+- `SettingsWindow.cs` 所有静态控件 key 要么在 `IniStore.ahk` 映射、要么在规则节白名单，且出现在 `ini.md`；
+  `IniStore` 所有映射 key 都在 `ini.md`；所有静态中文标签都在本地化资源；所有行为开关至少被一个测试脚本引用；
+- `info.commands` 全部出现在 SmartZip-Agent 命令表；
+- 所有 `tools/test-*.ps1` 都已登记进 `tools/run-regression.ps1`。
+
+### 3.3 `tools/test-pipeline-matrix.ps1`（40 项无头行为矩阵）
+隔离 app/ini/LOCALAPPDATA/TEMP，每个用例检查退出码、输出树、结果 JSON、临时目录无 `SmartZip-*` 残留：
+- **布局（16）**：smart 单文件/单文件夹单文件/文件夹多文件/多顶层、direct、archive-name、archive-file-name、folder-name、同名开关开/关、CLI `--layout` 覆盖、嵌套同名只包外层、嵌套文件夹、旧目录/文件冲突编号；
+- **嵌套（8）**：`nesting`/`nestingMuilt` 四种组合、`--nested=all` 覆盖、10 层链触发 8 层上限并保留最深包、8 层内正常；
+- **内嵌（4）**：`embeddedAuto=1` 伪装 mp4 自动识别；关闭时普通伪装被拒且无产物；`--as-ext=zip` 在关闭时仍可显式解；关闭时已知 zip 仍解；
+- **分卷（3）**：选后续卷归一第一卷；缺第一卷明确失败；缺中间卷明确失败，均无产物；
+- **密码/目录名密码（5）**：vault 命中成功且结果 JSON 无明文密码；错误密码失败保留源；`addDir2Pass=1` 用目录名作密码成功；关闭失败；
+- **删源/复制（4）**：`delSource=1` 整次成功才删源；`copyTo+delAfterCopy` 复制后删除原产物；复制失败保留原产物；`delWhenHasPass` 删除用密码解开的源；
+- **规则/混合任务（1+）**：`--exclude-ext`；多输入独立任务与源删除语义（partial/1、好源删、坏源留)。
+
+### 3.4 `tools/test-settings-switches-ui.ps1`（交互式开关矩阵）
+- 打开设置窗口，逐一在对应页面/分组切换 12 个关键开关：
+  `extractToSameNameFolder`、`nesting`、`nestingMuilt`、`delSource`、`delWhenHasPass`、`extractPrecheck`、`embeddedAuto`、`copyTo`、`delAfterCopy`、`previewCache`、`partSkip`、`watchShowChain`；
+  每个都验证“切换即写 ini”和“切回恢复”；
+- 关闭/重开设置验证 checkbox 持久化；
+- 用真实 CLI 验证 UI 开关驱动主流程：
+  - 同名文件夹开启 -> 输出 `multi\a.txt`；关闭 -> 输出 `a.txt` 且无 `multi` 目录；
+  - 自动识别关闭 -> 伪装 `.mp4` 失败；重新开启 -> 成功；
+- 与 `test-preview-layout.ps1`（布局/RAR5 `.r32` 预览）互为补充。
+
+### 3.5 `tools/test-preview-auto.ps1` 重设计
+撤销 4.15.1 的“只读预览收敛”，回归到**后台自动探测内层/内藏压缩包**并保留非交互密码策略：
+- `nested-auto-probe`：4 层嵌套（外层/内层密码不同，密码库均命中）自动展开到 `final.txt`/`深层说明.txt`，不弹手动密码框，密码标签显示并复制内层密码，日志含 `source=library` 内层尝试，关闭窗口后临时目录清理为 0；
+- `embedded-auto-probe`：`video.mp4` 尾部内嵌加密 ZIP 自动切片/识别/展开 `hidden-secret.txt`，自动命中密码库、标签可复制、无弹窗、关闭后无临时残留；
+- `inner-manual-explicit`：内层密码库未命中时后台探测**不弹框**，仅标记需要密码；点「预览内层」才弹手动密码框，验证通过后标签显示内层密码；
+- `inner-subitem-extract`：明文嵌套自动展开到 `inner-final.txt` 后可勾选子项提取；
+- 其余外层次密码库命中/未知预算/错误密码拒绝/搜索/多选/复制标签测试保留；
+- 同时验证密码标签与首行垂直居中（见 `outer-auto` 边界检查与截图）。
+
+### 3.6 历史定向与下载监视
+现有下载监视专项（U30–U47、`test-watch-volume-pending.ps1`、通知 toast 等）保留在 `headless`/`notify`：
+- 单实例/版本接管、多目录、密码库、事件、记录、状态清理、嵌套、内容识别、保护、独立路径、
+  `.解压中` 恢复、in-progress 后缀、嵌套目录事件、分卷等待、复制阶段通知、链路 UI、SFX、嵌套冲突；
+- 新增/已有测试共同覆盖 `watchAuto/watchSilent/watchRecursive/watchShowChain/watchNotify*`、
+  `extractToSameNameFolder`、`partSkip`、`copyTo/delAfterCopy/delSource` 在监视链路上的行为。
+
+## 4. 开关 → 测试映射（摘要）
+
+| 开关/行为 | 主覆盖 |
+| --- | --- |
+| extractToSameNameFolder / `--layout` / `--folder-name` | pipeline-matrix 布局 16 项、settings-switches-ui、selftest F01–F06、preview-layout |
+| nesting / nestingMuilt / `--nested` | pipeline-matrix 嵌套 8 项、selftest 嵌套用例、settings-switches-ui |
+| embeddedAuto / `--as-ext` | pipeline-matrix 内嵌 4 项、settings-switches-ui、selftest C14*、preview-auto |
+| partSkip / 分卷归一 | pipeline-matrix 分卷、watch-volume-pending、selftest 分卷用例 |
+| delSource / delWhenHasPass / copyTo / delAfterCopy | pipeline-matrix 删源/复制 4 项、item317 无头/通知、settings-switches-ui |
+| addDir2Pass | pipeline-matrix 目录名密码、settings-contract 引用 |
+| extractPrecheck | settings-contract、settings-switches-ui、selftest 预检 |
+| previewCache / 预览 | preview-auto、preview-layout、selftest U25、settings-switches-ui |
+| watchShowChain / 监视通知 | item318 无头/UI、item317 copy notify、item301 notify、preview/监视 UI 测试 |
+| watchAuto/watchSilent/watchRecursive 等 | selftest U30–U47、watch-volume-pending、监视 UI 测试、通知测试 |
+| Pipeline 注册/回溯 | pipeline-unit、pipeline-matrix、settings-contract |
+
+## 5. 隔离、夹具与跳过规则
+- 只用合成夹具/合成密码；不读取主人真实压缩包内容、密码库、配置值；每个测试使用独立
+  out 工作区/`LOCALAPPDATA`/`TEMP`；运行后清理合成临时文件；
+- 下载监视测试必须经 `watch-test-session.ps1` 串行化并暂停/恢复真实 watcher；
+- 需要交互桌面的测试必须在 Win11 测试机 `SmartZipTest11` 的交互式任务中运行，不在主人当前桌面跑全量；
+- 明确前置依赖：`test-rar-fallback.ps1` 需要 WinRAR `Rar.exe`，缺失时 runner 记 `SKIPPED_PREREQ`；
+  其他跳过必须来自脚本内的真实环境条件（如固定 RAR5 夹具无需 WinRAR）；
+- 禁止“catch 后 exit 0”掩盖失败：runner 独立解析日志计数；后续脚本统一输出 `CASE|name|PASS/FAIL|detail`。
+
+## 6. 已知验证基线
+- 4.15.7（build 122）首次注册式步骤/帧栈重构的基线回归：selftest 223 PASS / 0 FAIL / 13 SKIP，
+  UI 26/26、preview-auto 21/21、定向测试全过。
+- 4.15.8 完成后，重新按本设计执行 `quick`/`headless`/`ui`/`notify`（或 `full`）；结果写入
+  `evidence/release-4.15.8/` 和 `docs/cleanup-conservative.md`。具体 pass/fail 以该次 JSON 汇总为准。

@@ -332,9 +332,9 @@
                     this.ReportNativeArchiveOffset(frame.extractPath)
                     this.StageEnd(scanStage, "ok", "内容识别已关闭，按后缀识别")
                 }
-                if !scanCancelled
-                    this.ExtractWithZipx(frame, aliasPath ? aliasPath : frame.extractPath, frame.extractPath)
             }
+            if !scanCancelled
+                this.ExtractWithZipx(frame, aliasPath ? aliasPath : frame.extractPath, frame.extractPath)
         }
         finally
         {

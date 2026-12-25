@@ -1,5 +1,5 @@
-﻿# 定向界面验证（item 301 追加，Win11 测试机 SmartZipTest11 交互桌面运行）：
-# 设置 → 运行与日志 → 下载监视 的「监视记录」表格表头左上/右上圆角。
+# 定向界面验证（item 301 追加，Win11 测试机 SmartZipTest11 交互桌面运行）：
+# 设置 → 任务日志 → 下载监视 的「监视记录」表格表头左上/右上圆角。
 # 明暗主题下截图 + 局部放大 + 像素采样验证：表头首行顶部两角露出卡片背景，表体列宽、
 # 滚动、选中详情与自动刷新不受影响。只使用合成记录与隔离工作区。
 param(
@@ -174,7 +174,7 @@ function Wait-RecordsVisible($window, [int]$seconds = 12) {
     } '监视记录表格不可见' $seconds
 }
 function Scroll-Page($window, [double]$percent) {
-    $viewer = Wait-Ui { Find-ByName $window '下载监视设置' } '找不到下载监视页面滚动容器' 8
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器' 8
     try {
         $viewer.GetCurrentPattern($scrollPattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent)
     } catch { }
@@ -186,6 +186,34 @@ function Get-HeaderCells($table) {
     $list = @()
     foreach ($element in $found) { $list += $element }
     return @($list | Sort-Object { $_.Current.BoundingRectangle.Left })
+}
+function Scroll-TableHeaderIntoView($window) {
+    # The records table/detail panes grow with the window height now, so scrolling the page
+    # to 100% can push the table header above the viewport. Bring the header back into view
+    # before measuring its rounded corners.
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器' 8
+    $sp = $viewer.GetCurrentPattern($scrollPattern)
+    for ($i = 0; $i -lt 6; $i++) {
+        $table = Get-RecordsTable $window
+        if (!$table) { Start-Sleep -Milliseconds 200; continue }
+        $headers = @(Get-HeaderCells $table)
+        if ($headers.Count -eq 0) { Start-Sleep -Milliseconds 200; continue }
+        $h = $headers[0].Current.BoundingRectangle
+        $v = $viewer.Current.BoundingRectangle
+        $delta = $h.Top - ($v.Top + 10)
+        if ([Math]::Abs($delta) -le 8) { return $table }
+        try {
+            $cur = $sp.Current
+            if ($cur.VerticalViewSize -le 0 -or $cur.VerticalScrollPercent -lt 0) { return $table }
+            $total = $v.Height / ($cur.VerticalViewSize / 100.0)
+            $p = $cur.VerticalScrollPercent + ($delta / $total) * 100.0
+            if ($p -lt 0) { $p = 0 }
+            if ($p -gt 100) { $p = 100 }
+            $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $p)
+        } catch { return $table }
+        Start-Sleep -Milliseconds 300
+    }
+    return (Get-RecordsTable $window)
 }
 function Select-RowWithText($window, [string]$text) {
     $element = Wait-Ui { Find-Text $window $text } "表格里找不到文本 $text"
@@ -305,8 +333,8 @@ function Test-Theme([string]$theme, [string]$appearance) {
         $window = Wait-Settings 18
         [void][SzItem301HeaderNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
         Start-Sleep -Milliseconds 500
-        Select-Page $window '下载监视' '运行与日志'
-        Scroll-Page $window 100
+        Select-Page $window '监听文件' '文件处理'
+        $null = Scroll-TableHeaderIntoView $window
         $table = Wait-RecordsVisible $window 15
         $null = Wait-Ui { Find-Text $window '共 10 条记录' } '记录计数没有显示 10 条合成记录' 10
         $null = Wait-Ui { Find-Text $window 'record-10.zip' } '记录表格没有显示最新一条合成记录' 10
@@ -353,14 +381,20 @@ function Test-Theme([string]$theme, [string]$appearance) {
 
         if ($theme -eq 'light') {
             # 表体滚动 + 选中详情 + 新记录自动刷新，确认表头圆角没有破坏既有交互。
+            # The adaptive table height can be tall enough to show all 10 synthetic rows without
+            # an inner scrollbar, in which case the oldest/newest rows are already visible.
             $scrollOk = $false
+            $allRowsFit = $false
             $sp = $null
             try {
                 $sp = $table.GetCurrentPattern($scrollPattern)
-                $scrollOk = $sp.Current.VerticallyScrollable -and $sp.Current.VerticalScrollPercent -lt 100
+                $canScroll = $sp.Current.VerticallyScrollable
+                $scrollOk = $canScroll -and $sp.Current.VerticalScrollPercent -lt 100
                 if ($scrollOk) {
                     $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100)
                     Start-Sleep -Milliseconds 350
+                } elseif (-not $canScroll) {
+                    $allRowsFit = [bool](Find-Text $window 'record-01.zip') -and [bool](Find-Text $window 'record-10.zip')
                 }
             } catch { }
             $lastRowVisible = Wait-Ui { Find-Text $window 'record-01.zip' } '滚动后没有显示最早一条合成记录' 8
@@ -377,8 +411,8 @@ function Test-Theme([string]$theme, [string]$appearance) {
             $refreshed = Wait-Ui { Find-Text $window '共 11 条记录' } '新记录没有自动刷新' 10
             if ($sp) { try { $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 0); Start-Sleep -Milliseconds 300 } catch { } }
             $newRow = Wait-Ui { Find-Text $window 'new-arrival.zip' } '新记录没有显示在表格' 8
-            Report 'watch_table_body_scroll_detail_refresh' ($scrollOk -and [bool]$lastRowVisible -and [bool]$detail -and [bool]$refreshed -and [bool]$newRow) (
-                "scrollable=$scrollOk lastRowVisible=" + [bool]$lastRowVisible + " detail=" + [bool]$detail +
+            Report 'watch_table_body_scroll_detail_refresh' (($scrollOk -or $allRowsFit) -and [bool]$lastRowVisible -and [bool]$detail -and [bool]$refreshed -and [bool]$newRow) (
+                "scrollable=$scrollOk allRowsFit=$allRowsFit lastRowVisible=" + [bool]$lastRowVisible + " detail=" + [bool]$detail +
                 " refreshed=" + [bool]$refreshed + " newRow=" + [bool]$newRow)
         }
     } finally {

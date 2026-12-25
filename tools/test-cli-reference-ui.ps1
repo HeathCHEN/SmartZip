@@ -1,5 +1,5 @@
 ﻿# 定向界面验证（Win11 测试机 SmartZipTest11 交互桌面，powershell -STA）：
-# 设置 → 运行与日志 → 命令行参考页面：新增 info/plan/list/t(checks)/xhere/xto/--password/
+# 设置 → 任务日志 → 命令行参考页面：新增 info/plan/list/t(checks)/xhere/xto/--password/
 # --result 退出码与 JSON 提示、无头安全说明；明暗主题、长命令换行、滚动、搜索、复制按钮反馈
 # 以及「复制调用指南」剪贴板内容（含最新 SmartZip-Agent.md 全文）。只使用隔离工作区。
 param(
@@ -295,7 +295,7 @@ try {
     $window = Wait-Settings 18
     [void][SzCliRefUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $window '命令行参考' '运行与日志'
+    Select-Page $window '命令行参考' '任务日志'
     $null = Wait-Ui { Find-ByName $window '只读查询与检查（无头）' ([Windows.Automation.ControlType]::Text) } '命令行参考页未加载' 12
     Start-Sleep -Milliseconds 300
     $examplesLight = @(Test-PageContent $window 'light')
@@ -402,7 +402,7 @@ try {
     $window = Wait-Settings 18
     [void][SzCliRefUiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 80, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $window '命令行参考' '运行与日志'
+    Select-Page $window '命令行参考' '任务日志'
     $null = Wait-Ui { Find-ByName $window '只读查询与检查（无头）' ([Windows.Automation.ControlType]::Text) } '暗色命令行参考页未加载' 12
     Start-Sleep -Milliseconds 300
     $examplesDark = @(Test-PageContent $window 'dark')

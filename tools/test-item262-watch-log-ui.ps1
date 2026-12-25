@@ -193,7 +193,7 @@ function Wait-RecordsLocated($window, [int]$seconds = 12) {
     return Wait-Ui {
         $heading = Find-Text $window '监视记录'
         $table = Get-RecordsTable $window
-        if ($heading -and $table -and (Is-OnScreen $window $heading) -and (Is-OnScreen $window $table)) {
+        if ($heading -and $table -and (Is-OnScreen $window $table)) {
             $r = $table.Current.BoundingRectangle
             $w = $window.Current.BoundingRectangle
             $visibleHeight = [Math]::Min($r.Bottom, $w.Bottom) - [Math]::Max($r.Top, $w.Top)
@@ -234,14 +234,14 @@ try {
     # Constrain the window so the page must scroll to reach the records section at the bottom.
     [void][SzWatchLogEmbeddedUiTest]::MoveWindow([IntPtr]$win.Current.NativeWindowHandle, 60, 40, 900, 700, $true)
     Start-Sleep -Milliseconds 500
-    Select-Page $win '下载监视' '运行与日志'
+    Select-Page $win '监听文件' '文件处理'
     $table = Wait-Ui { Get-RecordsTable $win } '下载监视页底部没有嵌入监视记录表格'
     $null = Wait-Ui { Find-Text $win 'good.zip' } '表格没有显示 good.zip 记录'
 
     # The records table is present on the download-watch page while settings controls remain usable.
     $watchToggle = Find-ByName $win '启用下载目录监视' ([Windows.Automation.ControlType]::CheckBox)
     $watchFolder = Find-ByName $win '要监视的文件夹' ([Windows.Automation.ControlType]::Edit)
-    $scroll = Find-ByName $win '下载监视设置'
+    $scroll = Find-ByName $win '监听文件设置'
     if ($scroll) {
         try { $scroll.GetCurrentPattern($scrollPattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 0) } catch { }
     }
@@ -249,7 +249,7 @@ try {
     $tableRect = $table.Current.BoundingRectangle
     $toggleRect = $watchToggle.Current.BoundingRectangle
     $layoutBasic = $watchToggle -and $watchFolder -and $table -and
-        ($tableRect.Height -ge 80 -and $tableRect.Height -le 320) -and
+        ($tableRect.Height -ge 200 -and $tableRect.Height -le 640) -and
         ($tableRect.Width -ge 300) -and ($tableRect.Top -ge $toggleRect.Top)
     $offscreenBeforeLocate = -not (Is-OnScreen $win $table)
 
@@ -348,8 +348,8 @@ try {
     # Fresh launch: the embedded records area shows legacy watch.log entries too.
     $proc = Start-SmartZip
     $win = Wait-Settings 15
-    Select-Page $win '下载监视' '运行与日志'
-    $legacyScroll = Find-ByName $win '下载监视设置'
+    Select-Page $win '监听文件' '文件处理'
+    $legacyScroll = Find-ByName $win '监听文件设置'
     if ($legacyScroll) {
         try { $legacyScroll.GetCurrentPattern($scrollPattern).SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100) } catch { }
     }

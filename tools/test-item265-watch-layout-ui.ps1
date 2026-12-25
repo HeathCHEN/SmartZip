@@ -226,7 +226,7 @@ function Select-RowWithText($window, [string]$text) {
     try { $row.GetCurrentPattern($selectionItem).Select() } catch { throw ("无法选中行 " + $text + "：" + $_.Exception.Message) }
 }
 function Set-PageScrollBottom($window) {
-    $viewer = Wait-Ui { Find-ByName $window '下载监视设置' } '找不到下载监视页面滚动容器'
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器'
     try {
         $pattern = $viewer.GetCurrentPattern($scroll)
         $pattern.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100)
@@ -243,7 +243,29 @@ function Find-OverflowWindow {
             }
         } catch { }
     }
-}function New-RecordLine([string]$time, [string]$name, [string]$sourceDir, [string]$result, [string]$reason, [string]$output) {
+}
+function Scroll-ElementNearTop($window, $element, [int]$topPad = 8) {
+    $viewer = Wait-Ui { Find-ByName $window '监听文件设置' } '找不到下载监视页面滚动容器'
+    $sp = $viewer.GetCurrentPattern($scroll)
+    for ($i = 0; $i -lt 6; $i++) {
+        try {
+            $v = $viewer.Current.BoundingRectangle
+            $r = $element.Current.BoundingRectangle
+            $delta = $r.Top - ($v.Top + $topPad)
+            if ([Math]::Abs($delta) -le 8) { return $true }
+            $cur = $sp.Current
+            if ($cur.VerticalViewSize -le 0 -or $cur.VerticalScrollPercent -lt 0) { return $false }
+            $total = $v.Height / ($cur.VerticalViewSize / 100.0)
+            $p = $cur.VerticalScrollPercent + ($delta / $total) * 100.0
+            if ($p -lt 0) { $p = 0 }
+            if ($p -gt 100) { $p = 100 }
+            $sp.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $p)
+        } catch { return $false }
+        Start-Sleep -Milliseconds 300
+    }
+    return $true
+}
+function New-RecordLine([string]$time, [string]$name, [string]$sourceDir, [string]$result, [string]$reason, [string]$output) {
     return ("record`t" + $time + "`t" + (Join-Path $sourceDir $name) + "`t" + $name + "`t" + $sourceDir + "`t" + $result + "`t" + $reason + "`t" + $output)
 }
 
@@ -278,14 +300,19 @@ try {
     $handle = [IntPtr]$win.Current.NativeWindowHandle
     [void][SzItem265Ui]::MoveWindow($handle, 60, 40, 900, 700, $true)
     Start-Sleep -Milliseconds 600
-    Select-Page $win '下载监视' '运行与日志'
+    Select-Page $win '监听文件' '文件处理'
     $table = Wait-Ui { Find-ByName $win '监视记录' ([Windows.Automation.ControlType]::DataGrid) } '下载监视页没有嵌入监视记录表格'
     $null = Wait-Ui { Find-Text $win 'good.zip' } '表格没有显示 good.zip 记录'
 
-    # Scroll to the bottom of the page at 900x700: records section stays usable and the
-    # maintenance buttons live in the records toolbar (same row as 清空记录/打开数据目录).
+    # Scroll to the bottom of the page at 900x700: the page must be scrollable to reach the records.
+    # The table/detail panes now grow with the viewport height, so afterwards scroll the records
+    # heading back to the top to verify the maintenance toolbar buttons stay on screen above the table.
     $scrollPattern = Set-PageScrollBottom $win
+    $scrollOk = $scrollPattern -and $scrollPattern.Current.VerticallyScrollable -and
+        $scrollPattern.Current.VerticalScrollPercent -ge 99 -and $scrollPattern.Current.VerticalViewSize -lt 100
     $recordsHeading = Wait-Ui { Find-Text $win '监视记录' } '找不到监视记录标题'
+    $null = Scroll-ElementNearTop $win $recordsHeading 8
+    Start-Sleep -Milliseconds 250
     $clearBtn = Wait-Ui { Find-ByName $win '清空记录' $buttonType } '找不到清空记录按钮' 8
     $openDirBtn = Wait-Ui { Find-ByName $win '打开数据目录' $buttonType } '找不到打开数据目录按钮' 8
     $restartBtn = Wait-Ui { Find-ByName $win '重启监视' $buttonType } '找不到重启监视按钮' 8
@@ -313,8 +340,6 @@ try {
         $restartRect.Left -ge ($winRect.Left - 0.5) -and $retryRect.Left -ge ($winRect.Left - 0.5)
     $bothOnScreen = (Is-OnScreen $win $restartBtn) -and (Is-OnScreen $win $retryBtn) -and
         (Is-OnScreen $win $clearBtn) -and (Is-OnScreen $win $openDirBtn) -and (Is-OnScreen $win $table)
-    $scrollOk = $scrollPattern -and $scrollPattern.Current.VerticallyScrollable -and
-        $scrollPattern.Current.VerticalScrollPercent -ge 99 -and $scrollPattern.Current.VerticalViewSize -lt 100
     $headingGone = -not $maintHeading
     $noOpenLog = (-not $openLogBtn) -and (-not (Find-ByName $win '打开监视记录' $buttonType))
     $layoutOk = $sameRow -and $toolbarAboveTable -and $noOverlap -and $insideWindow -and $bothOnScreen -and
