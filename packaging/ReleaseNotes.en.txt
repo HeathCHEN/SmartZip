@@ -2,6 +2,17 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.1
+==================================================
+[New]
+- Preview before extraction: after an outer or inner archive password is verified (matched from the password library or entered manually), a clickable `Password: xxxx ⧉` tag appears at the right side of the first file-list row. Clicking copies the password to the clipboard and immediately shows a "Copied" state, with tooltip and accessible name; the existing header/hint area stays unchanged and the tag is hidden when no password is found, without changing row heights or button layout. The password is only shown/copied inside the window and is never written to ProbeLog, preview cache, or settings.
+[Fixes]
+- Preview before extraction is now strictly read-only in the background: nested archives are no longer expanded automatically, hidden embedded archives are no longer probed, sliced, or extracted, and encrypted inner/embedded archives no longer enumerate the password library or prompt for passwords in the background—they only reuse passwords already verified in this preview session, then stop with a "needs password" state. Outer encrypted archives still auto-try the password library and unlock the preview with the copyable password shown.
+- "Preview inner" now expands only the selected layer when explicitly requested (no recursive expansion); encrypted inner archives still accept a manually entered password, and the verified current-layer password is shown as copyable on the right side of the list.
+[Verification]
+- On the Win11 test VM SmartZipTest11 with synthetic encrypted zip/7z fixtures and a synthetic password library, tools/test-preview-auto.ps1 passed 15/15: password tag display/click-to-copy/Copied feedback/clipboard checks after library hits (outer-auto) and manual input (miss-manual, unlock-button-redaction); nested-converged and inner-manual-explicit prove inner layers no longer auto-enumerate the library or prompt in the background; embedded-no-probe proves hidden embedded archives are not probed, sliced, or extracted; plain archive/search (plain-no-password), checkbox/extract buttons (single-select-extract, checkbox-all-extract, inner-subitem-extract), and preview-inner (big-inner-no-confirm, inner-reading-button) regressions pass; ProbeLog and SmartZip.ini contain no newly added plaintext password.
+- The same 4.15.1 package passed the preview-related tools/selftest-ui.ps1 cases on SmartZipTest11: U06_archive_preview_switch_expand_and_unlock, U13_archive_preview_extract_single_file, and U25_preview_encrypted_cache_not_persisted.
+==================================================
 SmartZip 4.15
 ==================================================
 [New]

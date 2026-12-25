@@ -2,6 +2,17 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.1
+==================================================
+【新增与增强】
+- 解压前预览：外层或内层压缩包验证通过密码后（密码库自动命中或手动输入），在文件列表首行右侧显示可点击的 `密码：xxxx ⧉` 标签；点击复制到剪贴板并立即显示「已复制」反馈，保留悬停提示与无障碍名称；保留原有标题/提示区，未找到密码时标签隐藏、不改变行高和按钮布局。密码只用于窗口内显示与复制，不写入 ProbeLog、预览缓存或配置。
+【修复与收敛】
+- 解压前预览收敛为只读预览：后台不再自动展开嵌套压缩包，也不再探测、切片或解出隐藏的内藏压缩包；加密的内层/内藏包不再逐条自动尝试密码库或后台弹出密码框，只复用本次预览已验证的密码，未命中即标为需要密码并停止继续深挖；外层加密压缩包仍自动尝试密码库并解锁预览，命中后展示可复制密码。
+- 「预览内层」改为用户显式按需展开选中的一层（不再递归展开更深层），内层需要密码时仍可手动输入验证，验证通过后同样在列表右侧显示可复制的当前层密码。
+【验证】
+- 在 Win11 测试机 SmartZipTest11 使用合成加密 zip/7z 夹具与合成密码库运行定向测试 tools/test-preview-auto.ps1 15/15 PASS：外层密码库命中（outer-auto）与手动输入（miss-manual、unlock-button-redaction）后密码标签显示/点击复制/「已复制」反馈/剪贴板校验；嵌套收敛（nested-converged）与内层显式手输（inner-manual-explicit）证明内层不自动枚举密码库、不后台弹框；隐藏内藏包（embedded-no-probe）不探测/切片/解出；普通包搜索（plain-no-password）、勾选/解压按钮（single-select-extract、checkbox-all-extract、inner-subitem-extract）、预览内层（big-inner-no-confirm、inner-reading-button）回归通过；ProbeLog 与 SmartZip.ini 均无新增明文密码。
+- 使用同一 4.15.1 包在 Win11 测试机 SmartZipTest11 定向运行 tools/selftest-ui.ps1 的预览相关用例：U06_archive_preview_switch_expand_and_unlock、U13_archive_preview_extract_single_file、U25_preview_encrypted_cache_not_persisted 全部 PASS。
+==================================================
 SmartZip 4.15
 ==================================================
 【新增与增强】

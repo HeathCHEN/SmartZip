@@ -78,6 +78,10 @@ class ArchivePreview
         this.passwordRowBusy := false
         ; 持久一点的密码入口提示：未命中/跳过后别被随后的探测结果立刻盖掉。
         this.passwordNotice := ""
+        ; 本次预览已验证通过的密码：在文件列表右侧展示并点击复制；不进日志/配置。
+        this.foundPassword := ""
+        this.foundPasswordSource := ""
+        this.foundPasswordScope := ""
         this.pwStage := ""
         this.pwIndex := 0
         this.pwCandidates := []
@@ -89,7 +93,7 @@ class ArchivePreview
         this.lockedInnerPath := ""
         this.lockedInnerHeaderLocked := false
         this.aesCache := Map()
-        ; 每一层压缩包各自记住已验证的密码；递归嵌套时按「最近刚成功 -> 密码库其余」尝试。
+        ; 每一层压缩包各自记住已验证的密码；内层只复用本次预览已验证的密码，不再枚举密码库。
         this.archivePasswords := Map()
         this.recentPasswords := []
         this.archivePasswordSkipped := Map()
@@ -158,7 +162,8 @@ class ArchivePreview
 
     Dispatch(args)
     {
-        this.ProbeLog("dispatch " args[1] " " (args.Length > 2 ? args[2] : ""))
+        ; unlock 的第二项是明文密码，不能写进调试日志。
+        this.ProbeLog("dispatch " args[1] " " (args[1] = "unlock" ? "(redacted)" : args.Length > 2 ? args[2] : ""))
         switch args[1]
         {
             case "select":
@@ -242,6 +247,7 @@ class ArchivePreview
         this.manualHeaderLocked := false
         this.lockedInnerPath := ""
         this.lockedInnerHeaderLocked := false
+        this.ClearFoundPassword()
         if password != ""
             this.SetArchivePassword(this.path, password)
         this.encrypted := false
@@ -298,11 +304,11 @@ class ArchivePreview
             else if this.viewMode = 3
                 this.viewMode := 1
         }
-        ; 先给树旁状态区一个本次预览的真实起点；探测开始后会替换成阶段或结果。
+        ; 先给树旁状态区一个本次预览的真实起点；只读预览不会在后台展开嵌套或内藏压缩包。
         if !this.embeddedAuto
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
         else
-            this.EmbeddedStatus("pending", "准备检查内藏压缩包…")
+            this.EmbeddedStatus("pending", "正在准备只读预览…")
         this.TrySend("status", "正在读取压缩包目录…")
         try
         {
@@ -342,6 +348,8 @@ class ArchivePreview
                     : "无法读取压缩包目录。文件可能已损坏，或格式不受支持。")
 
             this.encrypted := listing.encrypted || password != ""
+            if this.password != "" && this.passwordSource != ""
+                this.SetFoundPassword(this.password, this.passwordSource = "library" ? "library" : "user", "outer")
             this.source := listing.root
             this.AttachArchiveContext(this.source.items, this.path)
             size := listing.root.unknown && !listing.root.bytes ? "未知"
@@ -351,7 +359,7 @@ class ArchivePreview
             top := listing.root.items.Length
             this.detail := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
             this.canExtract := true
-            this.hint := "预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。"
+            this.hint := "预计结构按当前解压设置计算；改名规则已应用。嵌套压缩包可选中后点「预览内层」查看。"
             if listing.incomplete
                 this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
             else
@@ -415,6 +423,9 @@ class ArchivePreview
             if !(this.viewMode = 3 && this.canView)
                 this.connection.Send("state", this.summary, this.detail, this.hint,
                     this.viewMode, this.canView, this.canUnlock, this.canExtract)
+            ; 在 state/tree 之后发送，保证列表右侧的密码标签与目录一起出现。
+            if this.foundPassword != ""
+                this.SendFoundPassword()
         }
     }
 
@@ -525,20 +536,6 @@ class ArchivePreview
             this.EmbeddedStatus("unavailable", "没有可扫描的包内目录，本次未扫描内藏压缩包")
             return
         }
-        items := model.items
-        ; 预计结构尊重现有嵌套开关；包内目录是用户主动查看，仍然渐进探测。
-        if this.viewMode != 2 && items.Length = 1
-        {
-            if (items[1].folder && !this.nestingMuilt) || (!items[1].folder && !this.nesting)
-            {
-                if this.embeddedAuto
-                    this.EmbeddedStatus("skipped", "已按当前嵌套设置跳过自动展开，本次未扫描内藏压缩包")
-                else
-                    this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-                this.SendProbeDone("已按当前嵌套设置跳过自动展开")
-                return
-            }
-        }
         this.probed := Map(), this.nodeDepth := Map(), this.suffixTried := Map()
         this.probeNote := ""
         this.probeTruncated := false
@@ -577,71 +574,15 @@ class ArchivePreview
         this.cacheTreeState := ""
         this.cacheTreeText := ""
         this.nestedCount := 0
-        ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
-        ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
-        if this.embeddedScanDone && this.embeddedLastState = "history"
-        {
-            this.ApplyHistoryEvidenceForModel(model)
-            if this.historyEvidenceUsed
-            {
-                if !InStr(this.hint, "内藏层级来自")
-                    this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
-                this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
-            }
-            this.EmbeddedStatus("history", this.embeddedLastText)
-            this.SendProbeDone("内藏层级来自上次实际结果")
-            return
-        }
-        candidates := []
-        this.CollectProbeCandidates(items, 0, candidates)
-        if !candidates.Length
-        {
-            if this.embeddedAuto
-                this.EmbeddedStatus("none", "未发现内藏压缩包")
-            else
-                this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-            this.SendProbeDone("没有可继续展开的嵌套压缩包")
-            return
-        }
-        if candidates.Length >= this.maxProbeCandidates
-            this.probeTruncated := true
-        ; 只有密码库已经尝试过且没解开（用户跳过/取消/全不命中）时才给手动输入入口；
-        ; 已有密码或正在自动尝试时不再出现「用密码库试 / 输入密码」的选择分支。
-        if this.password = "" && this.passwordSkipped && !this.statusOnly
-        {
-            for node in candidates
-            {
-                if this.IsEmbeddedShape(node) && node.HasOwnProp("encrypted") && node.encrypted
-                {
-                    this.canUnlock := true
-                    if !InStr(this.hint, "密码")
-                        this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
-                    text := this.passwordNotice != "" ? this.passwordNotice : "部分内藏候选已加密：请输入密码后重新探测。"
-                    this.ShowPasswordEntry(text)
-                    try this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
-                    break
-                }
-            }
-        }
-        this.stage1 := [], this.stage2Initial := []
-        for node in candidates
-        {
-            if this.SuffixRuleFor(node)
-                this.stage1.Push(node)
-            else
-                this.stage2Initial.Push(node)
-        }
-        this.probeStage := this.stage1.Length ? 1 : 2
-        this.probeNodes := this.probeStage = 1 ? this.stage1 : this.stage2Initial
-        this.probeIndex := 0
-        this.probeActive := true
-        this.ProbeLog("start probe view=" this.viewMode " stage=" this.probeStage " nodes=" this.probeNodes.Length)
-        if this.embeddedAuto
-            this.EmbeddedStatus("scanning", this.EmbeddedScanText(this.probeStage, 0, this.probeNodes.Length))
-        else
+        ; 收敛为只读预览：后台不再自动展开嵌套压缩包，也不再探测/切片/解出隐藏的内藏压缩包。
+        ; 外层加密包仍由上面的密码阶段自动尝试密码库并解锁；内层由用户显式点「预览内层」按需展开。
+        if !this.embeddedAuto
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-        this.SendProgress(this.probeStage = 1 ? "正在按后缀规则尝试嵌套" : "正在识别内藏压缩包",
-            0, this.probeNodes.Length, false)
+        else
+            this.EmbeddedStatus("none", "本次没有实际检查内藏候选：只读预览不自动展开嵌套压缩包，也不自动解出隐藏的内藏压缩包")
+        this.ProbeLog("readonly preview skip auto nested/embedded probe view=" this.viewMode)
+        this.WriteTreeCache()
+        this.SendProbeDone("只读预览：未自动展开嵌套或内藏压缩包")
     }
 
     ; 内藏识别状态与阶段/结果共用同一套探测回调，不另起扫描。
@@ -1459,7 +1400,7 @@ class ArchivePreview
             alias := this.CreateProbeAlias(materialized, rule.target)
             this.ProbeLog("suffix alias " alias)
             this.SetProbePhase("正在读取内层目录", node)
-            resolved := this.ReadListingWithAuto(alias, node, ObjBindMethod(this, "ProbeCancelled"), true, "内层压缩包")
+            resolved := this.ReadListingWithAuto(alias, node, ObjBindMethod(this, "ProbeCancelled"), true, "内层压缩包", false)
             this.ProbeLog("suffix listed ok=" (resolved.ok ? "yes" : "no"))
             if this.ProbeCancelled()
             {
@@ -1546,7 +1487,7 @@ class ArchivePreview
                 return ""
             }
             this.SetProbePhase("正在读取内层目录", node)
-            resolved := this.ReadListingWithAuto(inner, node, ObjBindMethod(this, "ProbeCancelled"), true, "内层压缩包")
+            resolved := this.ReadListingWithAuto(inner, node, ObjBindMethod(this, "ProbeCancelled"), true, "内层压缩包", false)
             if this.ProbeCancelled()
             {
                 this.directFail := "cancel"
@@ -1704,7 +1645,7 @@ class ArchivePreview
             if probe.ext != "" && ext != StrLower(probe.ext)
                 scanPath := this.CreateProbeAlias(scanPath, probe.ext)
             this.SetProbePhase("正在读取内藏目录", node)
-            resolved := this.ReadListingWithAuto(scanPath, node, cancel, true, "内藏压缩包")
+            resolved := this.ReadListingWithAuto(scanPath, node, cancel, true, "内藏压缩包", false)
             if this.ProbeCancelled()
                 return ""
             if !resolved.ok
@@ -1973,6 +1914,52 @@ class ArchivePreview
         list.Push({ pw: candidate, source: source })
     }
 
+    ; 记住本次预览验证通过的密码，供文件列表右侧的密码标签展示/点击复制。
+    ; source 只传代码（library/user/previous），scope 只传 outer/inner/embedded；明文不进日志。
+    SetFoundPassword(pw, source, scope)
+    {
+        if pw = ""
+            return
+        if source = "previous" && this.foundPassword = pw && this.foundPasswordSource != ""
+            source := this.foundPasswordSource
+        this.foundPassword := pw
+        this.foundPasswordSource := source
+        this.foundPasswordScope := scope
+        this.ProbeLog("found password scope=" scope " source=" source)
+    }
+
+    RecordFoundPassword(pw, source, scope)
+    {
+        if pw = ""
+            return
+        before := this.foundPassword "|" this.foundPasswordSource "|" this.foundPasswordScope
+        this.SetFoundPassword(pw, source, scope)
+        if before != this.foundPassword "|" this.foundPasswordSource "|" this.foundPasswordScope
+            this.SendFoundPassword()
+    }
+
+    SendFoundPassword()
+    {
+        this.TrySend("found-password", this.foundPassword, this.foundPasswordSource, this.foundPasswordScope)
+    }
+
+    ClearFoundPassword()
+    {
+        this.foundPassword := ""
+        this.foundPasswordSource := ""
+        this.foundPasswordScope := ""
+        this.TrySend("found-password", "", "", "")
+    }
+
+    PasswordScope(layerLabel)
+    {
+        if InStr(layerLabel, "内藏")
+            return "embedded"
+        if InStr(layerLabel, "外层")
+            return "outer"
+        return "inner"
+    }
+
     MarkPasswordSkipped(target, isOuter)
     {
         if target != ""
@@ -1981,9 +1968,10 @@ class ArchivePreview
             this.passwordSkipped := true
     }
 
-    ; 为内层/内藏压缩包列出目录：未加密直接返回；加密时自动按「最近成功密码 -> 密码库」
-    ; 逐条尝试，只有全部不命中才弹手动输入框。返回 { ok, listing, password, locked }。
-    ReadListingWithAuto(target, node, cancel := 0, allowPrompt := true, layerLabel := "内层压缩包")
+    ; 为内层/内藏压缩包列出目录：未加密直接返回；加密时只尝试本次预览已验证过的密码，
+    ; 不再枚举密码库或后台自动弹框（外层密码库自动尝试在外层密码阶段完成）。
+    ; includeLibrary=false 供内层/显式预览使用；返回 { ok, listing, password, locked }。
+    ReadListingWithAuto(target, node, cancel := 0, allowPrompt := true, layerLabel := "内层压缩包", includeLibrary := false)
     {
         if !target || !FileExist(target)
             return { ok: false, listing: "", password: "", locked: false }
@@ -2007,11 +1995,11 @@ class ArchivePreview
             this.manualHeaderLocked := headerLocked
             return { ok: false, listing: base, password: "", locked: true }
         }
-        candidates := this.PasswordCandidates(true)
+        candidates := this.PasswordCandidates(includeLibrary)
         total := candidates.Length
         if !total
-            return this.InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, 0)
-        this.ProbeLog("inner password start target=" this.ArchiveLogName(target) " candidates=" total " headerLocked=" (headerLocked ? 1 : 0))
+            return this.InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, 0, includeLibrary)
+        this.ProbeLog("inner password start target=" this.ArchiveLogName(target) " candidates=" total " headerLocked=" (headerLocked ? 1 : 0) " includeLibrary=" (includeLibrary ? 1 : 0))
         started := A_TickCount
         tried := 0
         loop total
@@ -2055,23 +2043,25 @@ class ArchivePreview
             {
                 this.passwordRowBusy := false
                 this.SetArchivePassword(target, item.pw)
+                this.RecordFoundPassword(item.pw, item.source, this.PasswordScope(layerLabel))
                 this.TrySend("password", "0", "0", "0", "")
-                this.EmbeddedStatus("password", "已解开" layerLabel "，继续检查内层…")
+                this.EmbeddedStatus("password", "已解开" layerLabel "，继续读取目录…")
                 finalListing := this.ReadListingFor(target, item.pw, "", false, cancel)
                 if finalListing && finalListing.readable && !finalListing.locked
-                    return { ok: true, listing: finalListing, password: item.pw }
+                    return { ok: true, listing: finalListing, password: item.pw, source: item.source }
                 if !headerLocked
-                    return { ok: true, listing: base, password: item.pw }
+                    return { ok: true, listing: base, password: item.pw, source: item.source }
             }
         }
-        return this.InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, tried)
+        return this.InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, tried, includeLibrary)
     }
 
-    InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, tried)
+    InnerPasswordMiss(target, headerLocked, base, node, allowPrompt, layerLabel, cancel, tried, vaultTried := true)
     {
         this.passwordRowBusy := false
-        text := tried > 0 ? "密码库没有解开" layerLabel "（已试 " tried " 条）" : "没有可用密码解开" layerLabel
-        this.ProbeLog("inner password miss target=" this.ArchiveLogName(target) " tried=" tried)
+        text := tried > 0 ? (vaultTried ? "密码库没有解开" : "已知密码没有解开") layerLabel "（已试 " tried " 条）"
+            : (vaultTried ? "没有可用密码解开" layerLabel : layerLabel "已加密，需要密码")
+        this.ProbeLog("inner password miss target=" this.ArchiveLogName(target) " tried=" tried " vaultTried=" (vaultTried ? 1 : 0))
         this.EmbeddedStatus("password", text)
         this.manualTarget := target
         this.manualHeaderLocked := headerLocked
@@ -2082,14 +2072,14 @@ class ArchivePreview
             return { ok: false, listing: base, password: "", locked: true }
         }
         this.TrySend("password", "0", "1", "0", text "，请手动输入或取消。")
-        candidate := this.PromptManualPasswordFor(target, headerLocked, true, layerLabel)
+        candidate := this.PromptManualPasswordFor(target, headerLocked, true, layerLabel, vaultTried)
         if candidate = ""
             return { ok: false, listing: base, password: "", locked: true }
         listing := this.ReadListingFor(target, candidate, "", false, cancel)
         if listing && listing.readable && !listing.locked
-            return { ok: true, listing: listing, password: candidate }
+            return { ok: true, listing: listing, password: candidate, source: "user" }
         if !headerLocked && base
-            return { ok: true, listing: base, password: candidate }
+            return { ok: true, listing: base, password: candidate, source: "user" }
         return { ok: false, listing: base, password: "", locked: true }
     }
 
@@ -2307,13 +2297,14 @@ class ArchivePreview
         this.StartProbe()
     }
 
-    PromptManualPasswordFor(target, headerLocked, auto, layerLabel := "")
+    PromptManualPasswordFor(target, headerLocked, auto, layerLabel := "", vaultTried := true)
     {
         isOuter := target = "" || StrLower(target) = StrLower(this.path)
         if target = ""
             target := this.path
         this.passwordRowBusy := false
-        prefix := layerLabel != "" ? "密码库没有解开" layerLabel "。" : auto ? "密码库没有命中。" : ""
+        prefix := layerLabel != "" ? (vaultTried ? "密码库没有解开" layerLabel "。" : layerLabel "已加密，需要密码。")
+            : auto ? "密码库没有命中。" : ""
         description := prefix "请输入这个压缩包的密码；取消可继续只读预览。"
         cancelCall := this.probeActive ? ObjBindMethod(this, "ProbeCancelled") : 0
         loop 3
@@ -2337,8 +2328,11 @@ class ArchivePreview
                     return input[2]
                 this.SetArchivePassword(target, input[2])
                 this.passwordRowBusy := false
+                this.manualTarget := ""
+                this.manualHeaderLocked := false
                 this.TrySend("password", "0", "0", "0", "")
                 this.ProbeLog("inner password manual accepted target=" this.ArchiveLogName(target))
+                this.RecordFoundPassword(input[2], "user", this.PasswordScope(layerLabel))
                 return input[2]
             }
             if result = "cancel"
@@ -2372,7 +2366,7 @@ class ArchivePreview
         this.TrySend("password", "0", "0", "0", "")
         note .= unverified ? "（未能快速校验，已按你的输入重试）" : ""
         this.ProbeLog("password accepted source=" source)
-        this.EmbeddedStatus("password", note "，正在重新读取并检查内藏压缩包…")
+        this.EmbeddedStatus("password", note "，正在重新读取压缩包…")
         this.TrySend("status", note "，正在重新读取压缩包…")
         this.Load(candidate)
         this.StartProbe()
@@ -2738,7 +2732,7 @@ class ArchivePreview
         {
             if force
                 this.archivePasswordSkipped.Delete(StrLower(sourceArchive))
-            resolved := this.ReadListingWithAuto(sourceArchive, node, 0, true, "外层压缩包")
+            resolved := this.ReadListingWithAuto(sourceArchive, node, 0, true, "外层压缩包", false)
             if !resolved.ok
             {
                 this.planConditional := true
@@ -2746,7 +2740,12 @@ class ArchivePreview
             }
             parentPw := resolved.password != "" ? resolved.password : this.ArchivePassword(sourceArchive)
             if StrLower(sourceArchive) = StrLower(this.path) && parentPw != ""
+            {
                 this.password := parentPw
+                if this.passwordSource = ""
+                    this.passwordSource := "user"
+                this.RecordFoundPassword(parentPw, this.passwordSource, "outer")
+            }
         }
         timeout := Max(force ? 120 : 15, this.ProbeExtractTimeout(node))
         if !this.ProbeDiskBudget(this.ProbeExtractBudgetBytes(node), node, "解出内层压缩包")
@@ -2761,7 +2760,7 @@ class ArchivePreview
         {
             innerArchive := this.ExtractNestedArchive(sourceArchive, node.path, timeout)
             this.TrySend("status", "正在读取内层目录…")
-            resolved := this.ReadListingWithAuto(innerArchive, node, 0, true, "内层压缩包")
+            resolved := this.ReadListingWithAuto(innerArchive, node, 0, true, "内层压缩包", false)
             if !resolved.ok
             {
                 if resolved.HasOwnProp("locked") && resolved.locked
@@ -2790,17 +2789,8 @@ class ArchivePreview
             else
                 expanded := { name: this.zip.ArchiveOutputFolderName(node.name, "smart"), folder: true, items: inner.items }
             this.AttachArchiveContext([expanded], innerArchive)
-            if expanded.folder
-            {
-                if force || this.nestingMuilt
-                    this.ExpandFolderTop(expanded.items, depth + 1, force)
-            }
-            else if force || this.nesting
-            {
-                deeper := this.ExpandFileNode(expanded, depth + 1, force)
-                if deeper
-                    expanded := deeper
-            }
+            ; 预览内层只展开用户本次选中的这一层；更深层嵌套需要再次显式点「预览内层」，
+            ; 不在后台递归解出，避免预览时一路嵌套解压和多层试密码。
             return expanded
         }
         catch
@@ -3063,6 +3053,17 @@ class ArchivePreview
             return true
         if StrLower(archivePath) = StrLower(this.path) && (!this.encrypted || this.password != "")
             return true
+        ; 内层压缩包可能本身未加密（例如用户显式「预览内层」展开的明文嵌套包）：
+        ; 先确认是否真的需要密码，避免解压内层普通文件时多余地弹密码框。
+        if StrLower(archivePath) != StrLower(this.path)
+        {
+            try
+            {
+                probeListing := this.ReadListingFor(archivePath, "", "", false)
+                if probeListing && probeListing.readable && !probeListing.locked && !probeListing.encrypted
+                    return true
+            }
+        }
         input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 输入密码", "此压缩包已加密，请输入密码以解压所选文件。")
         if !input.Has(2) || input[1] != "ok"
         {
@@ -3070,8 +3071,10 @@ class ArchivePreview
             return false
         }
         this.SetArchivePassword(archivePath, input[2])
-        if StrLower(archivePath) = StrLower(this.path)
+        isOuter := StrLower(archivePath) = StrLower(this.path)
+        if isOuter
             this.password := input[2]
+        this.RecordFoundPassword(input[2], "user", isOuter ? "outer" : "inner")
         return true
     }
 

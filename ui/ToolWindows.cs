@@ -12,6 +12,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SmartZip.Settings
 {
@@ -298,6 +299,20 @@ namespace SmartZip.Settings
             private readonly TextBlock passwordHint = ToolText("", 13);
             private readonly Button inputPassword;
             private readonly Button cancelPassword;
+            // 文件列表右侧的成功密码标签：点击复制，短暂显示「已复制」反馈；不写日志/配置。
+            private readonly Button passwordTag = new Button {
+                Style = (Style)Application.Current.FindResource("IconButton"),
+                Height = 24, MinHeight = 24, Padding = new Thickness(9, 0, 9, 0),
+                FontSize = 12, MaxWidth = 320,
+                Margin = new Thickness(0, 5, 24, 0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Visibility = Visibility.Collapsed
+            };
+            private readonly DispatcherTimer passwordTagTimer = new DispatcherTimer();
+            private string foundPassword = "";
+            private string foundPasswordSource = "";
+            private string foundPasswordScope = "";
             private bool loadingSelection;
             private bool loading;
             private bool fileActionPending;
@@ -411,7 +426,7 @@ namespace SmartZip.Settings
 
                 unlock = ToolButton("输入密码预览", () =>
                 {
-                    string password = ShowPasswordPrompt("SmartZip - 输入密码", "请输入压缩包密码以查看目录；输入后会重新探测内藏压缩包。", Window);
+                    string password = ShowPasswordPrompt("SmartZip - 输入密码", "请输入压缩包密码以查看目录。", Window);
                     if (password != null)
                     {
                         StartLoading();
@@ -468,7 +483,21 @@ namespace SmartZip.Settings
                 // 让 Tab 能顺序走到目录里的圆形勾选框；整棵树仍然是一组，方向键行为不变。
                 KeyboardNavigation.SetTabNavigation(tree, KeyboardNavigationMode.Continue);
                 AutomationProperties.SetName(tree, "压缩包目录");
-                layout.Children.Add(treePanel);
+                // 密码标签叠在文件列表首行右侧空白处；没有找到密码时隐藏，不改变原有行高与按钮布局。
+                AutomationProperties.SetAutomationId(passwordTag, "PreviewFoundPassword");
+                Panel.SetZIndex(passwordTag, 10);
+                passwordTag.Click += (sender, args) => CopyFoundPassword();
+                passwordTagTimer.Interval = TimeSpan.FromMilliseconds(1800);
+                passwordTagTimer.Tick += (sender, args) =>
+                {
+                    passwordTagTimer.Stop();
+                    if (foundPassword.Length > 0)
+                        RenderFoundPassword(false);
+                };
+                var treeHost = new Grid();
+                treeHost.Children.Add(treePanel);
+                treeHost.Children.Add(passwordTag);
+                layout.Children.Add(treeHost);
                 frame.Body.Content = layout;
                 Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !view.IsDropDownOpen && !archive.IsDropDownOpen) Window.Close(); };
                 archive.SelectionChanged += (sender, args) =>
@@ -497,15 +526,107 @@ namespace SmartZip.Settings
                 summary.Text = "正在读取压缩包目录…";
                 detail.Text = hint.Text = destination.Text = "";
                 fileStatus.Text = "正在读取压缩包目录…";
-                embeddedStatus.Text = "正在准备识别内藏压缩包…";
+                embeddedStatus.Text = "正在准备只读预览…";
                 embeddedStatus.ToolTip = null;
                 passwordRow.Visibility = Visibility.Collapsed;
                 passwordHint.Text = "";
+                ClearFoundPasswordTag();
                 ClearTree();
                 // 首次列表返回前明确显示加载状态；真实条目到达时由 tree 消息替换。
                 var loadingItem = new TreeViewItem { Header = TreeText("正在读取压缩包目录…") };
                 AutomationProperties.SetName(loadingItem, "正在读取压缩包目录");
                 tree.Items.Add(loadingItem);
+            }
+
+            private static string Tr(string chinese, string english)
+            {
+                return Localization.IsEnglish ? english : chinese;
+            }
+
+            private void ClearFoundPasswordTag()
+            {
+                foundPassword = foundPasswordSource = foundPasswordScope = "";
+                passwordTagTimer.Stop();
+                passwordTag.Content = "";
+                passwordTag.ToolTip = null;
+                passwordTag.Visibility = Visibility.Collapsed;
+                AutomationProperties.SetName(passwordTag, "");
+            }
+
+            private void ShowFoundPassword(string password, string source, string scope)
+            {
+                if (string.IsNullOrEmpty(password))
+                {
+                    ClearFoundPasswordTag();
+                    return;
+                }
+                foundPassword = password;
+                foundPasswordSource = source ?? "";
+                foundPasswordScope = scope ?? "";
+                passwordTagTimer.Stop();
+                RenderFoundPassword(false);
+                passwordTag.Visibility = Visibility.Visible;
+            }
+
+            private string FoundPasswordDetail()
+            {
+                string scopeText = foundPasswordScope == "outer" ? Tr("外层压缩包", "outer archive")
+                    : foundPasswordScope == "embedded" ? Tr("内藏压缩包", "embedded archive")
+                    : Tr("内层压缩包", "inner archive");
+                string sourceText = foundPasswordSource == "library" ? Tr("来自密码库", "from password library")
+                    : foundPasswordSource == "user" ? Tr("手动输入", "entered manually")
+                    : Tr("已验证密码", "verified password");
+                return scopeText + " · " + sourceText;
+            }
+
+            private void RenderFoundPassword(bool copied)
+            {
+                if (foundPassword.Length == 0)
+                {
+                    ClearFoundPasswordTag();
+                    return;
+                }
+                string prefix = copied ? Tr("已复制：", "Copied: ") : Tr("密码：", "Password: ");
+                string suffix = copied ? "  ✓" : "  ⧉";
+                passwordTag.Content = prefix + foundPassword + suffix;
+                passwordTag.ToolTip = copied ? Tr("已复制到剪贴板", "Copied to clipboard")
+                    : Tr("点击复制密码", "Click to copy password") + " · " + FoundPasswordDetail();
+                AutomationProperties.SetName(passwordTag,
+                    copied ? prefix + foundPassword + Tr("，点击可再次复制", ", click to copy again")
+                           : prefix + foundPassword + Tr("，点击复制", ", click to copy"));
+                if (copied)
+                {
+                    passwordTagTimer.Stop();
+                    passwordTagTimer.Start();
+                }
+            }
+
+            private void CopyFoundPassword()
+            {
+                if (foundPassword.Length == 0)
+                    return;
+                bool ok = false;
+                for (int i = 0; i < 5 && !ok; i++)
+                {
+                    try
+                    {
+                        Clipboard.SetText(foundPassword);
+                        ok = true;
+                    }
+                    catch (Exception)
+                    {
+                        if (i < 4)
+                            Thread.Sleep(40);
+                    }
+                }
+                if (ok)
+                    RenderFoundPassword(true);
+                else
+                {
+                    passwordTag.ToolTip = Tr("复制到剪贴板失败，请重试", "Failed to copy to clipboard; try again");
+                    AutomationProperties.SetName(passwordTag, Tr("复制失败：", "Copy failed: ") + foundPassword);
+                }
+                passwordTag.Focus();
             }
 
             private void ClearTree()
@@ -814,6 +935,15 @@ namespace SmartZip.Settings
                             inputPassword.IsEnabled = !busy;
                             passwordRow.Visibility = (busy || canInput || fields[4].Length > 0)
                                 ? Visibility.Visible : Visibility.Collapsed;
+                        }
+                        break;
+                    case "found-password":
+                        if (fields.Length >= 4)
+                        {
+                            if (fields[1].Length == 0)
+                                ClearFoundPasswordTag();
+                            else
+                                ShowFoundPassword(fields[1], fields[2], fields[3]);
                         }
                         break;
                     case "progress":
