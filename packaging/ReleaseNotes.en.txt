@@ -2,6 +2,16 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.3
+==================================================
+[Fixes]
+- Preview before extraction no longer has a blanket "encrypted entry larger than 16 MB is skipped/unknown" blind spot in automatic password-library verification (the owner noted most files inside archives are several GB): 7z, RAR5, RAR, and other formats with unencrypted headers but encrypted entries now participate in password verification regardless of entry size, instead of silently skipping the whole library and misreporting "password library miss".
+- Verification follows each format's actual capabilities: ZIP AES/ZipCrypto keep the millisecond header/verifier checks; 7z compressed entries and RAR5 (compressed or stored) use a bounded streaming trial that reads only the first 64 KB of decompressed output—wrong passwords fail before producing data and are rejected early, while a confirmed correct password aborts 7-Zip immediately without extracting multi-GB data; formats with no lightweight verifier (such as 7z Copy+7zAES stored large entries) never treat streamed bytes as a match and instead run a bounded full validation within the remaining auto-library time budget; if the budget runs out while still unconfirmed, the candidates are counted as "could not quickly verify" and the prompt states "password library unconfirmed (tried N, M large entries could not be verified quickly)" and falls back to manual input, never accepting a wrong password and never silently missing.
+- Header-encrypted formats (7z -mhe, RAR -hp, etc.) still verify directly via listing readability with no entry-size limit; 7z listing's archive type and entry method are now captured to choose the right verification capability.
+[Verification]
+- On the Win11 test VM SmartZipTest11, tools/test-preview-auto.ps1 passed 20/20: synthetic fixtures cover ZIP (AES and ZipCrypto large entries), 7z compressed 200 MB entry, 7z stored 200 MB entry, and RAR5 compressed 200 MB entry (wrong candidate first, correct password later), verifying automatic hits, the right-side copyable password tag, click-to-copy and Copied feedback, wrong candidates explicitly rejected, and no plaintext in ProbeLog/ini; the `unknown-budget-prompt` case shortens the auto budget to 100 ms to verify that a large 7z stored entry that cannot be quickly confirmed reports "password library unconfirmed (tried N, M large entries could not be verified quickly)" and falls back to manual input instead of misreporting a miss; all existing preview regressions pass.
+- The same 4.15.3 package passed preview-related tools/selftest-ui.ps1 cases U06/U13/U25 on SmartZipTest11 and re-verified the real `.zKiQp` sparse-structure sample (real password only in memory/clipboard/named pipe) with no ZIP ZipCrypto regression.
+==================================================
 SmartZip 4.15.2
 ==================================================
 [Fixes]

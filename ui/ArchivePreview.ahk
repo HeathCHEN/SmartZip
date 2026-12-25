@@ -2196,11 +2196,11 @@ class ArchivePreview
             }
             if result = "unknown"
                 this.pwUnknown++
-            ; 单条校验很便宜，但候选特别多时也不无限占着预览；超时改为问主人。
-            if this.pwAuto && (A_TickCount - this.pwStarted > 15000)
+            ; 单条校验很便宜，但候选特别多或大条目校验较慢时不无限占着预览；超时改为问主人。
+            if this.pwAuto && (A_TickCount - this.pwStarted > this.PasswordAutoBudgetMs())
             {
-                this.EmbeddedStatus("password", "密码库候选较多，已试 " this.pwIndex " 条仍未命中")
-                this.PasswordMiss(true)
+                this.EmbeddedStatus("password", "密码库校验超时，已试 " this.pwIndex " 条")
+                this.PasswordMiss(false)
                 return
             }
             return
@@ -2227,7 +2227,12 @@ class ArchivePreview
         this.passwordRowBusy := false
         this.pwStage := ""
         this.probeActive := false
-        text := noCandidates ? "密码库没有可用密码（未解锁、为空或读取失败）" : "密码库未命中（已试 " this.pwCandidates.Length " 条）"
+        if noCandidates
+            text := "密码库没有可用密码（未解锁、为空或读取失败）"
+        else if this.pwUnknown > 0
+            text := "密码库未确认（已试 " this.pwIndex " 条，其中 " this.pwUnknown " 条大条目无法快速校验）"
+        else
+            text := "密码库未命中（已试 " this.pwIndex " 条）"
         this.ProbeLog("password miss: " text)
         this.EmbeddedStatus("password", text)
         if this.pwAuto
@@ -2401,16 +2406,29 @@ class ArchivePreview
         this.AcceptPassword(candidate, "user", this.lastManualUnverified)
     }
 
-    ; 便宜地判断一条候选密码：zip AES 直接比对密码校验值；加密头格式看目录能否解开；
-    ; 目录不加密但条目加密时只测试最小的加密条目（有体积上限），不整包解出。
+    ; 判断一条候选密码：zip AES/ZipCrypto 直接比对校验值；加密头格式看目录能否解开；
+    ; 目录不加密但条目加密时：小条目完整 7z t，大条目按格式能力做流式试解或有限回退。
     VerifyPassword(candidate)
     {
         target := this.pwTargetInner && this.lockedInnerPath != "" ? this.lockedInnerPath : this.path
         headerLocked := this.pwTargetInner ? this.lockedInnerHeaderLocked : this.passwordHeaderLocked
-        return this.VerifyPasswordFor(target, headerLocked, candidate, ObjBindMethod(this, "ProbeCancelled"))
+        ; 自动密码库流程总预算（默认 15 秒）：给没有轻量校验字段的大条目留出有界完整校验的余量。
+        budget := 0
+        if this.pwAuto && this.pwStarted
+            budget := Max(0, this.PasswordAutoBudgetMs() - (A_TickCount - this.pwStarted) - 300)
+        return this.VerifyPasswordFor(target, headerLocked, candidate, ObjBindMethod(this, "ProbeCancelled"), budget)
     }
 
-    VerifyPasswordFor(target, headerLocked, candidate, cancel := 0)
+    ; 测试用环境变量可缩短自动密码库总预算，验证 unknown 候选提示；生产默认 15 秒。
+    PasswordAutoBudgetMs()
+    {
+        override := EnvGet("SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS")
+        if override != "" && Integer(override) > 0
+            return Integer(override)
+        return 15000
+    }
+
+    VerifyPasswordFor(target, headerLocked, candidate, cancel := 0, fallbackBudgetMs := 0)
     {
         if !target || !FileExist(target) || DirExist(target)
             return "no"
@@ -2432,10 +2450,10 @@ class ArchivePreview
             return "no"
         if !listing.encrypted
             return "match"
-        return this.TestEncryptedEntry(target, listing, candidate, cancel)
+        return this.TestEncryptedEntry(target, listing, candidate, cancel, fallbackBudgetMs)
     }
 
-    TestEncryptedEntry(target, listing, candidate, cancel := 0)
+    TestEncryptedEntry(target, listing, candidate, cancel := 0, fallbackBudgetMs := 0)
     {
         if !IsObject(listing) || !listing.HasOwnProp("entries")
             return "unknown"
@@ -2443,22 +2461,71 @@ class ArchivePreview
         override := EnvGet("SMARTZIP_PREVIEW_PASSWORD_TEST_BYTES")
         if (override != "")
             limit := Integer(override)
-        entry := "", best := -1
+        small := "", smallSize := -1
+        large := "", largeSize := -1, largeMethod := ""
         for item in listing.entries
         {
             if item.folder || !item.HasOwnProp("encrypted") || !item.encrypted
                 continue
             size := item.HasOwnProp("size") ? item.size : -1
-            if size < 0 || size > limit
+            if size >= 0 && size <= limit
+            {
+                if smallSize < 0 || size < smallSize
+                    smallSize := size, small := item.path
                 continue
-            if best < 0 || size < best
-                best := size, entry := item.path
+            }
+            if large = "" || (size >= 0 && (largeSize < 0 || size < largeSize))
+            {
+                large := item.path, largeSize := size
+                largeMethod := item.HasOwnProp("method") ? item.method : ""
+            }
         }
-        if entry = ""
+        if small != ""
+        {
+            cmd := this.QuoteArg(this.zip.7z) " t -bsp0 -bd -y -p" this.QuoteArg(candidate)
+                . " -- " this.QuoteArg(target) " " this.QuoteArg(small)
+            seconds := Max(8, Min(30, 2 + smallSize / 1048576))
+            code := this.Run7zStatus(cmd, seconds, cancel)
+            if this.probeAbort
+                return "cancel"
+            if code = 0
+                return "match"
+            if code = -1
+                return "unknown"
+            return "no"
+        }
+        if large = ""
             return "unknown"
+        ; 大条目（或大小未知）先做流式试解，只读取前 64KB 解压输出即停止：
+        ; 对压缩条目/RAR5 等可提前判错的格式，错误密码会在产出数据前报错；
+        ; 不对整包硬解，也不把无法区分对错的输出直接当命中。
+        probeCmd := this.QuoteArg(this.zip.7z) " e -so -y -bd -bsp0 -p" this.QuoteArg(candidate)
+            . " -- " this.QuoteArg(target) " " this.QuoteArg(large)
+        probe := this.Run7zStreamProbe(probeCmd, 3, cancel, 65536)
+        if this.probeAbort || probe.cancelled
+            return "cancel"
+        if probe.exited
+            return probe.code = 0 ? "match" : "no"
+        if probe.streamed
+        {
+            if this.StreamConfirmsMatch(listing, largeMethod)
+                return "match"
+            ; 没有轻量校验字段的格式（如 7z Copy+7zAES 存储大条目）：流式输出对错都是数据，
+            ; 不能当命中；仅在还有预算时做有上限的完整校验，超时交回 unknown 由上层提示。
+            if fallbackBudgetMs <= 0
+                return "unknown"
+            return this.RunBoundedEntryTest(target, large, candidate, fallbackBudgetMs, cancel)
+        }
+        if fallbackBudgetMs > 0
+            return this.RunBoundedEntryTest(target, large, candidate, fallbackBudgetMs, cancel)
+        return "unknown"
+    }
+
+    RunBoundedEntryTest(target, entry, candidate, budgetMs, cancel := 0)
+    {
         cmd := this.QuoteArg(this.zip.7z) " t -bsp0 -bd -y -p" this.QuoteArg(candidate)
             . " -- " this.QuoteArg(target) " " this.QuoteArg(entry)
-        seconds := Max(8, Min(30, 2 + best / 1048576))
+        seconds := Max(1, Min(30, Integer(budgetMs / 1000)))
         code := this.Run7zStatus(cmd, seconds, cancel)
         if this.probeAbort
             return "cancel"
@@ -2467,6 +2534,19 @@ class ArchivePreview
         if code = -1
             return "unknown"
         return "no"
+    }
+
+    ; 流式试解产出有效输出时，仅对错误密码会在产出前明确报错的格式/方法判为命中；
+    ; 7z 的存储（Copy）大条目没有提前校验字段，留给有界完整校验，避免误把错误密码当命中。
+    StreamConfirmsMatch(listing, method)
+    {
+        fmt := StrLower(listing.HasOwnProp("format") ? listing.format : "")
+        m := StrLower(method)
+        if fmt = "rar5"
+            return true
+        if fmt = "7z"
+            return RegExMatch(m, "i)(lzma2?|ppmd|bzip2|deflate|zstd|brotli|lz4)") ? true : false
+        return false
     }
 
     ; 跑一次 7-Zip 并拿退出码（stdout 丢弃）。带超时与取消，超时返回 -1。
@@ -2529,6 +2609,101 @@ class ArchivePreview
         {
             if pid
                 DllCall("CloseHandle", "Ptr", pid)
+            if input && input != -1
+                DllCall("CloseHandle", "Ptr", input)
+            DllCall("CloseHandle", "Ptr", output)
+        }
+    }
+
+    ; 流式试解：把 7-Zip 解压输出重定向到临时文件，只监控是否在超时前退出或达到输出阈值；
+    ; 达到阈值立即终止 7-Zip 并删除临时文件，不会为验证密码把大文件整包解出/落盘。
+    Run7zStreamProbe(cmd, seconds, cancel := 0, threshold := 65536)
+    {
+        temp := A_Temp "\SmartZip-pwstream-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".bin"
+        output := DllCall("CreateFileW", "Str", temp, "UInt", 0xC0000000, "UInt", 0, "Ptr", 0,
+            "UInt", 1, "UInt", 0x04000100, "Ptr", 0, "Ptr") ; CREATE_NEW, DELETE_ON_CLOSE, TEMPORARY
+        if output = -1
+            return { code: -1, bytes: 0, streamed: false, exited: false, cancelled: false }
+        input := 0, pid := 0
+        streamed := false, cancelled := false, timedOut := false
+        try
+        {
+            input := DllCall("CreateFileW", "Str", "NUL", "UInt", 0x80000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+            if input = -1
+                return { code: -1, bytes: 0, streamed: false, exited: false, cancelled: false }
+            for handle in [input, output]
+                if !DllCall("SetHandleInformation", "Ptr", handle, "UInt", 1, "UInt", 1)
+                    return { code: -1, bytes: 0, streamed: false, exited: false, cancelled: false }
+            x64 := A_PtrSize = 8
+            startup := Buffer(x64 ? 104 : 68, 0)
+            NumPut("UInt", startup.Size, startup)
+            NumPut("UInt", 0x100, startup, x64 ? 60 : 44)
+            ; stdout 写入临时文件只用于统计产出字节；stderr 丢弃，避免错误提示被当成解压输出。
+            NumPut("Ptr", input, "Ptr", output, "Ptr", input, startup, x64 ? 80 : 56)
+            info := Buffer(A_PtrSize * 2 + 8, 0)
+            command := Buffer(StrPut(cmd, "UTF-16") * 2)
+            StrPut(cmd, command, "UTF-16")
+            if !DllCall("CreateProcessW", "Str", this.zip.7z, "Ptr", command, "Ptr", 0, "Ptr", 0, "Int", true,
+                "UInt", 0x08000000, "Ptr", 0, "Ptr", 0, "Ptr", startup, "Ptr", info, "Int")
+                return { code: -1, bytes: 0, streamed: false, exited: false, cancelled: false }
+            pid := NumGet(info, 0, "Ptr")
+            DllCall("CloseHandle", "Ptr", NumGet(info, A_PtrSize, "Ptr"))
+            deadline := A_TickCount + seconds * 1000
+            wait := 0
+            loop
+            {
+                wait := DllCall("WaitForSingleObject", "Ptr", pid, "UInt", 35, "UInt")
+                if wait != 258
+                    break
+                if threshold > 0
+                {
+                    sizeNow := 0
+                    if DllCall("GetFileSizeEx", "Ptr", output, "Int64*", &sizeNow := 0) && sizeNow >= threshold
+                    {
+                        DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                        streamed := true
+                        break
+                    }
+                }
+                if this.connection && this.connection.pid && !ProcessExist(this.connection.pid)
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    return { code: -1, bytes: 0, streamed: false, exited: false, cancelled: true }
+                }
+                if IsObject(cancel) && cancel.Call()
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    cancelled := true
+                    break
+                }
+                if A_TickCount > deadline
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    timedOut := true
+                    break
+                }
+            }
+            bytes := 0
+            if !DllCall("GetFileSizeEx", "Ptr", output, "Int64*", &bytes := 0)
+                bytes := 0
+            if streamed
+                return { code: -1, bytes: bytes, streamed: true, exited: false, cancelled: false }
+            if cancelled
+                return { code: -1, bytes: bytes, streamed: false, exited: false, cancelled: true }
+            if timedOut
+                return { code: -1, bytes: bytes, streamed: false, exited: false, cancelled: false }
+            exitCode := -1
+            if wait || !DllCall("GetExitCodeProcess", "Ptr", pid, "UInt*", &exitCode := 0)
+                return { code: -1, bytes: bytes, streamed: false, exited: false, cancelled: false }
+            return { code: exitCode, bytes: bytes, streamed: false, exited: true, cancelled: false }
+        }
+        finally
+        {
+            if pid
+            {
+                DllCall("WaitForSingleObject", "Ptr", pid, "UInt", 1000, "UInt")
+                DllCall("CloseHandle", "Ptr", pid)
+            }
             if input && input != -1
                 DllCall("CloseHandle", "Ptr", input)
             DllCall("CloseHandle", "Ptr", output)
@@ -4250,7 +4425,7 @@ class ArchivePreview
 
     ParseListing(report, code)
     {
-        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: false, entries: [] }
+        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: false, entries: [], format: "" }
         entry := ""
         while !report.AtEOF
         {
@@ -4261,12 +4436,14 @@ class ArchivePreview
                     listing.readable := true
                 else if code && (line ~= "i)encrypted archive|Wrong password\?")
                     listing.locked := true
+                else if RegExMatch(line, "^Type = (.+)$", &formatMatch)
+                    listing.format := Trim(formatMatch[1])
             }
             else if SubStr(line, 1, 7) = "Path = "
             {
                 if entry
                     this.AddEntry(listing, entry)
-                entry := { path: SubStr(line, 8), folder: false, size: -1, encrypted: false, anti: false, time: "" }
+                entry := { path: SubStr(line, 8), folder: false, size: -1, encrypted: false, anti: false, time: "", method: "" }
             }
             else if entry
             {
@@ -4280,6 +4457,8 @@ class ArchivePreview
                     entry.time := modified[1]
                 else if line = "Encrypted = +"
                     entry.encrypted := true
+                else if SubStr(line, 1, 9) = "Method = "
+                    entry.method := SubStr(line, 10)
                 else if line = "Anti = +"
                     entry.anti := true
             }

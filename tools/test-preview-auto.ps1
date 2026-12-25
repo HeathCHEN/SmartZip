@@ -98,6 +98,7 @@ function New-Workspace([string]$name) {
     $env:SMARTZIP_PREVIEW_STEP_DELAY = '0'
     Remove-Item Env:SMARTZIP_PREVIEW_PASSWORD_DELAY -ErrorAction SilentlyContinue
     Remove-Item Env:SMARTZIP_PREVIEW_MAX_PROBE_BYTES -ErrorAction SilentlyContinue
+    Remove-Item Env:SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS -ErrorAction SilentlyContinue
     $script:ws = $ws
     $script:exe = Join-Path $ws 'SmartZip.exe'
     return $ws
@@ -396,6 +397,8 @@ function Save-Result($dir, $data) {
 # ---------- c31 fixtures & helpers ----------
 $Password = 'PreviewOuter31!'
 $InnerPassword = 'PreviewInner31!'
+# 合成 RAR5 大条目夹具（WinRAR 7.10 生成：200MB 压缩条目 RJ01557100.KQ，传统 -p 加密头不加密，密码为上面的合成密码）
+$Rar5LargeB64 = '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'
 $script:rows = New-Object System.Collections.ArrayList
 function Add-Row($data) { [void]$script:rows.Add($data) }
 $script:lastTreeDialog = ''
@@ -651,10 +654,24 @@ function New-Fixtures31 {
     # 旧逻辑因条目超过 TestEncryptedEntry 的 16MB 上限返回 unknown，密码库命中也会被误判未命中。
     $dZipCrypto = Join-Path $src 'zipcrypto'; New-Item -ItemType Directory -Path $dZipCrypto -Force | Out-Null
     $bigKq = Join-Path $dZipCrypto 'RJ01557105.KQ'
-    $fs = [IO.File]::Create($bigKq); $fs.SetLength(18MB); $fs.Close()
+    $fs = [IO.File]::Create($bigKq); $fs.SetLength(200MB); $fs.Close()
     $zipCryptSample = Join-Path $fx '01557100.zKiQp'
     Push-Location $dZipCrypto
     try { & $seven a -tzip -mx=1 ('-p' + $Password) '-mem=ZipCrypto' $zipCryptSample 'RJ01557105.KQ' | Out-Null } finally { Pop-Location }
+
+    # 7z 目录不加密、条目加密、唯一加密条目 >16MB（200MB）：分别用压缩条目和存储(Copy+7zAES)条目
+    $dSevenLarge = Join-Path $src 'sevenlarge'; New-Item -ItemType Directory -Path $dSevenLarge -Force | Out-Null
+    $sevenBig = Join-Path $dSevenLarge 'bigfile.bin'
+    $fs = [IO.File]::Create($sevenBig); $fs.SetLength(200MB); $fs.Close()
+    $sevenLargeCompressed = Join-Path $fx 'seven-large-compressed.7z'
+    Push-Location $dSevenLarge
+    try { & $seven a -t7z -mx=1 ('-p' + $Password) $sevenLargeCompressed 'bigfile.bin' | Out-Null } finally { Pop-Location }
+    $sevenLargeStored = Join-Path $fx 'seven-large-stored.7z'
+    Push-Location $dSevenLarge
+    try { & $seven a -t7z -mx=0 ('-p' + $Password) $sevenLargeStored 'bigfile.bin' | Out-Null } finally { Pop-Location }
+    # RAR5 目录不加密、条目加密、唯一加密条目 >16MB（固定合成夹具，避免测试机需要安装 WinRAR）
+    $rar5Large = Join-Path $fx 'rar5-large-enc.rar'
+    [IO.File]::WriteAllBytes($rar5Large, [Convert]::FromBase64String($Rar5LargeB64))
 
     # 超过 200MB 的内层包：big_inner.zip 里放 205MB 的 big_payload.txt（store），外层 big.zip 用 deflate 压小
     $dBig = Join-Path $src 'big'; New-Item -ItemType Directory -Path $dBig -Force | Out-Null
@@ -678,8 +695,8 @@ function New-Fixtures31 {
     }
     try { Remove-Item $src -Recurse -Force } catch { }
     $drive = Get-PSDrive C
-    Log ('fixtures32 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' plainNested=' + (Test-Path $plainNested) + ' embeddedHidden=' + (Test-Path $embeddedHidden) + ' locked7z=' + (Test-Path $locked7z) + ' zipCryptSample=' + (Test-Path $zipCryptSample) + ' zipCryptSize=' + (Get-Item $zipCryptSample).Length + ' CfreeMB=' + [int]($drive.Free / 1MB))
-    return @{ outerAes = $outerAes; nested = $nested; innerMiss = $innerMiss; bigZip = $bigZip; plain = $plainZip; plainNested = $plainNested; embeddedHidden = $embeddedHidden; locked7z = $locked7z; zipCryptSample = $zipCryptSample }
+    Log ('fixtures32 ready: outerAes=' + (Test-Path $outerAes) + ' nested=' + (Test-Path $nested) + ' innerMiss=' + (Test-Path $innerMiss) + ' big=' + (Test-Path $bigZip) + ' bigInnerUnpacked=' + $innerLen + ' plain=' + (Test-Path $plainZip) + ' plainNested=' + (Test-Path $plainNested) + ' embeddedHidden=' + (Test-Path $embeddedHidden) + ' locked7z=' + (Test-Path $locked7z) + ' zipCryptSample=' + (Test-Path $zipCryptSample) + ' sevenC=' + (Get-Item $sevenLargeCompressed).Length + ' sevenS=' + (Get-Item $sevenLargeStored).Length + ' rar5=' + (Get-Item $rar5Large).Length + ' CfreeMB=' + [int]($drive.Free / 1MB))
+    return @{ outerAes = $outerAes; nested = $nested; innerMiss = $innerMiss; bigZip = $bigZip; plain = $plainZip; plainNested = $plainNested; embeddedHidden = $embeddedHidden; locked7z = $locked7z; zipCryptSample = $zipCryptSample; sevenLargeCompressed = $sevenLargeCompressed; sevenLargeStored = $sevenLargeStored; rar5Large = $rar5Large }
 }
 
 # ---------- c31 cases ----------
@@ -1374,12 +1391,78 @@ function Case-ZipCryptLargeVaultHit($fx) {
     finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
 }
 
+function Case-LargeEntryVaultHit($fx, [string]$name, [string]$fixture, [string]$entryPattern, [string]$shot) {
+    $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'outeronly' 'light' 1
+    $sample = Join-Path $ws ([IO.Path]::GetFileName($fixture)); Copy-Item $fixture $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; Tree = ''; Embedded = ''; TagName = ''; CopyOk = $false; CopiedName = ''; Clipboard = ''; VerifyFirstNo = $false; ProbeVerifyMatch = $false; ProbeVerifyUnknown = $false; ProbeHasPlaintext = $true; Ms = -1; Note = '' }
+    try {
+        $h = Start-Preview $sample ''
+        $tag = Wait-FoundPassword $Password 25
+        if ($tag) { $out.TagName = $tag.Name }
+        $names = Wait-TreeContains $entryPattern 20
+        $embedded = Wait-EmbeddedSettled 30
+        $w = Get-Window (Get-PreviewWindow)
+        $dlg = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 0
+        $out.DialogSeen = ($dlg -ne $null)
+        if ($dlg) { Click-Button $dlg '取消' | Out-Null }
+        $out.Embedded = $embedded
+        $copy = Test-CopyPasswordTag $Password ($shot + '-copy')
+        $out.CopyOk = $copy.Ok; $out.CopiedName = $copy.CopiedName; $out.Clipboard = $copy.Clipboard
+        Start-Sleep -Milliseconds 400
+        $w = Get-Window (Get-PreviewWindow)
+        $out.Tree = (@(Get-TreeNames $w) -join ',')
+        $plog = Get-PreviewProbeLog $ws
+        $out.VerifyFirstNo = ($plog -match 'password verify #1 no')
+        $out.ProbeVerifyMatch = ($plog -match 'password verify #\d+ match')
+        $out.ProbeVerifyUnknown = ($plog -match 'password verify #\d+ unknown')
+        $out.ProbeHasPlaintext = ($plog.IndexOf($Password, [StringComparison]::Ordinal) -ge 0)
+        Save-WindowShot (Get-PreviewWindow) ($shot + '-done') | Out-Null
+        $out.Ok = ($null -ne $tag) -and (-not $out.DialogSeen) -and ($out.Tree -match $entryPattern) -and ($out.Embedded -match '本次没有实际检查内藏候选') -and $out.CopyOk -and ($out.Clipboard -eq $Password) -and ($out.CopiedName -match '已复制') -and $out.VerifyFirstNo -and $out.ProbeVerifyMatch -and (-not $out.ProbeVerifyUnknown) -and (-not $out.ProbeHasPlaintext)
+        if (!$out.Ok) { $out.Note = ('dialog=' + $out.DialogSeen + ' tag=' + $out.TagName + ' tree=' + $out.Tree + ' copy=' + $out.CopyOk + ' firstNo=' + $out.VerifyFirstNo + ' match=' + $out.ProbeVerifyMatch + ' unknown=' + $out.ProbeVerifyUnknown) }
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
+function Case-UnknownBudgetPrompt($fx) {
+    $name = 'unknown-budget-prompt'; $sw = [Diagnostics.Stopwatch]::StartNew(); Log ('case ' + $name + ' start')
+    Close-ShellWindows; Stop-All; $ws = New-Workspace $name; Write-Ini31 $ws 'miss' 'light' 1
+    $sample = Join-Path $ws 'seven-large-stored.7z'; Copy-Item $fx.sevenLargeStored $sample -Force
+    $out = [pscustomobject]@{ Case = $name; Ok = $false; DialogSeen = $false; PromptText = ''; VerifyUnknown = $false; VerifyMatch = $false; MissText = $false; TagHidden = $false; Ms = -1; Note = '' }
+    try {
+        $env:SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS = '100'
+        $h = Start-Preview $sample ''
+        $dialog = Find-DialogByTitle 'SmartZip - 输入压缩包密码' 25
+        if (!$dialog) { throw 'manual prompt did not appear after unknown candidates exhausted budget' }
+        $out.DialogSeen = $true
+        $out.PromptText = Get-PasswordStatus
+        Save-WindowShot (Dialog-WindowHandle 'SmartZip - 输入压缩包密码') 'c36-unknown-budget-dialog' | Out-Null
+        Click-Button $dialog '取消' | Out-Null
+        Start-Sleep -Milliseconds 800
+        $w = Get-Window (Get-PreviewWindow)
+        $plog = Get-PreviewProbeLog $ws
+        $out.VerifyUnknown = ($plog -match 'password verify #\d+ unknown')
+        $out.VerifyMatch = ($plog -match 'password verify #\d+ match')
+        $out.MissText = ($plog -match '密码库未确认（已试 \d+ 条，其中 \d+ 条大条目无法快速校验）')
+        $tag = Get-FoundPasswordState $w
+        $out.TagHidden = ($null -eq $tag) -or $tag.Offscreen
+        Save-WindowShot (Get-PreviewWindow) 'c36-unknown-budget-done' | Out-Null
+        $out.Ok = $out.DialogSeen -and ($out.PromptText -match '未确认') -and ($out.PromptText -match '无法快速校验') -and $out.VerifyUnknown -and (-not $out.VerifyMatch) -and $out.MissText -and $out.TagHidden
+        if (!$out.Ok) { $out.Note = ('prompt=' + $out.PromptText + ' unknown=' + $out.VerifyUnknown + ' match=' + $out.VerifyMatch + ' missText=' + $out.MissText) }
+    } catch { $out.Note = $_.Exception.Message; Log ('case ' + $name + ' ERROR ' + $_.Exception.Message) }
+    finally { $out.Ms = [int]$sw.ElapsedMilliseconds; Remove-Item Env:SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS -ErrorAction SilentlyContinue; Save-Result (Save-CaseArtifacts $name $ws) $out; Add-Row $out; Stop-All }
+}
+
 try {
     Log ('start c32 bin=' + $BinDir + ' user=' + $env:USERNAME + ' session=' + (Get-Process -Id $PID).SessionId)
     Close-ShellWindows
     $fx = New-Fixtures31
     Case-OuterAuto $fx
     Case-ZipCryptLargeVaultHit $fx
+    Case-LargeEntryVaultHit $fx 'seven-compressed-large-vault-hit' $fx.sevenLargeCompressed 'bigfile\.bin' 'c35-seven-compressed'
+    Case-LargeEntryVaultHit $fx 'seven-stored-large-vault-hit' $fx.sevenLargeStored 'bigfile\.bin' 'c35-seven-stored'
+    Case-LargeEntryVaultHit $fx 'rar5-large-vault-hit' $fx.rar5Large 'RJ01557100\.KQ' 'c35-rar5'
+    Case-UnknownBudgetPrompt $fx
     Case-NestedConverged $fx
     Case-MissManual $fx
     Case-InnerManualExplicit $fx
