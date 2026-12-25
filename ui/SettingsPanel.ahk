@@ -430,9 +430,7 @@ class SettingsPanel extends SmartZipWindowConnection
             this.Send("notice", "未找到 Update.ps1，无法回滚。")
             return
         }
-        ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
-        if !FileExist(ps)
-            ps := "powershell.exe"
+        ps := PowerShellExe()
         cmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' script '" -Rollback -BackupDir "' backup '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
         try Run(cmd, A_ScriptDir, "Hide")
         catch as err
@@ -1861,8 +1859,7 @@ class SettingsPanel extends SmartZipWindowConnection
         if this.restartAfterClose
         {
             this.Stop()
-            command := (A_IsCompiled ? "" : '"' A_AhkPath '" ') '"' A_ScriptFullPath '"'
-            Run(command, A_ScriptDir)
+            Run(SelfExecutableCommand(), A_ScriptDir)
         }
         ExitApp(0)
     }

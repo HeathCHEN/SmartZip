@@ -1851,7 +1851,7 @@ class SmartZip
             if RegExMatch(line, "Missing volume\s*:\s*(.+?)\s*$", &m)
             {
                 name := Trim(m[1])
-                if name && !this.HasFileName(info.missing, name)
+                if name && !ArchiveDetect.HasName(info.missing, name)
                     info.missing.Push(name)
                 info.incomplete := true
             }
@@ -1882,42 +1882,11 @@ class SmartZip
         return info
     }
 
-    HasFileName(names, name)
-    {
-        for value in names
-            if StrLower(value) = StrLower(name)
-                return true
-        return false
-    }
+    JoinFileNames(names, limit := 5) => ArchiveDetect.JoinNames(names, limit)
 
-    JoinFileNames(names, limit := 5)
-    {
-        text := ""
-        for index, name in names
-        {
-            if index > limit
-            {
-                text .= " 等 " names.Length " 个"
-                break
-            }
-            text .= (text ? "、" : "") name
-        }
-        return text
-    }
+    BaseName(path) => ArchiveDetect.FileName(path)
 
-    BaseName(path)
-    {
-        SplitPath(path, &name)
-        return name
-    }
-
-    ArchiveSetSize(vol)
-    {
-        total := 0
-        for path in vol.volumes
-            try total += FileGetSize(path)
-        return total
-    }
+    ArchiveSetSize(vol) => ArchiveDetect.SetSize(vol)
 
     CheckProgressShow(totalBytes, totalFiles)
     {
@@ -2248,24 +2217,24 @@ class SmartZip
         this.nesting := ini.nesting
         this.nestingMuilt := ini.nestingMuilt
         this.extractToSameNameFolder := ini.extractToSameNameFolder = "1"
-        this.extractPrecheck := ini.extractPrecheck = "" ? 1 : Integer(ini.extractPrecheck)
+        this.extractPrecheck := IniIntDefault("extractPrecheck", 1)
         ; 旧配置没有这个字段时按开启处理（延续已交付的自动识别行为）。
-        this.embeddedAuto := ini.embeddedAuto = "" ? 1 : Integer(ini.embeddedAuto)
+        this.embeddedAuto := IniIntDefault("embeddedAuto", 1)
         this.succesSpercent := ini.successPercent
         this.autoRemovePass := ini.autoRemovePass
-        this.passProbe := ini.passProbe = "" ? 1 : Integer(ini.passProbe)
+        this.passProbe := IniIntDefault("passProbe", 1)
         this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
         this.passDictFile := RelativePath(ini.passDictFile || "")
         this.parallel := Max(0, Integer(ini.parallel || 0))
         this.copyTo := Integer(ini.copyTo || 0)
         this.copyToDir := RelativePath(ini.copyToDir || "")
-        this.delAfterCopy := ini.delAfterCopy = "" ? 0 : Integer(ini.delAfterCopy)
-        this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
-        this.resultNotify := ini.resultNotify = "" ? 1 : Integer(ini.resultNotify)
-        this.openFolderAfter := ini.openFolderAfter = "" ? 0 : Integer(ini.openFolderAfter)
-        this.winrarFallback := ini.winrarFallback = "" ? 1 : Integer(ini.winrarFallback)
+        this.delAfterCopy := IniIntDefault("delAfterCopy", 0)
+        this.copyCancelCleanup := IniIntDefault("copyCancelCleanup", 1)
+        this.resultNotify := IniIntDefault("resultNotify", 1)
+        this.openFolderAfter := IniIntDefault("openFolderAfter", 0)
+        this.winrarFallback := IniIntDefault("winrarFallback", 1)
         this.winrarDir := RelativePath(ini.winrarDir || "")
-        this.bsdtarFallback := ini.bsdtarFallback = "" ? 1 : Integer(ini.bsdtarFallback)
+        this.bsdtarFallback := IniIntDefault("bsdtarFallback", 1)
         this.bsdtarExe := RelativePath(ini.bsdtarExe || "")
         if DirExist(this.bsdtarExe)
             this.bsdtarExe := this.bsdtarExe "\tar.exe"
@@ -2276,7 +2245,7 @@ class SmartZip
         if !this.bsdtarExe || !FileExist(this.bsdtarExe)
             this.bsdtarExe := A_WinDir "\System32\tar.exe"
         this.logMax := Max(1, Integer(ini.logMax || 100))
-        this.mojibakeFix := ini.mojibakeFix = "" ? 1 : Integer(ini.mojibakeFix)
+        this.mojibakeFix := IniIntDefault("mojibakeFix", 1)
         this.mojibakeExe := this.MojibakeExePath()
 
         options := this.commandOptions
@@ -2957,10 +2926,7 @@ class SmartZip
         return n
     }
 
-    IsArchiveFile(path)
-    {
-        return ArchiveDetect.MagicFormat(path) != ""
-    }
+    IsArchiveFile(path) => ArchiveDetect.IsArchiveFile(path)
     IsMp4File(path)
     {
         try
@@ -2986,31 +2952,6 @@ class SmartZip
         loop files dir "\*.*", "RDF"
             total += A_LoopFileSize
         return total
-    }
-
-    WaitForDirStable(dir, timeoutSec, firstFileTimeout := 60)
-    {
-        start := A_TickCount
-        lastSize := -1
-        stable := 0
-        while (A_TickCount - start) < (timeoutSec * 1000)
-        {
-            if this.DirSize(dir) = 0 && (A_TickCount - start) > (firstFileTimeout * 1000)
-                return false
-
-            size := this.DirSize(dir)
-            if size > 0 && size = lastSize
-                stable++
-            else
-                stable := 0
-
-            if stable >= 10
-                return true
-
-            lastSize := size
-            Sleep(200)
-        }
-        return this.DirSize(dir) > 0
     }
 
     CreateHardLink(link, target)
@@ -4553,9 +4494,7 @@ class SmartZip
         if UpdateLockActive()
             throw Error("SmartZip 正在更新，请稍候。")
 
-        ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
-        if !FileExist(ps)
-            ps := "powershell.exe"
+        ps := PowerShellExe()
         resultFile := A_Temp "\SmartZip_update_" DllCall("GetCurrentProcessId") ".txt"
         try FileDelete(resultFile)
 
@@ -4616,9 +4555,7 @@ class SmartZip
         scriptPath := A_ScriptDir "\Update.ps1"
         if !FileExist(scriptPath)
             throw Error("未找到 Update.ps1。")
-        ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
-        if !FileExist(ps)
-            ps := "powershell.exe"
+        ps := PowerShellExe()
         upCmd := '"' ps '" -NoProfile -ExecutionPolicy Bypass -File "' scriptPath '" -Url "' release.url '" -Version "' release.version '" -Digest "' release.digest '" -InstallDir "' A_ScriptDir '" -WaitPid ' DllCall("GetCurrentProcessId")
         lockFile := UpdateLockPath()
         try FileDelete(UpdateFailedPath())
@@ -4881,34 +4818,6 @@ class SmartZip
         this.MsgBoxCascade(msg, app " - 解压结果通知", failed || this.wasCancelled ? "Icon!" : "Iconi")
     }
 
-    ;找出仍然残留的压缩包结果（目录会递归检查），用于复制前确认
-    CollectArchiveOutputs(items)
-    {
-        found := []
-        for src in items
-        {
-            if DirExist(src)
-            {
-                try
-                {
-                    loop files src "\*.*", "RF"
-                    {
-                        SplitPath(A_LoopFileFullPath, , , &ext)
-                        if this.IsArchiveExt(ext) && this.IsArchiveFile(A_LoopFileFullPath)
-                            found.Push(A_LoopFileFullPath)
-                    }
-                }
-            }
-            else
-            {
-                SplitPath(src, , , &ext)
-                if this.IsArchiveExt(ext) && this.IsArchiveFile(src)
-                    found.Push(src)
-            }
-        }
-        return found
-    }
-
     ;判断一个顶层结果是否“看起来仍然全是压缩包”
     IsArchiveLikeItem(src)
     {
@@ -4939,31 +4848,6 @@ class SmartZip
             if this.IsArchiveLikeItem(src)
                 found.Push(src)
         return found
-    }
-
-    ;用户选择不复制压缩包时，标记“本身就是压缩包”或“目录里含压缩包”的结果项
-    MarkArchiveSourcesSkipped(items, archives)
-    {
-        archiveSet := Map()
-        for a in archives
-            archiveSet[a] := true
-        for src in items
-        {
-            if DirExist(src)
-            {
-                prefix := RTrim(src, "\") "\"
-                for a in archives
-                {
-                    if InStr(a, prefix) = 1
-                    {
-                        this.copySkipped[src] := true
-                        break
-                    }
-                }
-            }
-            else if archiveSet.Has(src)
-                this.copySkipped[src] := true
-        }
     }
 
     CopyOutputs()
@@ -5301,7 +5185,7 @@ class SmartZip
     {
         this.copyTo := true
         this.copyToDir := this.commandOptions.values["to"]
-        this.copyCancelCleanup := ini.copyCancelCleanup = "" ? 1 : Integer(ini.copyCancelCleanup)
+        this.copyCancelCleanup := IniIntDefault("copyCancelCleanup", 1)
         for path in this.arr
         {
             SplitPath(path, &name)
@@ -5577,22 +5461,9 @@ class SmartZip
         report := this.childReportPath ? items[1]
             : '{"version":1,"command":' this.JsonString(this.to) ',"status":' this.JsonString(status) ',"tasks":' this.JsonArray(items) '}'
         path := this.childReportPath ? this.childReportPath : this.commandReportPath
-        temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
-        try
-        {
-            out := FileOpen(temp, "w", "UTF-8-RAW")
-            try out.Write(report "`n")
-            finally out.Close()
-            FileMove(temp, path, 0)
-        }
-        catch as err
-        {
-            try FileAppend("SmartZip: 无法写入任务结果：" err.Message "`n", "**", "UTF-8-RAW")
-            return 3
-        }
-        finally
-            if FileExist(temp)
-                try FileDelete(temp)
+        writeCode := WriteResultFileAtomic(path, report, "任务结果")
+        if writeCode
+            return writeCode
         return status = "ok" ? 0 : 1
     }
 
@@ -5648,16 +5519,7 @@ class SmartZip
         return "[" text "]"
     }
 
-    JsonString(value)
-    {
-        if value = ""
-            return '""'
-        escaped := StrReplace(StrReplace(value, '\', '\\'), '"', '\"')
-        text := '"'
-        for char in StrSplit(escaped)
-            text .= Ord(char) < 32 ? Format("\u{:04X}", Ord(char)) : char
-        return text '"'
-    }
+    JsonString(value) => JsonEscape(value)
 
     ; 把本次选中的路径按“同一个压缩包的分卷组”归一：同一个包只保留第一卷，
     ; 不同包各自成组。选中顺序任意（Ctrl 乱序点选）不影响结果。
@@ -5706,28 +5568,7 @@ class SmartZip
         return 0
     }
 
-    WriteJsonResultFile(path, text)
-    {
-        temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
-        try
-        {
-            out := FileOpen(temp, "w", "UTF-8-RAW")
-            try out.Write(text "`n")
-            finally out.Close()
-            FileMove(temp, path, 0)
-            return 0
-        }
-        catch as err
-        {
-            try FileAppend("SmartZip: 无法写入结果文件：" err.Message "`n", "**", "UTF-8-RAW")
-            return 3
-        }
-        finally
-        {
-            if FileExist(temp)
-                try FileDelete(temp)
-        }
-    }
+    WriteJsonResultFile(path, text) => WriteResultFileAtomic(path, text)
 
     ; 公开无头命令 list：复用 ArchivePreview 的目录解析（含复合 ZIP 尾部目录与中文乱码重试），
     ; 不弹预览窗口、不写预览缓存/任务日志，只输出 JSON（stdout，且可同时写 --result）。
@@ -6168,248 +6009,6 @@ class SmartZip
             issue := { file: job.entry.file, reason: reason }
             this.commandTasks.Push(job.entry.result = "跳过" ? this.CommandTask(job.entry, [], [issue]) : this.CommandTask(job.entry, [issue]))
         }
-    }
-
-    UnzipParallel()
-    {
-        if this.worker
-            return
-        if !this.settingsLoaded
-            this.LoadUnzipSettings()
-
-        resultDir := A_Temp "\SmartZip_" DllCall("GetCurrentProcessId") "_" A_TickCount
-        try
-        {
-            DirCreate(resultDir)
-        }
-        catch as err
-        {
-            if !this.SilentMode()
-                MsgBox("无法创建临时文件夹：`n`n" resultDir "`n`n" err.Message, app " - 智能解压", "IconX")
-            else
-                this.AddFailure("", "无法创建临时文件夹：" err.Message)
-            return
-        }
-
-        jobs := []
-        for i, file in this.arr
-        {
-            if this.partSkip && !this.IsPart(file)
-            {
-                this.AddSkip(file, "不是第一卷分卷，已跳过")
-                continue
-            }
-            jobs.Push({ file: file, pid: 0, result: resultDir "\" (jobs.Length + 1) ".txt", state: "等待", res: 0 })
-        }
-
-        if !jobs.Length
-        {
-            try
-                DirDelete(resultDir, 1)
-            if this.skips.Length && !this.resultNotify
-                this.ShowSkipsOnly()
-            return
-        }
-
-        maxParallel := this.parallel > 0 ? Min(this.parallel, jobs.Length) : jobs.Length
-        next := 1
-        active := 0
-        completed := 0
-        cancelled := false
-
-        while (next <= jobs.Length || active > 0)
-        {
-            while (active < maxParallel && next <= jobs.Length)
-            {
-                job := jobs[next]
-                pid := this.RunWorker(job.file, job.result)
-                if pid
-                {
-                    job.pid := pid
-                    job.state := "解压中"
-                    active++
-                }
-                else
-                {
-                    this.AddFailure(job.file, "无法启动后台解压进程")
-                    job.state := "失败"
-                    completed++
-                }
-                next++
-            }
-
-            for job in jobs
-            {
-                if job.pid && !ProcessExist(job.pid)
-                {
-                    job.pid := 0
-                    active--
-                    completed++
-                    res := this.ReadWorkerResult(job.result, job.file)
-                    job.res := res
-                    job.state := res.ok ? "完成" : "失败"
-
-                    for f in res.fails
-                        this.AddFailure(f.file, f.reason)
-                    for s in res.skips
-                        this.AddSkip(s.file, s.reason)
-                    for o in res.outputs
-                        this.AddOutput(o)
-                    this.successCount += res.success
-                    if this.copyTo
-                        this.CopyOutputs()
-
-                    if !res.ok && !res.fails.Length
-                        this.AddFailure(job.file, "后台解压进程返回失败，但未提供原因")
-                    else if res.ok && (res.success = 0) && !res.skips.Length && !res.fails.Length
-                        this.AddFailure(job.file, "解压进程结束，但没有得到任何文件")
-                }
-            }
-
-            if !this.SilentMode()
-                ToolTip("智能解压（并行 " maxParallel "）：完成 " completed "/" jobs.Length "`n按 Esc 取消")
-
-            if GetKeyState("Escape", "P")
-            {
-                cancelled := true
-                break
-            }
-            Sleep(100)
-        }
-
-        if cancelled
-        {
-            for job in jobs
-                if job.pid
-                    try ProcessClose(job.pid)
-            Sleep(300)
-            ToolTip()
-            try
-                DirDelete(resultDir, 1)
-            if this.resultNotify
-                this.wasCancelled := true
-            else if !this.SilentMode()
-                MsgBox("已取消智能解压", app " - 智能解压", "Icon!")
-            return
-        }
-
-        ToolTip()
-
-        for job in jobs
-        {
-            if !job.res
-                continue
-            for p in job.res.passes
-                this.AddPass(p)
-            for s in job.res.stages
-                this.MarkStage(s)
-        }
-
-        this.MaintainPasswords()
-        if !this.MaybeFixMojibake()
-            this.CopyOutputs()
-        try
-            DirDelete(resultDir, 1)
-
-        if !this.resultNotify
-        {
-            if this.failures.Length
-                this.ShowFailures()
-            else if this.skips.Length && !this.successCount
-                this.ShowSkipsOnly()
-        }
-    }
-
-    RunWorker(file, resultPath)
-    {
-        if A_IsCompiled
-            exe := '"' A_ScriptFullPath '"'
-        else
-            exe := '"' A_AhkPath '" "' A_ScriptFullPath '"'
-
-        dirArg := this.defaultDir
-        if SubStr(dirArg, -1) = "\"
-            dirArg .= "\"
-
-        cmd := exe ' --sz-worker --sz-result="' resultPath '" --sz-default-dir="' dirArg '" x "' file '"'
-        try
-        {
-            Run(cmd, this.defaultDir, , &pid)
-            return pid
-        }
-        catch
-        {
-            return 0
-        }
-    }
-
-    ReadWorkerResult(path, file)
-    {
-        res := { ok: false, fails: [], skips: [], outputs: [], passes: [], success: 0, stages: [] }
-
-        loop 10
-        {
-            if FileExist(path)
-                break
-            Sleep(50)
-        }
-
-        if !FileExist(path)
-        {
-            res.fails.Push({ file: file, reason: "后台解压进程未返回结果（可能已异常退出）" })
-            return res
-        }
-
-        try
-        {
-            text := FileRead(path, "UTF-8")
-        }
-        catch
-        {
-            res.fails.Push({ file: file, reason: "无法读取后台解压进程的结果" })
-            return res
-        }
-
-        for line in StrSplit(text, "`n", "`r")
-        {
-            if !line
-                continue
-
-            if SubStr(line, 1, 7) = "RESULT="
-                res.ok := SubStr(line, 8) = "ok"
-            else if SubStr(line, 1, 5) = "FAIL="
-            {
-                v := SubStr(line, 6)
-                p := InStr(v, "|")
-                if p
-                    res.fails.Push({ file: SubStr(v, 1, p - 1), reason: SubStr(v, p + 1) })
-                else
-                    res.fails.Push({ file: file, reason: v })
-            }
-            else if SubStr(line, 1, 5) = "SKIP="
-            {
-                v := SubStr(line, 6)
-                p := InStr(v, "|")
-                if p
-                    res.skips.Push({ file: SubStr(v, 1, p - 1), reason: SubStr(v, p + 1) })
-                else
-                    res.skips.Push({ file: file, reason: v })
-            }
-            else if SubStr(line, 1, 7) = "OUTPUT="
-                res.outputs.Push(SubStr(line, 8))
-            else if SubStr(line, 1, 5) = "PASS="
-                res.passes.Push(SubStr(line, 6))
-            else if SubStr(line, 1, 7) = "STAGES="
-            {
-                for s in StrSplit(SubStr(line, 8), "|")
-                    if s
-                        res.stages.Push(s)
-            }
-            else if SubStr(line, 1, 8) = "SUCCESS="
-                res.success := Integer(SubStr(line, 9) || 0)
-        }
-
-        return res
     }
 
     OpenZip()
@@ -7775,7 +7374,7 @@ class SmartZip
 
     StartTask(entry, queuedId := "", childReport := "")
     {
-        exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+        exe := SelfExecutableCommand()
         args := entry.action (entry.options.Length ? this.TaskPaths(entry.options) " --" : "") this.TaskPaths(entry.sources)
         if entry.codePage
             args := "--sz-code-page=" entry.codePage " " args
@@ -7945,17 +7544,7 @@ class SmartZip
             dir := PreviewCacheDir()
             if !DirExist(dir)
                 DirCreate(dir)
-            tmp := file ".tmp." DllCall("GetCurrentProcessId", "UInt")
-            try
-            {
-                f := FileOpen(tmp, "w", "UTF-8")
-                try f.Write(text)
-                finally f.Close()
-                FileMove(tmp, file, 1)
-            }
-            finally
-                if FileExist(tmp)
-                    try FileDelete(tmp)
+            WriteTextAtomic(file, text, "UTF-8")
             PreviewCacheTrim()
         }
         catch
@@ -8105,27 +7694,7 @@ class SmartZip
         ; 读入再裁剪日志与并行进程追加使用同一个锁。
         dir := StrLower(A_ScriptDir)
         key := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", dir, "UInt", StrLen(dir) * 2, "UInt")
-        mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Tasks." key, "Ptr")
-        if !mutex
-            throw OSError()
-        wasCritical := A_IsCritical
-        Critical("On")
-        acquired := false
-        try
-        {
-            state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 3000, "UInt")
-            acquired := state = 0 || state = 0x80
-            if !acquired
-                throw Error("任务记录暂时无法访问，请稍后重试。")
-            return action.Call()
-        }
-        finally
-        {
-            if acquired
-                DllCall("ReleaseMutex", "Ptr", mutex)
-            DllCall("CloseHandle", "Ptr", mutex)
-            Critical(wasCritical)
-        }
+        return WithNamedMutex("Local\SmartZip.Tasks." key, 3000, "任务记录暂时无法访问，请稍后重试。", action)
     }
 
     CommitTask(entry)
@@ -8933,14 +8502,10 @@ class SmartZip
 }
 
 
-; 同一个配置文件的多实例读写必须共用一把命名互斥量：写端用 FileMove 原子替换，
-; 读端如果不协调，恰好在替换瞬间 FileRead 会拿到 (5) 拒绝访问。以前只有写端加锁，
-; 所以一次开 30 个实例时，读配置的进程会弹未捕获异常。
-WithConfigFileLock(path, action)
+; 命名互斥量 + Critical 区段的统一包装（配置读写锁、任务日志锁共用）。
+WithNamedMutex(mutexName, timeoutMs, timeoutMessage, action)
 {
-    keyPath := StrLower(path)
-    key := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", keyPath, "UInt", StrLen(keyPath) * 2, "UInt")
-    mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\SmartZip.Config." key, "Ptr")
+    mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", mutexName, "Ptr")
     if !mutex
         throw OSError()
     wasCritical := A_IsCritical
@@ -8948,11 +8513,10 @@ WithConfigFileLock(path, action)
     acquired := false
     try
     {
-        ; 首次运行可能一次写上百个默认项；30 个实例同时启动时给足等待时间。
-        state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 15000, "UInt")
+        state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", timeoutMs, "UInt")
         acquired := state = 0 || state = 0x80
         if !acquired
-            throw Error("配置文件暂时无法访问，请稍后重试。")
+            throw Error(timeoutMessage)
         return action.Call()
     }
     finally
@@ -8962,6 +8526,17 @@ WithConfigFileLock(path, action)
         DllCall("CloseHandle", "Ptr", mutex)
         Critical(wasCritical)
     }
+}
+
+; 同一个配置文件的多实例读写必须共用一把命名互斥量：写端用 FileMove 原子替换，
+; 读端如果不协调，恰好在替换瞬间 FileRead 会拿到 (5) 拒绝访问。以前只有写端加锁，
+; 所以一次开 30 个实例时，读配置的进程会弹未捕获异常。
+WithConfigFileLock(path, action)
+{
+    keyPath := StrLower(path)
+    key := DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", keyPath, "UInt", StrLen(keyPath) * 2, "UInt")
+    ; 首次运行可能一次写上百个默认项；30 个实例同时启动时给足等待时间。
+    return WithNamedMutex("Local\SmartZip.Config." key, 15000, "配置文件暂时无法访问，请稍后重试。", action)
 }
 
 ; SmartZip.ini 统一按 UTF-8（无 BOM）读写。
@@ -9431,6 +9006,20 @@ QuoteArg(value)
     return '"' RegExReplace(RegExReplace(value, '(\\*)"', '$1$1\"'), '\\+$', '$0$0') '"'
 }
 
+; 当前程序自身的可执行命令前缀（编译版直接启动 exe；源码运行经 AutoHotkey 解释器）。
+SelfExecutableCommand()
+{
+    return A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+}
+
+PowerShellExe()
+{
+    ps := A_WinDir "\System32\WindowsPowerShell\v1.0\powershell.exe"
+    if !FileExist(ps)
+        ps := "powershell.exe"
+    return ps
+}
+
 ; 历史支持的内置压缩/容器扩展名。旧配置的 [ext] 可能只有早期默认项，关闭
 ; 「自动识别后缀伪装的压缩包」时仍应按这份列表识别 tgz/jar 等格式。
 BuiltinArchiveExtensions()
@@ -9586,6 +9175,21 @@ PreviewCacheDir()
     return base "\SmartZip\PreviewCache"
 }
 
+; 按 time 字段倒序（修改时间新的在前）的插入排序；输入数组原地排序并返回。
+SortByTimeDesc(arr)
+{
+    loop arr.Length - 1
+    {
+        i := A_Index
+        while (i >= 1 && StrCompare(arr[i].time, arr[i + 1].time) < 0)
+        {
+            tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
+            i--
+        }
+    }
+    return arr
+}
+
 PreviewCacheTrim()
 {
     dir := PreviewCacheDir()
@@ -9597,15 +9201,7 @@ PreviewCacheTrim()
     arr := []
     loop files dir "\preview_*.cache"
         arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M"), size: FileGetSize(A_LoopFilePath) })
-    loop arr.Length - 1
-    {
-        i := A_Index
-        while (i >= 1 && StrCompare(arr[i].time, arr[i + 1].time) < 0)
-        {
-            tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
-            i--
-        }
-    }
+    SortByTimeDesc(arr)
     total := 0, kept := 0
     for item in arr
     {
@@ -9660,15 +9256,7 @@ CleanOldBackups()
         }
         if (arr.Length <= 3)
             continue
-        loop arr.Length - 1
-        {
-            i := A_Index
-            while (i >= 1 && StrCompare(arr[i].time, arr[i + 1].time) < 0)
-            {
-                tmp := arr[i], arr[i] := arr[i + 1], arr[i + 1] := tmp
-                i--
-            }
-        }
+        SortByTimeDesc(arr)
         for i, item in arr
             if (i > 3)
                 try DirDelete(item.path, 1)
@@ -9983,14 +9571,10 @@ WriteExternalPasswordFile(path, info)
     ReplaceTextFile(path, text, "UTF-8-RAW")
 }
 
-WriteExternalPasswordMetadata(info)
+; 去掉 INI 中的密码相关节并保留其它内容；按需把 lastPass 写进 [temp]。
+; 外部密码库元数据与内部密码库写回共用这段节过滤/保留规则。
+StripPasswordSections(original, lastPass, writeLastPass := true)
 {
-    path := ini.path
-    ; SmartZip.ini 现在统一 UTF-8 读写：读用 IniText（兼容旧 ANSI 文件），写回一律 UTF-8，
-    ; 不能再用“按检测到的编码原样写回”，否则 ANSI/UTF-8 混写会把中文逐步变成替换字符。
-    original := IniText.Load(path)
-    if original = "" && FileExist(path) && FileGetSize(path) > 3
-        throw Error("无法读取配置文件，请稍后重试。")
     text := "", keep := true, section := "", hasTemp := false
     for line in StrSplit(original, "`n", "`r")
     {
@@ -10002,16 +9586,28 @@ WriteExternalPasswordMetadata(info)
             {
                 hasTemp := true
                 text .= line "`r`n"
-                if info.lastPass != ""
-                    text .= "lastPass=" info.lastPass "`r`n"
+                if writeLastPass && lastPass != ""
+                    text .= "lastPass=" lastPass "`r`n"
                 continue
             }
         }
         if keep && !(section = "temp" && RegExMatch(line, "i)^\s*lastPass\s*="))
             text .= line "`r`n"
     }
-    if !hasTemp && info.lastPass != ""
-        text .= "[temp]`r`nlastPass=" info.lastPass "`r`n"
+    if writeLastPass && !hasTemp && lastPass != ""
+        text .= "[temp]`r`nlastPass=" lastPass "`r`n"
+    return text
+}
+
+WriteExternalPasswordMetadata(info)
+{
+    path := ini.path
+    ; SmartZip.ini 现在统一 UTF-8 读写：读用 IniText（兼容旧 ANSI 文件），写回一律 UTF-8，
+    ; 不能再用“按检测到的编码原样写回”，否则 ANSI/UTF-8 混写会把中文逐步变成替换字符。
+    original := IniText.Load(path)
+    if original = "" && FileExist(path) && FileGetSize(path) > 3
+        throw Error("无法读取配置文件，请稍后重试。")
+    text := StripPasswordSections(original, info.lastPass, true)
 
     categories := "[passwordCategories]`r`nlastId=" info.lastCategoryId "`r`n"
     for id, name in info.categories
@@ -10243,27 +9839,7 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInte
     if vault && !PasswordVault.Matches(vault, credential)
         throw Error("密码库保护已更改，请重新解锁。")
     mode := IsSet(protection) ? protection : vault ? vault.mode : ""
-    text := "", keep := true, section := "", hasTemp := false
-    for line in StrSplit(original, "`n", "`r")
-    {
-        if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
-        {
-            section := Trim(m[1])
-            keep := !RegExMatch(section, "i)^password(?:Sort|Category|Categories|Vault|Meta)?$")
-            if section = "temp" && !hasTemp
-            {
-                hasTemp := true
-                text .= line "`r`n"
-                if !mode && info.lastPass != ""
-                    text .= "lastPass=" info.lastPass "`r`n"
-                continue
-            }
-        }
-        if keep && !(section = "temp" && RegExMatch(line, "i)^\s*lastPass\s*="))
-            text .= line "`r`n"
-    }
-    if !mode && !hasTemp && info.lastPass != ""
-        text .= "[temp]`r`nlastPass=" info.lastPass "`r`n"
+    text := StripPasswordSections(original, info.lastPass, !mode)
     passwords := "[password]`r`n", counts := "[passwordSort]`r`n"
     categories := "[passwordCategories]`r`nlastId=" info.lastCategoryId "`r`n", memberships := "[passwordCategory]`r`n"
     for id, name in info.categories
@@ -10297,6 +9873,45 @@ WritePasswordLibrary(path, info, credential := 0, protection := unset, forceInte
 }
 
 ReplaceUtf8TextFile(path, contents) => ReplaceTextFile(path, contents)
+
+; 先写临时文件再替换；用于监视状态/缓存等可容忍失败、不需要配置锁的落盘路径。
+WriteTextAtomic(path, text, encoding := "UTF-8")
+{
+    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+    try
+    {
+        out := FileOpen(temp, "w", encoding)
+        try out.Write(text)
+        finally out.Close()
+        FileMove(temp, path, 1)
+    }
+    catch
+        try FileDelete(temp)
+}
+
+; 无头 --result/子进程报告 JSON：只创建新文件（不覆盖已存在文件），失败时写回 JSON 格式错误。
+WriteResultFileAtomic(path, text, errorLabel := "结果文件")
+{
+    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
+    try
+    {
+        out := FileOpen(temp, "w", "UTF-8-RAW")
+        try out.Write(text "`n")
+        finally out.Close()
+        FileMove(temp, path, 0)
+        return 0
+    }
+    catch as err
+    {
+        try FileAppend("SmartZip: 无法写入" errorLabel "：" err.Message "`n", "**", "UTF-8-RAW")
+        return 3
+    }
+    finally
+    {
+        if FileExist(temp)
+            try FileDelete(temp)
+    }
+}
 
 ; 持锁状态下的原子替换；只对瞬时占用重试，持续失败仍然抛出，让调用方看到错误。
 MoveFileWithRetry(source, target)
@@ -10393,6 +10008,13 @@ ParseIniPasswordValues(text)
             arr.Push(m[1])
     }
     return arr
+}
+
+; 读取 [set] 整数开关：缺字段或空值回退 default，其余按 Integer 解析（与旧写法等价）。
+IniIntDefault(key, default := 0, section := "set")
+{
+    value := ini.Read(key, "", section)
+    return value = "" ? default : Integer(value)
 }
 
 IniCreate()
@@ -10538,75 +10160,27 @@ IniCreate()
 
     if iniExist
     {
-        if ini.Read("resultNotify", , "set") = ""
-            ini.setWrite("resultNotify", 1)
-        ; 4.12.11 起新增开关；老配置没有该字段时按开启迁移，延续旧版自动识别行为。
-        if ini.Read("embeddedAuto", , "set") = ""
-            ini.setWrite("embeddedAuto", 1)
-        ; 设置窗口外观（light/auto/dark）：老配置缺字段时迁移为 auto。
-        if ini.Read("appearance", , "set") = ""
-            ini.setWrite("appearance", "auto")
+        ; 4.12.11 起新增开关 embeddedAuto 默认开启；设置窗口外观（light/auto/dark）缺字段时迁移为 auto。
+        ; 老配置缺失的标量默认项统一按 ini.map 的默认值补齐，写入顺序与历史逐项迁移一致。
+        for key in ["resultNotify", "embeddedAuto", "appearance"]
+            if ini.Read(key, , "set") = ""
+                ini.setWrite(key, ini.map.%key%[1])
         ; 界面语言（zh-CN/en）：老配置缺字段或未知值按简体中文迁移。
         if ini.Read("language", , "set") = "" || !(RegExMatch(StrLower(ini.Read("language", , "set")), "^(zh-cn|zh|en|en-us|en-gb|english)$"))
             ini.setWrite("language", "zh-CN")
-        if ini.Read("successPercent", , "set") = ""
-            ini.setWrite("successPercent", 90)
-        if ini.Read("openFolderAfter", , "set") = ""
-            ini.setWrite("openFolderAfter", 0)
-        if ini.Read("autoUpdate", , "set") = ""
-            ini.setWrite("autoUpdate", 1)
-        if ini.Read("parallel", , "set") = ""
-            ini.setWrite("parallel", 0)
-        if ini.Read("copyTo", , "set") = ""
-            ini.setWrite("copyTo", 0)
-        if ini.Read("copyToDir", , "set") = ""
-            ini.setWrite("copyToDir")
-        if ini.Read("delAfterCopy", , "set") = ""
-            ini.setWrite("delAfterCopy", 0)
-        if ini.Read("copyCancelCleanup", , "set") = ""
-            ini.setWrite("copyCancelCleanup", 1)
-        if ini.Read("winrarFallback", , "set") = ""
-            ini.setWrite("winrarFallback", 1)
-        if ini.Read("winrarDir", , "set") = ""
-            ini.setWrite("winrarDir")
-        if ini.Read("bsdtarFallback", , "set") = ""
-            ini.setWrite("bsdtarFallback", 1)
-        if ini.Read("bsdtarExe", , "set") = ""
-            ini.setWrite("bsdtarExe", "%SmartZipDir%\tar.exe")
-        if ini.Read("logMax", , "set") = ""
-            ini.setWrite("logMax", 100)
-        if ini.Read("previewCache", , "set") = ""
-            ini.setWrite("previewCache", 1)
-        if ini.Read("previewCacheMaxMB", , "set") = ""
-            ini.setWrite("previewCacheMaxMB", 200)
-        if ini.Read("previewCacheMaxDays", , "set") = ""
-            ini.setWrite("previewCacheMaxDays", 30)
-        if ini.Read("previewCacheMaxFiles", , "set") = ""
-            ini.setWrite("previewCacheMaxFiles", 200)
-        if ini.Read("mojibakeFix", , "set") = ""
-            ini.setWrite("mojibakeFix", 1)
-        if ini.Read("watchEnabled", , "set") = ""
-            ini.setWrite("watchEnabled", 0)
+        for key in ["successPercent", "openFolderAfter", "autoUpdate", "parallel", "copyTo", "copyToDir",
+            "delAfterCopy", "copyCancelCleanup", "winrarFallback", "winrarDir", "bsdtarFallback", "bsdtarExe",
+            "logMax", "previewCache", "previewCacheMaxMB", "previewCacheMaxDays", "previewCacheMaxFiles",
+            "mojibakeFix", "watchEnabled"]
+            if ini.Read(key, , "set") = ""
+                ini.setWrite(key, ini.map.%key%[1])
         if ini.Read("watchDir", , "set") = ""
             ini.Write("", "watchDir", "set")
-        if ini.Read("watchAuto", , "set") = ""
-            ini.setWrite("watchAuto", 0)
-        ; 新增下载监视系统通知独立开关；老配置升级后默认全部开启。
-        if ini.Read("watchNotifyStartup", , "set") = ""
-            ini.setWrite("watchNotifyStartup", 1)
-        if ini.Read("watchNotifyExtractStart", , "set") = ""
-            ini.setWrite("watchNotifyExtractStart", 1)
-        if ini.Read("watchNotifyExtractDone", , "set") = ""
-            ini.setWrite("watchNotifyExtractDone", 1)
-        ; 新增下载监视静默选项；老配置保持原有的后台静默行为。
-        if ini.Read("watchSilent", , "set") = ""
-            ini.setWrite("watchSilent", 1)
-        if ini.Read("watchRecursive", , "set") = ""
-            ini.setWrite("watchRecursive", 1)
-        if ini.Read("watchInterval", , "set") = ""
-            ini.setWrite("watchInterval", 15)
-        if ini.Read("watchStable", , "set") = ""
-            ini.setWrite("watchStable", 15)
+        ; 新增下载监视系统通知独立开关默认开启；静默选项保持原有的后台静默行为。
+        for key in ["watchAuto", "watchNotifyStartup", "watchNotifyExtractStart", "watchNotifyExtractDone",
+            "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
+            if ini.Read(key, , "set") = ""
+                ini.setWrite(key, ini.map.%key%[1])
         ; 旧版单目录 watchDir 自动迁移到多目录 [watchDirs]，保留用户原路径。
         if !IniText.Has(ini.path, "watchDirs", 1)
         {
@@ -10617,18 +10191,10 @@ IniCreate()
                 ini.Write("", "watchDir", "set")
             }
         }
-        if ini.Read("openZipName", , "menu") = ""
-            ini.setWrite("openZipName", "用7-Zip打开")
-        if ini.Read("unZipName", , "menu") = ""
-            ini.setWrite("unZipName", "智能解压")
-        if ini.Read("checkZipName", , "menu") = ""
-            ini.setWrite("checkZipName", "检查压缩包")
-        if ini.Read("unZipCPName", , "menu") = ""
-            ini.setWrite("unZipCPName", "手动指定代码页解压")
-        if ini.Read("addZipName", , "menu") = ""
-            ini.setWrite("addZipName", "压缩")
-        if ini.Read("panelName", , "menu") = ""
-            ini.setWrite("panelName", "打开SmartZip控制面板")
+        for pair in [["openZipName", "用7-Zip打开"], ["unZipName", "智能解压"], ["checkZipName", "检查压缩包"],
+            ["unZipCPName", "手动指定代码页解压"], ["addZipName", "压缩"], ["panelName", "打开SmartZip控制面板"]]
+            if ini.Read(pair[1], , "menu") = ""
+                ini.setWrite(pair[1], pair[2])
         mi := ini.Read("mojibakeExe", , "set")
         mi2 := ToSmartZipPath(mi)
         ; 旧配置可能把随包程序名存成了问号或 Unicode 替换字符。
@@ -10738,7 +10304,7 @@ WatchIsInProgressPath(path)
 {
     if !path
         return false
-    suffix := ".解压中"
+    suffix := WatchInProgressSuffix()
     len := StrLen(suffix)
     return StrLen(path) > len && SubStr(path, -len) = suffix
 }
@@ -10746,7 +10312,7 @@ WatchIsInProgressPath(path)
 WatchStripInProgressSuffix(path)
 {
     if WatchIsInProgressPath(path)
-        return SubStr(path, 1, StrLen(path) - StrLen(".解压中"))
+        return SubStr(path, 1, StrLen(path) - StrLen(WatchInProgressSuffix()))
     return path
 }
 
@@ -10871,16 +10437,7 @@ WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "",
 
 WatchWriteTextAtomic(path, text)
 {
-    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
-    try
-    {
-        f := FileOpen(temp, "w", "UTF-8-RAW")
-        try f.Write(text)
-        finally f.Close()
-        FileMove(temp, path, 1)
-    }
-    catch
-        try FileDelete(temp)
+    WriteTextAtomic(path, text, "UTF-8-RAW")
 }
 
 WatchParseLegacyLog()
@@ -11107,9 +10664,7 @@ WatchIsRunning()
 
 WatchRunCommand()
 {
-    if A_IsCompiled
-        return '"' A_ScriptFullPath '" --watch'
-    return '"' A_AhkPath '" "' A_ScriptFullPath '" --watch'
+    return SelfExecutableCommand() " --watch"
 }
 
 StartWatcher()
@@ -11288,7 +10843,6 @@ WatchStatusText()
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
 }
 
-; 下载监视解压方式：1 = 静默后台（只关进度/结果窗口，不吞系统通知）；0 = 按右键「智能解压」正常流程展示界面。
 WatchStatusTextEnglish()
 {
     enabled := ini.watchEnabled
@@ -11333,6 +10887,7 @@ WatchStatusTextEnglish()
     return "Enabled, but the watcher is not running. It will start after saving settings or signing in again."
 }
 
+; 下载监视解压方式：1 = 静默后台（只关进度/结果窗口，不吞系统通知）；0 = 按右键「智能解压」正常流程展示界面。
 WatchSilent()
 {
     value := ini.watchSilent
@@ -11377,17 +10932,15 @@ WatchNotifySummary(text, maxLen := 72)
     return text
 }
 
-WatchInterval()
+ClampWatchSeconds(value)
 {
-    value := Integer(ini.watchInterval || 15)
+    value := Integer(value || 15)
     return value < 3 ? 3 : (value > 3600 ? 3600 : value)
 }
 
-WatchStable()
-{
-    value := Integer(ini.watchStable || 15)
-    return value < 3 ? 3 : (value > 3600 ? 3600 : value)
-}
+WatchInterval() => ClampWatchSeconds(ini.watchInterval)
+
+WatchStable() => ClampWatchSeconds(ini.watchStable)
 
 ; 标记路径所在卷/监视目录当前不可用（网络盘或移动盘离线）时返回 true，
 ; 避免临时读不到路径就把有效标记误清，导致恢复后重复处理。
@@ -11514,16 +11067,7 @@ WatchSaveState(state)
 
 WatchWriteStateAtomic(path, text)
 {
-    temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
-    try
-    {
-        file := FileOpen(temp, "w", "UTF-8")
-        try file.Write(text)
-        finally file.Close()
-        FileMove(temp, path, 1)
-    }
-    catch
-        try FileDelete(temp)
+    WriteTextAtomic(path, text, "UTF-8")
 }
 
 class WatchService
@@ -11804,11 +11348,7 @@ class WatchService
                 pathKey := WatchPathKey(item.path)
                 if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(pathKey)
                     continue
-                underOverflow := false
-                for root in overflowRoots
-                    if WatchPathIsUnder(pathKey, root)
-                        underOverflow := true
-                if !underOverflow
+                if !this.InAnyRoot(pathKey, overflowRoots)
                     continue
                 this.ctx.state.items.Delete(key)
                 overflowCleared.Push(WatchNormalizePath(item.path))
@@ -11817,22 +11357,14 @@ class WatchService
             {
                 if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
                     continue
-                underOverflow := false
-                for root in overflowRoots
-                    if WatchPathIsUnder(key, root)
-                        underOverflow := true
-                if underOverflow
+                if this.InAnyRoot(key, overflowRoots)
                     this.ctx.seen.Delete(key)
             }
             for key, entry in this.ctx.content.Clone()
             {
                 if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
                     continue
-                underOverflow := false
-                for root in overflowRoots
-                    if WatchPathIsUnder(key, root)
-                        underOverflow := true
-                if underOverflow
+                if this.InAnyRoot(key, overflowRoots)
                     this.ctx.content.Delete(key)
             }
             WatchLog("目录变更通知缓冲区溢出，已安排全量对账: " JoinWatchDirs(overflowRoots, "；"))
@@ -11884,6 +11416,32 @@ class WatchService
         }
     }
 
+    static InAnyRoot(key, roots)
+    {
+        for root in roots
+            if WatchPathIsUnder(key, root)
+                return true
+        return false
+    }
+
+    ; 清掉某个完整路径在状态表/识别缓存里的旧标记；includeOutputs=false 时保留产物标记。
+    ; 返回是否改动了持久化的 items/outputs 状态。
+    static ForgetPathState(key, includeOutputs := true)
+    {
+        changed := false
+        if this.ctx.state && this.ctx.state.items.Has(key)
+            this.ctx.state.items.Delete(key), changed := true
+        if includeOutputs && this.ctx.state && this.ctx.state.outputs.Has(key)
+            this.ctx.state.outputs.Delete(key), changed := true
+        if this.ctx.seen && this.ctx.seen.Has(key)
+            this.ctx.seen.Delete(key)
+        if this.ctx.content && this.ctx.content.Has(key)
+            this.ctx.content.Delete(key)
+        if this.ctx.notified && this.ctx.notified.Has(key)
+            this.ctx.notified.Delete(key)
+        return changed
+    }
+
     ; 清理路径标记并保存状态（提取自 InvalidateNotifyPaths，供即时事件与解压后队列共用）。
     ; 返回发生状态变化的完整路径列表，仅用于日志准确说明清理了哪些路径。
     static ApplyNotifyPaths(removed, arrived)
@@ -11902,17 +11460,7 @@ class WatchService
             ; 不能当成外部挪走，否则会把刚写入的完成/失败标记误清并造成重复触发。
             if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
                 continue
-            hit := false
-            if this.ctx.state.items.Has(key)
-                this.ctx.state.items.Delete(key), hit := true
-            if this.ctx.state.outputs.Has(key)
-                this.ctx.state.outputs.Delete(key), hit := true
-            if this.ctx.seen && this.ctx.seen.Has(key)
-                this.ctx.seen.Delete(key)
-            if this.ctx.content && this.ctx.content.Has(key)
-                this.ctx.content.Delete(key)
-            if this.ctx.notified && this.ctx.notified.Has(key)
-                this.ctx.notified.Delete(key)
+            hit := this.ForgetPathState(key, true)
             if hit && !changedSeen.Has(key)
                 changedSeen[key] := true, changedPaths.Push(path)
         }
@@ -11924,16 +11472,8 @@ class WatchService
             key := WatchPathKey(path)
             if this.ctx.ignoreNotifyKeys && this.ctx.ignoreNotifyKeys.Has(key)
                 continue
-            hit := false
             ; 新文件出现在同一完整路径时不能旧 item 标记挡住；output 标记保持，防止重解产物目录里的压缩包。
-            if this.ctx.state.items.Has(key)
-                this.ctx.state.items.Delete(key), hit := true
-            if this.ctx.seen && this.ctx.seen.Has(key)
-                this.ctx.seen.Delete(key)
-            if this.ctx.content && this.ctx.content.Has(key)
-                this.ctx.content.Delete(key)
-            if this.ctx.notified && this.ctx.notified.Has(key)
-                this.ctx.notified.Delete(key)
+            hit := this.ForgetPathState(key, false)
             if hit && !changedSeen.Has(key)
                 changedSeen[key] := true, changedPaths.Push(path)
         }
@@ -11969,17 +11509,7 @@ class WatchService
         for dir in notify.degraded
             degradedText .= (degradedText != "" ? "|" : "") CacheEncode(dir)
         text := "version=1`nmode=" mode "`nrealtime=" notify.handles.Length "`npolling=" notify.degraded.Length "`ndegraded=" degradedText "`n"
-        path := WatchModePath()
-        temp := path ".tmp." DllCall("GetCurrentProcessId", "UInt")
-        try
-        {
-            file := FileOpen(temp, "w", "UTF-8")
-            try file.Write(text)
-            finally file.Close()
-            FileMove(temp, path, 1)
-        }
-        catch
-            try FileDelete(temp)
+        WriteTextAtomic(WatchModePath(), text, "UTF-8")
     }
 
     static NotifyWaitFailed()
@@ -12024,8 +11554,7 @@ class WatchService
 
     static LaunchSettings()
     {
-        exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
-        Run(exe, A_ScriptDir)
+        Run(SelfExecutableCommand(), A_ScriptDir)
     }
 
     static OpenSettings()
@@ -12499,7 +12028,7 @@ class WatchService
             {
                 info.incomplete := true
                 name := Trim(m[1])
-                if name && !this.HasName(info.missing, name)
+                if name && !ArchiveDetect.HasName(info.missing, name)
                     info.missing.Push(name)
             }
             if InStr(line, "Can not open the file as archive") || InStr(line, "Cannot open the file as archive") || InStr(line, "Can't open as archive")
@@ -12507,14 +12036,6 @@ class WatchService
         }
         info.ok := (code = 0) && !info.encrypted && !info.incomplete && !info.invalid
         return info
-    }
-
-    static HasName(names, name)
-    {
-        for value in names
-            if StrLower(value) = StrLower(name)
-                return true
-        return false
     }
 
     static Process(item)
@@ -12810,19 +12331,8 @@ class WatchService
         ShellNotifyRenamed(marked, target)
         changed := false
         for p in [marked, target]
-        {
-            key := WatchPathKey(p)
-            if this.ctx.state && this.ctx.state.items.Has(key)
-                this.ctx.state.items.Delete(key), changed := true
-            if this.ctx.state && this.ctx.state.outputs.Has(key)
-                this.ctx.state.outputs.Delete(key), changed := true
-            if this.ctx.seen && this.ctx.seen.Has(key)
-                this.ctx.seen.Delete(key)
-            if this.ctx.content && this.ctx.content.Has(key)
-                this.ctx.content.Delete(key)
-            if this.ctx.notified && this.ctx.notified.Has(key)
-                this.ctx.notified.Delete(key)
-        }
+            if this.ForgetPathState(WatchPathKey(p), true)
+                changed := true
         if changed
             WatchSaveState(this.ctx.state)
         return true
@@ -12953,33 +12463,21 @@ class WatchService
         return { ok: ok, reason: reason, outputs: outputs, deleteFailures: deleteFailures }
     }
 
-    static Mark(item, status)
+    static Mark(item, status, outputs := "")
     {
         p := WatchNormalizePath(item.path)
         this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: status,
-            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: "" }
+            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"),
+            output: (IsObject(outputs) && outputs.Length) ? outputs[1] : "" }
+        if IsObject(outputs)
+            for out in outputs
+                this.AddOutputRoot(out)
         WatchSaveState(this.ctx.state)
     }
 
-    static MarkDone(item, outputs)
-    {
-        p := WatchNormalizePath(item.path)
-        this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: "done",
-            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: outputs.Length ? outputs[1] : "" }
-        for out in outputs
-            this.AddOutputRoot(out)
-        WatchSaveState(this.ctx.state)
-    }
+    static MarkDone(item, outputs) => this.Mark(item, "done", outputs)
 
-    static MarkDeleteFailed(item, outputs)
-    {
-        p := WatchNormalizePath(item.path)
-        this.ctx.state.items[WatchPathKey(p)] := { path: p, sig: item.sig, status: "failed",
-            time: FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss"), output: outputs.Length ? outputs[1] : "" }
-        for out in outputs
-            this.AddOutputRoot(out)
-        WatchSaveState(this.ctx.state)
-    }
+    static MarkDeleteFailed(item, outputs) => this.Mark(item, "failed", outputs)
 
     static AddOutputRoot(path)
     {
@@ -13042,26 +12540,30 @@ class WatchService
         return text
     }
 
-    static PromptExtract()
+    ; 关闭“发现可解压文件”提示窗口并返回原 prompt 对象；没有窗口时返回 0。
+    static TakePrompt()
     {
         prompt := this.ctx.prompt
         if !prompt
-            return
+            return 0
         this.ctx.prompt := 0
         PopupStyle.Forget(prompt.gui)
         try prompt.gui.Destroy()
+        return prompt
+    }
+
+    static PromptExtract()
+    {
+        if !(prompt := this.TakePrompt())
+            return
         for item in prompt.items
             this.Process(item)
     }
 
     static PromptLater()
     {
-        prompt := this.ctx.prompt
-        if !prompt
+        if !(prompt := this.TakePrompt())
             return
-        this.ctx.prompt := 0
-        PopupStyle.Forget(prompt.gui)
-        try prompt.gui.Destroy()
         for item in prompt.items
         {
             this.Mark(item, "prompted")
@@ -13230,29 +12732,16 @@ CliInfo(argsArr)
     try FileAppend(json "`n", "*", "UTF-8")
     if resultPath
     {
-        temp := resultPath ".tmp." DllCall("GetCurrentProcessId", "UInt")
-        try
-        {
-            out := FileOpen(temp, "w", "UTF-8-RAW")
-            try out.Write(json "`n")
-            finally out.Close()
-            FileMove(temp, resultPath, 0)
-        }
-        catch as err
-        {
-            try FileAppend("SmartZip: 无法写入结果文件：" err.Message "`n", "**", "UTF-8-RAW")
-            return 3
-        }
-        finally
-        {
-            if FileExist(temp)
-                try FileDelete(temp)
-        }
+        writeCode := WriteResultFileAtomic(resultPath, json)
+        if writeCode
+            return writeCode
     }
     return 0
 }
 
-CliJsonString(value)
+CliJsonString(value) => JsonEscape(value)
+
+JsonEscape(value)
 {
     if value = ""
         return '""'

@@ -344,7 +344,7 @@ class PasswordVault
     {
         out := A_Temp "\SmartZip-vault-probe-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".txt"
         try FileDelete(out)
-        exe := A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"'
+        exe := SelfExecutableCommand()
         cmd := exe " --sz-vault-probe --sz-vault-path=" QuoteArg(path) " --sz-vault-probe-out=" QuoteArg(out)
         pid := 0
         try Run(cmd, A_ScriptDir, "Hide", &pid)
