@@ -1,6 +1,13 @@
-SmartZip release notes
+﻿SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.9
+==================================================
+[Fixes]
+- Mojibake fixer auto-close: after SmartZip launches the Japanese mojibake fixer (`mojibakeExe`), it now waits until the tool exits or its batch renames in the target folder finish and stay stable for 4 seconds, then closes the tool window/process automatically (with a 10-minute safety timeout and graceful `WinClose` then `ProcessClose` fallback); it no longer stays open waiting for the user to close it. The task log records the tool invocation and automatic close. Combined with 4.15.8's PUA false-positive fix, legitimate private-use filenames such as `EDM12 .ogg` no longer invoke the tool at all.
+[Verification]
+- Built and deployed 4.15.9 (build 124); quick contract/matrix regression passed (76 checks), and the auto-close flow is covered by code review/compile checks (VM full interactive test pending).
 ==================================================
 SmartZip 4.15.8
 ==================================================
@@ -15,8 +22,9 @@ SmartZip 4.15.8
 - The "Download watch" page moved to the "File processing" group and was renamed to "File watch" (after "Copy results"). The page icon and setting IDs are unchanged; the download-watch background process, tray menu, notification texts, watch records, ini keys and CLI options keep their existing names and behavior, and navigation, search lookup and existing deep links remain compatible.
 - The "Fallback tools" page moved from "File processing" to "Extraction settings" (after "Password library"); the page title, icon and setting IDs are unchanged, and navigation, search lookup and existing deep links remain compatible.
 - The "Archive settings" page is now its own top-level "Archive settings" category (expanded by default, after "File processing") instead of living under "File processing"; the page title, icon and setting IDs are unchanged, and navigation, search lookup and existing deep links remain compatible.
-- The "Structure cache" page moved from "File processing" to "Run and logs" (after "Command line reference"); the page title, icon and setting IDs are unchanged, and navigation, search lookup and existing deep links remain compatible.
-- Removed the "Debug" section from the "Tasks and debugging" page (the `cmdLog` / `logLevel` toggles, "Open configuration file", and debug/command log buttons) and moved the "Task execution" section (first volume only for split archives, accepted result size percentage on 7-Zip errors, hide extraction window below size, simultaneous extractions) to "Extraction settings -> General". The now-empty "Tasks and debugging" page was removed; the "Run and logs" group keeps Tasks, Command line reference and Structure cache. The `cmdLog` / `logLevel` ini keys, background logging behavior and existing configurations remain fully compatible.
+- The "Structure cache" page moved from "File processing" to "Task logs" (after "Command line reference"); the page title, icon and setting IDs are unchanged, and navigation, search lookup and existing deep links remain compatible.
+- Removed the "Debug" section from the "Tasks and debugging" page (the `cmdLog` / `logLevel` toggles, "Open configuration file", and debug/command log buttons) and moved the "Task execution" section (first volume only for split archives, accepted result size percentage on 7-Zip errors, hide extraction window below size, simultaneous extractions) to "Extraction settings -> General". The now-empty "Tasks and debugging" page was removed; the "Task logs" group keeps Tasks, Command line reference and Structure cache. The `cmdLog` / `logLevel` ini keys, background logging behavior and existing configurations remain fully compatible.
+- Renamed the "Run and logs" group to "Task logs"; the pages inside (Tasks, Command line reference, Structure cache) keep their titles and order.
 [Regression test redesign]
 - Added `docs/regression-test-plan.md` and unified entry `tools/run-regression.ps1` (layered quick/headless/ui/notify/full profiles, independent per-suite log parsing so FAIL rows/`ok=False` fail the run even when a script exits 0, `regression-summary.json`, explicit `SKIPPED_PREREQ` when WinRAR is absent).
 - Added `tools/pipeline-unit.ahk` + `tools/test-pipeline-unit.ps1`: 9 checks for step order sorting, when filtering, onion reverse unwind, child frames depth-first, multiple child order, `frame.stop` early stop, up-only steps, multiple roots and finalize scope.

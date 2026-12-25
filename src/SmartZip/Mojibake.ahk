@@ -61,20 +61,82 @@
         if !FileExist(target)
             target := A_WorkingDir
 
+        toolPid := 0
         try
-            Run('"' this.mojibakeExe '" "' target '"', A_WorkingDir, this.SilentMode() ? "Hide" : "")
+        {
+            Run('"' this.mojibakeExe '" "' target '"', A_WorkingDir, this.SilentMode() ? "Hide" : "", &toolPid)
+        }
         catch as err
         {
             this.AddFailure("", "调用日文乱码处理软件失败：" err.Message)
             return true
         }
 
+        ; 等修复工具完成文件名改动并稳定后自动关闭它，不让它一直留在桌面上等主人手动关。
+        ; 若工具自己退出也直接结束等待；超时(10 分钟)兜底强制关闭。
+        if toolPid
+        {
+            this.AddStep("调用日文乱码处理软件: " this.BaseName(target))
+            if this.WaitAndCloseMojibakeTool(toolPid, target)
+                this.AddStep("已自动关闭日文乱码处理软件")
+        }
+
         if !this.SilentMode()
         {
-            ToolTip("检测到解压结果文件名可能乱码，已调用日文乱码处理软件；本次自动复制已跳过")
+            ToolTip("检测到解压结果文件名可能乱码，已调用并自动关闭日文乱码处理软件；本次自动复制已跳过")
             SetTimer(() => ToolTip(), -5000)
         }
         return true
+    }
+
+    ; 文件名/目录修改签名：用于判断乱码修复工具是否已经完成批量改名。
+    MojibakeTreeSignature(root)
+    {
+        crc := 0
+        loop files root "\*.*", "RDF"
+        {
+            path := A_LoopFileFullPath
+            line := A_LoopFileName "|" (DirExist(path) ? "D" : FileGetSize(path)) "|" FileGetTime(path, "M") "`n"
+            crc := DllCall("ntdll\RtlComputeCrc32", "UInt", crc, "Str", line, "UInt", StrLen(line) * 2, "UInt")
+        }
+        return crc
+    }
+
+    WaitAndCloseMojibakeTool(toolPid, target)
+    {
+        start := A_TickCount
+        initial := this.MojibakeTreeSignature(target)
+        changedAt := 0
+        maxWaitMs := 600000
+        ; 轮询工具是否退出、目标目录是否发生变化并稳定 4 秒。
+        loop
+        {
+            if !ProcessExist(toolPid)
+                return true
+            now := A_TickCount
+            if (now - start > maxWaitMs)
+                break
+            sig := this.MojibakeTreeSignature(target)
+            if (sig != initial)
+            {
+                if !changedAt
+                    changedAt := now
+                else if (now - changedAt > 4000)
+                    break
+            }
+            Sleep 300
+        }
+        ; 先正常关闭窗口，仍存活则强制结束进程，避免残留。
+        loop 4
+        {
+            try WinClose("ahk_pid " toolPid)
+            Sleep 180
+            if !ProcessExist(toolPid)
+                return true
+        }
+        try ProcessClose(toolPid)
+        Sleep 120
+        return !ProcessExist(toolPid)
     }
 
     IsGarbledName(name)
