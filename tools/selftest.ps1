@@ -1574,6 +1574,29 @@ $item281Cases = [ordered]@{
 }
 Invoke-HeadlessScript 'test-item281-nested-volume.ps1' 'U42_item281_nested_volume' 'U42_' $item281Cases 'headless-item281'
 
+$item317Cases = [ordered]@{
+    'cli_copy_del_after_removes_extracted_keeps_copy_and_source' = 'U43_cli_copy_del_after_keeps_copy'
+    'cli_copy_del_after_direct_layout_removes_all_top_level' = 'U43_cli_copy_del_after_direct'
+    'cli_copy_del_after_respects_del_source' = 'U43_cli_copy_del_after_del_source'
+    'cli_copy_failure_keeps_extracted_result' = 'U43_cli_copy_failure_keeps'
+    'watch_copy_keeps_extracted_and_records_output' = 'U43_watch_copy_keeps_and_records'
+    'watch_copy_del_after_removes_extracted_keeps_copy_source_and_record' = 'U43_watch_copy_del_after_removes'
+    'watch_copy_failure_keeps_extracted_and_records_failure' = 'U43_watch_copy_failure_keeps'
+    'watch_copy_skipped_keeps_extracted_result' = 'U43_watch_copy_skipped_keeps'
+}
+Invoke-HeadlessScript 'test-item317-copy-watch.ps1' 'U43_item317_copy_watch' 'U43_' $item317Cases 'headless-item317'
+
+$item318Cases = [ordered]@{
+    'nested3_active_layer_mark_progress_chain_no_residue' = 'U44_watch_nested3_marks_progress_chain'
+    'nested_failure_restores_inner_name_no_residue' = 'U44_watch_nested_failure_restore'
+    'nested_incomplete_split_restores_names_no_residue' = 'U44_watch_nested_split_restore'
+    'cli_nested_extraction_never_marks_inprogress' = 'U44_cli_nested_no_inprogress'
+    'leftover_nested_inprogress_recovered_and_processed' = 'U44_watch_leftover_nested_recover'
+    'show_chain_off_migrates_default_hides_progress_chain' = 'U44_watch_show_chain_off_default'
+    'nested_del_source_deletes_restored_outer_no_residue' = 'U44_watch_nested_del_source'
+}
+Invoke-HeadlessScript 'test-item318-watch-chain.ps1' 'U44_item318_watch_chain' 'U44_' $item318Cases 'headless-item318'
+
 # 清理测试过程中打开的资源管理器窗口（只关测试临时目录里的，避免一堆窗口卡电脑）
 try {
     $shClean = New-Object -ComObject Shell.Application

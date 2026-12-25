@@ -1,0 +1,538 @@
+ROOT=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739
+
+Name                      Length
+----                      ------
+alldirs.zip                  186
+app.jar                      292
+cabtest.cab                  110
+ca_win.zip                   224
+chinese.zip                  365
+corrupt.zip                   63
+dict.txt                    1807
+dict_resume.txt              671
+dotfile.zip                  169
+embedded_offset.zip.mp4  2700165
+emoji.zip                    169
+empty.zip                     22
+enc.7z                       237
+encsplit.7z.001          1048576
+encsplit.7z.002          1048576
+encsplit.7z.003              211
+excl.zip                     574
+game.7zz                     171
+leading_space.zip            160
+longname.zip                 462
+longpath.zip                 665
+many.zip                   43114
+many500.zip                74914
+movie.mp4                    186
+movie2.mp4                   344
+movie_zip.MOV                292
+nested3.zip                  517
+nested4.zip                  361
+nested_7z_in_zip.zip         325
+nested_folder.zip            270
+nested_inner_excl.zip        292
+nested_inner_pw.zip          335
+nested_inner_rename.zip      259
+nested_single.zip            260
+nested_zip_targz.zip         329
+one.txt.bz2                   42
+one.txt.gz                    36
+one.txt.xz                    60
+plain.zip                     24
+plain_video.mp4          2097152
+pw_aes.zip                   220
+pw_crypto.zip                182
+pw_dict.zip                  182
+pw_dict_resume.zip           185
+pw_external.zip              182
+pw_second.zip                185
+pw_special.zip               172
+pw_unknown.zip               182
+rename_combo.zip             173
+single_fold.zip              166
+special.zip                  190
+split.zip.001            1048576
+split.zip.002            1048576
+split.zip.003                278
+split7z.7z.001           1048576
+split7z.7z.002           1048576
+split7z.7z.003               160
+t.tar.bz2                    164
+t.tar.gz                     165
+t.tbz2                       163
+t.tgz                        165
+t7z.7z                       171
+t_plain.tar                 3584
+zero_byte.zip                288
+zip_bsdtar.zip               508
+zip_bzip2.zip                292
+zip_folder.zip               292
+zip_lzma.zip                 292
+zip_multiroot.zip            278
+zip_single.zip               153
+zip_tail10m.zip         10485925
+
+
+
+SOURCES DONE
+CASE|C01_zip_folder|PASS|exit=0 log=成功
+CASE|C02_zip_single_file|PASS|exit=0 log=成功
+CASE|C03_zip_multi_root|PASS|exit=0 log=成功
+CASE|C04_nested_single_zip|PASS|exit=0 log=成功
+CASE|C06_pw_zipcrypto|PASS|exit=0 log=成功
+CASE|C07_pw_aes256|PASS|exit=0 log=成功
+CASE|C08_pw_second_in_list|PASS|exit=0 log=成功
+CASE|C56_password_usage_extract|PASS|exit=0 log=成功
+CASE|C56_password_usage_count|PASS|before=2 after=3
+CASE|C54_dictionary_match|PASS|exit=0 log=成功
+CASE|C55_dictionary_resume|PASS|firstDialog=False exit=0 skippedLog=True
+CASE|C09_7z|PASS|exit=0 log=成功
+CASE|C10_tar_gz|PASS|exit=0 log=成功
+CASE|C12_chinese_names|PASS|exit=0 log=成功
+CASE|C13_rename_ext_7zz|PASS|exit=0 log=成功
+CASE|C14_mp4_zip_compound|PASS|exit=0 log=成功
+CASE|C14b_embedded_offset_zip|PASS|exit=0 log=成功
+CASE|C14c_embedded_offset_log|PASS|exit=0 offsetLog=True
+CASE|C14e_zip_tail10m|PASS|exit=0 log=成功
+CASE|C14d_plain_mp4|PASS|dialog=False title=[] log=失败
+CASE|C15_exclude_ext|PASS|exit=0 log=成功
+CASE|F01_same_name_single|PASS|exit=0 log=成功
+CASE|F02_same_name_nested|PASS|exit=0 log=成功
+CASE|F03_same_name_multi_root|PASS|exit=0 log=成功
+CASE|F04_same_name_tar_gz|PASS|exit=0 log=成功
+CASE|F05_same_name_split_zip|PASS|split folder=True
+CASE|F06_same_name_parallel|PASS|distinct folders=True existing preserved=True
+CASE|C27_command_xc|SKIP|静默模式跳过代码页选择框
+CASE|C05_nested_folder_zip|PASS|inner.txt找到=True log=成功
+CASE|C11_tar_bz2|PASS|notes.txt找到=True log=成功
+CASE|C16_exclude_name|PASS|bad_name.txt不存在=True keep保留=True
+CASE|C17_rename_name|PASS|foo.txt=True 原名不存在=True
+CASE|C52_default_rules|PASS|输出=plain.pdf, track.mp3, wrapped.zip
+CASE|C53_cleared_rules|PASS|输出=__MACOSX, .DS_Store, plain.pdf, Thumbs.db, track.mp+3, wrapped.mOv.BZ2
+CASE|C18_corrupt_zip|PASS|dialog=False title=[] log=失败
+CASE|C19_not_an_archive|PASS|dialog=False title=[] log=失败
+CASE|C20_empty_zip|PASS|exit=0 log=成功
+CASE|C21_conflict_twice|PASS|pkg与pkg_1都在=True log=成功
+CASE|C22_split_first_volume|PASS|big1=True big2=True log=成功
+CASE|C23_split_not_first|PASS|exit=0 auto=True log=成功
+CASE|C24_compress_single|PASS|zip存在=True 含文件=True
+CASE|C25_compress_folder|PASS|zip存在=True 含c1=True
+CASE|C26_multi_two_archives|PASS|one=True f1=True f2=True
+CASE|C28_pw_unknown|SKIP|静默模式跳过密码输入框
+CASE|C29_open_7zip|SKIP|静默模式跳过 7-Zip 窗口
+CASE|C30_bsdtar_fallback|PASS|解出文件=True 走bsdtar=True log=成功
+CASE|C31_tar_plain|PASS|exit=0 log=成功
+CASE|C32_gz_single|PASS|exit=0 log=成功
+CASE|C33_bz2_single|PASS|exit=0 log=成功
+CASE|C34_xz_single|PASS|exit=0 log=成功
+CASE|C35_7z_encrypted_header|PASS|exit=0 log=成功
+CASE|C36_nested_three_levels|PASS|exit=0 log=成功
+CASE|C37_nested_7z_in_zip|PASS|exit=0 log=成功
+CASE|C38_rename_exp|PASS|exit=0 log=成功
+CASE|C39_single_file_fold|PASS|exit=0 log=成功
+CASE|C40_zero_byte_file|PASS|exit=0 log=成功
+CASE|C43_emoji_name|PASS|exit=0 log=成功
+CASE|C41_many_files|PASS|解出文件数=300
+CASE|C42_long_path|PASS|deep.txt和extra.txt=True log=成功
+CASE|C44_conflict_single_file|PASS|one与one_1都在=True
+CASE|C45_split7z_first|PASS|解出big1=True log=成功
+CASE|C46_split7z_not_first|PASS|exit=0 auto=True log=成功
+CASE|C47_split_missing_volume|PASS|dialog=False log=失败
+CASE|C48_copy_to_folder|PASS|目标有文件=True 源保留=True
+CASE|C49_copy_del_after|PASS|目标有文件=True 源产物已删=True
+CASE|C50_result_notify|SKIP|静默模式跳过通知弹框
+CASE|C51_parallel_two|PASS|one=True f1=True subx=True
+CASE|N01_zip_windows_builtin|PASS|exit=0 log=成功
+CASE|N02_zip_bsdtar|PASS|exit=0 log=成功
+CASE|N03_zip_bzip2_method|PASS|exit=0 log=成功
+CASE|N04_zip_lzma_method|PASS|exit=0 log=成功
+CASE|N05_cab|PASS|exit=0 log=成功
+CASE|N06_rar5|SKIP|未安装 WinRAR
+CASE|N07_rar4|SKIP|未安装 WinRAR
+CASE|N08_rar_encrypted|SKIP|未安装 WinRAR
+CASE|N09_tgz|PASS|exit=0 log=成功
+CASE|N10_tbz2|PASS|exit=0 log=成功
+CASE|N11_jar_zip|PASS|exit=0 log=成功
+CASE|N13_nested_zip_targz|PASS|exit=0 log=成功
+CASE|N14_nested_four_levels|PASS|exit=0 log=成功
+CASE|N15_nested_mp4_7zz|PASS|exit=0 log=成功
+CASE|N16_nested_inner_password|PASS|exit=0 log=成功
+CASE|N19_rename_combo|PASS|exit=0 log=成功
+CASE|N20_rename_mov|PASS|exit=0 log=成功
+CASE|N21_special_name|PASS|exit=0 log=成功
+CASE|N22_dotfile|PASS|exit=0 log=成功
+CASE|N23_long_filename|PASS|exit=0 log=成功
+CASE|N28_pw_special_chars|PASS|exit=0 log=成功
+CASE|N17_nested_inner_exclude|PASS|keep=True skip存在=False
+CASE|N18_nested_inner_rename|PASS|foo=True 原名存在=False
+CASE|N24_many500_files|PASS|文件数=500
+CASE|N25_only_empty_dirs|PASS|exit=0 log=成功
+CASE|N26_encsplit7z_first|PASS|解出big1=True log=成功
+CASE|N27_encsplit7z_not_first|PASS|exit=0 auto=True log=成功
+CASE|N30_compress_multi|PASS|zip=True 含两个文件=True
+CASE|N31_compress_space_name|PASS|zip=True 含文件=True
+CASE|N32_compress_conflict|PASS|生成 out_1.zip=True
+CASE|N33_multi_mixed_formats|PASS|attempt=1 one=True sub=True tg=True
+CASE|N34_py_gbk_name|SKIP|未安装 Python
+CASE|N35_py_path_traversal|SKIP|未安装 Python
+CASE|N36_py_duplicate_entries|SKIP|未安装 Python
+CASE|N37_py_data_descriptor|SKIP|未安装 Python
+CASE|N38_app_path_space|PASS|exit=0 a=True b=True
+CASE|N39_unquoted_path|PASS|a=True b=True
+CASE|N40_check_complete|PASS|exit=0 status=ok
+CASE|N40_check_missing|PASS|parts=3 msg=缺少分卷：split7z.7z.002
+CASE|N40_check_password|PASS|exit=0 status=ok
+CASE|N40_check_split_ok|PASS|exit=0 status=ok
+CASE|N40_check_corrupt|PASS|exit=1 status=failed noExtract=True
+CASE|N40_check_multiple|PASS|exit=1 status=failed tasks=1 errors=1
+CASE|N41_watch_folder|PASS|extracted=True recursive=True sourceKept=True overExtracted=False duplicate=False
+CASE|N42_watch_prompt|SKIP|静默模式跳过提示窗口用例
+CASE|N43_external_vault|PASS|exit=0 log=成功 unchanged=True
+CASE|UI_suite|SKIP|静默模式跳过界面用例（需要时加 -Interactive）
+CASE|U14_probe_cache_unit|PASS|exit=0 PASS
+CASE|U20_vault_first_hits_before_dictionary|PASS|exit=0 extracted=True probeCmds=3 dictStarted=False
+CASE|U20_dictionary_only_after_vault|PASS|exit=0 extracted=True order=1377,1631,1888,2145,3717
+CASE|U20_probe_cache_never_skips_vault|PASS|exit=0 extracted=True vaultTried=True
+CASE|U20_dictionary_resume_after_vault|PASS|exit=0 extracted=True resumeLog=True firstDictSkipped=True
+CASE|U21_watch_path_trim_fullwidth_space|PASS|extracted=True
+CASE|U24_empty_folder_7z|PASS|exit=0 status=ok files=0 need=:False
+CASE|U24_empty_folder_zip|PASS|exit=0 status=ok files=0 need=:False
+CASE|empty_folder_rar|SKIP|Rar.exe not found
+CASE|U24_nested_empty_dirs_zip|PASS|exit=0 status=ok files=0 need=:False
+CASE|U24_zero_byte_in_folder|PASS|exit=0 status=ok files=1 need=empty.txt:True
+CASE|U24_zero_byte_top|PASS|exit=0 status=ok files=1 need=empty.txt:True
+CASE|U24_true_empty_zip|PASS|exit=0 status=ok files=0 need=:False
+CASE|U24_corrupt_still_fails|PASS|exit=1 status=failed files=0 need=:False errors=????????????????
+CASE|U27_exclude_space_keeps_other_files|PASS|exit=0 status=ok files=file2.txt,other.txt
+CASE|U27_exclude_all_files_not_reported_corrupt|PASS|exit=0 status=ok
+CASE|U27_exclude_chinese_space_keywords|PASS|exit=0 status=ok files=keep.txt
+CASE|U27_compression_password_unprotected|PASS|exit=0 tested=True hasParam=False
+CASE|U27_compression_password_protected|PASS|exit=0 sealed=False plain=False
+CASE|U27_silent_copy_skip|PASS|exited=True code=1 status=partial copied=0 step=True
+CASE|U27_silent_locked_vault|PASS|exited=True code=1 status=failed errors=?????????????????????? leftover=0
+CASE|U27_autoadd_off_internal|PASS|exit=0 passwords=WrongPassA
+CASE|U27_autoadd_on_internal|PASS|exit=0 passwords=DictPass233,WrongPassA
+CASE|U27_autoadd_off_external|PASS|exit=0 lines=WrongPassA
+CASE|U28_relative_target_and_copy|PASS|exit=0 target=True copy=True cwdLeak=False
+CASE|U28_relative_dict_file|PASS|exit=0 status=ok
+CASE|U28_watcher_wakes_on_settings|PASS|found=True elapsedSec=3.19 exited=False logStart=True
+CASE|U28_silent_check_no_gui|PASS|exit=0 status=ok titles=
+CASE|U28_silent_password_no_gui|PASS|exit=0 status=ok titles=
+CASE|U28_silent_copy_no_gui|PASS|exit=0 status=ok copied=True titles=
+CASE|U28_network_vault_timeout|PASS|exit=0 elapsedSec=11.2 status=ok note=True
+CASE|U30_legacy_watchdir_migration|PASS|exit=2 dirs=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item255\legacy\legacy-downloads legacy= versionOk=True extracted=True
+CASE|U30_multi_watch_dirs_both|PASS|a=True b=True logA=1 logB=1
+CASE|U30_overlapping_dirs_single_trigger|PASS|extracted=True starts=1
+CASE|U30_watchdirs_change_wakes|PASS|pid=3500 extracted=True
+CASE|U31_watch_encrypted_vault|PASS|done=True elapsed=3.6 file=True logDone=True manualLog=False recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item256\vault-hit\downloads\vault-ok.txt
+CASE|U31_watch_encrypted_dict|PASS|done=True completedLog=True recordOk=True
+CASE|U31_watch_encrypted_all_fail_recorded|PASS|recorded=True popup=False manualLog=False skipped=False failed=True recordOk=True notExtracted=True
+CASE|U32_event_immediate_stability|PASS|modeReady=True extracted=True elapsedSec=3.35
+CASE|U32_unc_degrades_polling|PASS|modeReady=True extracted=True
+CASE|U32_mixed_realtime_polling|PASS|modeReady=True local=True localSec=3.3 remote=True
+CASE|U32_rebuild_and_cleanup|PASS|modeReady=True extracted=True handlesBase=368 handlesAfter=368 closed=True exited=True modeFileGone=True
+CASE|U33_structured_records_written|PASS|handled=True goodOk=True lockedOk=True rawLogOk=True records=2
+CASE|U33_legacy_log_migrates|PASS|created=True count=6
+CASE|U34_watch_silent_encrypted_conflict|PASS|done=True oldKept=True newOk=True recordOk=True silentNoUi=True
+CASE|U34_watch_silent_folder_conflict|PASS|done=True kept=True renamed=True recordOk=True silentNoUi=True
+CASE|U34_watch_nested_full_flow|PASS|done=True nested=True recordOk=True
+CASE|U34_watch_split_volume_flow|PASS|done=True recordOk=True
+CASE|U34_watch_display_flow_ui|PASS|extracted=True passGui=True resultNotify=True dismissed=True done=True recordOk=True
+CASE|U34_watch_silent_no_vault_popup|PASS|recorded=True sawUi=False recordOk=True notExtracted=True
+CASE|U35_watch_nested_renamed_chain|PASS|done=True final=True intermediatesGone=True recordOk=True recordOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item266\renamed-chain\downloads\final.txt stateOk=True taskOk=True
+CASE|U35_watch_nested_renamed_folder|PASS|done=True a=True b=True extra=True midGone=True recordOk=True recordOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item266\renamed-folder\downloads\wrap
+CASE|U35_watch_nested_depth_limit|PASS|recorded=True result=??? reason=???????????????8 ????δ?????????l0.KQ limitArtifactKept=True deepNotExtracted=True
+CASE|U35_cli_nested_renamed|PASS|exited=True deep=True innerGone=True taskOk=True
+CASE|U36_moved_output_markers_cleaned|PASS|done=True outputBefore=True outputPruned=True sourceMarkerKept=True missingSourceMarkerPruned=True
+CASE|U36_deleted_output_marker_cleaned|PASS|done=True outputBefore=True outputPruned=True sourceMarkerKept=True
+CASE|U36_same_path_new_archive|PASS|firstDone=True cleared=True secondDone=True contentOk=True records=2 recordOk=True sigChanged=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\same-path-new-archive\downloads\ver2
+CASE|U36_existing_output_safe|PASS|done=True markerBefore=True markerKept=True trapInProduct=True trapNotExtracted=True trapNoItem=True trapNoRecord=True sourceItemKept=True records=1 noDuplicate=True
+CASE|U36_manifest_invalid_cleaned|PASS|pruned=True removedAll=True presentItem=True existingOutput=True elsewhereOutput=True offlineItem=True offlineOutput=True logCleaned=True validDirs=True items=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\invalid-manifest-cleanup\downloads\present.txt;C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\invalid-manifest-cleanup\offline-watch\offline-archive.zip outputs=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\invalid-manifest-cleanup\downloads\existing-out;C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\invalid-manifest-cleanup\elsewhere-output;C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\invalid-manifest-cleanup\offline-watch\offline-output
+CASE|U36_moved_out_same_file_reprocessed|PASS|firstDone=True markerBefore=True cleared=True secondDone=True sameFile=True hashBefore=4655D1A24B9DA9C8EAB353B83E0E00B0 hashAfter=4655D1A24B9DA9C8EAB353B83E0E00B0 mtimeSame=True records=2 recordOk=True markerAfter=True
+CASE|U36_renamed_archive_marker_cleaned|PASS|firstDone=True oldMarkerPruned=True newDone=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\renamed-source\downloads\renamedout_1 recordsNew=1 recordOk=True oldProductKept=True
+CASE|U36_fast_move_out_and_back|PASS|firstDone=True markerBefore=True reprocessed=True sameFile=True records=2 newOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\fast-move-back\downloads\fastdir_1 newOutputOk=True outputMarkerCleared=True outputStillThere=True
+CASE|U37_renamed_kq_zip_auto_extracted|PASS|done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\renamed-kq\downloads\report.txt result=???? stateOk=True records=1
+CASE|U37_pre_existing_kq_zip_processed|PASS|done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\preexisting-kq\downloads\existing.txt
+CASE|U37_embedded_offset_kq_extracted|PASS|done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\embedded-kq\downloads\inside.txt
+CASE|U37_non_archive_not_triggered|PASS|alive=True records=0 state=False logMention=False
+CASE|U37_zip_document_not_triggered|PASS|alive=True records=0 state=False folder=False wordXml=False
+CASE|U37_rename_event_content_scan|PASS|done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\rename-event\downloads\event271.txt
+CASE|U37_nested_renamed_silent_flow|PASS|done=True file=True intermediatesGone=True recordOk=True mode=?????? out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\nested-silent\downloads\deep.txt
+CASE|U38_renamed_7z_dat_not_triggered|PASS|alive=True records=0 state=False folder=False secret=False logMention=False
+CASE|U38_same_kq_root_subdir_roundtrip|PASS|first=True sub=True back=True fast=True sameFile=True records=4 doneWithOutput=4 subOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item273\kq-roundtrip\downloads\zip\kqout files=True
+CASE|U38_moves_during_busy_extract|PASS|first=True started=True movedDuringBusy=True noiseDuringBusy=True bigDone=True targetAgain=True sameFile=True targetDone=2 bigDoneCount=1 outputOk=True noException=True noLoop=True tFirst=3.71 tBigCopy=3.72 tBigStart=6.97
+CASE|U39_same_name_same_content_independent|PASS|bothDone=True itemA=True itemB=True outOk=True outMarker=True contentOk=True recordsA=1 recordsB=1 outA=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item274\same-content\dirA\payload outB=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item274\same-content\dirB\payload
+CASE|U39_same_name_different_content_independent|PASS|bothDone=True contentC=from-C-274 contentD=from-D-274 contentOk=True outOk=True recordsC=1 recordsD=1 md5Diff=True
+CASE|U39_remove_one_dir_keeps_other_markers|PASS|bothDone=True onlyACleared=True aGone=True bKept=True bFilesIntact=True noCrossClear=True cleanupLines=2
+CASE|U39_del_source_deletes_both_by_path|PASS|done=True itemsGone=True outputsKept=True sourcesGone=True contentOk=True decoyOk=True recordsA=1 recordsB=1 deletedLogged=True
+CASE|U39_delete_failure_logged_failed|PASS|failedObserved=True failedState=True logOk=True sourceStillThere=True outputExists=True recOk=True reason=??????????????????C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item274\delete-failure\downloads\locked.zip / ????????????????????á?????????????????????Failed
+CASE|U40_inprogress_suffix_visible_restored|PASS|sawMarked=True origAbsentWhileMarked=True done=True restored=True noResidual=True outputOk=True recordOk=True stateOk=True records=1 startCount=1 suffixState=0
+CASE|U40_output_conflict_ignore_suffix|PASS|done=True outOk=True oldUntouched=True noSuffixOutput=True restored=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item275\output-naming\downloads\named_1
+CASE|U40_del_source_deletes_marked|PASS|done=True sourceGone=True noResidual=True outputOk=True recordOk=True records=1
+CASE|U40_failure_restores_no_repeat|PASS|failedSeen=True restored=True noResidual=True stateOk=True noLoop=True records=1 startCount=1 outputAbsent=True reason=??????????????????????????????????????????????????/?????????????????????????????
+CASE|U40_leftover_inprogress_recovered|PASS|recovered=True recoverLogged=True stateOk=True recordOk=True noResidual=True originalPresent=True records=1 out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item275\leftover-recover\downloads\legacyout
+CASE|U41_watch_shell_notify_rename_restore|PASS|done=True renameMarked=True renameBack=True mkdirOutput=True dirUpdate=True restored=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads\bundle.zip->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads\bundle.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads; RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads\bundle.zip.?????->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads\bundle.zip; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads; MKDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads\payload; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\rename-restore-output\downloads]
+CASE|U41_watch_shell_notify_delete|PASS|done=True renameMarked=True deleteMarked=True mkdirOutput=True noResidual=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads\gone.zip->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads\gone.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads; DELETE:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads\gone.zip.?????; DELETE:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads\gone.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads; MKDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads\gone; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\del-source\downloads]
+CASE|U41_watch_shell_notify_failure|PASS|failedSeen=True renameMarked=True renameBack=True noResidual=True restored=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads\secret.zip->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads\secret.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads; RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads\secret.zip.?????->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads\secret.zip; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\failure-restore\downloads]
+CASE|U41_watch_shell_notify_leftover|PASS|recovered=True recoverLogged=True markedToOrigCount=2 noResidual=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip.?????->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads; RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads; RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip.?????->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacy.zip; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads; MKDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads\legacyout; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\leftover-recover\downloads]
+CASE|U41_watch_shell_notify_output|PASS|done=True createOutputFile=True dirUpdate=True unrelatedEvents=0 events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads\solo.zip->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads\solo.zip.?????; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads; RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads\solo.zip.?????->C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads\solo.zip; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads; CREATE:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads\solo.txt; UPDATEDIR:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-output-unrelated\downloads] other=[]
+CASE|U42_nested_split_zip_embedded_incomplete|PASS|exited=True ms=935 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True status=partial
+CASE|U42_nested_encrypted_split_zip_incomplete|PASS|exited=True ms=647 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|U42_nested_split7z_first_only|PASS|exited=True ms=597 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|U42_nested_split7z_complete|PASS|exited=True ms=844 filesOk=True noStop=True status=ok
+CASE|U42_nested_split_zip_complete|PASS|exited=True ms=520 filesOk=True noStop=True status=ok
+CASE|U42_nested_split_zip_z01_only|PASS|exited=True ms=376 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|U42_nested_rar5_volume_incomplete|PASS|exited=True ms=347 volKept=True sourceKept=True reasonOk=True resOk=True
+CASE|U42_nested_normal_zip|PASS|exited=True finalOk=True innerGone=True status=ok
+CASE|U42_watch_nested_volume_skip|PASS|recorded=True sec=3.7 resultCode=skip recOk=True logOk=True sourceKept=True volumeKept=True noInProgress=True state=failed
+CASE|U43_cli_copy_del_after_keeps_copy|PASS|exit=0 copied=True extractedGone=True sourceKept=True resultOk=True
+CASE|U43_cli_copy_del_after_direct|PASS|exit=0 copied=True allGone=True sourceKept=True
+CASE|U43_cli_copy_del_after_del_source|PASS|exit=0 copied=True extractedGone=True sourceGone=True
+CASE|U43_cli_copy_failure_keeps|PASS|kept=True failedReasonRecorded=True exit=1
+CASE|U43_watch_copy_keeps_and_records|PASS|record=???? kept=True copied=True sourceKept=True outputRecorded=True stateOk=True recordOutput=[C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item317\watch-copy-keep\downloads\payload]
+CASE|U43_watch_copy_del_after_removes|PASS|copied=True extractedGone=True sourceKept=True recordOutput=[C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item317\watch-copy-del\downloads\payload] recordPathOk=True stateOk=True recordCount=1
+CASE|U43_watch_copy_failure_keeps|PASS|result=??? kept=True sourceKept=True reasonOk=True stateStatus=failed
+CASE|U43_watch_copy_skipped_keeps|PASS|result=???? innerKept=True sourceKept=True skippedCopy=True
+CASE|U44_watch_nested3_marks_progress_chain|PASS|done=True final=True marks=[a.zip.解压中,b.zip.解压中,c.zip.解压中] maxMarks=1 overlap=False layer2=True layer3=True restored=True intermediatesGone=True noResidual=True noChainNames=True logProgress=True recordOk=True chain=a.zip → b.zip → c.zip → bigout stateOk=True startCount=1 progressCleared=True
+CASE|U44_watch_nested_failure_restore|PASS|done=True restoredOuter=True restoredInner=True noResidual=True logRename=True logRestore=True recordOk=True records=1 reason=密码错误或压缩包已损坏 chain=a.zip → b.zip
+CASE|U44_watch_nested_split_restore|PASS|done=True outerRestored=True volumeKept=True noResidual=True recordOk=True result=跳过 reason=分卷不齐全，停止解压：split.7z.001 之后缺少后续分卷（现有 1 卷总大小不足）
+CASE|U44_cli_nested_no_inprogress|PASS|exited=True exit=0 exitOk=True resultOk=True final=True inProgressSeen=False progressSeen=False noResidual=True intermediatesGone=True noChainNames=True noWatchLog=True
+CASE|U44_watch_leftover_nested_recover|PASS|done=True recoverLogged=True restored=True noResidual=True stateOk=True recordOk=True chain=c.zip → leaf.txt
+CASE|U44_watch_show_chain_off_default|PASS|done=True migrated=True progressSeen=False noChainLog=True marksStillWork=True recordNoChain=True fields=9 noResidual=True
+CASE|U44_watch_nested_del_source|PASS|done=True sourceGone=True intermediatesGone=True noResidual=True recordOk=True chain=a.zip → b.zip → c.zip → leaf.txt
+
+=== SUMMARY ===
+
+Case                                        Result Detail                                                                                                                                                                   
+----                                        ------ ------                                                                                                                                                                   
+C01_zip_folder                              PASS   exit=0 log=成功                                                                                                                                                            
+C02_zip_single_file                         PASS   exit=0 log=成功                                                                                                                                                            
+C03_zip_multi_root                          PASS   exit=0 log=成功                                                                                                                                                            
+C04_nested_single_zip                       PASS   exit=0 log=成功                                                                                                                                                            
+C06_pw_zipcrypto                            PASS   exit=0 log=成功                                                                                                                                                            
+C07_pw_aes256                               PASS   exit=0 log=成功                                                                                                                                                            
+C08_pw_second_in_list                       PASS   exit=0 log=成功                                                                                                                                                            
+C56_password_usage_extract                  PASS   exit=0 log=成功                                                                                                                                                            
+C56_password_usage_count                    PASS   before=2 after=3                                                                                                                                                         
+C54_dictionary_match                        PASS   exit=0 log=成功                                                                                                                                                            
+C55_dictionary_resume                       PASS   firstDialog=False exit=0 skippedLog=True                                                                                                                                 
+C09_7z                                      PASS   exit=0 log=成功                                                                                                                                                            
+C10_tar_gz                                  PASS   exit=0 log=成功                                                                                                                                                            
+C12_chinese_names                           PASS   exit=0 log=成功                                                                                                                                                            
+C13_rename_ext_7zz                          PASS   exit=0 log=成功                                                                                                                                                            
+C14_mp4_zip_compound                        PASS   exit=0 log=成功                                                                                                                                                            
+C14b_embedded_offset_zip                    PASS   exit=0 log=成功                                                                                                                                                            
+C14c_embedded_offset_log                    PASS   exit=0 offsetLog=True                                                                                                                                                    
+C14e_zip_tail10m                            PASS   exit=0 log=成功                                                                                                                                                            
+C14d_plain_mp4                              PASS   dialog=False title=[] log=失败                                                                                                                                             
+C15_exclude_ext                             PASS   exit=0 log=成功                                                                                                                                                            
+F01_same_name_single                        PASS   exit=0 log=成功                                                                                                                                                            
+F02_same_name_nested                        PASS   exit=0 log=成功                                                                                                                                                            
+F03_same_name_multi_root                    PASS   exit=0 log=成功                                                                                                                                                            
+F04_same_name_tar_gz                        PASS   exit=0 log=成功                                                                                                                                                            
+F05_same_name_split_zip                     PASS   split folder=True                                                                                                                                                        
+F06_same_name_parallel                      PASS   distinct folders=True existing preserved=True                                                                                                                            
+C27_command_xc                              SKIP   静默模式跳过代码页选择框                                                                                                                                                             
+C05_nested_folder_zip                       PASS   inner.txt找到=True log=成功                                                                                                                                                  
+C11_tar_bz2                                 PASS   notes.txt找到=True log=成功                                                                                                                                                  
+C16_exclude_name                            PASS   bad_name.txt不存在=True keep保留=True                                                                                                                                         
+C17_rename_name                             PASS   foo.txt=True 原名不存在=True                                                                                                                                                  
+C52_default_rules                           PASS   输出=plain.pdf, track.mp3, wrapped.zip                                                                                                                                     
+C53_cleared_rules                           PASS   输出=__MACOSX, .DS_Store, plain.pdf, Thumbs.db, track.mp+3, wrapped.mOv.BZ2                                                                                                
+C18_corrupt_zip                             PASS   dialog=False title=[] log=失败                                                                                                                                             
+C19_not_an_archive                          PASS   dialog=False title=[] log=失败                                                                                                                                             
+C20_empty_zip                               PASS   exit=0 log=成功                                                                                                                                                            
+C21_conflict_twice                          PASS   pkg与pkg_1都在=True log=成功                                                                                                                                                  
+C22_split_first_volume                      PASS   big1=True big2=True log=成功                                                                                                                                               
+C23_split_not_first                         PASS   exit=0 auto=True log=成功                                                                                                                                                  
+C24_compress_single                         PASS   zip存在=True 含文件=True                                                                                                                                                      
+C25_compress_folder                         PASS   zip存在=True 含c1=True                                                                                                                                                      
+C26_multi_two_archives                      PASS   one=True f1=True f2=True                                                                                                                                                 
+C28_pw_unknown                              SKIP   静默模式跳过密码输入框                                                                                                                                                              
+C29_open_7zip                               SKIP   静默模式跳过 7-Zip 窗口                                                                                                                                                          
+C30_bsdtar_fallback                         PASS   解出文件=True 走bsdtar=True log=成功                                                                                                                                            
+C31_tar_plain                               PASS   exit=0 log=成功                                                                                                                                                            
+C32_gz_single                               PASS   exit=0 log=成功                                                                                                                                                            
+C33_bz2_single                              PASS   exit=0 log=成功                                                                                                                                                            
+C34_xz_single                               PASS   exit=0 log=成功                                                                                                                                                            
+C35_7z_encrypted_header                     PASS   exit=0 log=成功                                                                                                                                                            
+C36_nested_three_levels                     PASS   exit=0 log=成功                                                                                                                                                            
+C37_nested_7z_in_zip                        PASS   exit=0 log=成功                                                                                                                                                            
+C38_rename_exp                              PASS   exit=0 log=成功                                                                                                                                                            
+C39_single_file_fold                        PASS   exit=0 log=成功                                                                                                                                                            
+C40_zero_byte_file                          PASS   exit=0 log=成功                                                                                                                                                            
+C43_emoji_name                              PASS   exit=0 log=成功                                                                                                                                                            
+C41_many_files                              PASS   解出文件数=300                                                                                                                                                                
+C42_long_path                               PASS   deep.txt和extra.txt=True log=成功                                                                                                                                           
+C44_conflict_single_file                    PASS   one与one_1都在=True                                                                                                                                                         
+C45_split7z_first                           PASS   解出big1=True log=成功                                                                                                                                                       
+C46_split7z_not_first                       PASS   exit=0 auto=True log=成功                                                                                                                                                  
+C47_split_missing_volume                    PASS   dialog=False log=失败                                                                                                                                                      
+C48_copy_to_folder                          PASS   目标有文件=True 源保留=True                                                                                                                                                      
+C49_copy_del_after                          PASS   目标有文件=True 源产物已删=True                                                                                                                                                    
+C50_result_notify                           SKIP   静默模式跳过通知弹框                                                                                                                                                               
+C51_parallel_two                            PASS   one=True f1=True subx=True                                                                                                                                               
+N01_zip_windows_builtin                     PASS   exit=0 log=成功                                                                                                                                                            
+N02_zip_bsdtar                              PASS   exit=0 log=成功                                                                                                                                                            
+N03_zip_bzip2_method                        PASS   exit=0 log=成功                                                                                                                                                            
+N04_zip_lzma_method                         PASS   exit=0 log=成功                                                                                                                                                            
+N05_cab                                     PASS   exit=0 log=成功                                                                                                                                                            
+N06_rar5                                    SKIP   未安装 WinRAR                                                                                                                                                               
+N07_rar4                                    SKIP   未安装 WinRAR                                                                                                                                                               
+N08_rar_encrypted                           SKIP   未安装 WinRAR                                                                                                                                                               
+N09_tgz                                     PASS   exit=0 log=成功                                                                                                                                                            
+N10_tbz2                                    PASS   exit=0 log=成功                                                                                                                                                            
+N11_jar_zip                                 PASS   exit=0 log=成功                                                                                                                                                            
+N13_nested_zip_targz                        PASS   exit=0 log=成功                                                                                                                                                            
+N14_nested_four_levels                      PASS   exit=0 log=成功                                                                                                                                                            
+N15_nested_mp4_7zz                          PASS   exit=0 log=成功                                                                                                                                                            
+N16_nested_inner_password                   PASS   exit=0 log=成功                                                                                                                                                            
+N19_rename_combo                            PASS   exit=0 log=成功                                                                                                                                                            
+N20_rename_mov                              PASS   exit=0 log=成功                                                                                                                                                            
+N21_special_name                            PASS   exit=0 log=成功                                                                                                                                                            
+N22_dotfile                                 PASS   exit=0 log=成功                                                                                                                                                            
+N23_long_filename                           PASS   exit=0 log=成功                                                                                                                                                            
+N28_pw_special_chars                        PASS   exit=0 log=成功                                                                                                                                                            
+N17_nested_inner_exclude                    PASS   keep=True skip存在=False                                                                                                                                                   
+N18_nested_inner_rename                     PASS   foo=True 原名存在=False                                                                                                                                                      
+N24_many500_files                           PASS   文件数=500                                                                                                                                                                  
+N25_only_empty_dirs                         PASS   exit=0 log=成功                                                                                                                                                            
+N26_encsplit7z_first                        PASS   解出big1=True log=成功                                                                                                                                                       
+N27_encsplit7z_not_first                    PASS   exit=0 auto=True log=成功                                                                                                                                                  
+N30_compress_multi                          PASS   zip=True 含两个文件=True                                                                                                                                                      
+N31_compress_space_name                     PASS   zip=True 含文件=True                                                                                                                                                        
+N32_compress_conflict                       PASS   生成 out_1.zip=True                                                                                                                                                        
+N33_multi_mixed_formats                     PASS   attempt=1 one=True sub=True tg=True                                                                                                                                      
+N34_py_gbk_name                             SKIP   未安装 Python                                                                                                                                                               
+N35_py_path_traversal                       SKIP   未安装 Python                                                                                                                                                               
+N36_py_duplicate_entries                    SKIP   未安装 Python                                                                                                                                                               
+N37_py_data_descriptor                      SKIP   未安装 Python                                                                                                                                                               
+N38_app_path_space                          PASS   exit=0 a=True b=True                                                                                                                                                     
+N39_unquoted_path                           PASS   a=True b=True                                                                                                                                                            
+N40_check_complete                          PASS   exit=0 status=ok                                                                                                                                                         
+N40_check_missing                           PASS   parts=3 msg=缺少分卷：split7z.7z.002                                                                                                                                          
+N40_check_password                          PASS   exit=0 status=ok                                                                                                                                                         
+N40_check_split_ok                          PASS   exit=0 status=ok                                                                                                                                                         
+N40_check_corrupt                           PASS   exit=1 status=failed noExtract=True                                                                                                                                      
+N40_check_multiple                          PASS   exit=1 status=failed tasks=1 errors=1                                                                                                                                    
+N41_watch_folder                            PASS   extracted=True recursive=True sourceKept=True overExtracted=False duplicate=False                                                                                        
+N42_watch_prompt                            SKIP   静默模式跳过提示窗口用例                                                                                                                                                             
+N43_external_vault                          PASS   exit=0 log=成功 unchanged=True                                                                                                                                             
+UI_suite                                    SKIP   静默模式跳过界面用例（需要时加 -Interactive）                                                                                                                                            
+U14_probe_cache_unit                        PASS   exit=0 PASS                                                                                                                                                              
+U20_vault_first_hits_before_dictionary      PASS   exit=0 extracted=True probeCmds=3 dictStarted=False                                                                                                                      
+U20_dictionary_only_after_vault             PASS   exit=0 extracted=True order=1377,1631,1888,2145,3717                                                                                                                     
+U20_probe_cache_never_skips_vault           PASS   exit=0 extracted=True vaultTried=True                                                                                                                                    
+U20_dictionary_resume_after_vault           PASS   exit=0 extracted=True resumeLog=True firstDictSkipped=True                                                                                                               
+U21_watch_path_trim_fullwidth_space         PASS   extracted=True                                                                                                                                                           
+U24_empty_folder_7z                         PASS   exit=0 status=ok files=0 need=:False                                                                                                                                     
+U24_empty_folder_zip                        PASS   exit=0 status=ok files=0 need=:False                                                                                                                                     
+U24_nested_empty_dirs_zip                   PASS   exit=0 status=ok files=0 need=:False                                                                                                                                     
+U24_zero_byte_in_folder                     PASS   exit=0 status=ok files=1 need=empty.txt:True                                                                                                                             
+U24_zero_byte_top                           PASS   exit=0 status=ok files=1 need=empty.txt:True                                                                                                                             
+U24_true_empty_zip                          PASS   exit=0 status=ok files=0 need=:False                                                                                                                                     
+U24_corrupt_still_fails                     PASS   exit=1 status=failed files=0 need=:False errors=????????????????                                                                                                         
+U27_exclude_space_keeps_other_files         PASS   exit=0 status=ok files=file2.txt,other.txt                                                                                                                               
+U27_exclude_all_files_not_reported_corrupt  PASS   exit=0 status=ok                                                                                                                                                         
+U27_exclude_chinese_space_keywords          PASS   exit=0 status=ok files=keep.txt                                                                                                                                          
+U27_compression_password_unprotected        PASS   exit=0 tested=True hasParam=False                                                                                                                                        
+U27_compression_password_protected          PASS   exit=0 sealed=False plain=False                                                                                                                                          
+U27_silent_copy_skip                        PASS   exited=True code=1 status=partial copied=0 step=True                                                                                                                     
+U27_silent_locked_vault                     PASS   exited=True code=1 status=failed errors=?????????????????????? leftover=0                                                                                                
+U27_autoadd_off_internal                    PASS   exit=0 passwords=WrongPassA                                                                                                                                              
+U27_autoadd_on_internal                     PASS   exit=0 passwords=DictPass233,WrongPassA                                                                                                                                  
+U27_autoadd_off_external                    PASS   exit=0 lines=WrongPassA                                                                                                                                                  
+U28_relative_target_and_copy                PASS   exit=0 target=True copy=True cwdLeak=False                                                                                                                               
+U28_relative_dict_file                      PASS   exit=0 status=ok                                                                                                                                                         
+U28_watcher_wakes_on_settings               PASS   found=True elapsedSec=3.19 exited=False logStart=True                                                                                                                    
+U28_silent_check_no_gui                     PASS   exit=0 status=ok titles=                                                                                                                                                 
+U28_silent_password_no_gui                  PASS   exit=0 status=ok titles=                                                                                                                                                 
+U28_silent_copy_no_gui                      PASS   exit=0 status=ok copied=True titles=                                                                                                                                     
+U28_network_vault_timeout                   PASS   exit=0 elapsedSec=11.2 status=ok note=True                                                                                                                               
+U30_legacy_watchdir_migration               PASS   exit=2 dirs=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item255\legacy\legacy-downloads legacy= versionOk=True extracted=True                       
+U30_multi_watch_dirs_both                   PASS   a=True b=True logA=1 logB=1                                                                                                                                              
+U30_overlapping_dirs_single_trigger         PASS   extracted=True starts=1                                                                                                                                                  
+U30_watchdirs_change_wakes                  PASS   pid=3500 extracted=True                                                                                                                                                  
+U31_watch_encrypted_vault                   PASS   done=True elapsed=3.6 file=True logDone=True manualLog=False recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item256\vault-hit\down...
+U31_watch_encrypted_dict                    PASS   done=True completedLog=True recordOk=True                                                                                                                                
+U31_watch_encrypted_all_fail_recorded       PASS   recorded=True popup=False manualLog=False skipped=False failed=True recordOk=True notExtracted=True                                                                      
+U32_event_immediate_stability               PASS   modeReady=True extracted=True elapsedSec=3.35                                                                                                                            
+U32_unc_degrades_polling                    PASS   modeReady=True extracted=True                                                                                                                                            
+U32_mixed_realtime_polling                  PASS   modeReady=True local=True localSec=3.3 remote=True                                                                                                                       
+U32_rebuild_and_cleanup                     PASS   modeReady=True extracted=True handlesBase=368 handlesAfter=368 closed=True exited=True modeFileGone=True                                                                 
+U33_structured_records_written              PASS   handled=True goodOk=True lockedOk=True rawLogOk=True records=2                                                                                                           
+U33_legacy_log_migrates                     PASS   created=True count=6                                                                                                                                                     
+U34_watch_silent_encrypted_conflict         PASS   done=True oldKept=True newOk=True recordOk=True silentNoUi=True                                                                                                          
+U34_watch_silent_folder_conflict            PASS   done=True kept=True renamed=True recordOk=True silentNoUi=True                                                                                                           
+U34_watch_nested_full_flow                  PASS   done=True nested=True recordOk=True                                                                                                                                      
+U34_watch_split_volume_flow                 PASS   done=True recordOk=True                                                                                                                                                  
+U34_watch_display_flow_ui                   PASS   extracted=True passGui=True resultNotify=True dismissed=True done=True recordOk=True                                                                                     
+U34_watch_silent_no_vault_popup             PASS   recorded=True sawUi=False recordOk=True notExtracted=True                                                                                                                
+U35_watch_nested_renamed_chain              PASS   done=True final=True intermediatesGone=True recordOk=True recordOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item266\renamed-chain\downloads\f...
+U35_watch_nested_renamed_folder             PASS   done=True a=True b=True extra=True midGone=True recordOk=True recordOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item266\renamed-folder\downlo...
+U35_watch_nested_depth_limit                PASS   recorded=True result=??? reason=???????????????8 ????δ?????????l0.KQ limitArtifactKept=True deepNotExtracted=True                                                        
+U35_cli_nested_renamed                      PASS   exited=True deep=True innerGone=True taskOk=True                                                                                                                         
+U36_moved_output_markers_cleaned            PASS   done=True outputBefore=True outputPruned=True sourceMarkerKept=True missingSourceMarkerPruned=True                                                                       
+U36_deleted_output_marker_cleaned           PASS   done=True outputBefore=True outputPruned=True sourceMarkerKept=True                                                                                                      
+U36_same_path_new_archive                   PASS   firstDone=True cleared=True secondDone=True contentOk=True records=2 recordOk=True sigChanged=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headles...
+U36_existing_output_safe                    PASS   done=True markerBefore=True markerKept=True trapInProduct=True trapNotExtracted=True trapNoItem=True trapNoRecord=True sourceItemKept=True records=1 noDuplicate=True    
+U36_manifest_invalid_cleaned                PASS   pruned=True removedAll=True presentItem=True existingOutput=True elsewhereOutput=True offlineItem=True offlineOutput=True logCleaned=True validDirs=True items=C:\User...
+U36_moved_out_same_file_reprocessed         PASS   firstDone=True markerBefore=True cleared=True secondDone=True sameFile=True hashBefore=4655D1A24B9DA9C8EAB353B83E0E00B0 hashAfter=4655D1A24B9DA9C8EAB353B83E0E00B0 mti...
+U36_renamed_archive_marker_cleaned          PASS   firstDone=True oldMarkerPruned=True newDone=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\renamed-source\downloads\renamedout_1 re...
+U36_fast_move_out_and_back                  PASS   firstDone=True markerBefore=True reprocessed=True sameFile=True records=2 newOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item269\fast-move-ba...
+U37_renamed_kq_zip_auto_extracted           PASS   done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\renamed-kq\downloads\report.txt result=???? stateOk=Tru...
+U37_pre_existing_kq_zip_processed           PASS   done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\preexisting-kq\downloads\existing.txt                     
+U37_embedded_offset_kq_extracted            PASS   done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\embedded-kq\downloads\inside.txt                          
+U37_non_archive_not_triggered               PASS   alive=True records=0 state=False logMention=False                                                                                                                        
+U37_zip_document_not_triggered              PASS   alive=True records=0 state=False folder=False wordXml=False                                                                                                              
+U37_rename_event_content_scan               PASS   done=True file=True recordOk=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\rename-event\downloads\event271.txt                       
+U37_nested_renamed_silent_flow              PASS   done=True file=True intermediatesGone=True recordOk=True mode=?????? out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item271\nested-silent\downlo...
+U38_renamed_7z_dat_not_triggered            PASS   alive=True records=0 state=False folder=False secret=False logMention=False                                                                                              
+U38_same_kq_root_subdir_roundtrip           PASS   first=True sub=True back=True fast=True sameFile=True records=4 doneWithOutput=4 subOut=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item273\kq-ro...
+U38_moves_during_busy_extract               PASS   first=True started=True movedDuringBusy=True noiseDuringBusy=True bigDone=True targetAgain=True sameFile=True targetDone=2 bigDoneCount=1 outputOk=True noException=Tr...
+U39_same_name_same_content_independent      PASS   bothDone=True itemA=True itemB=True outOk=True outMarker=True contentOk=True recordsA=1 recordsB=1 outA=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headle...
+U39_same_name_different_content_independent PASS   bothDone=True contentC=from-C-274 contentD=from-D-274 contentOk=True outOk=True recordsC=1 recordsD=1 md5Diff=True                                                       
+U39_remove_one_dir_keeps_other_markers      PASS   bothDone=True onlyACleared=True aGone=True bKept=True bFilesIntact=True noCrossClear=True cleanupLines=2                                                                 
+U39_del_source_deletes_both_by_path         PASS   done=True itemsGone=True outputsKept=True sourcesGone=True contentOk=True decoyOk=True recordsA=1 recordsB=1 deletedLogged=True                                          
+U39_delete_failure_logged_failed            PASS   failedObserved=True failedState=True logOk=True sourceStillThere=True outputExists=True recOk=True reason=??????????????????C:\Users\tester\AppData\Local\Temp\szst_20...
+U40_inprogress_suffix_visible_restored      PASS   sawMarked=True origAbsentWhileMarked=True done=True restored=True noResidual=True outputOk=True recordOk=True stateOk=True records=1 startCount=1 suffixState=0          
+U40_output_conflict_ignore_suffix           PASS   done=True outOk=True oldUntouched=True noSuffixOutput=True restored=True out=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item275\output-naming\do...
+U40_del_source_deletes_marked               PASS   done=True sourceGone=True noResidual=True outputOk=True recordOk=True records=1                                                                                          
+U40_failure_restores_no_repeat              PASS   failedSeen=True restored=True noResidual=True stateOk=True noLoop=True records=1 startCount=1 outputAbsent=True reason=???????????????????????????????????????????????...
+U40_leftover_inprogress_recovered           PASS   recovered=True recoverLogged=True stateOk=True recordOk=True noResidual=True originalPresent=True records=1 out=C:\Users\tester\AppData\Local\Temp\szst_20261225_23273...
+U41_watch_shell_notify_rename_restore       PASS   done=True renameMarked=True renameBack=True mkdirOutput=True dirUpdate=True restored=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\h...
+U41_watch_shell_notify_delete               PASS   done=True renameMarked=True deleteMarked=True mkdirOutput=True noResidual=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-ite...
+U41_watch_shell_notify_failure              PASS   failedSeen=True renameMarked=True renameBack=True noResidual=True restored=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-it...
+U41_watch_shell_notify_leftover             PASS   recovered=True recoverLogged=True markedToOrigCount=2 noResidual=True events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\left...
+U41_watch_shell_notify_output               PASS   done=True createOutputFile=True dirUpdate=True unrelatedEvents=0 events=[RENAMEITEM:C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item280\file-outp...
+U42_nested_split_zip_embedded_incomplete    PASS   exited=True ms=935 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True status=partial                                                             
+U42_nested_encrypted_split_zip_incomplete   PASS   exited=True ms=647 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True                                                                            
+U42_nested_split7z_first_only               PASS   exited=True ms=597 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True                                                                               
+U42_nested_split7z_complete                 PASS   exited=True ms=844 filesOk=True noStop=True status=ok                                                                                                                    
+U42_nested_split_zip_complete               PASS   exited=True ms=520 filesOk=True noStop=True status=ok                                                                                                                    
+U42_nested_split_zip_z01_only               PASS   exited=True ms=376 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True                                                                               
+U42_nested_rar5_volume_incomplete           PASS   exited=True ms=347 volKept=True sourceKept=True reasonOk=True resOk=True                                                                                                 
+U42_nested_normal_zip                       PASS   exited=True finalOk=True innerGone=True status=ok                                                                                                                        
+U42_watch_nested_volume_skip                PASS   recorded=True sec=3.7 resultCode=skip recOk=True logOk=True sourceKept=True volumeKept=True noInProgress=True state=failed                                               
+U43_cli_copy_del_after_keeps_copy           PASS   exit=0 copied=True extractedGone=True sourceKept=True resultOk=True                                                                                                      
+U43_cli_copy_del_after_direct               PASS   exit=0 copied=True allGone=True sourceKept=True                                                                                                                          
+U43_cli_copy_del_after_del_source           PASS   exit=0 copied=True extractedGone=True sourceGone=True                                                                                                                    
+U43_cli_copy_failure_keeps                  PASS   kept=True failedReasonRecorded=True exit=1                                                                                                                               
+U43_watch_copy_keeps_and_records            PASS   record=???? kept=True copied=True sourceKept=True outputRecorded=True stateOk=True recordOutput=[C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item...
+U43_watch_copy_del_after_removes            PASS   copied=True extractedGone=True sourceKept=True recordOutput=[C:\Users\tester\AppData\Local\Temp\szst_20261225_232739\headless-item317\watch-copy-del\downloads\payload...
+U43_watch_copy_failure_keeps                PASS   result=??? kept=True sourceKept=True reasonOk=True stateStatus=failed                                                                                                    
+U43_watch_copy_skipped_keeps                PASS   result=???? innerKept=True sourceKept=True skippedCopy=True                                                                                                              
+U44_watch_nested3_marks_progress_chain      PASS   done=True final=True marks=[a.zip.解压中,b.zip.解压中,c.zip.解压中] maxMarks=1 overlap=False layer2=True layer3=True restored=True intermediatesGone=True noResidual=True noCha...
+U44_watch_nested_failure_restore            PASS   done=True restoredOuter=True restoredInner=True noResidual=True logRename=True logRestore=True recordOk=True records=1 reason=密码错误或压缩包已损坏 chain=a.zip → b.zip            
+U44_watch_nested_split_restore              PASS   done=True outerRestored=True volumeKept=True noResidual=True recordOk=True result=跳过 reason=分卷不齐全，停止解压：split.7z.001 之后缺少后续分卷（现有 1 卷总大小不足）                                
+U44_cli_nested_no_inprogress                PASS   exited=True exit=0 exitOk=True resultOk=True final=True inProgressSeen=False progressSeen=False noResidual=True intermediatesGone=True noChainNames=True noWatchLog=True 
+U44_watch_leftover_nested_recover           PASS   done=True recoverLogged=True restored=True noResidual=True stateOk=True recordOk=True chain=c.zip → leaf.txt                                                             
+U44_watch_show_chain_off_default            PASS   done=True migrated=True progressSeen=False noChainLog=True marksStillWork=True recordNoChain=True fields=9 noResidual=True                                               
+U44_watch_nested_del_source                 PASS   done=True sourceGone=True intermediatesGone=True noResidual=True recordOk=True chain=a.zip → b.zip → c.zip → leaf.txt                                                    
+
+
+
+TOTAL=224 PASS=211 FAIL=0 SKIP=13
+ROOT=C:\Users\tester\AppData\Local\Temp\szst_20261225_232739

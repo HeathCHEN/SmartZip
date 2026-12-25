@@ -143,7 +143,7 @@ try {
     # ---------- 2) info 命令 ----------
     $r = Invoke-Cli $ws @('info')
     $info = Parse-Json $r.Out
-    $infoOk = $r.Code -eq 0 -and $info -and $info.build -eq 115 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
+    $infoOk = $r.Code -eq 0 -and $info -and $info.build -eq 120 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
     Report 'info_lists_detect' ([bool]$infoOk) ("code=$($r.Code) build=$($info.build) commands=" + (($info.commands) -join ','))
 
     # ---------- 3) detect 核心：真实格式/改错后缀/普通文件/内嵌隐藏包 ----------

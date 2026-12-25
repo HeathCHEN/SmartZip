@@ -19,6 +19,7 @@ WatchStatePath() => WatchDataDir() "\watch-state.txt"
 WatchModePath() => WatchDataDir() "\watch-mode.txt"
 
 WatchRecordsPath() => WatchDataDir() "\watch-records.txt"
+WatchProgressPath() => WatchDataDir() "\watch-progress.txt"
 
 ; 监视模块里源包/产物身份一律使用完整规范化路径：分隔符统一为反斜杠、折叠重复分隔符、
 ; 去掉末尾分隔符（保留盘符/UNC 根）、大小写不敏感。不同目录下的同名文件因此始终是
@@ -191,11 +192,20 @@ WatchSourceDir(path)
     return parent
 }
 
-WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
+WatchRecordLine(time, path, name, sourceDir, result, reason := "", output := "", mode := "", chain := "")
 {
     line := "record" Chr(9) CacheEncode(String(time)) Chr(9) CacheEncode(String(path)) Chr(9) CacheEncode(String(name)) Chr(9) CacheEncode(String(sourceDir)) Chr(9) CacheEncode(String(result)) Chr(9) CacheEncode(String(reason)) Chr(9) CacheEncode(String(output))
     ; 第 9 列记录本次实际采用的方式（静默后台 / 展示解压流程）；旧记录没有该列也能正常读取。
-    return mode = "" ? line : line Chr(9) CacheEncode(String(mode))
+    if mode != ""
+        line .= Chr(9) CacheEncode(String(mode))
+    ; 第 10 列记录完整嵌套链路（仅在下载监视开启链路显示时写入）；旧记录没有该列也能正常读取。
+    if chain != ""
+    {
+        if mode = ""
+            line .= Chr(9)
+        line .= Chr(9) CacheEncode(String(chain))
+    }
+    return line
 }
 
 WatchWriteTextAtomic(path, text)
@@ -286,12 +296,12 @@ WatchWriteMigratedLocked(path, text)
         WatchWriteTextAtomic(path, text)
 }
 
-WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "", mode := "")
+WatchAppendRecord(time, path, name, sourceDir, result, reason := "", output := "", mode := "", chain := "")
 {
     recPath := WatchRecordsPath()
     if !WatchEnsureDir()
         return
-    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output, mode) Chr(10)
+    line := WatchRecordLine(time, path, name, sourceDir, result, reason, output, mode, chain) Chr(10)
     try
         WithConfigFileLock(recPath, () => WatchAppendRecordLocked(recPath, line))
     catch
@@ -601,6 +611,9 @@ WatchStatusText()
         text := "运行中：" modeLabel JoinWatchDirs(valid) "（" detail "）"
         if missing.Length
             text .= "；忽略不存在的文件夹：" JoinWatchDirs(missing)
+        progressText := WatchStatusProgressText()
+        if progressText != ""
+            text .= "；" progressText
         return text
     }
     return "已启用，但监视进程未运行。保存设置或重新登录后会启动。"
@@ -645,6 +658,9 @@ WatchStatusTextEnglish()
         text := "Running: " modeLabel JoinWatchDirs(valid) " (" detail ")"
         if missing.Length
             text .= "; ignoring missing folders: " JoinWatchDirs(missing)
+        progressText := WatchStatusProgressText()
+        if progressText != ""
+            text .= "; " progressText
         return text
     }
     return "Enabled, but the watcher is not running. It will start after saving settings or signing in again."
@@ -682,6 +698,168 @@ WatchNotifyEnabled(key)
     if value = ""
         return 1
     return Integer(value) ? 1 : 0
+}
+
+; 下载监视链路/进度显示独立开关（item 318）：只控制附加的链路与进度 UI；
+; 默认 0（保守，不增加界面信息），写入后即时生效，不重启后台 watcher。
+WatchShowChain()
+{
+    try IniText.Invalidate(ini.path)
+    value := ini.Read("watchShowChain", 0, "set")
+    if value = ""
+        return 0
+    return Integer(value) ? 1 : 0
+}
+
+WatchProgressEncode(text)
+{
+    return StrReplace(CacheEncode(String(text)), "|", "%7C")
+}
+
+WatchProgressDecode(text)
+{
+    return CacheDecode(StrReplace(String(text), "%7C", "|"))
+}
+
+WatchChainArrowText(chain)
+{
+    text := ""
+    if chain
+        for name in chain
+            text .= (text != "" ? " → " : "") name
+    return text
+}
+
+; 链路/进度文件由 watcher 进程在进入/离开嵌套层、复制和结束时原子更新；
+; 设置页状态行与各项 UI 只读该文件，避免跨进程轮询解析日志。
+WatchProgressWrite(active, phase, sourceName, currentName, layer, chain)
+{
+    if !WatchEnsureDir()
+        return
+    chainText := ""
+    if chain
+        for name in chain
+            chainText .= (chainText != "" ? "|" : "") WatchProgressEncode(name)
+    text := "version=1`n"
+        . "active=" (active ? 1 : 0) "`n"
+        . "phase=" phase "`n"
+        . "source=" WatchProgressEncode(sourceName) "`n"
+        . "current=" WatchProgressEncode(currentName) "`n"
+        . "layer=" layer "`n"
+        . "chain=" chainText "`n"
+        . "updated=" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "`n"
+    WatchWriteTextAtomic(WatchProgressPath(), text)
+}
+
+WatchProgressClear()
+{
+    try FileDelete(WatchProgressPath())
+}
+
+WatchProgressInfo()
+{
+    info := { active: false, phase: "", source: "", current: "", layer: 0, chain: [], updated: "" }
+    if !WatchShowChain()
+        return info
+    path := WatchProgressPath()
+    if !FileExist(path)
+        return info
+    try text := FileRead(path, "UTF-8")
+    catch
+        return info
+    if SubStr(text, 1, 1) = Chr(0xFEFF)
+        text := SubStr(text, 2)
+    for line in StrSplit(text, "`n", "`r")
+    {
+        pos := InStr(line, "=")
+        if !pos
+            continue
+        key := SubStr(line, 1, pos - 1), value := SubStr(line, pos + 1)
+        if key = "active"
+            info.active := Integer(value) != 0
+        else if key = "phase"
+            info.phase := value
+        else if key = "source"
+            info.source := WatchProgressDecode(value)
+        else if key = "current"
+            info.current := WatchProgressDecode(value)
+        else if key = "layer"
+            info.layer := Integer(value)
+        else if key = "chain"
+        {
+            for part in StrSplit(value, "|")
+                if part != ""
+                    info.chain.Push(WatchProgressDecode(part))
+        }
+        else if key = "updated"
+            info.updated := value
+    }
+    return info
+}
+
+WatchProgressText(info)
+{
+    if !info || !info.active
+        return ""
+    chainText := WatchChainArrowText(info.chain)
+    if LocIsEnglish()
+    {
+        if info.phase = "copying"
+            return "Copying outputs (chain " chainText ")"
+        if info.phase = "finishing"
+            return "Finishing extraction (chain " chainText ")"
+        if info.layer > 1
+            return "Extracting " info.current " (layer " info.layer ", from " info.source "; chain " chainText ")"
+        return "Extracting " info.current " (layer 1; chain " chainText ")"
+    }
+    if info.phase = "copying"
+        return "正在复制结果（链路 " chainText "）"
+    if info.phase = "finishing"
+        return "正在完成解压（链路 " chainText "）"
+    if info.layer > 1
+        return "正在解压 " info.current "（第 " info.layer " 层，来自 " info.source "；链路 " chainText "）"
+    return "正在解压 " info.current "（第 1 层；链路 " chainText "）"
+}
+
+WatchSetTrayProgress(text)
+{
+    if !WatchService.ctx
+        return
+    if text != ""
+        A_IconTip := WatchNotifySummary(text, 120)
+    else
+        A_IconTip := LocTr("SmartZip 下载监视")
+}
+
+WatchProgressPublish(phase, sourceName, currentName, layer, chain)
+{
+    if !WatchShowChain()
+        return ""
+    WatchProgressWrite(phase != "", phase, sourceName, currentName, layer, chain)
+    info := { active: phase != "", phase: phase, source: sourceName, current: currentName, layer: layer, chain: chain }
+    text := WatchProgressText(info)
+    WatchSetTrayProgress(text)
+    return text
+}
+
+WatchProgressEnd()
+{
+    WatchProgressClear()
+    WatchSetTrayProgress("")
+}
+
+WatchStatusProgressText()
+{
+    if !WatchShowChain()
+        return ""
+    return WatchProgressText(WatchProgressInfo())
+}
+
+WatchIgnoreNotifyPath(path)
+{
+    if !path || !WatchService.ctx || !WatchService.ctx.ignoreNotifyKeys
+        return
+    WatchService.ctx.ignoreNotifyKeys[WatchPathKey(path)] := true
 }
 
 ; 通知正文概要：单行、压缩空白并按需截断，确保失败原因不会把系统通知撑爆。

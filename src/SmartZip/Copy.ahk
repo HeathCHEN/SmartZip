@@ -1,6 +1,39 @@
 ; SmartZip 流程分区（Copy.ahk）：由 SmartZip.ahk 的 class SmartZip 通过 #Include 组成。
 
+    ; 下载监视需要在复制开始前先弹「解压完成」、复制结束后再单独弹「复制完成」；
+    ; 这里用包装器在复制核心前后触发通知，普通解压和未开启复制时不做任何事。
     CopyOutputs()
+    {
+        if this.watchNotifyItem && this.copyTo && WatchShowChain()
+            this.WatchChainPublish("copying")
+        this.NotifyWatchCopyStage("before")
+        this.CopyOutputsCore()
+        this.NotifyWatchCopyStage("after")
+    }
+
+    NotifyWatchCopyStage(phase)
+    {
+        if !this.watchNotifyItem || !this.copyTo
+            return
+        if phase = "before"
+        {
+            if this.watchNotifyExtract
+                return
+            this.watchNotifyExtract := true
+            this.watchCopyFailureStart := this.failures.Length
+            WatchService.NotifyWatchExtractStage(this.watchNotifyItem, this)
+            ; 让系统先接收并展示「解压完成」通知，再开始复制，避免复制瞬间完成时
+            ; 紧随其后的「复制完成」通知把前一条顶掉（尤其是跳过复制/空目标等快速路径）。
+            Sleep(250)
+            return
+        }
+        if this.watchNotifyCopy
+            return
+        this.watchNotifyCopy := true
+        WatchService.NotifyWatchCopyStage(this.watchNotifyItem, this, this.watchCopyFailureStart)
+    }
+
+    CopyOutputsCore()
     {
         if this.worker || !this.copyTo || this.copyWasCancelled
             return
@@ -311,8 +344,8 @@
                 this.RefreshExplorer(destParent)
         }
 
-        ;复制成功后按设置删除解压产物；源压缩包不动
-        if this.delAfterCopy && !cancelled && !failCount && !this.copyWasSkipped
+        ;复制成功后按设置删除解压产物；源压缩包不动。只有本次复制确实成功且没有失败/取消/跳过时才删。
+        if this.delAfterCopy && this.copySucceeded && !this.copyFailed && !cancelled && !failCount && !this.copyWasCancelled && !this.copyWasSkipped
         {
             for src, dest in this.copiedTo
             {
@@ -324,7 +357,10 @@
                 if FileExist(src)
                     this.AddFailure(src, "复制后删除解压产物失败")
                 else
+                {
                     this.deletedAfterCopy[src] := info
+                    ShellNotifyDeleted(src)
+                }
             }
         }
         this.StageEnd(copyStage, cancelled || this.copyWasCancelled ? "cancel" : (failCount || this.copyFailed ? "fail" : "ok"),

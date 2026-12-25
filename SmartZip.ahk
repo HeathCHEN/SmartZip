@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.4.0
-;@Ahk2Exe-SetProductVersion 4.15.4
+;@Ahk2Exe-SetFileVersion 4.15.5.0
+;@Ahk2Exe-SetProductVersion 4.15.5
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 119
-MainVersion := "4.15.4"
+buildVersion := 120
+MainVersion := "4.15.5"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/25 22:20:00"
+buileTime := "2026/12/25 23:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -139,6 +139,7 @@ class SmartZip
     #Include src\SmartZip\PasswordRuntime.ahk
     #Include src\SmartZip\FallbackEngines.ahk
     #Include src\SmartZip\Extraction.ahk
+    #Include src\SmartZip\WatchLayers.ahk
     #Include src\SmartZip\ArchiveCheck.ahk
     #Include src\SmartZip\Mojibake.ahk
     #Include src\SmartZip\Copy.ahk

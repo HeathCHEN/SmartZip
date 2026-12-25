@@ -419,6 +419,51 @@ try {
     $homeZhLight = Test-HomeNoLanguageCard $window 'zh' 'light'
     Report 'home_no_language_floating_card_zh_light' $homeZhLight.Ok $homeZhLight.Detail
 
+    # 复制结果页已归类到「文件处理」，不在「解压设置」；删除开关文案清晰且默认关闭、可切换保存
+    $groupExtraction = Find-ByName $window '解压设置' ([Windows.Automation.ControlType]::Expander)
+    $groupFiles = Find-ByName $window '文件处理' ([Windows.Automation.ControlType]::Expander)
+    foreach ($grp in @($groupExtraction, $groupFiles)) {
+        try { $grp.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 200 } catch { }
+    }
+    $copyInFiles = Find-ByName $groupFiles '复制结果' ([Windows.Automation.ControlType]::Button)
+    $copyInExtraction = Find-ByName $groupExtraction '复制结果' ([Windows.Automation.ControlType]::Button)
+    Select-Page $window '文件处理' '复制结果'
+    $delAfterCopyCheck = Wait-Ui { Find-ByName $window '复制成功后删除原解压结果，只保留复制副本' ([Windows.Automation.ControlType]::CheckBox) } '找不到复制后删除原解压结果开关'
+    $copyPageTexts = @(Collect-Texts $window) -join ' '
+    $copyDescOk = $copyPageTexts.Contains('复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本') -or
+        ([bool](Find-ByName $window '复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本'))
+    $copyDefaultOff = $delAfterCopyCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
+    $copyToggleOk = $false
+    try {
+        $delAfterCopyCheck.GetCurrentPattern($togglePattern).Toggle()
+        $copyToggleOk = $copyDefaultOff -and (Wait-IniValue 'delAfterCopy' '1' 4)
+        $delAfterCopyCheck.GetCurrentPattern($togglePattern).Toggle()
+        $copyToggleOk = $copyToggleOk -and (Wait-IniValue 'delAfterCopy' '0' 4)
+    } catch { }
+    Save-Window $window 'zh-copy-results-light.png'
+    Report 'copy_results_page_in_file_processing_zh' ([bool]($copyInFiles -and !$copyInExtraction -and $copyDescOk -and $copyToggleOk)) (
+        "inFileProcessing=$([bool]$copyInFiles) inExtractionSettings=$([bool]$copyInExtraction) descOk=$copyDescOk defaultOff=$copyDefaultOff toggleSaved=$copyToggleOk")
+    $chainInCopyResults = Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox)
+
+    # 下载监视页：新增「显示嵌套解压链路与进度」开关（默认关闭、旧 ini 自动补 0、切换写入 ini），不在复制结果页
+    Select-Page $window '运行与日志' '下载监视'
+    $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } '找不到下载监视链路显示开关'
+    $chainPageTexts = @(Collect-Texts $window) -join ' '
+    $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路') -and
+        $chainPageTexts.Contains('关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。')
+    $chainDefaultOff = $chainCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
+    $chainIniDefault = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8) -match '(?m)^watchShowChain\s*=\s*0\s*$'
+    $chainToggleOk = $false
+    try {
+        $chainCheck.GetCurrentPattern($togglePattern).Toggle()
+        $chainToggleOk = Wait-IniValue 'watchShowChain' '1' 4
+        $chainCheck.GetCurrentPattern($togglePattern).Toggle()
+        $chainToggleOk = $chainToggleOk -and (Wait-IniValue 'watchShowChain' '0' 4)
+    } catch { }
+    Save-Window $window 'zh-download-watch-chain-light.png'
+    Report 'watch_show_chain_switch_on_download_watch_zh' ([bool](-not $chainInCopyResults -and $chainDescOk -and $chainDefaultOff -and $chainIniDefault -and $chainToggleOk)) (
+        "notInCopyResults=$(-not [bool]$chainInCopyResults) descOk=$chainDescOk defaultOff=$chainDefaultOff iniDefault=$chainIniDefault toggleSaved=$chainToggleOk")
+
     # ================= 2) 常规页下拉切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
     $generalZh = @(Collect-Texts $window) -join ' '
@@ -459,11 +504,28 @@ try {
     Report 'language_dropdown_switch_instant_same_page_general' ([bool]($zhGeneralOk -and $enStayOk -and $stayZhOk -and $leftGeneral.Count -eq 0)) (
         "zhGeneral=$zhGeneralOk enStay=$enStayOk backStay=$stayZhOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
 
+    # 英文模式下复制结果页位于「File processing」分组，开关文案为清晰英文
+    $groupFilesEn = Find-ByName $window 'File processing' ([Windows.Automation.ControlType]::Expander)
+    $groupExtractionEn = Find-ByName $window 'Extraction settings' ([Windows.Automation.ControlType]::Expander)
+    foreach ($grp in @($groupFilesEn, $groupExtractionEn)) {
+        try { $grp.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 150 } catch { }
+    }
+    $copyInFilesEn = Find-ByName $groupFilesEn 'Copy results' ([Windows.Automation.ControlType]::Button)
+    $copyInExtractionEn = Find-ByName $groupExtractionEn 'Copy results' ([Windows.Automation.ControlType]::Button)
+    Select-Page $window 'File processing' 'Copy results'
+    $enCopyCheck = Wait-Ui { Find-ByName $window 'Delete original extraction results after copying, keep only the copy' ([Windows.Automation.ControlType]::CheckBox) } '找不到英文复制后删除原解压结果开关'
+    $enCopyTexts = @(Collect-Texts $window) -join ' '
+    $enCopyDescOk = $enCopyTexts.Contains('After copying succeeds, delete the files and folders generated this time in the original extraction location (the original extraction result) and keep only the copy in the target folder.')
+    Save-Window $window 'en-copy-results-light.png'
+    $enCopyLeft = @(Chinese-Leftover $window)
+    Report 'copy_results_page_in_file_processing_en' ([bool]($copyInFilesEn -and !$copyInExtractionEn -and $enCopyCheck -and $enCopyDescOk -and $enCopyLeft.Count -eq 0)) (
+        "inFileProcessing=$([bool]$copyInFilesEn) inExtractionSettings=$([bool]$copyInExtractionEn) check=$([bool]$enCopyCheck) descOk=$enCopyDescOk leftCJK=$($enCopyLeft.Count) [" + ($enCopyLeft -join ' || ') + "]")
+
     # ================= 3) 所有页面英文、任务/下载监视/命令行参考/搜索/复制 =================
     Select-Page $window '' 'Home'
     $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
     Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
-    $pages = @('|Home','Extraction settings|General','Extraction settings|Copy results','Extraction settings|Password library','File processing|Exclude and rename','File processing|Fallback tools','File processing|Archive settings','File processing|Structure cache','Run and logs|Tasks and debugging','Run and logs|Download watch','Run and logs|Tasks','Run and logs|Command line reference','Explorer|Integration','Explorer|Customize','|What''s new','|About')
+    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','File processing|Exclude and rename','File processing|Copy results','File processing|Fallback tools','File processing|Archive settings','File processing|Structure cache','Run and logs|Tasks and debugging','Run and logs|Download watch','Run and logs|Tasks','Run and logs|Command line reference','Explorer|Integration','Explorer|Customize','|What''s new','|About')
     $shotPages = @('Home', 'General', 'Tasks', 'Download watch', 'Command line reference')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
     Report 'english_all_pages_no_residual_chinese_light' ($scan.TotalLeft -eq 0) (
@@ -504,8 +566,13 @@ try {
     $watchOk = $watchTexts.Contains('Extracted') -and $watchTexts.Contains('Skipped') -and $watchTexts.Contains('Encrypted archive') -and
         $watchTexts.Contains('Silent background') -and $watchTexts.Contains('Show extraction flow') -and
         $watchTexts.Contains('Time:') -and $watchTexts.Contains('Result:')
+    $enChainCheck = Find-ByName $window 'Show nested extraction chain and progress' ([Windows.Automation.ControlType]::CheckBox)
+    $enChainDescOk = $watchTexts.Contains('When on, nested auto-extraction in the download watcher shows the current extraction layer and chain in the watch status line, tray tooltip, watch record details, and completion notification summary') -and
+        $watchTexts.Contains('When off, no extra chain/progress information is shown and existing notifications and behavior stay unchanged. Off by default.')
     Report 'english_download_watch_records_and_detail' ([bool]($watchLeft.Count -eq 0 -and $watchOk)) (
         "valuesOk=$watchOk leftCJK=$($watchLeft.Count) [" + ($watchLeft -join ' || ') + "]")
+    Report 'english_download_watch_chain_switch' ([bool]($enChainCheck -and $enChainDescOk)) (
+        "check=$([bool]$enChainCheck) descOk=$enChainDescOk")
 
     # 搜索设置（英文）
     $searchBox = Wait-Ui { Find-ByName $window 'Search settings' ([Windows.Automation.ControlType]::Edit) } 'English search box not found' 8

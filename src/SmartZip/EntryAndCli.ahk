@@ -47,8 +47,19 @@
         this.worker := false
         ; 下载监视按右键「智能解压」流程执行：展示流程模式仍走交互 UI，静默模式由 --notify=off 统一静默。
         this.watchVaultPrompt := false
+        ; 下载监视分阶段通知：解压完成/复制完成分别触发时使用的当前监视项与一次性标记。
+        this.watchNotifyItem := 0
+        this.watchNotifyExtract := false
+        this.watchNotifyCopy := false
+        this.watchCopyFailureStart := 0
         ; 下载监视把源文件临时改名（xxx.解压中）时，用原路径生成正确的输出名/后缀/冲突编号。
         this.sourceAliasPath := ""
+        ; 下载监视嵌套解压：当前活跃层的 .解压中 占用、别名映射和链路/进度（item 318）。
+        this.watchChainLayers := []
+        this.watchChainStack := []
+        this.watchActiveLayer := 0
+        this.watchAliasPaths := Map()
+        this.watchSourcePath := ""
         this.resultPath := ""
         this.commandReportPath := ""
         this.childReportPath := ""
@@ -208,6 +219,9 @@
         this.delAfterCopy := 0
         this.copyCancelCleanup := 1
         this.copyCleanupText := ""
+        this.watchNotifyExtract := false
+        this.watchNotifyCopy := false
+        this.watchCopyFailureStart := 0
         this.deletedAfterCopy := Map()
         this.resultNotify := 1
         this.openFolderAfter := 0

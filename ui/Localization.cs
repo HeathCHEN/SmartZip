@@ -212,8 +212,11 @@ namespace SmartZip.Settings
             AddPattern(list, @"^结果：成功$", "Result: Success");
             AddPattern(list, @"^结果：失败（(.*)）$", "Result: Failed ($1)");
             AddPattern(list, @"^结果：未完成（(.*)）$", "Result: Incomplete ($1)");
+            AddPattern(list, @"^结果：已取消$", "Result: Cancelled");
+            AddPattern(list, @"^结果：已跳过（(.*)）$", "Result: Skipped ($1)");
             AddPattern(list, @"^开始解压：(.*)$", "Extraction started: $1");
             AddPattern(list, @"^解压完成：(.+)$", "Extraction completed: $1");
+            AddPattern(list, @"^复制完成：(.+)$", "Copy completed: $1");
             AddPattern(list, @"^耗时 (.*)$", "Duration $1");
             AddPattern(list, @"^经过(.+)后，(.*)$", "After $1, $2");
             AddPattern(list, @"^任务 (.*)$", "Task $1");

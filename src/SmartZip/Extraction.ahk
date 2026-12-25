@@ -658,7 +658,7 @@
                     if part != -1
                         return
                     if loopPath
-                        this.RecycleItem(path, A_LineNumber, true)
+                        this.WatchRecycleNestedSource(path, A_LineNumber)
                     else
                         this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
                 }
@@ -713,7 +713,7 @@
                 if success && part = -1
                 {
                     if loopPath
-                        this.RecycleItem(path, A_LineNumber, true)
+                        this.WatchRecycleNestedSource(path, A_LineNumber)
                     else if this.delSource || this.delWhenHasPass
                         this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
                 }
@@ -734,7 +734,7 @@
                 if part != -1
                     return
                 if loopPath
-                    this.RecycleItem(path, A_LineNumber, true)
+                    this.WatchRecycleNestedSource(path, A_LineNumber)
                 else
                     this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
             }
@@ -896,13 +896,30 @@
             nestingStage := this.StageBegin("嵌套解压", "group")
             timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
             this.exitCode := -1
-            this.Unzip(path, depth)
+            ; 仅下载监视自动解压时：当前嵌套层也临时改名为“原名.解压中”（单卷才改名），
+            ; 无论成功/失败/取消/跳过都由 finally 恢复原名，再沿用既有中间层删除逻辑。
+            layer := this.WatchLayerEnter(path, depth, part)
+            extractPath := layer && layer.marked ? layer.marked : path
+            restoredPath := path
+            try
+            {
+                this.Unzip(extractPath, depth)
+            }
+            finally
+            {
+                if layer
+                {
+                    restoredLayer := this.WatchLayerLeave(layer)
+                    if restoredLayer
+                        restoredPath := restoredLayer
+                }
+            }
             this.Loging("解压嵌套 <--> " path, A_LineNumber)
             this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
                 this.BaseName(path))
 
-            if !this.exitCode && part = -1 && FileExist(path) && FileGetTime(path) = timeSave && FileGetSize(path) = sizeSave	;!exitCode &&
-                this.RecycleItem(path, A_LineNumber)
+            if !this.exitCode && part = -1 && FileExist(restoredPath) && FileGetTime(restoredPath) = timeSave && FileGetSize(restoredPath) = sizeSave	;!exitCode &&
+                this.RecycleItem(restoredPath, A_LineNumber)
         }
 
         ; 解压后处理
@@ -1213,6 +1230,9 @@
 
     DisplayArchivePath(path)
     {
+        alias := this.WatchAliasLookup(path)
+        if alias != ""
+            return alias
         if !this.HasProp("sourceAliasPath") || !this.sourceAliasPath
             return path
         if WatchIsInProgressPath(path)

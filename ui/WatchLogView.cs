@@ -43,13 +43,15 @@ namespace SmartZip.Settings
         private readonly Action restartWatch;
         private readonly Action retryWatch;
         private readonly Action pruneWatch;
+        private readonly Func<bool> showChain;
 
-        internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null, Action pruneWatch = null)
+        internal WatchLogView(string dataDir = null, Action restartWatch = null, Action retryWatch = null, Action pruneWatch = null, Func<bool> showChain = null)
         {
             this.dataDir = string.IsNullOrEmpty(dataDir) ? DefaultDataDir() : dataDir;
             this.restartWatch = restartWatch;
             this.retryWatch = retryWatch;
             this.pruneWatch = pruneWatch;
+            this.showChain = showChain;
             Content = BuildContent();
             DataGridHeaderRounding.Attach(table);
             Loaded += (sender, args) =>
@@ -296,6 +298,16 @@ namespace SmartZip.Settings
             UpdateDetail();
         }
 
+        internal void RefreshChainVisibility()
+        {
+            ApplyFilter();
+        }
+
+        private bool ChainVisible()
+        {
+            return showChain == null || showChain();
+        }
+
         private bool Matches(WatchLogEntry entry)
         {
             if (searchTerms.Length == 0)
@@ -303,6 +315,8 @@ namespace SmartZip.Settings
             string text = entry.Time + " " + entry.Name + " " + entry.Path + " " + entry.SourceDir + " " +
                 entry.Mode + " " + entry.Result + " " + entry.Reason + " " + entry.Output + " " +
                 Localization.T(entry.Mode) + " " + Localization.T(entry.Result) + " " + Localization.T(entry.Reason);
+            if (ChainVisible())
+                text += " " + entry.Chain;
             foreach (string term in searchTerms)
                 if (text.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)
                     return false;
@@ -330,6 +344,8 @@ namespace SmartZip.Settings
             text.AppendLine(Localization.T("结果：") + Localization.T(row.Result));
             text.AppendLine(Localization.T("原因：") + (string.IsNullOrEmpty(row.Reason) ? "—" : Localization.T(row.Reason)));
             text.Append(Localization.T("产物：") + (string.IsNullOrEmpty(row.Output) ? "—" : row.Output));
+            if (ChainVisible() && !string.IsNullOrEmpty(row.Chain))
+                text.AppendLine().Append(Localization.T("链路：") + row.Chain);
             detailText.Text = text.ToString();
         }
 
@@ -448,6 +464,7 @@ namespace SmartZip.Settings
             public string Result { get; set; }
             public string Reason { get; set; }
             public string Output { get; set; }
+            public string Chain { get; set; }
 
             internal WatchLogRow(WatchLogEntry entry)
             {
@@ -460,6 +477,7 @@ namespace SmartZip.Settings
                 Result = entry.Result;
                 Reason = entry.Reason;
                 Output = entry.Output;
+                Chain = entry.Chain;
             }
         }
     }

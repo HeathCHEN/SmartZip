@@ -66,6 +66,7 @@ namespace SmartZip.Settings
         private Button homeUpdateButton;
         private Button aboutCheckUpdateButton;
         private readonly TextBlock watchStatus = Hint("正在读取监视状态…");
+        private CheckBox watchShowChainCheck;
         private bool updateAvailable;
         private WatchLogView watchLogView;
         private readonly DataGrid logTable = new DataGrid();
@@ -283,16 +284,6 @@ namespace SmartZip.Settings
                         "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
                     PathField("zipDir", "7-Zip 安装文件夹",
                         "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)));
-            AddPage("复制结果", "解压设置", "\uE8C8",
-                Section("复制解压结果",
-                    Check("copyTo", "自动复制解压结果",
-                        "将解压得到的文件和文件夹再复制一份到指定位置。请在「复制结果」页填写目标文件夹。"),
-                    PathField("copyToDir", "复制目标文件夹",
-                        "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder),
-                    Check("delAfterCopy", "复制成功后仅保留目标副本",
-                        "复制完成后，删除原解压位置中本次生成的文件和文件夹。原始压缩包由「常规」页的删除选项决定。复制失败、取消或跳过时会保留解压结果。"),
-                    Check("copyCancelCleanup", "取消时删除本次已复制的文件",
-                        "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。")));
             passwordPage = Page("密码库", BuildPasswordLibrary());
             pages.Add(new SettingsPage("密码库", "解压设置", "\uE72E", passwordPage));
 
@@ -305,6 +296,16 @@ namespace SmartZip.Settings
                     RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。", true),
                     RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true),
                     RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true)));
+            AddPage("复制结果", "文件处理", "\uE8C8",
+                Section("复制解压结果",
+                    Check("copyTo", "自动复制解压结果",
+                        "将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。"),
+                    PathField("copyToDir", "复制目标文件夹",
+                        "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder),
+                    Check("delAfterCopy", "复制成功后删除原解压结果，只保留复制副本",
+                        "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。"),
+                    Check("copyCancelCleanup", "取消时删除本次已复制的文件",
+                        "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。")));
             AddPage("备用工具", "文件处理", "\uE90F",
                 Section("备用解压工具",
                     Check("bsdtarFallback", "用 bsdtar 重试解压",
@@ -373,6 +374,10 @@ namespace SmartZip.Settings
                     Number("logLevel", "调试日志详细程度", 5,
                         "填 0 停止记录。级别越高，记录越多。1 记录删除，2 加记重命名，3 加记命令错误，4 加记成功命令，5 加记其他调试信息。"),
                     ButtonRow(Button("打开配置文件", () => SendAfterSaving("open", "ini")), debugLog, commandLog)));
+            watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
+                "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
+            watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
+            watchShowChainCheck.Unchecked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             AddPage("下载监视", "运行与日志", "\uE896",
                 Section("监视下载文件夹",
                     Check("watchEnabled", "启用下载目录监视",
@@ -380,6 +385,7 @@ namespace SmartZip.Settings
                     WatchFoldersField("可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。"),
                     Check("watchAuto", "自动解压新下载的压缩包",
                         "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。"),
+                    watchShowChainCheck,
                     watchStatus),
                 Section("系统通知",
                     Check("watchNotifyStartup", "下载监视启动时通知",
@@ -387,7 +393,7 @@ namespace SmartZip.Settings
                     Check("watchNotifyExtractStart", "开始解压时通知",
                         "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默后台解压也会显示。"),
                     Check("watchNotifyExtractDone", "解压完成时通知",
-                        "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。")),
+                        "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。")),
                 Section("静默与扫描",
                     Check("watchSilent", "静默后台解压（不弹进度/结果窗口）",
                         "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压后打开文件夹」等解压设置。"),
@@ -811,9 +817,16 @@ namespace SmartZip.Settings
             pages.Add(new SettingsPage(title, group, glyph, ScrollablePage(title, content)));
         }
 
+        private bool ShowChainVisible()
+        {
+            if (watchShowChainCheck != null)
+                return watchShowChainCheck.IsChecked == true;
+            return false;
+        }
+
         private FrameworkElement WatchRecordsSection()
         {
-            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"), () => Send("watch-prune"));
+            watchLogView = new WatchLogView(null, () => Send("watch-restart"), () => Send("watch-clear"), () => Send("watch-prune"), ShowChainVisible);
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
             var heading = Text("监视记录", 16, FontWeights.Medium);
             heading.Margin = new Thickness(0, 0, 0, 7);

@@ -323,6 +323,8 @@ class ini
             watchNotifyStartup: [1, "set"],
             watchNotifyExtractStart: [1, "set"],
             watchNotifyExtractDone: [1, "set"],
+            ; 下载监视嵌套解压链路/进度显示开关（1 显示状态行/托盘提示/记录详情/通知摘要，0 关闭；默认 0 保守不刷屏）。
+            watchShowChain: [0, "set"],
             ; 下载监视解压时是否静默后台运行（1 不弹窗不显示流程，0 按右键智能解压流程展示界面）。
             watchSilent: [1, "set"],
             watchRecursive: [1, "set"],
@@ -494,6 +496,7 @@ IniCreate()
         ini.setWrite("watchNotifyStartup", 1)
         ini.setWrite("watchNotifyExtractStart", 1)
         ini.setWrite("watchNotifyExtractDone", 1)
+        ini.setWrite("watchShowChain", 0)
         ini.setWrite("watchSilent", 1)
         ini.setWrite("watchRecursive", 1)
         ini.setWrite("watchInterval", 15)
@@ -596,9 +599,9 @@ IniCreate()
                 ini.setWrite(key, ini.map.%key%[1])
         if ini.Read("watchDir", , "set") = ""
             ini.Write("", "watchDir", "set")
-        ; 新增下载监视系统通知独立开关默认开启；静默选项保持原有的后台静默行为。
+        ; 新增下载监视系统通知独立开关默认开启；链路显示开关保守默认 0；静默选项保持原有的后台静默行为。
         for key in ["watchAuto", "watchNotifyStartup", "watchNotifyExtractStart", "watchNotifyExtractDone",
-            "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
+            "watchShowChain", "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
             if ini.Read(key, , "set") = ""
                 ini.setWrite(key, ini.map.%key%[1])
         ; 旧版单目录 watchDir 自动迁移到多目录 [watchDirs]，保留用户原路径。

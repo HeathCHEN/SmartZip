@@ -2,6 +2,19 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.5
+==================================================
+【新增与增强】
+- 下载监视分阶段通知（item 317）：自动解压结束（复制前）先弹「解压完成：文件名」+ 成功/失败摘要；如果本次还需要自动复制（`copyTo=1` 且实际进入复制），复制结束后再单独弹一条「复制完成：文件名」通知，如实说明成功 / 失败（原因）/ 已取消 / 已跳过（结果仍是压缩包），中英文同步（英文 `Extraction completed: ...` 与 `Copy completed: ...`）。两条通知分开提示、不合并，均遵循 `watchNotifyExtractDone` 开关，不受 `watchSilent`/`resultNotify` 影响；开工通知时机不变；未走复制流程仍只弹「解压完成」，解压本身失败时如实显示失败原因且不弹复制完成。
+- 「文件处理 → 复制结果」页开关文案改为「复制成功后删除原解压结果，只保留复制副本」（`delAfterCopy`，默认仍为 0）：复制成功后删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍按「常规」页 `delSource`/`delWhenHasPass` 规则处理。普通解压和下载监视自动解压两条链路均已验证；复制失败、取消或跳过时保留解压结果不删除。修复监视链路在产物删除后记录产物路径为空的问题（仍记录原产物路径），删除成功后向资源管理器发送 Shell 删除/刷新通知。设置窗口「复制结果」页从「解压设置」分组移到「文件处理」分组（排在「排除与重命名」之后），图标、页面标题和设置项 id 不变，导航、搜索定位与既有深链保持兼容。
+- 下载监视嵌套解压可见性（item 318）：仅在当前正在解压的那一层压缩包上临时标 `.解压中`（最外层 `a.rar.解压中`，嵌套进入内层时先恢复外层原名再把当前内层改成 `b.rar.解压中` → `c.rar.解压中`，同一时刻最多一个活跃标记，不会堆叠多个 `.解压中` 或产生 `a.rar=>b.rar` 之类链式文件名）；中间层解开后按既有规则恢复原名并回收，成功/失败/取消/跳过/缺卷分卷等所有路径退出前都恢复原名、不残留 `.解压中`；该机制仅下载监视自动解压生效，右键「智能解压」、CLI `x` 等普通解压完全不变；输出文件夹名、冲突编号、扩展名识别、内嵌探测、嵌套/分卷判断和状态标记仍按去掉 `.解压中` 的原名计算，扫描不把 `.解压中` 当新包，自身改名/恢复/删除事件不误清状态，异常中断遗留（含嵌套层）启动/扫描时安全恢复，Shell 刷新通知保持准确。
+- 「运行与日志 → 下载监视」新增独立开关 `watchShowChain`「显示嵌套解压链路与进度」（默认关闭，旧 ini 自动补 0，中英文文案/说明同步，保存后即时生效不重启 watcher）：开启后状态行/托盘 tooltip 实时显示「正在解压 c.rar（第 3 层，来自 a.rar；链路 a.rar → b.rar → c.rar）」（英文 `Extracting c.rar (layer 3, from a.rar; chain a.rar → b.rar → c.rar)`），监视记录/详情显示完整链路 `a.rar → b.rar → c.rar → 产物`（记录第 10 列，旧记录兼容，支持搜索），嵌套解压的「解压完成」「复制完成」通知摘要附带链路行；只在进入/离开嵌套层、复制和结束时更新，不会为每个中间层弹 toast/弹框刷屏；关闭时不写进度/链路信息，状态行、托盘提示、记录详情和通知保持原有行为。该开关只控制显示，不影响当前层 `.解压中` 文件标记。
+【整理】
+- 主程序保守收敛与按页面/职责拆分（item 325/326）：`SmartZip.ahk` 入口保留启动/装配与 CLI 流程编排，共享核心按职责拆到 `modules/`（配置/ini、文件 IO、密码库、预览缓存、任务日志、通知弹窗、下载监视状态机、CLI 等）与既有独立模块；`SmartZip` 实例方法按流程/页面拆到 `src/SmartZip/*.ahk`，设置窗口后端按页面拆到 `ui/settings/*.ahk`；行为、界面文案、配置键与 CLI 兼容性不变。详见 `docs/cleanup-conservative.md`。
+【验证】
+- 在 Win11 测试机 SmartZipTest11（隔离工作区、合成夹具/合成密码，未接触真实用户数据或密码）完成全量回归：`tools/selftest.ps1` TOTAL=224 PASS=211 FAIL=0 SKIP=13（含新增 U43 item 317 的 8 项与 U44 item 318 的 7 项）；`tools/selftest-ui.ps1` 26/26 PASS；`tools/test-preview-auto.ps1` 21/21 PASS（含 item 324 的 7z/RAR5 大条目有界校验修复）；`tools/test-i18n-ui.ps1` 26/26 PASS；`tools/test-item317-copy-watch.ps1` 8/8 PASS、`tools/test-item317-watch-copy-notify.ps1` 9/9 PASS、`tools/test-item318-watch-chain.ps1` 7/7 PASS、`tools/test-item318-watch-chain-ui.ps1` 4/4 PASS、`tools/test-item301-watch-notify.ps1` 14/14 PASS。
+- 编译产物版本 4.15.5（build 120）：`SmartZip.exe` 同时包含 item 317/318 功能标记（`watchShowChain`、`NotifyWatchCopyStage`、`NotifyCopyDone`、`WatchLayerEnter`、`WatchProgressPath` 等）与 item 324 预览修复标记（`VerifyPasswordFor`、`Run7zStreamProbe`、`StreamConfirmsMatch`、`RunBoundedEntryTest`）。
+==================================================
 SmartZip 4.15.4
 ==================================================
 【修复】
