@@ -1,0 +1,7 @@
+CASE|nested3_active_layer_mark_progress_chain_no_residue|PASS|done=True final=True marks=[a.zip.解压中,b.zip.解压中,c.zip.解压中] maxMarks=1 overlap=False layer2=True layer3=True restored=True intermediatesGone=True noResidual=True noChainNames=True logProgress=True recordOk=True chain=a.zip → b.zip → c.zip → bigout stateOk=True startCount=1 progressCleared=True
+CASE|nested_failure_restores_inner_name_no_residue|PASS|done=True restoredOuter=True restoredInner=True noResidual=True logRename=True logRestore=True recordOk=True records=1 reason=密码错误或压缩包已损坏 chain=a.zip → b.zip
+CASE|nested_incomplete_split_restores_names_no_residue|PASS|done=True outerRestored=True volumeKept=True noResidual=True recordOk=True result=跳过 reason=分卷不齐全，停止解压：split.7z.001 之后缺少后续分卷（现有 1 卷总大小不足）
+CASE|cli_nested_extraction_never_marks_inprogress|PASS|exited=True exit=0 exitOk=True resultOk=True final=True inProgressSeen=False progressSeen=False noResidual=True intermediatesGone=True noChainNames=True noWatchLog=True
+CASE|leftover_nested_inprogress_recovered_and_processed|PASS|done=True recoverLogged=True restored=True noResidual=True stateOk=True recordOk=True chain=c.zip → leaf.txt
+CASE|show_chain_off_migrates_default_hides_progress_chain|PASS|done=True migrated=True progressSeen=False noChainLog=True marksStillWork=True recordNoChain=True fields=9 noResidual=True
+CASE|nested_del_source_deletes_restored_outer_no_residue|PASS|done=True sourceGone=True intermediatesGone=True noResidual=True recordOk=True chain=a.zip → b.zip → c.zip → leaf.txt

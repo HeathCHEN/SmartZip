@@ -1,0 +1,4 @@
+CASE|watch_show_chain_settings_status_record_immediate|PASS|defaultOff=True offStatusHidden=True offDetailHidden=True iniOn=True onStatus=True onDetail=True noRestart=True pidBefore=3472 pidAfter=3472 iniOff=True hiddenAgain=True detailHidden=True
+CASE|toast_access_precondition|PASS|access=Allowed
+CASE|watch_nested_chain_toasts_no_per_layer_spam_on|PASS|count=3 startOk=True doneOk=True copyOk=True noPerLayer=True recOk=True chain=chainon.zip → b.zip → c.zip → leaf.txt toasts=[SmartZip 下载监视 | 开始解压：chainon.zip]; [SmartZip 下载监视 | 解压完成：chainon.zip / 结果：成功 / 链路：chainon.zip → b.zip → c.zip]; [SmartZip 下载监视 | 复制完成：chainon.zip / 结果：成功 / 链路：chainon.zip → b.zip → c.zip]
+CASE|watch_nested_chain_toasts_off_keeps_old_behavior|PASS|count=2 startOk=True doneOk=True noChain=True copyToasts=0 recOk=True toasts=[SmartZip 下载监视 | 开始解压：chainoff.zip]; [SmartZip 下载监视 | 解压完成：chainoff.zip / 结果：成功]

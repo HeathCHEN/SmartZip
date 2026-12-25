@@ -1,0 +1,2 @@
+CASE|nested_collision_no_leftover_or_child_task|PASS|done=True aRecords=1 childRecords=0 leftovers= watcherAlive=True procs=1 output=True
+CASE|nested_failure_output_not_retriggered|PASS|failed=True b2Kept=True aRecords=1 childRecords=0 watcherAlive=True procs=1

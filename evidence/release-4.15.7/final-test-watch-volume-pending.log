@@ -1,0 +1,5 @@
+CASE|direct_7z_split_wait_then_resume_from_first|PASS|pendingSeen=True notYet=True done=True files=True volsGone=True pendingCleared=True recs=1 outCount=0 startCount=1 logOk=True
+CASE|direct_7z_split_reverse_order_keep_volumes_once|PASS|pendingSeen=True done=True files=True volsKept=True doneRecords=1 outCount=0
+CASE|nested_outer_pair_completes_and_resumes_once|PASS|pendingSeen=True done=True files=True volsGone=True outersGone=True pendingCleared=True recA=已解压 recB=已解压 outCount=0 startB=1
+CASE|rar5_scrambled_names_use_internal_volume_index|PASS|onlyComplete=False bothComplete=True first=C:\SmartZipCleanupTest\out\volume-pending\rar5-scrambled\aa.rar present=2
+CASE|rar5_single_r32_not_old_rar_volume|PASS|isArchive=True format=RAR5 isVolume=False kind=single reason=发现疑似内嵌压缩包头但结构损坏或截断（RAR5 偏移 0）

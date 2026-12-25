@@ -97,659 +97,228 @@
             this.pendingDeleteSources := []
             if !this.settingsLoaded
                 this.LoadUnzipSettings()
-            arr := this.arr
             if this.zsCompatible
                 this.AddStep("兼容模式: 配置的 7-Zip 不支持 zstd，已改用内置 7-Zip ZS")
-        } else
-        {
-            arr := [loopPath]
-            SplitPath(loopPath, , &dir)
-            SetWorkingDir(dir)
-        }
-
-        for i in arr
-        {
-            if !loopPath && A_WorkingDir != this.defaultDir
-                SetWorkingDir(this.defaultDir)
-            if !loopPath
-                this.index := A_Index
-
-            tmpRoot := this.CreateExtractionTempRoot()
-            if !tmpRoot
-            {
-                this.AddFailure(i, "无法创建临时解压目录")
-                continue
-            }
-            this.temp := tmpRoot
-            tmpDir := tmpRoot "\x"
-            try
-            {
-            count := 0
-
-            ; 单文件入口也要做分卷归一：选中后卷时自动从第一卷解压；缺主卷/缺卷直接
-            ; 明确失败。不能把后卷当独立压缩包硬解，否则 7z 要么报不是压缩包，要么只
-            ; 看到后段内容（磁盘空间估算也会随选中卷不同而不同）。
-            part := this.IsPart(i)
-            if part = 0
-            {
-                vol := ArchiveDetect.Volumes(i)
-                reason := ""
-                if !vol.firstExists
-                {
-                    reason := "分卷不齐全，停止解压：找不到第一卷（" this.BaseName(i) " 是后续分卷）：" vol.first
-                    if vol.missing.Length
-                        reason .= "`n缺少分卷：" this.JoinFileNames(vol.missing, 8)
-                }
-                else if vol.missing.Length
-                    reason := "分卷不齐全，停止解压：分卷不连续，缺少：" this.JoinFileNames(vol.missing, 8)
-                else if vol.zero.Length
-                    reason := "分卷不齐全，停止解压：分卷为空，可能未下载完整：" this.JoinFileNames(vol.zero, 8)
-                if reason
-                {
-                    this.AddFailure(i, reason)
-                    this.AddStep("失败: " reason)
-                    if !loopPath
-                        this.ShowVolumeNotices([reason])
-                    continue
-                }
-                note := "选中的是后续分卷，已自动归一到第一卷：" this.BaseName(vol.first)
-                this.AddStep(note)
-                if !loopPath
-                    this.ShowVolumeNotices([note])
-                i := vol.first
-                ; 任务记录/结果报告也写归一到的主卷，而不是用户点中的后卷。
-                if !loopPath
-                    this.arr[A_Index] := vol.first
-                part := 1
-            }
-            ; 分卷不齐全时立即停止：不再扫描内嵌/列目录/试密码/递归解压，
-            ; 也不把分卷当损坏包处理。外层不是分卷时仍按正常流程先解开外层。
-            splitState := this.InspectSplitVolume(i)
-            if splitState.isVolume && !splitState.complete
-            {
-                reason := splitState.reason
-                this.WatchNotePendingVolume(splitState, i)
-                this.AddFailure(i, reason)
-                if !loopPath && !this.SilentMode()
-                    this.ShowVolumeNotices([reason])
-                continue
-            }
-            if splitState.isVolume && splitState.complete && !loopPath
-                this.WatchNoteCompletedVolume(splitState, i, false)
-            ; 下载监视会把源文件临时改名为“原名.解压中”：磁盘读取仍用带后缀的实际路径，
-            ; 但输出文件夹名、扩展名识别和冲突命名必须按去掉后缀的原文件名计算。
-            displayI := this.DisplayArchivePath(i)
-
-            this.currentSize := FileGetSize(i)
-            hideBool := this.currentSize / 1024 / 1024 < this.hideRunSize
-            ; 大文件在识别/预检/扫描阶段先给一个可见状态，避免几十秒看起来像没启动。
-            ; 只给 GUI 单文件入口显示，命令行/后台任务和小文件保持安静。
-            prepShown := !loopPath && !this.muilt && !this.cmdHide && !this.guiShow && !this.SilentMode()
-                && !hideBool && this.to = "x" && this.currentSize >= 64 * 1024 * 1024
-            if prepShown
-                this.ShowPrepStatus("正在识别压缩包…")
-
-            ; 关闭「自动识别后缀伪装的压缩包」时：不扫描内容，也不把非压缩后缀的普通文件
-            ; 交给解压器隐式嗅探；已知压缩后缀、分卷和 --as-ext 手动指定继续可用。
-            if !loopPath && !this.embeddedAuto && part = -1 && !DirExist(i)
-                && !this.commandOptions.values.Has("as-ext")
-            {
-                SplitPath(displayI, , , &inputExt)
-                if !this.IsArchiveExt(inputExt)
-                {
-                    this.AddFailure(i, "不是压缩包，或后缀不在压缩包扩展名列表里（「自动识别后缀伪装的压缩包」已关闭，可用 --as-ext 手动指定后缀）")
-                    this.AddStep("未识别为压缩包: 已关闭内容识别，后缀 " (inputExt ? "." inputExt : "（无）") " 不在压缩包扩展名列表")
-                    continue
-                }
-            }
-
-            if !loopPath && this.extractPrecheck && this.currentSize >= 20 * 1024 * 1024
-            {
-                if prepShown
-                    this.SetPrepStatus("正在预检压缩包（空间与同名项）…")
-                precheckStage := this.StageBegin("预检")
-                precheckOK := this.PrecheckExtraction(i)
-                this.StageEnd(precheckStage, precheckOK ? "ok" : (this.wasCancelled ? "cancel" : "fail"))
-                if !precheckOK
-                    continue
-            }
-
-            if this.muilt && !this.guiShow && !hideBool
-                this.Gui()
-
-            if this.addDir2Pass
-                SplitPath(i, , &dir), this.password.Push(RegExReplace(dir, ".+\\"))
-            this.failReason := ""
-            this.lastErrorLine := ""
-            this.extractSucceeded := false
-            this.MarkStage("解压")
-            aliasPath := ""
-            extractedPassword := ""
-            this.embeddedInfo := ""
-            this.embeddedProbe := ""
-            this.detectedArchiveFormat := ""
-            this.backendUnavailable := false
-            scanCancelled := false
-            try
-            {
-                if !loopPath && (asExt := this.commandOptions.values.Get("as-ext", ""))
-                {
-                    if part != -1
-                        throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
-                    aliasPath := this.CreateArchiveAlias(i, asExt)
-                }
-                else
-                {
-                    if this.embeddedAuto
-                    {
-                        if prepShown
-                            this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
-                        scanStage := this.StageBegin("格式识别与内嵌扫描")
-                        probe := this.ProbeEmbeddedArchive(i, part)
-                        if IsObject(probe) && probe.cancelled
-                            scanCancelled := true
-                        else if IsObject(probe)
-                        {
-                            if probe.found
-                            {
-                                this.embeddedInfo := probe
-                                ; 非零偏移、或 ZIP 的 EOCD 之后还跟着数据时，切出真实包区间；
-                                ; 偏移 0 且正好到文件结尾（只是后缀被改）则直接交给 7-Zip。
-                                ; endKnown=false（例如 RAR5 -hp）不切“假 end”，直接把原文件交给后端。
-                                endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
-                                ; 自解压可执行文件（PE + 尾部归档）直接把原文件交给 7-Zip 即可，
-                                ; 不切出 300MB 级切片副本；其余非零偏移内嵌包仍按原逻辑切片。
-                                sfxDirect := probe.HasOwnProp("sfx") && probe.sfx
-                                if (!sfxDirect && (probe.offset > 0 || probe.end < FileGetSize(i)) && endKnown)
-                                    aliasPath := this.CreateEmbeddedSlice(i, probe, tmpRoot)
-                                if (aliasPath = "" && this.wasCancelled)
-                                    scanCancelled := true
-                            }
-                        }
-                        else
-                            this.ReportNativeArchiveOffset(i)
-                        scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
-                        this.StageEnd(scanStage, scanCancelled ? "cancel" : "ok", scanDetail)
-                    }
-                    else if !loopPath
-                    {
-                        scanStage := this.StageBegin("格式识别与内嵌扫描")
-                        this.ReportNativeArchiveOffset(i)
-                        this.StageEnd(scanStage, "ok", "内容识别已关闭，按后缀识别")
-                    }
-                }
-                if !scanCancelled
-                    zipx(aliasPath ? aliasPath : i, i)
-            }
-            finally
-            {
-                if aliasPath
-                {
-                    SplitPath(aliasPath, , &aliasFolder)
-                    try FileDelete(aliasPath)
-                    try DirDelete(aliasFolder)
-                }
-                if this.addDir2Pass
-                    this.password.Pop()
-            }
-
-            ; 取消在扫描/切片阶段就中断，不再进入解压或失败分类。
-            if scanCancelled
-            {
-                this.AddSkip(i, "内嵌压缩包扫描已取消")
-                continue
-            }
-
-            ; 只有确实没有解出文件时才按内嵌失败归类。回退引擎成功时 failReason 可能残留，
-            ; 不能把成功任务误标成损坏。解压引擎本身成功时（例如空压缩包只有空文件夹），
-            ; 结果为空是正常成功，不能当成损坏/失败。
-            if !this.extractSucceeded && (!DirExist(tmpDir) || (this.failReason && this.FileCount(tmpDir) = 0))
-                this.ClassifyEmbeddedFailure()
-
-            if !DirExist(tmpDir)	;密码错误以及未输入正确密码
-            {
-                if this.extractSucceeded
-                {
-                    this.AddEmptyExtractionSuccess(tmpDir, 0, loopPath != "")
-                    continue
-                }
-                if this.failReason
-                    this.AddFailure(i, this.failReason)
-                else
-                    this.AddFailure(i, "未能解压出任何文件（可能是密码错误、格式不支持或压缩包已损坏）")
-                continue
-            }
-
-            outputStage := this.StageBegin("输出整理")
-            failBefore := this.failures.Length
-            loop files tmpDir "\*.*", "RDF"
-                AfterUnzip(A_LoopFileFullPath)
-            this.CleanEmptyFolders(tmpDir)
-
-            loop files tmpDir "\*.*", "DF"
-            {
-                count := A_Index, souceFile := A_LoopFileFullPath
-                if A_Index > 2
-                    break
-            }
-
-            ;解压后没有文件
-            if !count
-            {
-                if this.extractSucceeded
-                {
-                    this.AddEmptyExtractionSuccess(tmpDir, outputStage, loopPath != "")
-                    continue
-                }
-                this.AddFailure(i, this.failReason ? this.failReason : "解压完成但没有得到任何文件")
-                this.RecycleItem(tmpDir, A_LineNumber, true)
-                this.StageEnd(outputStage, "fail", "没有可整理的产物")
-                continue
-            }
-
-            this.AddStep("输出: " this.FileCount(tmpDir) " 个文件 / " this.DirSize(tmpDir) " 字节")
-
-            if this.outputLayout = "direct"
-            {
-                MoveDirectOutputs(i, tmpDir, loopPath ? A_WorkingDir : "", !loopPath)
-                this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok", "直接解压到目标位置")
-                if !loopPath
-                    this.CopyOutputs()
-                continue
-            }
-
-            notDir := 0
-            loop files tmpDir "\*.*", "FR"
-            {
-                if !DirExist(A_LoopFileFullPath)
-                    notDir++ , souceFile2 := A_LoopFileFullPath
-                if notDir = 2
-                    break
-            }
-
-            archiveFolder := ""
-            if !loopPath && (this.outputLayout != "smart" || this.outputFolderName)
-            {
-                archiveFolder := this.CreateArchiveOutputFolder(displayI, A_WorkingDir, this.outputLayout, this.outputFolderName)
-                if !archiveFolder
-                {
-                    this.AddFailure(i, "无法创建同名文件夹：" A_WorkingDir)
-                    this.StageEnd(outputStage, "fail", "无法创建同名文件夹")
-                    continue
-                }
-            }
-
-            singleItem := this.IsSingleOutput(count, notDir)
-            ; smart 布局（未开启同名文件夹）遇到多个顶层项目时不再新建以压缩包命名的文件夹，
-            ; 直接把各顶层项目放进目标目录（保留压缩包自身结构）；嵌套解压同样适用。
-            if !singleItem && !archiveFolder
-            {
-                MoveDirectOutputs(i, tmpDir, A_WorkingDir, !loopPath)
-                this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok", "直接解压到目标位置")
-                if !loopPath
-                    this.CopyOutputs()
-                continue
-            }
-            if singleItem
-            {
-                ; 单个文件夹包含单个文件时，沿用智能解压的单文件产物。
-                source := notDir = count ? souceFile2 : souceFile
-                isDir := DirExist(source)
-                SplitPath(source, &name, , &ext)
-                dest := (archiveFolder ? archiveFolder : A_WorkingDir) "\" name
-            }
-            else
-            {
-                source := tmpDir
-                isDir := true
-                SplitPath(displayI, , , , &nameNoExt)
-                dest := archiveFolder ? archiveFolder : A_WorkingDir "\" nameNoExt
-            }
-
-            outFile := this.MoveItem(source, dest, isDir, A_LineNumber, archiveFolder && !singleItem)
-            if outFile = source
-            {
-                ; 只移除空目录，保留已经移动的产物。
-                if archiveFolder
-                    try DirDelete(archiveFolder)
-                this.exitCode := -1
-                this.AddFailure(i, "无法把解压结果移动到目标文件夹（可能权限不足、路径过长或目标被占用）")
-                this.StageEnd(outputStage, "fail", "移动产物失败")
-                continue
-            }
-
-            this.AddStep("移动: " outFile)
-            this.AddOutput(archiveFolder ? archiveFolder : outFile)
-            if extractedPassword != ""
-                this.taskPassword := extractedPassword
-            if this.resultNotify && !this.worker && !this.vaultProtected && extractedPassword != ""
-                this.resultPasswords[extractedPassword] := true
-            if !loopPath
-            {
-                this.successCount++
-                this.extractedFolder := archiveFolder
-            }
-            if singleItem
-                this.RecycleItem(tmpDir, A_LineNumber, true)
-            this.StageEnd(outputStage, this.failures.Length > failBefore ? "fail" : "ok",
-                "产物: " this.BaseName(archiveFolder ? archiveFolder : outFile))
-
-            if !isDir
-            {
-                if this.nesting
-                    UnZipNesting(outFile, ext, nestingDepth + 1)
-            }
-            else if this.nestingMuilt
-                loop files outFile "\*.*", "F"
-                    UnZipNesting(A_LoopFileFullPath, A_LoopFileExt, nestingDepth + 1)
-            if !loopPath
-                this.CopyOutputs()
-            }
-            finally
-            {
-                if tmpRoot
-                    try DirDelete(tmpRoot, 1)
-            }
-        }
-
-        if loopPath
+            frames := []
+            for item in this.arr
+                frames.Push(this.NewExtractionFrame(item, "", 0, A_Index, false))
+            this.RunExtractionFrames(frames)
             return
-
-        if !this.worker || this.vaultProtected
-            this.MaintainPasswords()
-        if !this.worker
-        {
-            if !this.MaybeFixMojibake()
-                this.CopyOutputs()
         }
+        ; 兼容旧调用：单帧执行（嵌套解压现在由帧栈与 nested-expand 步骤驱动）
+        frames := [this.NewExtractionFrame(loopPath, loopPath, nestingDepth, 0, false)]
+        this.RunExtractionFrames(frames)
+    }
 
-        ;只有整次处理没有任何错误、跳过、取消或复制问题时，才删除源文件
-        if !this.worker && this.pendingDeleteSources.Length
+    AfterUnzip(path)
+    {
+        rules := this.outputRules
+        isDir := DirExist(path)
+
+        SplitPath(path, &name, &dir)
+
+        for i in rules.deleteExp
+            if name ~= i
+            {
+                this.AddStep("删除: " path "（匹配 deleteExp）")
+                return this.RecycleItem(path, A_LineNumber)
+            }
+
+        name := this.RenameOutputName(name, isDir, this.renameExtMap, rules, () => this.IsArchiveFile(path))
+
+        if path != dir "\" name
         {
-            clean := !this.failures.Length && !this.skips.Length && !this.copyFailed && !this.copyWasCancelled && !this.copyWasSkipped && !this.mojibakeSkippedCopy && !this.wasCancelled
-            if clean
-            {
-                for src in this.pendingDeleteSources
-                    this.DeleteSourceAfterExtract(src, A_LineNumber)
-            }
-            else
-            {
-                for src in this.pendingDeleteSources
-                    this.AddStep("未删除源文件（本次处理存在失败/跳过/复制问题）: " WatchStripInProgressSuffix(src))
-            }
-            this.pendingDeleteSources := []
+            this.MarkStage("改名")
+            this.AddStep("renameExt: " path " -> " dir "\" name)
+            this.MoveItem(path, dir "\" name, isDir, A_LineNumber)
         }
+    }
 
-
-        MoveDirectOutputs(archive, tempFolder, targetDir := "", countSuccess := true)
+    MoveDirectOutputs(archive, tempFolder, targetDir := "", countSuccess := true)
+    {
+        if !targetDir
+            targetDir := this.defaultDir
+        items := [], moved := []
+        loop files tempFolder "\*.*", "DF"
+            items.Push(A_LoopFileFullPath)
+        for source in items
         {
-            if !targetDir
-                targetDir := this.defaultDir
-            items := [], moved := []
-            loop files tempFolder "\*.*", "DF"
-                items.Push(A_LoopFileFullPath)
-            for source in items
+            SplitPath(source, &name)
+            destination := this.MoveDirectItem(source, RTrim(targetDir, "\") "\" name)
+            if destination = source
             {
-                SplitPath(source, &name)
-                destination := this.MoveDirectItem(source, RTrim(targetDir, "\") "\" name)
-                if destination = source
-                {
-                    this.AddFailure(archive, "无法移动解压结果：" name)
-                    continue
-                }
-                this.AddStep("移动: " destination)
-                this.AddOutput(destination)
-                moved.Push(destination)
+                this.AddFailure(archive, "无法移动解压结果：" name)
+                continue
             }
-            try DirDelete(tempFolder)
-            if moved.Length && countSuccess
-                this.successCount++
-            for path in moved
-            {
-                if DirExist(path)
-                {
-                    if items.Length = 1 && this.nestingMuilt
-                        loop files path "\*.*", "F"
-                            UnZipNesting(A_LoopFileFullPath, A_LoopFileExt, nestingDepth + 1)
-                }
-                else if (items.Length = 1 ? this.nesting : this.nestingMuilt)
-                {
-                    SplitPath(path, , , &ext)
-                    UnZipNesting(path, ext, nestingDepth + 1)
-                }
-            }
+            this.AddStep("移动: " destination)
+            this.AddOutput(destination)
+            moved.Push(destination)
         }
+        try DirDelete(tempFolder)
+        if moved.Length && countSuccess
+            this.successCount++
+        return { moved: moved, itemCount: items.Length }
+    }
 
-        ;执行解压
-        zipx(path, originalPath)
+    ExtractWithZipx(frame, path, originalPath)
+    {
+        tmpDir := frame.tmpDir
+        part := frame.part
+        loopPath := frame.loopPath
+        hideBool := frame.hideBool
+        displayI := frame.displayI
+        extractedPassword := ""
+        this.unsafeArchive := false
+        this.PassGuiClose()
+        this.AddStep("7-Zip 探测: " path)
+        if this.logLevel
+            this.log .= '`n#####`n' path '`n'
+
+        pass := ""
+        matchedPassword := ""
+        this.continue := false
+        this.error := false
+
+        for i in this.password
         {
-            this.unsafeArchive := false
-            this.PassGuiClose()
-            this.AddStep("7-Zip 探测: " path)
-            if this.logLevel
-                this.log .= '`n#####`n' path '`n'
-
-            pass := ""
-            matchedPassword := ""
-            this.continue := false
-            this.error := false
-
-            for i in this.password
+            if A_Index = 1
             {
-                if A_Index = 1
-                {
-                    this.isFile := this.isCmdReturn := false
-                    this.needPass := 4
-                    cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg(path)
-                    if this.cmdLog
-                        this.testLog .= '`n#####`n' cmdArgs '`n'
-                    listStage := this.StageBegin("列目录与加密检测")
-                    this.RunCmd(cmdArgs, , CheckEncrypted)
-                    ; gzip/bzip2/xz/tar 等单流格式没有逐条目 Encrypted 标记；列表正常
-                    ; 结束时 needPass 仍为 4 说明没看到任何加密信号，按未加密处理，
-                    ; 否则会把 tgz 误当加密包去试密码并报“密码错误或压缩包已损坏”。
-                    if this.needPass = 4
-                        this.needPass := 0
-                    this.StageEnd(listStage, "ok", this.needPass = 0 ? "未加密" : (this.needPass = 3 ? "无法读取" : "需要密码"))
+                this.isFile := this.isCmdReturn := false
+                this.needPass := 4
+                cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg(path)
+                if this.cmdLog
+                    this.testLog .= '`n#####`n' cmdArgs '`n'
+                listStage := this.StageBegin("列目录与加密检测")
+                this.RunCmd(cmdArgs, , CheckEncrypted)
+                ; gzip/bzip2/xz/tar 等单流格式没有逐条目 Encrypted 标记；列表正常
+                ; 结束时 needPass 仍为 4 说明没看到任何加密信号，按未加密处理，
+                ; 否则会把 tgz 误当加密包去试密码并报“密码错误或压缩包已损坏”。
+                if this.needPass = 4
+                    this.needPass := 0
+                this.StageEnd(listStage, "ok", this.needPass = 0 ? "未加密" : (this.needPass = 3 ? "无法读取" : "需要密码"))
 
-                    switch this.needPass
+                switch this.needPass
+                {
+                    case 0: break
+                    case 1:
+                        this.EnsureTaskPasswordLibrary()
+                        continue
+                    case 2:
                     {
-                        case 0: break
-                        case 1:
-                            this.EnsureTaskPasswordLibrary()
-                            continue
-                        case 2:
+                        this.EnsureTaskPasswordLibrary()
+                        total := 0
+                        for n in this.password
+                            if n
+                                total += 1
+                        this.PassGuiShow("7-Zip", total)
+                        idx := 0
+                        autoStage := this.StageBegin("自动尝试密码")
+                        try
                         {
-                            this.EnsureTaskPasswordLibrary()
-                            total := 0
                             for n in this.password
-                                if n
-                                    total += 1
-                            this.PassGuiShow("7-Zip", total)
-                            idx := 0
-                            autoStage := this.StageBegin("自动尝试密码")
-                            try
                             {
-                                for n in this.password
+                                if n
                                 {
-                                    if n
+                                    idx += 1
+                                    this.PassGuiUpdate(idx, total, "7-Zip")
+                                    this.isFile := this.isCmdReturn := false
+                                    this.needPass := 5
+                                    cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
+                                    this.RunCmd(cmdArgs, , CheckEncrypted)
+                                    if this.cmdLog
+                                        this.testLog .= '`n#####`n' cmdArgs '`n'
+                                    if this.needPass = 1
                                     {
-                                        idx += 1
-                                        this.PassGuiUpdate(idx, total, "7-Zip")
-                                        this.isFile := this.isCmdReturn := false
-                                        this.needPass := 5
-                                        cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
-                                        this.RunCmd(cmdArgs, , CheckEncrypted)
-                                        if this.cmdLog
-                                            this.testLog .= '`n#####`n' cmdArgs '`n'
-                                        if this.needPass = 1
-                                        {
-                                            this.error := 0
-                                            matchedPassword := this.AddPass(n, loopPath != "")
-                                            this.taskPassword := matchedPassword
-                                            pass := " " QuoteArg("-p" matchedPassword)
-                                            this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
-                                            this.PassGuiClose()
-                                            break 2
-                                        }
+                                        this.error := 0
+                                        matchedPassword := this.AddPass(n, loopPath != "")
+                                        this.taskPassword := matchedPassword
+                                        pass := " " QuoteArg("-p" matchedPassword)
+                                        this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
+                                        this.PassGuiClose()
+                                        break 2
                                     }
                                 }
                             }
-                            finally
-                                this.StageEnd(autoStage, matchedPassword != "" ? "ok" : "fail",
-                                    "尝试 " idx " / " total " 个密码")
-                            this.PassGuiClose()
                         }
-                        case 3:
-                            if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
-                            {
-                                FallbackSuccess()
-                                return
-                            }
-                            if this.IsMp4File(path)
-                                this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
-                            else if !this.failReason
-                                this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
+                        finally
+                            this.StageEnd(autoStage, matchedPassword != "" ? "ok" : "fail",
+                                "尝试 " idx " / " total " 个密码")
+                        this.PassGuiClose()
+                    }
+                    case 3:
+                        if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                        {
+                            FallbackSuccess()
                             return
-                    }
-                    ;无需密码时不再逐个测试密码库
-                    if this.needPass = 0
-                        break
-                }
-
-                ; 并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
-                candidates := this.PasswordCandidateCount()
-                candidateNote := this.externalVaultIssue ? "（外部密码库候选缺失）" : ""
-                this.AddStep("密码候选: " candidates " 个" candidateNote)
-                probeStage := this.StageBegin("自动尝试密码")
-                probe := this.FindPasswordParallel(path, this.password)
-                this.StageEnd(probeStage, probe.password ? "ok" : (probe.continue ? "fail" : "fail"),
-                    probe.password ? "找到可用密码" : (probe.reason ? probe.reason : "没有可用密码"))
-
-                if probe.continue
-                {
-                    this.continue := true
-                    if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
-                    {
-                        FallbackSuccess()
+                        }
+                        if this.IsMp4File(path)
+                            this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
+                        else if !this.failReason
+                            this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
                         return
-                    }
-                    if this.IsMp4File(path)
-                        this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
-                    else if !this.failReason
-                        this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
-                    return
                 }
-
-                this.error := !probe.password
-                if probe.password
-                {
-                    matchedPassword := this.AddPass(probe.password, loopPath != "")
-                    this.taskPassword := matchedPassword
-                    pass := " " QuoteArg("-p" matchedPassword)
-                    this.AddStep("密码匹配: 7-Zip")
-                }
-                else if probe.reason
-                    this.SetFail(this.vaultLockedIssue ? "密码库已锁定，无可用密码"
-                        : this.externalVaultIssue ? "外部密码库读取失败；" probe.reason
-                        : probe.reason)
-                break
+                ;无需密码时不再逐个测试密码库
+                if this.needPass = 0
+                    break
             }
 
-            if this.error && !this.failReason
-            {
-                if this.vaultLockedIssue
-                    this.failReason := "密码库已锁定，无可用密码"
-                else if this.externalVaultIssue
-                    this.failReason := "压缩包已加密，但外部密码库读取失败，密码库候选没有参与尝试"
-                else
-                    this.failReason := (this.needPass = 2) ? "压缩包已加密，但没有可用密码" : "密码错误或压缩包已损坏"
-            }
+            ; 并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+            candidates := this.PasswordCandidateCount()
+            candidateNote := this.externalVaultIssue ? "（外部密码库候选缺失）" : ""
+            this.AddStep("密码候选: " candidates " 个" candidateNote)
+            probeStage := this.StageBegin("自动尝试密码")
+            probe := this.FindPasswordParallel(path, this.password)
+            this.StageEnd(probeStage, probe.password ? "ok" : (probe.continue ? "fail" : "fail"),
+                probe.password ? "找到可用密码" : (probe.reason ? probe.reason : "没有可用密码"))
 
-            if !this.needPass || !this.error	;密码正确或无需密码
+            if probe.continue
             {
-                this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
-
-                if IsSuccess()
-                {
-                    this.extractSucceeded := true
-                    extractedPassword := matchedPassword
-                    if part != -1
-                        return
-                    if loopPath
-                        this.WatchRecycleNestedSource(path, A_LineNumber)
-                    else
-                        this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
-                }
-                else if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
+                this.continue := true
+                if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
                 {
                     FallbackSuccess()
                     return
                 }
-            } else
-            {
-                ;命令行/后台任务不能弹 7zG 的密码输入框，否则会无限等待。
-                silentMode := this.SilentMode()
-                if silentMode
-                {
-                    if !this.failReason
-                        this.failReason := this.vaultLockedIssue ? "密码库已锁定，无可用密码"
-                            : this.externalVaultIssue ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
-                            : "压缩包已加密，密码库中没有可用密码"
-                    return
-                }
-                this.tryPasssword := ""
-                if this.autoAddPass || (this.resultNotify && !this.worker)
-                    SetTimer(TrackPass, 50)
-                this.manualPasswordPending := true
-                try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
-                finally
-                {
-                    SetTimer(TrackPass, 0), ToolTip()
-                    this.FinishManualPasswordStages()
-                    try this.DeleteProp("manualPasswordPending")
-                }
-
-                if this.autoAddPass && this.tryPasssword && this.exitCode != 255
-                {
-                    this.error := true
-                    this.AddStep("验证手动输入的密码")
-                    this.CheckCMD(, QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" this.tryPasssword))
-                    if !this.error
-                        matchedPassword := this.AddPass(this.tryPasssword, loopPath != "")
-                }
-                else if this.exitCode = 0
-                    matchedPassword := this.tryPasssword
-
-                success := IsSuccess()
-                if success
-                {
-                    this.extractSucceeded := true
-                    extractedPassword := matchedPassword
-                    if matchedPassword != ""
-                        this.taskPassword := matchedPassword
-                }
-                if success && part = -1
-                {
-                    if loopPath
-                        this.WatchRecycleNestedSource(path, A_LineNumber)
-                    else if this.delSource || this.delWhenHasPass
-                        this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
-                }
-                else if !success && this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
-                {
-                    FallbackSuccess()
-                    return
-                }
+                if this.IsMp4File(path)
+                    this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
+                else if !this.failReason
+                    this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
+                return
             }
 
-            FallbackSuccess()
+            this.error := !probe.password
+            if probe.password
+            {
+                matchedPassword := this.AddPass(probe.password, loopPath != "")
+                this.taskPassword := matchedPassword
+                pass := " " QuoteArg("-p" matchedPassword)
+                this.AddStep("密码匹配: 7-Zip")
+            }
+            else if probe.reason
+                this.SetFail(this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                    : this.externalVaultIssue ? "外部密码库读取失败；" probe.reason
+                    : probe.reason)
+            break
+        }
+
+        if this.error && !this.failReason
+        {
+            if this.vaultLockedIssue
+                this.failReason := "密码库已锁定，无可用密码"
+            else if this.externalVaultIssue
+                this.failReason := "压缩包已加密，但外部密码库读取失败，密码库候选没有参与尝试"
+            else
+                this.failReason := (this.needPass = 2) ? "压缩包已加密，但没有可用密码" : "密码错误或压缩包已损坏"
+        }
+
+        if !this.needPass || !this.error	;密码正确或无需密码
+        {
+            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
+
+            if IsSuccess()
             {
                 this.extractSucceeded := true
-                if this.needPass = 0
-                    extractedPassword := ""
-                if extractedPassword != ""
-                    this.taskPassword := extractedPassword
+                extractedPassword := matchedPassword
                 if part != -1
                     return
                 if loopPath
@@ -757,219 +326,180 @@
                 else
                     this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
             }
-
-            TrackPass()
+            else if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
             {
-                ; 7zG 的密码框是独立窗口（与进度窗同进程、不同 HWND），不能只看标题；
-                ; 这里按“窗口里有没有密码输入框”判断，避免依赖界面语言。
-                prompt := this.PasswordPromptWindow(this.Manual7zGPid())
-                this.TrackManualPasswordStage(prompt ? true : false)
-                if !prompt
-                {
-                    ToolTip()
-                    return
-                }
-                try
-                    this.tryPasssword := ControlGetText("Edit1", prompt)
-                if this.autoAddPass && this.tryPasssword && !this.vaultProtected
-                    ToolTip "当前密码 : " this.tryPasssword
+                FallbackSuccess()
+                return
             }
-
-            CheckEncrypted(LineNum, Line)
-            {
-                if this.isCmdReturn
-                    return
-
-                if this.cmdLog
-                    this.testLog .= "[" LineNum "] " line '`n'
-
-                if !this.isFile && InStr(Line, "Attributes = A") || Line ~= "CRC = [A-Z0-9]+"
-                    this.isFile := true
-                else if this.isFile && InStr(Line, "Attributes = D") || Line ~= "CRC = *?$"
-                    this.isFile := false
-                else if InStr(Line, "Encrypted = -")
-                    this.needPass := 0
-
-                ;密码错误绝不能被当成命中：7-Zip ZS 会先把这行 ERROR 写进管道，
-                ;19.00 则先写 stdout 的 Errors: 1；按行判定时两种顺序都要走同一个分支。
-                else if InStr(Line, "Wrong password?")
-                    LogAndReturn(2, A_LineNumber)
-                else if InStr(Line, "Encrypted = +")
-                    LogAndReturn(1, A_LineNumber)
-                else if InStr(Line, "Enter password (will not be echoed):")
-                    LogAndReturn(2, A_LineNumber)
-                else if this.needPass = 5 && InStr(Line, "Errors: 1")
-                    LogAndReturn(2, A_LineNumber)
-                else if InStr(Line, "Unexpected end of archive")
-                {
-                    this.SetFail("压缩包不完整：缺少后续分卷（.z02/.z03…）或文件未下载完整")
-                    this.continue := true, LogAndReturn(3, A_LineNumber)
-                }
-                else if InStr(Line, "Errors: 1") || InStr(Line, "Cannot open the file as archive")
-                {
-                    this.SetFail("无法读取压缩包（不是压缩包、格式不支持或文件已损坏）")
-                    this.continue := true, LogAndReturn(3, A_LineNumber)
-                }
-
-                if InStr(Line, "Data Error") || InStr(Line, "CRC Failed")
-                    this.SetFail("压缩包数据损坏（CRC 校验失败）")
-                if InStr(Line, "ERROR")
-                    this.lastErrorLine := Trim(Line)
-
-                LogAndReturn(num := "", logLineNum := "")
-                {
-                    this.isCmdReturn := true
-                    this.needPass := num
-                    ProcessClose(this.CMDPID), ProcessWaitClose(this.CMDPID)
-                    this.CMDPID := 0
-                    this.Loging(cmdArgs '`n[' LineNum '] ' line, logLineNum, this.needPass > 2 ? 3 : 4)
-                }
-            }
-
-            IsSuccess()
-            {
-                if !this.exitCode
-                    return true
-
-                if !DirExist(tmpDir)
-                {
-                    if !this.failReason
-                        this.failReason := this.ExitReason(this.exitCode)
-                    return false
-                }
-
-                if this.exitCode != 255
-                {
-                    folderSize := this.fileSystemObject.GetFolder(tmpDir).Size
-                    this.Loging("文件大小: " this.currentSize " 临时文件夹大小: " folderSize, A_LineNumber)
-
-                    if folderSize >= this.currentSize
-                        return true
-                    else if folderSize / this.currentSize * 100 > this.succesSpercent
-                        return true
-                }
-
-                if !this.failReason
-                    this.failReason := this.ExitReason(this.exitCode)
-                this.RecycleItem(tmpDir, A_LineNumber, true)
-                return false
-            }
-        }
-
-        ;解压嵌套
-        UnZipNesting(path, ext, depth := 1)
+        } else
         {
-            ; 压缩包后缀或内容识别到压缩包都继续解（改扩展名/内嵌偏移 0 的包也按智能解压流程续解）；
-            ; 关闭内容识别时仍只按压缩后缀续解；分卷后续卷（.002/.z02 等）可能没有压缩头，
-            ; 按文件名识别为分卷时也要进入后续的分卷齐全性判断，不能当成普通产物跳过。
-            if (!this.IsArchiveExt(ext) && !this.embeddedAuto && ArchiveDetect.Volumes(path).kind = "single")
-                return
-            if !this.IsArchiveExt(ext) && !this.IsArchiveFile(path) && ArchiveDetect.Volumes(path).kind = "single"
-                return
-
-            ; 分卷成员先做完整性判定：不齐全立即停止，不再继续扫描内嵌/列目录/试密码/递归；
-            ; 齐全时从第一卷正常续解（同一组内多卷出现在同一目录时只续解一次）。
-            splitState := this.InspectSplitVolume(path)
-            if splitState.isVolume
+            ;命令行/后台任务不能弹 7zG 的密码输入框，否则会无限等待。
+            silentMode := this.SilentMode()
+            if silentMode
             {
-                if !splitState.complete
-                {
-                    this.WatchNotePendingVolume(splitState, path)
-                    this.AddFailure(path, splitState.reason)
-                    return
-                }
-                entry := splitState.first ? splitState.first : path
-                if !this.IsArchiveFile(entry)
-                    return
-                if !this.HasOwnProp("nestedVolumeDone")
-                    this.nestedVolumeDone := Map()
-                volKey := StrLower(entry)
-                if this.nestedVolumeDone.Has(volKey)
-                    return
-                this.nestedVolumeDone[volKey] := true
-                if StrLower(entry) != StrLower(path)
-                    this.AddStep("分卷齐全，从第一卷继续嵌套解压: " this.BaseName(entry))
-                path := entry
-                SplitPath(path, , , &ext)
-                part := this.IsPart(path)
-                if part = -1
-                    part := 1
-            }
-            else
-            {
-                if !this.IsArchiveFile(path)
-                    return
-                part := this.IsPart(path)
-                if !part
-                    return
-            }
-            maxDepth := 8
-            if depth > maxDepth
-            {
-                reason := "嵌套层数超过上限（" maxDepth " 层），未继续解压：" this.BaseName(path)
-                this.AddStep("嵌套超过上限: " path)
-                this.AddFailure(path, reason)
+                if !this.failReason
+                    this.failReason := this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                        : this.externalVaultIssue ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
+                        : "压缩包已加密，密码库中没有可用密码"
                 return
             }
-            this.MarkStage("嵌套解压")
-            this.AddStep("嵌套: " path)
-
-            nestingStage := this.StageBegin("嵌套解压", "group")
-            timeSave := FileGetTime(path), sizeSave := FileGetSize(path)
-            this.exitCode := -1
-            ; 仅下载监视自动解压时：当前嵌套层也临时改名为“原名.解压中”（单卷才改名），
-            ; 无论成功/失败/取消/跳过都由 finally 恢复原名，再沿用既有中间层删除逻辑。
-            layer := this.WatchLayerEnter(path, depth, part)
-            extractPath := layer && layer.marked ? layer.marked : path
-            restoredPath := path
-            try
-            {
-                this.Unzip(extractPath, depth)
-            }
+            this.tryPasssword := ""
+            if this.autoAddPass || (this.resultNotify && !this.worker)
+                SetTimer(TrackPass, 50)
+            this.manualPasswordPending := true
+            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
             finally
             {
-                if layer
-                {
-                    restoredLayer := this.WatchLayerLeave(layer)
-                    if restoredLayer
-                        restoredPath := restoredLayer
-                }
+                SetTimer(TrackPass, 0), ToolTip()
+                this.FinishManualPasswordStages()
+                try this.DeleteProp("manualPasswordPending")
             }
-            this.Loging("解压嵌套 <--> " path, A_LineNumber)
-            this.StageEnd(nestingStage, !this.exitCode ? "ok" : (this.wasCancelled ? "cancel" : "fail"),
-                this.BaseName(path))
-            if !this.exitCode
-                this.WatchNoteCompletedVolume(splitState, path, true)
 
-            if !this.exitCode && part = -1 && FileExist(restoredPath) && FileGetTime(restoredPath) = timeSave && FileGetSize(restoredPath) = sizeSave	;!exitCode &&
-                this.RecycleItem(restoredPath, A_LineNumber)
-        }
-
-        ; 解压后处理
-        AfterUnzip(path)
-        {
-            rules := this.outputRules
-            isDir := DirExist(path)
-
-            SplitPath(path, &name, &dir)
-
-            for i in rules.deleteExp
-                if name ~= i
-                {
-                    this.AddStep("删除: " path "（匹配 deleteExp）")
-                    return this.RecycleItem(path, A_LineNumber)
-                }
-
-            name := this.RenameOutputName(name, isDir, this.renameExtMap, rules, () => this.IsArchiveFile(path))
-
-            if path != dir "\" name
+            if this.autoAddPass && this.tryPasssword && this.exitCode != 255
             {
-                this.MarkStage("改名")
-                this.AddStep("renameExt: " path " -> " dir "\" name)
-                this.MoveItem(path, dir "\" name, isDir, A_LineNumber)
+                this.error := true
+                this.AddStep("验证手动输入的密码")
+                this.CheckCMD(, QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" this.tryPasssword))
+                if !this.error
+                    matchedPassword := this.AddPass(this.tryPasssword, loopPath != "")
+            }
+            else if this.exitCode = 0
+                matchedPassword := this.tryPasssword
+
+            success := IsSuccess()
+            if success
+            {
+                this.extractSucceeded := true
+                extractedPassword := matchedPassword
+                if matchedPassword != ""
+                    this.taskPassword := matchedPassword
+            }
+            if success && part = -1
+            {
+                if loopPath
+                    this.WatchRecycleNestedSource(path, A_LineNumber)
+                else if this.delSource || this.delWhenHasPass
+                    this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)	;密码错误需手动输入密码
+            }
+            else if !success && this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
+            {
+                FallbackSuccess()
+                return
             }
         }
 
+        FallbackSuccess()
+        {
+            this.extractSucceeded := true
+            if this.needPass = 0
+                extractedPassword := ""
+            frame.extractedPassword := extractedPassword
+            if extractedPassword != ""
+                this.taskPassword := extractedPassword
+            if part != -1
+                return
+            if loopPath
+                this.WatchRecycleNestedSource(path, A_LineNumber)
+            else
+                this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
+        }
+
+        TrackPass()
+        {
+            ; 7zG 的密码框是独立窗口（与进度窗同进程、不同 HWND），不能只看标题；
+            ; 这里按“窗口里有没有密码输入框”判断，避免依赖界面语言。
+            prompt := this.PasswordPromptWindow(this.Manual7zGPid())
+            this.TrackManualPasswordStage(prompt ? true : false)
+            if !prompt
+            {
+                ToolTip()
+                return
+            }
+            try
+                this.tryPasssword := ControlGetText("Edit1", prompt)
+            if this.autoAddPass && this.tryPasssword && !this.vaultProtected
+                ToolTip "当前密码 : " this.tryPasssword
+        }
+
+        CheckEncrypted(LineNum, Line)
+        {
+            if this.isCmdReturn
+                return
+
+            if this.cmdLog
+                this.testLog .= "[" LineNum "] " line '`n'
+
+            if !this.isFile && InStr(Line, "Attributes = A") || Line ~= "CRC = [A-Z0-9]+"
+                this.isFile := true
+            else if this.isFile && InStr(Line, "Attributes = D") || Line ~= "CRC = *?$"
+                this.isFile := false
+            else if InStr(Line, "Encrypted = -")
+                this.needPass := 0
+
+            ;密码错误绝不能被当成命中：7-Zip ZS 会先把这行 ERROR 写进管道，
+            ;19.00 则先写 stdout 的 Errors: 1；按行判定时两种顺序都要走同一个分支。
+            else if InStr(Line, "Wrong password?")
+                LogAndReturn(2, A_LineNumber)
+            else if InStr(Line, "Encrypted = +")
+                LogAndReturn(1, A_LineNumber)
+            else if InStr(Line, "Enter password (will not be echoed):")
+                LogAndReturn(2, A_LineNumber)
+            else if this.needPass = 5 && InStr(Line, "Errors: 1")
+                LogAndReturn(2, A_LineNumber)
+            else if InStr(Line, "Unexpected end of archive")
+            {
+                this.SetFail("压缩包不完整：缺少后续分卷（.z02/.z03…）或文件未下载完整")
+                this.continue := true, LogAndReturn(3, A_LineNumber)
+            }
+            else if InStr(Line, "Errors: 1") || InStr(Line, "Cannot open the file as archive")
+            {
+                this.SetFail("无法读取压缩包（不是压缩包、格式不支持或文件已损坏）")
+                this.continue := true, LogAndReturn(3, A_LineNumber)
+            }
+
+            if InStr(Line, "Data Error") || InStr(Line, "CRC Failed")
+                this.SetFail("压缩包数据损坏（CRC 校验失败）")
+            if InStr(Line, "ERROR")
+                this.lastErrorLine := Trim(Line)
+
+            LogAndReturn(num := "", logLineNum := "")
+            {
+                this.isCmdReturn := true
+                this.needPass := num
+                ProcessClose(this.CMDPID), ProcessWaitClose(this.CMDPID)
+                this.CMDPID := 0
+                this.Loging(cmdArgs '`n[' LineNum '] ' line, logLineNum, this.needPass > 2 ? 3 : 4)
+            }
+        }
+
+        IsSuccess()
+        {
+            if !this.exitCode
+                return true
+
+            if !DirExist(tmpDir)
+            {
+                if !this.failReason
+                    this.failReason := this.ExitReason(this.exitCode)
+                return false
+            }
+
+            if this.exitCode != 255
+            {
+                folderSize := this.fileSystemObject.GetFolder(tmpDir).Size
+                this.Loging("文件大小: " this.currentSize " 临时文件夹大小: " folderSize, A_LineNumber)
+
+                if folderSize >= this.currentSize
+                    return true
+                else if folderSize / this.currentSize * 100 > this.succesSpercent
+                    return true
+            }
+
+            if !this.failReason
+                this.failReason := this.ExitReason(this.exitCode)
+            this.RecycleItem(tmpDir, A_LineNumber, true)
+            return false
+        }
     }
 
     ; 底向上清理解压结果中的空目录。不能用 FSO Folder.Size = 0 判断：

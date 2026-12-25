@@ -1,6 +1,6 @@
-SmartZip 4.15.6（build 121）使用说明
+SmartZip 4.15.7（build 122）使用说明
 
-完整功能用法、示例和实际效果见同目录的 功能说明.md。
+本项目基于 vvyoko/SmartZip 二次开发，由 HeathCHEN/SmartZip 维护；原始版权归 vvyoko 所有，项目使用 MIT License，详见同目录功能说明.md、README.md 与仓库 LICENSE；本仓库的修改与新增部分版权归 HeathCHEN 及对应贡献者所有。完整功能用法、示例和实际效果见同目录的 功能说明.md。
 
 1. 本包已内置 7-Zip ZS，位于 7-zip 文件夹，默认 zipDir 为 %SmartZipDir%\7-zip。
    如果自己改过 zipDir，请确认该文件夹存在且包含 7z.exe、7zG.exe、7zFM.exe；

@@ -2,6 +2,16 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.7
+==================================================
+[Refactor]
+- Registered-step + frame-stack main pipeline: added generic `modules/Pipeline.ahk` (step registry, order-sorted active steps, explicit frame stack, onion-style unwind, `frame.stop`, child frames) and `src/SmartZip/ExtractionPipeline.ahk` (extraction step registry). The switch branches and recursive `UnZipNesting` previously concentrated in `Unzip` are now registered steps: `nested-mark`, `watch-layer`, `frame-setup`, `volume-preflight`, `content-gate`, `precheck`, `embedded-extract`, `layout-direct`/`layout-folder`/`layout-smart`, `nested-expand`, `copy-outputs`, and `finalize-maintain`/`finalize-mojibake`/`finalize-delete-sources`.
+- Switches/options decide which steps are registered: steps enter the active list only when `embeddedAuto`, `extractPrecheck`, the selected output layout, `nesting`/`nestingMuilt`, `copyTo`, download-watch `watchNotifyItem`, etc. match; the main flow no longer accumulates switch-driven if/else branches.
+- Deep nested extraction now uses explicit frames: `nested-expand` validates candidate archives/volumes and pushes child frames; each frame runs all down steps, then its child frames, then unwinds in reverse order (restore `.解压中`, recycle intermediates, copy, delete sources, clean temp dirs, finalize notifications). Download watch only registers `watch-layer` hook steps and reuses the same main flow instead of maintaining a separate extraction recursion.
+- Clearer source/license attribution: `LICENSE` adds a HeathCHEN modifications/additions copyright line while retaining vvyoko's original copyright; README "Project source and license", the feature manual's derivative-work section, usage manual and SmartZip-Agent now clearly state that this repository is an MIT-licensed derivative/secondary development of vvyoko/SmartZip, describing original copyright, this repo's modifications/additions, third-party licenses and the architecture refactor.
+[Verification]
+- Full regression on the Win11 test VM SmartZipTest11 (isolated workspace, synthetic fixtures/passwords): `tools/selftest.ps1` TOTAL=236 PASS=223 FAIL=0 SKIP=13; `tools/selftest-ui.ps1` 26/26 PASS; `tools/test-preview-auto.ps1` 21/21 PASS; targeted `tools/test-preview-layout.ps1` 5/5 (including interactive preview and `.r32` single-volume recognition), `tools/test-watch-volume-pending.ps1` 5/5, `tools/test-item318-watch-chain.ps1` 7/7, `tools/test-item317-copy-watch.ps1` 8/8, `tools/test-item327-sfx.ps1` 5/5, `tools/test-watch-single-instance.ps1` 5/5, `tools/test-watch-nested-collision.ps1` 2/2 all passed.
+==================================================
 SmartZip 4.15.6
 ==================================================
 [Fixes and improvements]

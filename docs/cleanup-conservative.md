@@ -218,6 +218,21 @@ SmartZip.ahk                入口：版本、组装 #Include、启动流程（v
 - 构建：`Releases\SmartZip_4.15.6`，版本 `4.15.6 (build 121)`，zip SHA256 `17063B33235EFF19D3136F67802FE4025BAA284F47896AF5A44CF9F23E64B391`；`SmartZip.exe` SHA256 `D26F67EE984B48D6A6FF9534C99F0EB32C846726D9C1D0B379716CD783F040DB`。
 - 部署到 `F:\系统软件\SmartZip`：备份 `backup_before_4.15.6_20261226_021659`；部署后 `SmartZip.exe` FileVersion `4.15.6.0` / ProductVersion `4.15.6`，`SmartZip.Settings.exe`/`Contextmenu.exe`/文档哈希与包一致；主人 `SmartZip.ini` 逐键核对仅 `temp|version` 120→121，无新增/缺失（key count 124 前后一致，`watchShowChain` 原已存在）；部署前 watcher 已被前一轮修复停掉，部署后按 `watchEnabled=1` 启动 PID 3904（`mode=realtime realtime=2 polling=0`），并把旧版本遗留的 `E:\Downloads\C6576` 登记为输出根，避免旧 `.r32/zip` 残留被新 watcher 再次当成新下载（watch-records 哈希部署前后一致；旧 `_1.zip` 文件保留未删除）。`deploy-verify.txt` 的 `post_start_bad_c6576_extract_lines=2` 是部署前 02:05 的旧日志行，02:17 新 watcher 启动后未再处理 C6576，详见 `deploy-note.txt`。
 
+
+## 4.15.7 主流程架构重构：注册式步骤 + 帧栈回溯（2026-12-26）
+
+按主人提出的方向，把「开关驱动的深嵌套解压」从集中式 `if/else` 改成注册机制 + 洋葱回溯：
+
+- **通用引擎 `modules/Pipeline.ahk`**：`Add(id, order, down, up, when)` 注册步骤；`ActiveSteps(ctx, frame)` 按 `when(frame)` 过滤并按 `order` 稳定排序；`Run(ctx, roots)` 用显式帧栈执行：当前帧全部 `down` → 子帧（深度优先）→ 当前帧按 `down` 逆序执行 `up`；`frame.stop` 可在预检/失败时提前停止后续 `down` 但仍回溯已进入步骤；`frame.isFinalize` 伪帧执行任务级收尾步骤。
+- **解压步骤注册表 `src/SmartZip/ExtractionPipeline.ahk`**：步骤为 `nested-mark`（order 1，嵌套帧进入/结束/中间层回收）、`watch-layer`（order 2，仅 `watchNotifyItem` 时注册，进入/恢复当前层 `.解压中`）、`frame-setup`（10，临时目录/工作目录/清理）、`volume-preflight`（12，分卷归一/缺卷/等待）、`content-gate`（14，仅 `!embeddedAuto` 注册）、`precheck`（16，仅 `extractPrecheck` 注册）、`embedded-extract`（20，内嵌识别/切片/引擎解压/失败分类）、三个互斥布局步骤 `layout-direct`/`layout-folder`/`layout-smart`（30，由 `outputLayout`/`extractToSameNameFolder`/`--layout` 决定注册哪个）、`nested-expand`（32，按 `nesting`/`nestingMuilt` 注册，校验候选并压入子帧）、`copy-outputs`（40，仅 `copyTo` 且非嵌套帧注册，回溯阶段复制）、任务级收尾 `finalize-maintain`/`finalize-mojibake`/`finalize-delete-sources`（100/110/120，仅非 worker 注册）。
+- **嵌套不再递归调用 `Unzip`**：`nested-expand` 完成原 `UnZipNesting` 的后缀/内容识别、分卷齐全性、去重、8 层上限校验后，创建子帧放入 `frame.children`；子帧依次执行自己的步骤栈并回溯，父帧在子帧全部结束后才执行回溯（复制/清理/恢复），因此 `.解压中` 当前层与中间层回收顺序由栈保证。
+- **下载监视只是触发者**：`WatchService.Extract` 仍准备 `watchNotifyItem`/`WatchPrepare` 并调用 `Zip.Exec()`；Pipeline 仅因 `watchNotifyItem` 注册 `watch-layer` 步骤，复用统一解压主流程。
+- **行为保持**：`Extraction.ahk` 仍保留原 `ExtractWithZipx`（7-Zip/密码库/回退引擎核心）、`AfterUnzip`、`MoveDirectOutputs`、输出/分卷/清理辅助函数；本轮只把编排、布局选择、嵌套递归与收尾迁移到步骤，内部算法未重写。`Unzip` 现在只负责构造根帧并调用 `RunExtractionFrames`。
+- **来源/许可注明**：`LICENSE` 增加 `Copyright (c) 2026 HeathCHEN (modifications and additions)` 并保留原 `Copyright (c) 2022 vvyoko`；README 项目来源与许可证、功能说明「二开说明」、使用说明、SmartZip-Agent 均明确本仓库是基于 vvyoko/SmartZip 的 MIT 二次开发版本（衍生作品），并说明原始版权、本仓库新增/重构范围与第三方组件许可（7-Zip 等另有自身许可）。架构重构属于深度改写，不改变 MIT 归属/署名义务。
+### 4.15.7 验证与部署
+- Win11 VM：`selftest.ps1` **TOTAL=236 PASS=223 FAIL=0 SKIP=13**；`selftest-ui.ps1` **26/26**；`test-preview-auto.ps1` **21/21**；定向 `test-preview-layout.ps1` **5/5**、`test-watch-volume-pending.ps1` **5/5**、`test-item318-watch-chain.ps1` **7/7**、`test-item317-copy-watch.ps1` **8/8**、`test-item327-sfx.ps1` **5/5**、`test-watch-single-instance.ps1` **5/5**、`test-watch-nested-collision.ps1` **2/2** 全部通过；证据见 `evidence/release-4.15.7/`。
+- 构建 `Releases\\SmartZip_4.15.7`，版本 `4.15.7 (build 122)`，zip SHA256 `6834EA3285807B68D04FADCE3F931D854DB580151BBDB8EB1C4858D72D6FDDF6`；`SmartZip.exe` SHA256 `1B0D2A8312CAC31BDA02B52749D5519FB039A3FA24699944147694392BE2D605`（FileVersion `4.15.7.0` / ProductVersion `4.15.7`），`SmartZip.Settings.exe` SHA256 `58A6A1FC997319D35443F0BD0C7E7C7800718B114ECFD90D40270E455683C769`。
+- 部署到 `F:\\系统软件\\SmartZip`：备份 `backup_before_4.15.7_20261226_030840`；逐键核对主人 `SmartZip.ini` key count 125→125、仅 `temp|version` 121→122、无新增/缺失；7-Zip 保持 26.05 ZS；watcher 原在运行（PID 3904），部署后恢复为 PID 51148（`mode=realtime realtime=2 polling=0`），watch-state/watch-records 哈希前后一致，启动后无新的 C6576 误触发（`post_start_bad_c6576_extract_lines=0`）；部署目录 1 个 watcher、可见窗口 0。
 ## 部署状态
 
 已按主人/协调者要求部署到 `F:\系统软件\SmartZip`（版本 `4.15.5` / build `120`），部署前已备份并逐键核对主人 `SmartZip.ini` 仅迁移 `version=119→120`；watcher 已恢复且 watch-state/watch-records 哈希未变。最终提交已推送到 `origin/main`（提交 SHA 见回报）。

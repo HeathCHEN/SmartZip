@@ -4,19 +4,20 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.6.0
-;@Ahk2Exe-SetProductVersion 4.15.6
+;@Ahk2Exe-SetFileVersion 4.15.7.0
+;@Ahk2Exe-SetProductVersion 4.15.7
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 121
-MainVersion := "4.15.6"
+buildVersion := 122
+MainVersion := "4.15.7"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/26 00:30:00"
+buileTime := "2026/12/26 03:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
 
 ; ---- 共享核心模块（按职责拆分；不反向依赖具体 tab/窗口）----
 #Include modules\Util.ahk
+#Include modules\Pipeline.ahk
 #Include modules\ArchiveSupport.ahk
 #Include modules\AppMaintenance.ahk
 #Include modules\IniStore.ahk
@@ -140,6 +141,7 @@ class SmartZip
     #Include src\SmartZip\PasswordRuntime.ahk
     #Include src\SmartZip\FallbackEngines.ahk
     #Include src\SmartZip\Extraction.ahk
+#Include src\SmartZip\ExtractionPipeline.ahk
     #Include src\SmartZip\WatchLayers.ahk
     #Include src\SmartZip\ArchiveCheck.ahk
     #Include src\SmartZip\Mojibake.ahk

@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.15.6（build 121）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.15.7（build 122）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -683,4 +683,9 @@ A：确认安装包内有同目录的 `SmartZip.Settings.exe` 和 .NET Framework
 
 ## 项目来源与许可证
 
-本仓库是在 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip) 基础上的二次开发版本，由 [HeathCHEN/SmartZip](https://github.com/HeathCHEN/SmartZip) 维护。原始版权归 vvyoko 所有，项目使用 [MIT 许可证](LICENSE)。
+本仓库是在 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip) 基础上的**二次开发版本（fork/衍生作品）**，由 [HeathCHEN/SmartZip](https://github.com/HeathCHEN/SmartZip) 维护。
+
+- **原始项目与版权**：SmartZip 原始项目来自 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip)，原始版权归 **vvyoko** 所有（`Copyright (c) 2022 vvyoko`）；原始项目以 **MIT License** 发布，许可全文见 [LICENSE](LICENSE)。
+- **本仓库的修改与新增**：`HeathCHEN/SmartZip` 在原项目基础上进行了持续二次开发，包括但不限于：主程序按页面/模块拆分与共享核心抽取、注册式步骤/帧栈主流程重构、下载监视嵌套解压/当前层 `.解压中`/链路进度与通知、窗口单实例与版本接管、自解压（SFX）与分卷等待续解、密码库/预览/命令行/多语言/主题等增强；这些修改和新增部分的版权归 HeathCHEN 及对应贡献者所有（`Copyright (c) 2026 HeathCHEN (modifications and additions)`）。
+- **许可与再分发**：本项目继续按 **MIT License** 发布。MIT 允许使用、复制、修改、合并、发布、分发、再许可和/或销售副本，但要求在软件副本中保留上述版权声明和许可声明。随包内置的 7-Zip / 7-Zip ZS、bsdtar 等第三方组件仍遵循其各自原始许可，不在本项目 MIT 许可覆盖范围内。
+- **谱系说明**：本仓库保留原项目的 git 提交历史、原 README 来源说明和 LICENSE 版权声明；即使源码结构或主流程经过重构，本仓库仍明确标注为基于 vvyoko/SmartZip 的衍生作品，不声称原始 SmartZip 为全新原创项目。

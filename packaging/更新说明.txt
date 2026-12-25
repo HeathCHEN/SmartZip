@@ -2,6 +2,16 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.7
+==================================================
+【重构】
+- 主流程注册式步骤 + 帧栈架构：新增通用 `modules/Pipeline.ahk`（步骤注册/按 order 排序/显式帧栈/洋葱回溯，支持 `frame.stop` 与子帧压栈）与 `src/SmartZip/ExtractionPipeline.ahk`（解压步骤注册表）。把原先集中在 `Unzip` 里的开关分支与递归 `UnZipNesting` 拆为可注册步骤：`nested-mark`、`watch-layer`、`frame-setup`、`volume-preflight`、`content-gate`、`precheck`、`embedded-extract`、`layout-direct`/`layout-folder`/`layout-smart`、`nested-expand`、`copy-outputs` 及 `finalize-maintain`/`finalize-mojibake`/`finalize-delete-sources`。
+- 开关/选项决定步骤是否注册：仅当 `embeddedAuto`、`extractPrecheck`、对应输出布局、`nesting`/`nestingMuilt`、`copyTo`、下载监视 `watchNotifyItem` 等条件命中时，相应步骤才进入当前帧的启用列表；主流程不再按开关堆叠 if/else。
+- 深度嵌套改为显式帧栈：`nested-expand` 校验候选压缩包/分卷并压入子帧；引擎先跑当前帧全部下行步骤，再依次跑子帧，最后按下行逆序执行回溯步骤（恢复 `.解压中`、回收中间层、复制、删除源文件、清理临时目录、收尾通知）。下载监视只注册 `watch-layer` 钩子步骤（当前层 `.解压中`/进度链路由 WatchLayers 维护），继续复用同一主流程，不再有独立的一套解压递归。
+- 源码归属与许可标注更清晰：`LICENSE` 增加 HeathCHEN 修改/新增版权行并保留 vvyoko 原始版权；README「项目来源与许可证」、功能说明「二开说明」、使用说明和 SmartZip-Agent 明确本项目为 vvyoko/SmartZip 的 MIT 二次开发版本（衍生作品），说明原始版权、本仓库修改/新增范围、第三方组件许可与架构重构情况。
+【验证】
+- 在 Win11 测试机 SmartZipTest11（隔离工作区/合成夹具/合成密码）全量回归：`tools/selftest.ps1` TOTAL=236 PASS=223 FAIL=0 SKIP=13；`tools/selftest-ui.ps1` 26/26 PASS；`tools/test-preview-auto.ps1` 21/21 PASS；定向 `tools/test-preview-layout.ps1` 5/5（含交互式预览窗口与 `.r32` 单卷识别）、`tools/test-watch-volume-pending.ps1` 5/5、`tools/test-item318-watch-chain.ps1` 7/7、`tools/test-item317-copy-watch.ps1` 8/8、`tools/test-item327-sfx.ps1` 5/5、`tools/test-watch-single-instance.ps1` 5/5、`tools/test-watch-nested-collision.ps1` 2/2 全部通过。
+==================================================
 SmartZip 4.15.6
 ==================================================
 【修复与增强】

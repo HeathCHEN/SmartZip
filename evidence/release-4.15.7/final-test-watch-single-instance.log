@@ -1,0 +1,6 @@
+CASE|first_watcher_starts_and_claims|PASS|alive=True procs=1 owner=4.15.7|122|6360|C:\SmartZipCleanupTest\out\watch-single\a\workspace\SmartZip.exe|2026-12-26 03:07:01
+CASE|same_version_duplicate_refused|PASS|exited=True procs=1 log=[2026-12-26 03:07:01] 已有相同或更新版本的 SmartZip 下载监视在运行（4.15.7 (build 122) PID 6360），本实例不重复启动
+CASE|older_version_cannot_take_over_newer|PASS|exited=True aliveA=True procs=1 log=[2026-12-26 03:07:02] 已有相同或更新版本的 SmartZip 下载监视在运行（9.9.9 (build 999) PID 6360），本实例不重复启动
+CASE|newer_version_stops_old_and_takes_over|PASS|tookOver=True aExited=True aliveD=True procs=1 logD=[2026-12-26 03:07:02] 目录监视已启动
+CASE|graceful_stop_clears_owner|PASS|stopped=True ownerCleared=True log=[2026-12-26 03:07:02] 目录监视已启动
+[2026-12-26 03:07:02] 目录监视已停止

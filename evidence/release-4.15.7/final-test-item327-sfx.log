@@ -1,0 +1,5 @@
+CASE|detect_sfx_exe_and_plain_exe|PASS|code=0 sfx=True/7z/sfx=True/stub=7-Zip SFX/off=629248 plain=False/False/emb=False
+CASE|verify_and_extract_sfx_exe|PASS|t=0/ok=True x=0/payload=True err=
+CASE|watch_sfx_extracted_plain_exe_ignored|PASS|alive=True done=True payload=True record=True state=True residue=True plainRecs=0 plainState=False sourceKept=True
+CASE|nested_sfx_extracted_and_recycled|PASS|code=0 nested=True innerGone=True
+CASE|no_processes_left|PASS|left=0

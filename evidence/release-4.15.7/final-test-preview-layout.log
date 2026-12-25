@@ -1,0 +1,5 @@
+CASE|multi_item_default_no_archive_folder|PASS|exit=0 f1=True wrap=False
+CASE|multi_item_same_name_on_wraps|PASS|exit=0 wrapped=True
+CASE|nested_default_no_archive_folder|PASS|exit=0 a=True innerWrap=False
+CASE|rar5_r32_detect_single|PASS|exit=0 archive=True format=RAR5 isVol=False kind=single
+CASE|rar5_r32_preview_opens_and_lists|PASS|window=True entry=True wrongVolumeMsg=False textCount=43

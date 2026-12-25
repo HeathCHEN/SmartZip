@@ -1,0 +1,30 @@
+[2026-12-26 02:22:38] 开始自动解压: C:\Users\Administrator\Downloads\C6159_1226_003517.zip
+[2026-12-26 02:22:38] 解压方式: 静默后台解压（不弹进度/结果窗口）
+[2026-12-26 02:22:40] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159_1226_003517.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1226_003517.zip
+[2026-12-26 02:22:40] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6159.zip -> C:\Users\Administrator\Downloads\C6159.zip.解压中
+[2026-12-26 02:22:46] 恢复 .解压中 文件名时原名已存在，已另存为: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1.zip
+[2026-12-26 02:22:46] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1.zip
+[2026-12-26 02:22:47] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6159.zip -> C:\Users\Administrator\Downloads\C6159.zip.解压中
+[2026-12-26 02:23:02] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159.zip
+[2026-12-26 02:23:07] 已删除源文件: C:\Users\Administrator\Downloads\C6159_1226_003517.zip
+[2026-12-26 02:23:07] 自动解压完成: C:\Users\Administrator\Downloads\C6159_1226_003517.zip
+[2026-12-26 02:23:08] 开始自动解压: C:\Users\Administrator\Downloads\C6159_1226_015638.zip
+[2026-12-26 02:23:08] 解压方式: 静默后台解压（不弹进度/结果窗口）
+[2026-12-26 02:23:09] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159_1226_015638.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1226_015638.zip
+[2026-12-26 02:23:10] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6159.zip -> C:\Users\Administrator\Downloads\C6159.zip.解压中
+[2026-12-26 02:23:17] 恢复 .解压中 文件名时原名已存在，已另存为: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1.zip
+[2026-12-26 02:23:17] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159_1.zip
+[2026-12-26 02:23:18] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\C6159.zip -> C:\Users\Administrator\Downloads\C6159.zip.解压中
+[2026-12-26 02:23:34] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\C6159.zip.解压中 -> C:\Users\Administrator\Downloads\C6159.zip
+[2026-12-26 02:23:39] 已删除源文件: C:\Users\Administrator\Downloads\C6159_1226_015638.zip
+[2026-12-26 02:23:40] 自动解压完成: C:\Users\Administrator\Downloads\C6159_1226_015638.zip
+[2026-12-26 02:23:40] 开始自动解压: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-26 02:23:40] 解压方式: 静默后台解压（不弹进度/结果窗口）
+[2026-12-26 02:24:32] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-26 02:24:33] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\曹的16.rar -> C:\Users\Administrator\Downloads\曹的16.rar.解压中
+[2026-12-26 02:24:59] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16.rar.解压中 -> C:\Users\Administrator\Downloads\曹的16.rar
+[2026-12-26 02:25:05] 已删除源文件: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-26 02:25:06] 自动解压完成: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-26 02:25:06] 清理失效处理标记: 5 项
+[2026-12-26 03:08:39] 目录监视已停止
+[2026-12-26 03:08:41] 目录监视已启动
