@@ -4,11 +4,8 @@
     ; 这里用包装器在复制核心前后触发通知，普通解压和未开启复制时不做任何事。
     CopyOutputs()
     {
-        if this.watchNotifyItem && this.copyTo && WatchShowChain()
-            this.WatchChainPublish("copying")
-        this.NotifyWatchCopyStage("before")
+        ; 监视通知（copy-watch-before/after）与复制后删除（copy-delete-originals）已拆为独立注册步骤。
         this.CopyOutputsCore()
-        this.NotifyWatchCopyStage("after")
     }
 
     NotifyWatchCopyStage(phase)
@@ -344,25 +341,6 @@
                 this.RefreshExplorer(destParent)
         }
 
-        ;复制成功后按设置删除解压产物；源压缩包不动。只有本次复制确实成功且没有失败/取消/跳过时才删。
-        if this.delAfterCopy && this.copySucceeded && !this.copyFailed && !cancelled && !failCount && !this.copyWasCancelled && !this.copyWasSkipped
-        {
-            for src, dest in this.copiedTo
-            {
-                if !FileExist(src)
-                    continue
-                info := DirExist(src) ? "文件夹" : this.FormatSize(FileGetSize(src))
-                this.AddStep("复制后删除: " src)
-                this.RecycleItem(src, A_LineNumber, true)
-                if FileExist(src)
-                    this.AddFailure(src, "复制后删除解压产物失败")
-                else
-                {
-                    this.deletedAfterCopy[src] := info
-                    ShellNotifyDeleted(src)
-                }
-            }
-        }
         this.StageEnd(copyStage, cancelled || this.copyWasCancelled ? "cancel" : (failCount || this.copyFailed ? "fail" : "ok"),
             stat.files " / " totalFiles " 个文件")
     }

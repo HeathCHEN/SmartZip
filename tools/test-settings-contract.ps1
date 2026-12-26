@@ -176,6 +176,22 @@ $testScripts = @(Get-ChildItem -LiteralPath (Join-Path $sourcePath 'tools') -Fil
 $unregistered = @($testScripts | Where-Object { !$runnerText.Contains($_) })
 Report 'all_test_scripts_registered_in_runner' ((Test-Path -LiteralPath $runnerPath) -and $unregistered.Count -eq 0) (($unregistered -join ', '))
 
+# 8. Pipeline step registry contract (flow pages must derive from actual registered steps)
+if ($hasSource) {
+    $extPipeline = Read-Text (Join-Path $sourcePath 'src\SmartZip\ExtractionPipeline.ahk')
+    $previewPipeline = Read-Text (Join-Path $sourcePath 'modules\PreviewPipeline.ahk')
+    $flowTrace = Read-Text (Join-Path $sourcePath 'src\SmartZip\FlowTrace.ahk')
+    $expectedExtract = @('nested-mark','watch-layer','frame-setup','volume-preflight','content-gate','precheck','exclude-rules','archive-scan','extract-list','password-probe','embedded-extract','fallback-engines','extract-classify','output-rules','layout-direct','layout-folder','layout-smart','nested-expand','copy-watch-before','copy-outputs','copy-delete-originals','copy-watch-after','finalize-maintain','mojibake-auto','mojibake-tool','finalize-mojibake','finalize-delete-sources')
+    $missingExtract = @($expectedExtract | Where-Object { $extPipeline -notmatch ('p\.Add\(\s*"' + [regex]::Escape($_) + '"') })
+    Report 'extract_pipeline_registers_all_steps' ($missingExtract.Count -eq 0) (($missingExtract -join ', '))
+    $expectedPreview = @('preview-connect','preview-load','preview-probe-plan','preview-password','preview-node-probe','preview-close','depth-guard','suffix-expand','direct-expand','embedded-expand','probe-cleanup')
+    $missingPreview = @($expectedPreview | Where-Object { $previewPipeline -notmatch ('p\.Add\(\s*"' + [regex]::Escape($_) + '"') })
+    Report 'preview_pipeline_registers_all_steps' ($missingPreview.Count -eq 0) (($missingPreview -join ', '))
+    $flowUsesRegistry = ($flowTrace -match 'BuildExtractionPipeline\(\)' -and $flowTrace -match 'PreviewSessionPipelineSpec\(\)' -and $flowTrace -match 'PreviewProbePipelineSpec\(\)' -and $flowTrace -match 'ActiveSteps\(' -and $flowTrace -notmatch 'add\(\{\s*order\s*:')
+    Report 'flow_chain_derives_from_registered_steps' $flowUsesRegistry ''
+    Report 'pipeline_step_audit_doc_exists' (Test-Path -LiteralPath (Join-Path $sourcePath 'docs\pipeline-step-audit.md')) ''
+}
+
 $pass = if ($script:failed -eq 0) { 'PASS' } else { 'FAIL' }
 Write-Output ("TOTAL_CONTRACT_FAIL=" + $script:failed)
 if ($script:failed -gt 0) { exit 1 }

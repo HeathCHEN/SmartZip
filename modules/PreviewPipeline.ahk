@@ -10,3 +10,16 @@ PreviewProbePipelineSpec()
     p.Add("probe-cleanup", 40, "", "PreviewProbe_CleanupUp", "PreviewProbe_Always")
     return p
 }
+
+; 预览会话步骤注册表：外层加载/密码/计划/逐节点探测/收尾。步骤处理器由 ArchivePreview 提供。
+PreviewSessionPipelineSpec()
+{
+    p := Pipeline("preview-session")
+    p.Add("preview-connect", 10, "PreviewSession_ConnectDown", "", "PreviewSession_Always")
+    p.Add("preview-load", 20, "PreviewSession_LoadDown", "", "PreviewSession_Always")
+    p.Add("preview-probe-plan", 30, "PreviewSession_ProbePlanDown", "", "PreviewSession_Always")
+    p.Add("preview-password", 40, "PreviewSession_PasswordDown", "", "PreviewSession_Always")
+    p.Add("preview-node-probe", 50, "PreviewSession_ProbeStepDown", "", "PreviewSession_Always")
+    p.Add("preview-close", 90, "", "PreviewSession_CloseUp", "PreviewSession_Always")
+    return p
+}

@@ -217,8 +217,21 @@
         }
         if id = "output-rules"
             return this.FlowRuleSummary() "；deleteExp 匹配项移入回收站，renameExt/renameName/renameExp 在移动产物前应用"
+        if id = "archive-scan"
+            return (this.embeddedAuto ? "按内容探测内嵌压缩包/原生偏移，必要时创建临时切片；" : "内容识别关闭，跳过内嵌扫描；") "--as-ext 时创建临时别名；扫描取消/清理临时切片；addDir2Pass=" IniIntDefault("addDir2Pass", 0)
+        if id = "extract-list"
+            return "7-Zip l -slt 列目录与加密检测；区分未加密/需要密码/无法读取，决定是否进入密码探测或回退引擎"
+        if id = "password-probe"
+            return "密码库/组合字典/并发或顺序尝试/手动输入/--password；addDir2Pass=" IniIntDefault("addDir2Pass", 0)
+                . " autoAddPass=" IniIntDefault("autoAddPass", 0) " passProbe=" IniIntDefault("passProbe", 1)
+                . " passProbeThreads=" IniIntDefault("passProbeThreads", 0) " dynamicPassSort=" IniIntDefault("dynamicPassSort", 1)
+                . " autoRemovePass=" IniIntDefault("autoRemovePass", 0)
         if id = "embedded-extract"
-            return (this.embeddedAuto ? "内容识别压缩格式/内嵌切片后由 7-Zip 解压" : "内容识别关闭：按后缀直读（--as-ext 可指定后缀）") "；密码：密码库/手动/--password；回退：bsdtar=" IniIntDefault("bsdtarFallback", 1) " WinRAR=" IniIntDefault("winrarFallback", 1)
+            return "实际执行 7-Zip x 解压（密码/排除参数/别名切片路径）；手动密码时走 7zG 输入并验证；成功后安排源删除/监视回收内层；回退引擎兜底"
+        if id = "fallback-engines"
+            return "7-Zip 无法读取/密码失败时按开关调用回退引擎：bsdtar=" IniIntDefault("bsdtarFallback", 1) " WinRAR=" IniIntDefault("winrarFallback", 1) "；成功记录密码与产物"
+        if id = "extract-classify"
+            return "检查临时产物、空压缩包/仅空目录成功处理、失败原因归类、清理临时切片/别名与 addDir2Pass 密码候选"
         if id = "frame-setup"
             return "创建隔离临时目录、设置工作目录、初始化结果报告与帧状态"
         if id = "volume-preflight"
@@ -239,12 +252,22 @@
             return "嵌套帧入栈/出栈标记；出栈时回收成功解开的单卷中间包并恢复原名"
         if id = "watch-layer"
             return "下载监视层标记：按分卷层标记嵌套/外层路径，回溯时恢复"
+        if id = "copy-watch-before"
+            return "下载监视复制前通知：先发「解压完成」通知并让界面先展示；非监视/未开复制时不启用"
+        if id = "copy-watch-after"
+            return "下载监视复制后通知：发送「复制完成」通知并汇总失败信息"
         if id = "copy-outputs"
-            return (this.copyTo ? "回溯阶段复制到已配置目标文件夹" (IniIntDefault("delAfterCopy", 0) != 0 ? "；复制成功后删除原产物" : "") "；失败/取消/跳过保留原产物" : "copyTo=0，当前不会注册执行（when 谓词不满足）")
+            return (this.copyTo ? "回溯阶段复制文件/文件夹到已配置目标文件夹：统计与进度、复制确认（结果仍像压缩包时询问/静默跳过）、本地/网络复制、取消时按 copyCancelCleanup 清理已写入目的地、失败/取消/跳过保留原产物" : "copyTo=0，当前不会注册执行（when 谓词不满足）")
+        if id = "copy-delete-originals"
+            return (this.copyTo && IniIntDefault("delAfterCopy", 0) != 0 ? "复制成功且无失败/取消/跳过时，把已复制的解压产物移入回收站（源压缩包不动）" : "未启用（需要 copyTo=1 且 delAfterCopy=1，when 谓词不满足）")
         if id = "finalize-maintain"
             return "维护密码使用次数/成功密码缓存（受密码库保护状态约束）"
+        if id = "mojibake-auto"
+            return (this.mojibakeFix ? "检测输出文件名乱码；按代码页/UTF-8 往返校验生成还原计划，确认后自动改名，彻底还原则不再打开外部工具" : "mojibakeFix=0，跳过乱码检测/自动还原")
+        if id = "mojibake-tool"
+            return (this.mojibakeFix ? "自动无法判断或仍有残留时调用日文乱码处理软件；等待改名稳定后自动关闭并强制结束残留；copyTo=1 时标记本次跳过复制；找不到工具则记为失败" : "mojibakeFix=0，不使用修复工具")
         if id = "finalize-mojibake"
-            return "检测/还原乱码文件名" (this.mojibakeFix ? "，无法判断时调用修复工具并自动关闭" : "（mojibakeFix=0，跳过修复检测）") "；未触发修复时执行延迟复制"
+            return "收尾复制兜底：未触发外部工具（无乱码/已自动还原）时执行延迟 CopyOutputs；工具/失败路径不复制"
         if id = "finalize-delete-sources"
             return "成功且无失败/跳过/取消/复制问题后删除源文件" (this.delSource ? "；delSource 开启" : "") (this.delWhenHasPass ? "；delWhenHasPass 开启" : "") "；按完整路径去重"
         return ""
@@ -311,6 +334,18 @@
 
     PreviewFlowDetail(id)
     {
+        if id = "preview-connect"
+            return "建立与设置窗口的连接、发送可预览归档列表、初始化视图/节点/探测/临时目录状态"
+        if id = "preview-load"
+            return "读取压缩包目录：7-Zip/复合 ZIP 尾部目录解析、文件名编码探测/重试、排除参数、rename/deleteExp 规则投影、树渲染与缓存读写"
+        if id = "preview-probe-plan"
+            return "缓存命中检查、外层密码门（密码库/解锁/手动）、历史实际结果/预计结构模型选择、嵌套/自动识别开关门、候选收集与后缀/内藏两阶段计划、自动探测开关"
+        if id = "preview-password"
+            return "外层/内层密码阶段：密码库候选/验证/复用、手动输入入口、内层自动尝试预算 " IniIntDefault("previewPasswordBudgetSec", 15) " 秒"
+        if id = "preview-node-probe"
+            return "逐节点执行 Pipeline('preview-probe')：depth-guard / suffix-expand / direct-expand / embedded-expand / probe-cleanup；展开结果写树并继续更深候选"
+        if id = "preview-close"
+            return "回溯清理：停止探测、断开设置窗口连接、删除预览临时目录/别名目录"
         if id = "depth-guard"
             return "深度/数量/体积限制：自动展开 " IniIntDefault("previewMaxNested", 30) " 个、单轮候选 " IniIntDefault("previewMaxProbeCandidates", 60) " 个、内藏 " IniIntDefault("previewMaxEmbeddedProbes", 12) " 个、单候选 " IniIntDefault("previewMaxProbeMB", 10240) "MB"
         if id = "suffix-expand"
@@ -326,25 +361,37 @@
 
     BuildConfiguredPreviewFlow()
     {
-        p := PreviewProbePipelineSpec()
         autoOn := IniIntDefault("previewAutoProbe", 1) != 0
         embOn := IniIntDefault("embeddedAuto", 1) != 0
-        steps := []
+        frames := []
+        session := PreviewSessionPipelineSpec()
+        sessionSteps := []
+        for st in session.steps
+        {
+            enabled := autoOn || st.id = "preview-connect" || st.id = "preview-load" || st.id = "preview-close" || st.id = "preview-password"
+            if st.id = "preview-password" && !autoOn
+                enabled := true
+            sessionSteps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
+        }
+        frames.Push({ id: 1, depth: 0, label: "预览会话（来自 Pipeline('preview-session') 注册表与 when 谓词）", status: "Pipeline 注册", steps: sessionSteps })
+        probe := PreviewProbePipelineSpec()
+        probeSteps := []
         enabledCount := 0
-        for st in p.steps
+        for st in probe.steps
         {
             enabled := autoOn
             if st.id = "embedded-expand" && !embOn
                 enabled := false
             if enabled
                 enabledCount++
-            steps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
+            probeSteps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
         }
-        frame := { id: 1, depth: 0, label: "预览探测帧（来自 Pipeline('preview-probe') 注册表与 when 谓词）", status: "Pipeline 注册", steps: steps }
-        meta := "注册表: Pipeline('preview-probe') 共 " p.steps.Length " 步；when(当前配置) 命中 " enabledCount " 步 · previewAutoProbe=" (autoOn ? 1 : 0)
+        frames.Push({ id: 2, depth: 0, label: "逐节点探测（来自 Pipeline('preview-probe') 注册表与 when 谓词）", status: "Pipeline 注册", steps: probeSteps })
+        meta := "注册表: preview-session " session.steps.Length " 步 + preview-probe " probe.steps.Length " 步；自动探测命中 " enabledCount " 步 · previewAutoProbe=" (autoOn ? 1 : 0)
             . " embeddedAuto=" IniIntDefault("embeddedAuto", 1) " previewCache=" IniIntDefault("previewCache", 1)
-            . " · 外层: 目录/密码/缓存/规则/结构投影（" this.FlowRuleSummary() "）"
-        return FlowTraceFormat("SmartZip 预览流程", meta, "configured", [frame], "实时配置")
+            . " · 规则: " this.FlowRuleSummary()
+        return FlowTraceFormat("SmartZip 预览流程", meta, "configured", frames, "实时配置")
     }
+
 
 

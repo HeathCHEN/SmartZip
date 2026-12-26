@@ -97,26 +97,68 @@
     }
 
 
-    Show()
+    PreviewSession_Always(frame) => true
+
+    PreviewSessionRun(stepId)
+    {
+        frame := { stop: false }
+        for step in PreviewSessionPipelineSpec().steps
+        {
+            if step.id != stepId
+                continue
+            if step.down != ""
+                ObjBindMethod(this, step.down).Call(frame)
+            if step.up != ""
+                ObjBindMethod(this, step.up).Call(frame)
+            return true
+        }
+        return false
+    }
+
+    PreviewSession_ConnectDown(frame)
     {
         this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview", ini.appearance)
+        choices := []
+        for path in this.zip.arr
+        {
+            SplitPath(path, &name, &parent)
+            choices.Push(name "    ·    " parent)
+        }
+        this.connection.Send("archives", choices*)
+        this.selected := this.viewMode := 1
+        this.nodeSerial := 0
+        this.deferred := []
+        this.probeSerial := 0
+        this.probeActive := false
+        this.userChoseView := false
+    }
+
+    PreviewSession_LoadDown(frame) => this.Load()
+    PreviewSession_ProbePlanDown(frame) => this.StartProbe()
+    PreviewSession_PasswordDown(frame) => this.PasswordStep()
+    PreviewSession_ProbeStepDown(frame) => this.ProbeStep()
+
+    PreviewSession_CloseUp(frame)
+    {
+        this.probeActive := false
+        this.probeSerial++
+        this.previewFlowState := "closed"
+        this.previewFlowNote := "预览窗口已关闭"
+        try this.WritePreviewFlow()
+        this.connection.Stop()
+        for dir in this.openTempDirs
+            try DirDelete(dir, 1)
+        for dir in this.previewTempDirs
+            try DirDelete(dir, 1)
+    }
+
+    Show()
+    {
+        this.PreviewSessionRun("preview-connect")
         try
         {
-            choices := []
-            for path in this.zip.arr
-            {
-                SplitPath(path, &name, &parent)
-                choices.Push(name "    ·    " parent)
-            }
-            this.connection.Send("archives", choices*)
-            this.selected := this.viewMode := 1
-            this.nodeSerial := 0
-            this.deferred := []
-            this.probeSerial := 0
-            this.probeActive := false
-            this.userChoseView := false
-            this.Load()
-            this.StartProbe()
+            this.PreviewSessionRun("preview-load")
+            this.PreviewSessionRun("preview-probe-plan")
             loop
             {
                 ; 阻塞的探测步骤期间收到的界面消息先缓存，回到主循环后按顺序处理。
@@ -132,7 +174,7 @@
                 if state = 0
                 {
                     if this.probeActive
-                        this.ProbeStep()
+                        this.PreviewSessionRun("preview-node-probe")
                     else
                         Sleep(20)
                     continue
@@ -143,19 +185,9 @@
         }
         finally
         {
-            this.probeActive := false
-            this.probeSerial++
-            this.previewFlowState := "closed"
-            this.previewFlowNote := "预览窗口已关闭"
-            try this.WritePreviewFlow()
-            this.connection.Stop()
-            for dir in this.openTempDirs
-                try DirDelete(dir, 1)
-            for dir in this.previewTempDirs
-                try DirDelete(dir, 1)
+            this.PreviewSessionRun("preview-close")
         }
     }
-
 
     Dispatch(args)
     {

@@ -608,7 +608,7 @@
         ; 与普通探测共用主循环，界面可刷新、可取消。
         if this.probeStage = 0
         {
-            this.PasswordStep()
+            this.PreviewSessionRun("preview-password")
             return
         }
         if this.probeIndex >= this.probeNodes.Length

@@ -16,14 +16,24 @@
         p.Add("content-gate", 14, "PipeStep_ContentGateDown", "", "PipeWhen_ContentGate")
         p.Add("precheck", 16, "PipeStep_PrecheckDown", "", "PipeWhen_Precheck")
         p.Add("exclude-rules", 18, "PipeStep_ExcludeRulesDown", "", "PipeWhen_Normal")
-        p.Add("embedded-extract", 20, "PipeStep_ExtractDown", "", "PipeWhen_Normal")
+        p.Add("archive-scan", 19, "PipeStep_ArchiveScanDown", "PipeStep_ArchiveScanUp", "PipeWhen_Normal")
+        p.Add("extract-list", 20, "PipeStep_ExtractListDown", "", "PipeWhen_Normal")
+        p.Add("password-probe", 21, "PipeStep_ExtractPasswordDown", "", "PipeWhen_Normal")
+        p.Add("embedded-extract", 22, "PipeStep_ExtractDown", "", "PipeWhen_Normal")
+        p.Add("fallback-engines", 23, "PipeStep_FallbackEnginesDown", "", "PipeWhen_Normal")
+        p.Add("extract-classify", 24, "PipeStep_ExtractClassifyDown", "", "PipeWhen_Normal")
         p.Add("output-rules", 28, "PipeStep_OutputRulesDown", "", "PipeWhen_Normal")
         p.Add("layout-direct", 30, "PipeStep_LayoutDirectDown", "", "PipeWhen_LayoutDirect")
         p.Add("layout-folder", 30, "PipeStep_LayoutFolderDown", "", "PipeWhen_LayoutFolder")
         p.Add("layout-smart", 30, "PipeStep_LayoutSmartDown", "", "PipeWhen_LayoutSmart")
         p.Add("nested-expand", 32, "PipeStep_NestedExpandDown", "", "PipeWhen_NestedExpand")
+        p.Add("copy-watch-before", 42, "", "PipeStep_CopyWatchBeforeUp", "PipeWhen_CopyWatch")
         p.Add("copy-outputs", 40, "", "PipeStep_CopyOutputsUp", "PipeWhen_Copy")
+        p.Add("copy-delete-originals", 39, "", "PipeStep_CopyDeleteOriginalsUp", "PipeWhen_CopyDeleteAfter")
+        p.Add("copy-watch-after", 38, "", "PipeStep_CopyWatchAfterUp", "PipeWhen_CopyWatch")
         p.Add("finalize-maintain", 100, "PipeStep_FinalizeMaintainDown", "", "PipeWhen_FinalizeMaintain")
+        p.Add("mojibake-auto", 104, "PipeStep_MojibakeAutoDown", "", "PipeWhen_FinalizeMojibake")
+        p.Add("mojibake-tool", 106, "PipeStep_MojibakeToolDown", "", "PipeWhen_FinalizeMojibake")
         p.Add("finalize-mojibake", 110, "PipeStep_FinalizeMojibakeDown", "", "PipeWhen_FinalizeMojibake")
         p.Add("finalize-delete-sources", 120, "PipeStep_FinalizeDeleteDown", "", "PipeWhen_FinalizeDelete")
         return p
@@ -84,6 +94,8 @@
         && (frame.isNested || (this.outputLayout = "smart" && !this.outputFolderName))) ? true : false
     PipeWhen_NestedExpand(frame) => (!frame.isFinalize && (this.nesting || this.nestingMuilt)) ? true : false
     PipeWhen_Copy(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo) ? true : false
+    PipeWhen_CopyWatch(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.watchNotifyItem && !this.worker) ? true : false
+    PipeWhen_CopyDeleteAfter(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.delAfterCopy && !this.worker) ? true : false
     PipeWhen_FinalizeMaintain(frame) => (frame.isFinalize && (!this.worker || this.vaultProtected)) ? true : false
     PipeWhen_FinalizeMojibake(frame) => (frame.isFinalize && !this.worker) ? true : false
     PipeWhen_FinalizeDelete(frame) => (frame.isFinalize && !this.worker && (this.delSource || this.delWhenHasPass)) ? true : false
@@ -272,26 +284,22 @@
             frame.stop := true
     }
 
-    ; ===== 内嵌识别/切片 + 引擎解压 + 分类 =====
-    PipeStep_ExtractDown(frame)
+    ; ===== 格式识别/内嵌扫描/切片（独立注册步骤） =====
+    PipeStep_ArchiveScanDown(frame)
     {
-        hideBool := frame.hideBool
-        if this.muilt && !this.guiShow && !hideBool
-            this.Gui()
-        this.failReason := ""
-        this.lastErrorLine := ""
-        this.extractSucceeded := false
-        this.MarkStage("解压")
-        this.embeddedInfo := ""
-        this.embeddedProbe := ""
-        this.detectedArchiveFormat := ""
-        this.backendUnavailable := false
-        aliasPath := ""
-        scanCancelled := false
+        frame.aliasPath := ""
+        frame.aliasFolder := ""
+        frame.scanCancelled := false
+        frame.embeddedInfo := ""
+        frame.embeddedProbe := ""
+        frame.detectedArchiveFormat := ""
+        frame.backendUnavailable := false
+        frame.addDir2PassPushed := false
         if this.addDir2Pass
         {
             SplitPath(frame.extractPath, , &dir)
             this.password.Push(RegExReplace(dir, ".+\\"))
+            frame.addDir2PassPushed := true
         }
         try
         {
@@ -299,65 +307,438 @@
             {
                 if frame.part != -1
                     throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
-                aliasPath := this.CreateArchiveAlias(frame.extractPath, asExt)
+                frame.aliasPath := this.CreateArchiveAlias(frame.extractPath, asExt)
             }
-            else
+            else if this.embeddedAuto
             {
-                if this.embeddedAuto
+                if frame.prepShown
+                    this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
+                scanStage := this.StageBegin("格式识别与内嵌扫描")
+                probe := this.ProbeEmbeddedArchive(frame.extractPath, frame.part)
+                if IsObject(probe) && probe.cancelled
+                    frame.scanCancelled := true
+                else if IsObject(probe)
                 {
-                    if frame.prepShown
-                        this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
-                    scanStage := this.StageBegin("格式识别与内嵌扫描")
-                    probe := this.ProbeEmbeddedArchive(frame.extractPath, frame.part)
-                    if IsObject(probe) && probe.cancelled
-                        scanCancelled := true
-                    else if IsObject(probe)
+                    if probe.found
                     {
-                        if probe.found
-                        {
-                            this.embeddedInfo := probe
-                            endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
-                            sfxDirect := probe.HasOwnProp("sfx") && probe.sfx
-                            if (!sfxDirect && (probe.offset > 0 || probe.end < FileGetSize(frame.extractPath)) && endKnown)
-                                aliasPath := this.CreateEmbeddedSlice(frame.extractPath, probe, frame.tmpRoot)
-                            if (aliasPath = "" && this.wasCancelled)
-                                scanCancelled := true
-                        }
+                        frame.embeddedInfo := probe
+                        endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
+                        sfxDirect := probe.HasOwnProp("sfx") && probe.sfx
+                        if (!sfxDirect && (probe.offset > 0 || probe.end < FileGetSize(frame.extractPath)) && endKnown)
+                            frame.aliasPath := this.CreateEmbeddedSlice(frame.extractPath, probe, frame.tmpRoot)
+                        if (frame.aliasPath = "" && this.wasCancelled)
+                            frame.scanCancelled := true
                     }
-                    else
-                        this.ReportNativeArchiveOffset(frame.extractPath)
-                    scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
-                    this.StageEnd(scanStage, scanCancelled ? "cancel" : "ok", scanDetail)
                 }
-                else if !frame.isNested
-                {
-                    scanStage := this.StageBegin("格式识别与内嵌扫描")
+                else
                     this.ReportNativeArchiveOffset(frame.extractPath)
-                    this.StageEnd(scanStage, "ok", "内容识别已关闭，按后缀识别")
-                }
+                scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
+                this.StageEnd(scanStage, frame.scanCancelled ? "cancel" : "ok", scanDetail)
             }
-            if !scanCancelled
-                this.ExtractWithZipx(frame, aliasPath ? aliasPath : frame.extractPath, frame.extractPath)
-        }
-        finally
-        {
-            if aliasPath
+            else if !frame.isNested
             {
-                SplitPath(aliasPath, , &aliasFolder)
-                try FileDelete(aliasPath)
-                try DirDelete(aliasFolder)
+                scanStage := this.StageBegin("格式识别与内嵌扫描")
+                this.ReportNativeArchiveOffset(frame.extractPath)
+                this.StageEnd(scanStage, "ok", "内容识别已关闭，按后缀识别")
             }
-            if this.addDir2Pass
-                this.password.Pop()
         }
-        frame.aliasPath := aliasPath
-        frame.scanCancelled := scanCancelled
-        if scanCancelled
+        catch as err
+        {
+            this.ArchiveScanCleanup(frame)
+            throw err
+        }
+        if frame.scanCancelled
         {
             this.AddSkip(frame.extractPath, "内嵌压缩包扫描已取消")
             frame.stop := true
+        }
+    }
+
+    PipeStep_ArchiveScanUp(frame)
+    {
+        this.ArchiveScanCleanup(frame)
+    }
+
+    ArchiveScanCleanup(frame)
+    {
+        if frame.HasOwnProp("aliasPath") && frame.aliasPath
+        {
+            aliasPath := frame.aliasPath
+            frame.aliasPath := ""
+            SplitPath(aliasPath, , &aliasFolder)
+            try FileDelete(aliasPath)
+            try DirDelete(aliasFolder)
+        }
+        if frame.HasOwnProp("addDir2PassPushed") && frame.addDir2PassPushed
+        {
+            frame.addDir2PassPushed := false
+            if this.password.Length
+                this.password.Pop()
+        }
+    }
+
+    ExtractIsSuccess(tmpDir)
+    {
+        if !this.exitCode
+            return true
+        if !DirExist(tmpDir)
+        {
+            if !this.failReason
+                this.failReason := this.ExitReason(this.exitCode)
+            return false
+        }
+        if this.exitCode != 255
+        {
+            folderSize := this.fileSystemObject.GetFolder(tmpDir).Size
+            this.Loging("文件大小: " this.currentSize " 临时文件夹大小: " folderSize, A_LineNumber)
+            if folderSize >= this.currentSize
+                return true
+            else if folderSize / this.currentSize * 100 > this.succesSpercent
+                return true
+        }
+        if !this.failReason
+            this.failReason := this.ExitReason(this.exitCode)
+        this.RecycleItem(tmpDir, A_LineNumber, true)
+        return false
+    }
+
+    ; ===== 解压引擎：列目录/加密检测 → 密码探测 → 7-Zip 解压 → 回退引擎 → 结果判定 =====
+    PipeStep_ExtractListDown(frame)
+    {
+        frame.extractPathUsed := frame.aliasPath ? frame.aliasPath : frame.extractPath
+        path := frame.extractPathUsed
+        frame.extractPass := ""
+        frame.extractMatchedPassword := ""
+        frame.extractExtractedPassword := ""
+        frame.extractNeedPass := 0
+        frame.extractError := false
+        frame.extractContinue := false
+        frame.extractProbeNeeded := false
+        frame.extractNeedFallback := false
+        frame.extractFallbackKind := ""
+        frame.extractAborted := false
+        this.unsafeArchive := false
+        this.PassGuiClose()
+        this.AddStep("7-Zip 探测: " path)
+        if this.logLevel
+            this.log .= '`n#####`n' path '`n'
+        this.continue := false
+        this.error := false
+        this.isFile := this.isCmdReturn := false
+        this.needPass := 4
+        cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg(path)
+        if this.cmdLog
+            this.testLog .= '`n#####`n' cmdArgs '`n'
+        listStage := this.StageBegin("列目录与加密检测")
+        this.RunCmd(cmdArgs, , CheckEncrypted)
+        if this.needPass = 4
+            this.needPass := 0
+        this.StageEnd(listStage, "ok", this.needPass = 0 ? "未加密" : (this.needPass = 3 ? "无法读取" : "需要密码"))
+        switch this.needPass
+        {
+            case 0:
+                frame.extractNeedPass := 0
+                return
+            case 1:
+                this.EnsureTaskPasswordLibrary()
+                frame.extractNeedPass := 1
+                frame.extractProbeNeeded := true
+                return
+            case 2:
+            {
+                this.EnsureTaskPasswordLibrary()
+                total := 0
+                for n in this.password
+                    if n
+                        total += 1
+                this.PassGuiShow("7-Zip", total)
+                idx := 0
+                autoStage := this.StageBegin("自动尝试密码")
+                matchedPassword := ""
+                pass := ""
+                try
+                {
+                    for n in this.password
+                    {
+                        if n
+                        {
+                            idx += 1
+                            this.PassGuiUpdate(idx, total, "7-Zip")
+                            this.isFile := this.isCmdReturn := false
+                            this.needPass := 5
+                            cmdArgs := QuoteArg(this.7z) " l -slt -bsp1 " QuoteArg("-p" n) " " QuoteArg(path)
+                            this.RunCmd(cmdArgs, , CheckEncrypted)
+                            if this.cmdLog
+                                this.testLog .= '`n#####`n' cmdArgs '`n'
+                            if this.needPass = 1
+                            {
+                                this.error := 0
+                                matchedPassword := this.AddPass(n, frame.loopPath != "")
+                                this.taskPassword := matchedPassword
+                                pass := " " QuoteArg("-p" matchedPassword)
+                                this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
+                                this.PassGuiClose()
+                                break
+                            }
+                        }
+                    }
+                }
+                finally
+                    this.StageEnd(autoStage, matchedPassword != "" ? "ok" : "fail",
+                        "尝试 " idx " / " total " 个密码")
+                this.PassGuiClose()
+                frame.extractNeedPass := this.needPass
+                frame.extractError := this.error ? true : false
+                if matchedPassword != ""
+                {
+                    frame.extractPass := pass
+                    frame.extractMatchedPassword := matchedPassword
+                    return
+                }
+                frame.extractProbeNeeded := true
+                return
+            }
+            case 3:
+                frame.extractNeedPass := 3
+                frame.extractNeedFallback := true
+                frame.extractFallbackKind := "unreadable"
+                return
+        }
+
+        CheckEncrypted(LineNum, Line)
+        {
+            if this.isCmdReturn
+                return
+            if this.cmdLog
+                this.testLog .= "[" LineNum "] " line '`n'
+            if !this.isFile && InStr(Line, "Attributes = A") || Line ~= "CRC = [A-Z0-9]+"
+                this.isFile := true
+            else if this.isFile && InStr(Line, "Attributes = D") || Line ~= "CRC = *?$"
+                this.isFile := false
+            else if InStr(Line, "Encrypted = -")
+                this.needPass := 0
+            else if InStr(Line, "Wrong password?")
+                LogAndReturn(2, A_LineNumber)
+            else if InStr(Line, "Encrypted = +")
+                LogAndReturn(1, A_LineNumber)
+            else if InStr(Line, "Enter password (will not be echoed):")
+                LogAndReturn(2, A_LineNumber)
+            else if this.needPass = 5 && InStr(Line, "Errors: 1")
+                LogAndReturn(2, A_LineNumber)
+            else if InStr(Line, "Unexpected end of archive")
+            {
+                this.SetFail("压缩包不完整：缺少后续分卷（.z02/.z03…）或文件未下载完整")
+                this.continue := true, LogAndReturn(3, A_LineNumber)
+            }
+            else if InStr(Line, "Errors: 1") || InStr(Line, "Cannot open the file as archive")
+            {
+                this.SetFail("无法读取压缩包（不是压缩包、格式不支持或文件已损坏）")
+                this.continue := true, LogAndReturn(3, A_LineNumber)
+            }
+            if InStr(Line, "Data Error") || InStr(Line, "CRC Failed")
+                this.SetFail("压缩包数据损坏（CRC 校验失败）")
+            if InStr(Line, "ERROR")
+                this.lastErrorLine := Trim(Line)
+            LogAndReturn(num := "", logLineNum := "")
+            {
+                this.isCmdReturn := true
+                this.needPass := num
+                ProcessClose(this.CMDPID), ProcessWaitClose(this.CMDPID)
+                this.CMDPID := 0
+                this.Loging(cmdArgs '`n[' LineNum '] ' line, logLineNum, this.needPass > 2 ? 3 : 4)
+            }
+        }
+    }
+
+    PipeStep_ExtractPasswordDown(frame)
+    {
+        if frame.extractNeedFallback || frame.extractAborted || !frame.extractProbeNeeded
+            return
+        path := frame.extractPathUsed
+        candidates := this.PasswordCandidateCount()
+        candidateNote := this.externalVaultIssue ? "（外部密码库候选缺失）" : ""
+        this.AddStep("密码候选: " candidates " 个" candidateNote)
+        probeStage := this.StageBegin("自动尝试密码")
+        probe := this.FindPasswordParallel(path, this.password)
+        this.StageEnd(probeStage, probe.password ? "ok" : (probe.continue ? "fail" : "fail"),
+            probe.password ? "找到可用密码" : (probe.reason ? probe.reason : "没有可用密码"))
+        if probe.continue
+        {
+            this.continue := true
+            frame.extractContinue := true
+            frame.extractNeedFallback := true
+            frame.extractFallbackKind := "continue"
+            frame.extractError := true
             return
         }
+        this.error := !probe.password
+        frame.extractError := this.error ? true : false
+        if probe.password
+        {
+            matchedPassword := this.AddPass(probe.password, frame.loopPath != "")
+            this.taskPassword := matchedPassword
+            frame.extractMatchedPassword := matchedPassword
+            frame.extractPass := " " QuoteArg("-p" matchedPassword)
+            this.AddStep("密码匹配: 7-Zip")
+        }
+        else if probe.reason
+            this.SetFail(this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                : this.externalVaultIssue ? "外部密码库读取失败；" probe.reason
+                : probe.reason)
+    }
+
+    PipeStep_ExtractDown(frame)
+    {
+        path := frame.extractPathUsed
+        tmpDir := frame.tmpDir
+        part := frame.part
+        loopPath := frame.loopPath
+        hideBool := frame.hideBool
+        originalPath := frame.extractPath
+        pass := frame.extractPass
+        matchedPassword := frame.extractMatchedPassword
+        extractedPassword := frame.extractExtractedPassword
+        if frame.extractAborted || frame.extractNeedFallback
+            return
+        if !frame.extractNeedPass || !frame.extractError
+        {
+            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
+            if this.ExtractIsSuccess(tmpDir)
+            {
+                this.extractSucceeded := true
+                extractedPassword := matchedPassword
+                frame.extractExtractedPassword := extractedPassword
+                if part != -1
+                    return
+                if loopPath
+                    this.WatchRecycleNestedSource(path, A_LineNumber)
+                else
+                    this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
+            }
+            else
+            {
+                frame.extractNeedFallback := true
+                frame.extractFallbackKind := "failed"
+            }
+        }
+        else
+        {
+            ;命令行/后台任务不能弹 7zG 的密码输入框，否则会无限等待。
+            silentMode := this.SilentMode()
+            if silentMode
+            {
+                if !this.failReason
+                    this.failReason := this.vaultLockedIssue ? "密码库已锁定，无可用密码"
+                        : this.externalVaultIssue ? "压缩包已加密，外部密码库读取失败，无法自动尝试密码库"
+                        : "压缩包已加密，密码库中没有可用密码"
+                frame.extractAborted := true
+                return
+            }
+            this.tryPasssword := ""
+            if this.autoAddPass || (this.resultNotify && !this.worker)
+                SetTimer(TrackPass, 50)
+            this.manualPasswordPending := true
+            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, , () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
+            finally
+            {
+                SetTimer(TrackPass, 0), ToolTip()
+                this.FinishManualPasswordStages()
+                try this.DeleteProp("manualPasswordPending")
+            }
+            if this.autoAddPass && this.tryPasssword && this.exitCode != 255
+            {
+                this.error := true
+                this.AddStep("验证手动输入的密码")
+                this.CheckCMD(, QuoteArg(this.7z) " t -bsp1 " QuoteArg(path) " " QuoteArg("-p" this.tryPasssword))
+                if !this.error
+                    matchedPassword := this.AddPass(this.tryPasssword, loopPath != "")
+            }
+            else if this.exitCode = 0
+                matchedPassword := this.tryPasssword
+            success := this.ExtractIsSuccess(tmpDir)
+            if success
+            {
+                this.extractSucceeded := true
+                extractedPassword := matchedPassword
+                frame.extractExtractedPassword := extractedPassword
+                frame.extractMatchedPassword := matchedPassword
+                if matchedPassword != ""
+                    this.taskPassword := matchedPassword
+            }
+            if success && part = -1
+            {
+                if loopPath
+                    this.WatchRecycleNestedSource(path, A_LineNumber)
+                else if this.delSource || this.delWhenHasPass
+                    this.ScheduleSourceDelete(originalPath, "manual", part, loopPath)
+            }
+            else if !success
+            {
+                frame.extractNeedFallback := true
+                frame.extractFallbackKind := "manual-failed"
+            }
+        }
+
+        TrackPass()
+        {
+            ; 7zG 的密码框是独立窗口（与进度窗同进程、不同 HWND），不能只看标题；
+            ; 这里按“窗口里有没有密码输入框”判断，避免依赖界面语言。
+            prompt := this.PasswordPromptWindow(this.Manual7zGPid())
+            this.TrackManualPasswordStage(prompt ? true : false)
+            if !prompt
+            {
+                ToolTip()
+                return
+            }
+            try
+                this.tryPasssword := ControlGetText("Edit1", prompt)
+            if this.autoAddPass && this.tryPasssword && !this.vaultProtected
+                ToolTip "当前密码 : " this.tryPasssword
+        }
+    }
+
+    PipeStep_FallbackEnginesDown(frame)
+    {
+        if !frame.extractNeedFallback
+            return
+        path := frame.extractPathUsed
+        tmpDir := frame.tmpDir
+        part := frame.part
+        loopPath := frame.loopPath
+        originalPath := frame.extractPath
+        pass := frame.extractPass
+        matchedPassword := frame.extractMatchedPassword
+        extractedPassword := frame.extractExtractedPassword
+        if this.TryFallback(path, tmpDir, pass, &extractedPassword, matchedPassword)
+        {
+            this.extractSucceeded := true
+            if this.needPass = 0
+                extractedPassword := ""
+            frame.extractExtractedPassword := extractedPassword
+            if extractedPassword != ""
+                this.taskPassword := extractedPassword
+            if part != -1
+                return
+            if loopPath
+                this.WatchRecycleNestedSource(path, A_LineNumber)
+            else
+                this.ScheduleSourceDelete(originalPath, pass, part, loopPath)
+            return
+        }
+        if frame.extractFallbackKind = "unreadable" || frame.extractFallbackKind = "continue"
+        {
+            if this.IsMp4File(path)
+                this.failReason := "这是 MP4 视频，不是压缩包（文件后缀可能被改错）"
+            else if !this.failReason
+                this.failReason := "无法读取压缩包（不是压缩包、格式不支持或文件已损坏）"
+        }
+    }
+
+    PipeStep_ExtractClassifyDown(frame)
+    {
+        this.ArchiveScanCleanup(frame)
+        if frame.scanCancelled
+            return
         if !this.extractSucceeded && (!DirExist(frame.tmpDir) || (this.failReason && this.FileCount(frame.tmpDir) = 0))
             this.ClassifyEmbeddedFailure()
         if !DirExist(frame.tmpDir)
@@ -648,10 +1029,43 @@
     }
 
     ; ===== 回溯步骤 =====
+    PipeStep_CopyWatchBeforeUp(frame)
+    {
+        if this.watchNotifyItem && this.copyTo && WatchShowChain()
+            this.WatchChainPublish("copying")
+        this.NotifyWatchCopyStage("before")
+    }
+
     PipeStep_CopyOutputsUp(frame)
     {
         if !frame.isFinalize && !frame.isNested
             this.CopyOutputs()
+    }
+
+    PipeStep_CopyDeleteOriginalsUp(frame)
+    {
+        if !this.delAfterCopy || !this.copySucceeded || this.copyFailed || this.copyWasCancelled || this.copyWasSkipped
+            return
+        for src, dest in this.copiedTo
+        {
+            if !FileExist(src)
+                continue
+            info := DirExist(src) ? "文件夹" : this.FormatSize(FileGetSize(src))
+            this.AddStep("复制后删除: " src)
+            this.RecycleItem(src, A_LineNumber, true)
+            if FileExist(src)
+                this.AddFailure(src, "复制后删除解压产物失败")
+            else
+            {
+                this.deletedAfterCopy[src] := info
+                ShellNotifyDeleted(src)
+            }
+        }
+    }
+
+    PipeStep_CopyWatchAfterUp(frame)
+    {
+        this.NotifyWatchCopyStage("after")
     }
 
     PipeStep_FinalizeMaintainDown(frame)
@@ -659,9 +1073,19 @@
         this.MaintainPasswords()
     }
 
+    PipeStep_MojibakeAutoDown(frame)
+    {
+        this.PrepareMojibakeAuto()
+    }
+
+    PipeStep_MojibakeToolDown(frame)
+    {
+        this.RunMojibakeTool()
+    }
+
     PipeStep_FinalizeMojibakeDown(frame)
     {
-        if !this.MaybeFixMojibake()
+        if !this.HasOwnProp("mojibakeState") || this.mojibakeState = "clean" || this.mojibakeState = "fixed"
             this.CopyOutputs()
     }
 

@@ -2,6 +2,16 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.13
+==================================================
+[Pipeline registration audit]
+- Re-audited actual execution paths and registered previously omitted/composite phases as real pipeline steps: extraction now includes archive-scan, extract-list, password-probe, fallback-engines, extract-classify, copy-watch-before/after, copy-delete-originals, mojibake-auto, mojibake-tool, plus real exclude-rules and output-rules steps.
+- Preview now has real Pipeline('preview-session') steps: preview-connect, preview-load, preview-probe-plan, preview-password, preview-node-probe, preview-close, shown together with preview-probe steps; ArchivePreview.Show/ProbeStep execute through these registered steps.
+- Flow pages strictly derive from BuildExtractionPipeline()/PreviewSessionPipelineSpec()/PreviewProbePipelineSpec() registries (no ini-guessed step lists); added docs/pipeline-step-audit.md and settings-contract checks for registry completeness and derivation.
+- Remaining composite internals (copy confirmation/transfer/cancel cleanup inside copy-outputs, listing details inside preview-load, task-shell notify/open-folder) are documented explicitly in the audit.
+[Verification]
+- Built 4.15.13 (build 128); quick 76/76, empty-archive, copy-watch, vault-priority, preview/settings UI regression.
+==================================================
 SmartZip 4.15.12
 ==================================================
 [UI / Flow]

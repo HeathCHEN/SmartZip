@@ -21,12 +21,13 @@
         return false
     }
 
-    MaybeFixMojibake()
+    PrepareMojibakeAuto()
     {
+        this.mojibakeState := "clean"
         if this.worker || !this.mojibakeFix
-            return false
+            return
         if !this.HasMojibake()
-            return false
+            return
 
         ; 先尝试直接把乱码文件名还原成原始名称，还原彻底成功就不再打开外部工具
         plan := this.BuildMojibakePlan()
@@ -41,10 +42,17 @@
                     ToolTip("检测到文件名乱码，已自动还原 " applied " 项")
                     SetTimer(() => ToolTip(), -5000)
                 }
-                return false
+                this.mojibakeState := "fixed"
+                return
             }
         }
+        this.mojibakeState := "tool"
+    }
 
+    RunMojibakeTool()
+    {
+        if !this.HasOwnProp("mojibakeState") || this.mojibakeState != "tool"
+            return false
         ; 无法自动判断、用户选择手动或仍有残留时，沿用打开修复工具的流程。
         ; 只有本次启用了自动复制时，才存在“跳过自动复制”需要标记；未启用复制时
         ; 不能因此把整次解压标成部分成功或阻止删除源文件。
@@ -54,6 +62,7 @@
         if !this.mojibakeExe || !FileExist(this.mojibakeExe)
         {
             this.AddFailure("", "检测到解压结果疑似乱码，但未找到日文乱码处理软件：" (this.mojibakeExe ? this.mojibakeExe : "(未设置)"))
+            this.mojibakeState := "handled"
             return true
         }
 
@@ -69,6 +78,7 @@
         catch as err
         {
             this.AddFailure("", "调用日文乱码处理软件失败：" err.Message)
+            this.mojibakeState := "handled"
             return true
         }
 
@@ -86,6 +96,7 @@
             ToolTip("检测到解压结果文件名可能乱码，已调用并自动关闭日文乱码处理软件；本次自动复制已跳过")
             SetTimer(() => ToolTip(), -5000)
         }
+        this.mojibakeState := "handled"
         return true
     }
 

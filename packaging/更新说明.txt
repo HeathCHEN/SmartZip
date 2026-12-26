@@ -2,6 +2,16 @@
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.13
+==================================================
+【流程注册审计】
+- 重新逐条核对实际执行路径，把此前漏注册/藏在复合步骤里的阶段全部拆成真实 Pipeline 步骤：解压流程新增 archive-scan、extract-list、password-probe、fallback-engines、extract-classify、copy-watch-before/after、copy-delete-originals、mojibake-auto、mojibake-tool；新增真正执行的 exclude-rules 与 output-rules 步骤。
+- 预览流程新增 Pipeline('preview-session') 注册步骤：preview-connect、preview-load、preview-probe-plan、preview-password、preview-node-probe、preview-close，并与 preview-probe 注册步骤一起在预览流程页展示；ArchivePreview.Show/ProbeStep 实际通过注册步骤执行。
+- 流程页严格从 BuildExtractionPipeline()/PreviewSessionPipelineSpec()/PreviewProbePipelineSpec() 的注册步骤生成（不再用 ini 推断步骤清单）；新增流程注册审计文档 docs/pipeline-step-audit.md，并在 settings-contract 回归中增加注册表完整性与生成方式校验，防止再次漏注册。
+- 仍留在复合步骤内部的具体动作（如 copy-outputs 内的复制确认/传输/取消清理、preview-load 内的目录解析细节、任务外壳通知/打开文件夹）在审计文档中逐项列明。
+【验证】
+- 构建 4.15.13（build 128）；quick 76/76、empty-archive、copy-watch、vault-priority、预览/设置 UI 回归。
+==================================================
 SmartZip 4.15.12
 ==================================================
 【界面/流程】

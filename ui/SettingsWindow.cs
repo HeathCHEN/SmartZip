@@ -904,7 +904,12 @@ namespace SmartZip.Settings
                 case "content-gate": return "内容识别门禁";
                 case "precheck": return "解压前预检";
                 case "exclude-rules": return "排除规则（7-Zip 过滤）";
-                case "embedded-extract": return "解压引擎（识别 / 切片 / 密码 / 回退）";
+                case "archive-scan": return "格式识别 / 内嵌扫描 / 切片";
+                case "extract-list": return "列目录与加密检测";
+                case "password-probe": return "密码探测（自动 / 手动）";
+                case "embedded-extract": return "7-Zip 解压命令";
+                case "fallback-engines": return "回退引擎重试（bsdtar / WinRAR）";
+                case "extract-classify": return "解压结果判定与失败归类";
                 case "output-rules": return "输出规则（删除 / 重命名）";
                 case "nested-mark": return "嵌套帧标记 / 中间包回收";
                 case "watch-layer": return "下载监视层标记";
@@ -912,10 +917,21 @@ namespace SmartZip.Settings
                 case "layout-smart": return "智能布局";
                 case "nested-expand": return "嵌套解压";
                 case "nested-cleanup": return "嵌套中间包回收";
-                case "copy-outputs": return "自动复制结果";
+                case "copy-watch-before": return "下载监视 · 复制前通知";
+                case "copy-outputs": return "复制到目标文件夹";
+                case "copy-delete-originals": return "复制后删除解压产物";
+                case "copy-watch-after": return "下载监视 · 复制后通知";
                 case "finalize-maintain": return "维护密码记录";
-                case "finalize-mojibake": return "乱码修复";
+                case "mojibake-auto": return "乱码检测与自动还原";
+                case "mojibake-tool": return "日文乱码处理软件兜底";
+                case "finalize-mojibake": return "收尾复制兜底";
                 case "finalize-delete-sources": return "删除源文件";
+                case "preview-connect": return "建立连接与初始化";
+                case "preview-load": return "读取目录 / 编码 / 规则 / 渲染";
+                case "preview-probe-plan": return "探测计划（缓存 / 密码门 / 候选）";
+                case "preview-password": return "密码阶段（外层 / 内层）";
+                case "preview-node-probe": return "逐节点探测编排";
+                case "preview-close": return "关闭与临时目录清理";
                 case "load": return "读取目录与编码";
                 case "preview-cache": return "预览缓存";
                 case "password-stage": return "密码处理";
@@ -942,7 +958,12 @@ namespace SmartZip.Settings
                 case "content-gate": return "内容识别开关控制的入口门禁";
                 case "precheck": return "检查目标盘/临时盘空间与同名冲突";
                 case "exclude-rules": return "按当前排除扩展名/名称重新生成 7-Zip 排除参数";
-                case "embedded-extract": return "识别压缩格式、切片内嵌包、调用 7-Zip 与回退引擎";
+                case "archive-scan": return "内容探测/内嵌扫描/切片/--as-ext 别名，取消时清理临时切片";
+                case "extract-list": return "7-Zip 列目录探测加密与读取状态";
+                case "password-probe": return "密码库/字典/手动输入与自动保存策略";
+                case "embedded-extract": return "7-Zip x 解压（密码/排除参数/别名切片）";
+                case "fallback-engines": return "bsdtar / WinRAR 回退重试";
+                case "extract-classify": return "产物检查、空包成功、失败归类、临时清理";
                 case "output-rules": return "deleteExp 移入回收站，renameExt/renameName/renameExp 在移动前改名";
                 case "nested-mark": return "嵌套帧入栈/出栈标记；出栈时回收成功解开的单卷中间包";
                 case "watch-layer": return "下载监视层标记嵌套/外层路径，回溯时恢复";
@@ -950,10 +971,21 @@ namespace SmartZip.Settings
                 case "layout-folder": return "创建同名文件夹并按需编号";
                 case "nested-expand": return "按嵌套开关展开内层/顶层嵌套压缩包";
                 case "nested-cleanup": return "回收成功解开的单卷嵌套中间包";
-                case "copy-outputs": return "回溯阶段复制产物到目标文件夹";
+                case "copy-watch-before": return "下载监视复制前通知";
+                case "copy-outputs": return "回溯阶段复制文件/文件夹到目标文件夹（含复制确认与取消清理）";
+                case "copy-delete-originals": return "复制成功后按配置删除解压产物";
+                case "copy-watch-after": return "下载监视复制后通知";
                 case "finalize-maintain": return "维护密码使用次数与成功密码缓存";
-                case "finalize-mojibake": return "检测并修复乱码文件名";
+                case "mojibake-auto": return "检测乱码名并按编码往返校验自动还原";
+                case "mojibake-tool": return "调用修复工具并在改名完成后自动关闭";
+                case "finalize-mojibake": return "无工具调用时执行延迟复制";
                 case "finalize-delete-sources": return "按配置在成功后删除源文件";
+                case "preview-connect": return "连接设置窗口并初始化预览状态";
+                case "preview-load": return "解析目录、探测编码、应用规则并渲染树";
+                case "preview-probe-plan": return "缓存检查、外层密码门、候选与阶段计划";
+                case "preview-password": return "外层/内层密码库、解锁与手动输入";
+                case "preview-node-probe": return "逐节点运行 preview-probe 步骤";
+                case "preview-close": return "断开连接并清理预览临时目录";
                 case "load": return "读取压缩包目录与文件名编码";
                 case "preview-cache": return "复用/写入预览缓存";
                 case "password-stage": return "验证外层/内层密码";
@@ -980,7 +1012,12 @@ namespace SmartZip.Settings
                 case "precheck":
                     return "准备与预检";
                 case "exclude-rules":
+                case "archive-scan":
+                case "extract-list":
+                case "password-probe":
                 case "embedded-extract":
+                case "fallback-engines":
+                case "extract-classify":
                     return "解压引擎";
                 case "output-rules":
                 case "layout-folder":
@@ -992,16 +1029,27 @@ namespace SmartZip.Settings
                 case "nested-expand":
                 case "nested-cleanup":
                     return "嵌套展开";
+                case "copy-watch-before":
                 case "copy-outputs":
+                case "copy-delete-originals":
+                case "copy-watch-after":
                     return "复制结果";
                 case "finalize-maintain":
+                case "mojibake-auto":
+                case "mojibake-tool":
                 case "finalize-mojibake":
                 case "finalize-delete-sources":
                     return "任务收尾";
+                case "preview-connect":
+                case "preview-load":
+                case "preview-probe-plan":
+                case "preview-password":
                 case "load":
                 case "preview-cache":
                 case "password-stage":
                     return "加载与密码";
+                case "preview-node-probe":
+                    return "后台探测";
                 case "depth-guard":
                 case "suffix-expand":
                 case "direct-expand":
@@ -1013,6 +1061,7 @@ namespace SmartZip.Settings
                 case "tree-projection":
                 case "write-cache":
                     return "结构与规则";
+                case "preview-close":
                 case "close-cleanup":
                     return "收尾";
                 default:
