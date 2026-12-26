@@ -138,96 +138,213 @@
         return this.BuildConfiguredPreviewFlow()
     }
 
+    FlowRuleItems(section, maxItems := 8)
+    {
+        items := []
+        loop 50
+        {
+            v := Trim(ini.Read(String(A_Index), "", section))
+            if v != ""
+            {
+                items.Push(v)
+                if items.Length >= maxItems
+                    break
+            }
+        }
+        return items
+    }
+
+    FlowRuleSummary()
+    {
+        parts := []
+        v := this.FlowRuleItems("excludeExt")
+        if v.Length
+            parts.Push("排除扩展名: " this.JoinFileNames(v, 8))
+        v := this.FlowRuleItems("excludeName")
+        if v.Length
+            parts.Push("排除名称: " this.JoinFileNames(v, 8))
+        v := this.FlowRuleItems("deleteExp")
+        if v.Length
+            parts.Push("删除匹配(回收站): " this.JoinFileNames(v, 6))
+        v := this.FlowRuleItems("renameExt")
+        if v.Length
+            parts.Push("改扩展名: " this.JoinFileNames(v, 6))
+        v := this.FlowRuleItems("renameName")
+        if v.Length
+            parts.Push("名称替换: " this.JoinFileNames(v, 6))
+        v := this.FlowRuleItems("renameExp")
+        if v.Length
+            parts.Push("正则重命名: " this.JoinFileNames(v, 6))
+        return parts.Length ? this.JoinFileNames(parts, 12) : "未配置排除/删除/重命名规则"
+    }
+
+    SyncFlowSettings()
+    {
+        this.embeddedAuto := IniIntDefault("embeddedAuto", 1)
+        this.extractPrecheck := IniIntDefault("extractPrecheck", 1)
+        this.extractToSameNameFolder := IniIntDefault("extractToSameNameFolder", 0) != 0
+        this.outputLayout := this.extractToSameNameFolder ? "archive-name" : "smart"
+        this.outputFolderName := ""
+        this.nesting := IniIntDefault("nesting", 0) != 0
+        this.nestingMuilt := IniIntDefault("nestingMuilt", 0) != 0
+        this.copyTo := Integer(ini.copyTo || 0)
+        this.delSource := ini.delSource
+        this.delWhenHasPass := ini.delWhenHasPass
+        this.mojibakeFix := IniIntDefault("mojibakeFix", 1)
+        this.worker := false
+        if !this.HasOwnProp("vaultProtected")
+            this.vaultProtected := false
+        if !this.HasOwnProp("watchNotifyItem")
+            this.watchNotifyItem := false
+        if !this.HasOwnProp("excludeRulesUse")
+        {
+            this.excludeRulesUse := true
+            this.excludeRulesExtra := []
+        }
+    }
+
+    ExtractionFlowDetail(id, frameKey)
+    {
+        if id = "exclude-rules"
+        {
+            exts := this.FlowRuleItems("excludeExt"), names := this.FlowRuleItems("excludeName")
+            parts := []
+            if exts.Length
+                parts.Push("排除扩展名: " this.JoinFileNames(exts, 8))
+            if names.Length
+                parts.Push("排除名称: " this.JoinFileNames(names, 8))
+            return (parts.Length ? this.JoinFileNames(parts, 6) : "未配置 excludeExt/excludeName") "；重新生成 7-Zip 排除参数并应用到本次解压"
+        }
+        if id = "output-rules"
+            return this.FlowRuleSummary() "；deleteExp 匹配项移入回收站，renameExt/renameName/renameExp 在移动产物前应用"
+        if id = "embedded-extract"
+            return (this.embeddedAuto ? "内容识别压缩格式/内嵌切片后由 7-Zip 解压" : "内容识别关闭：按后缀直读（--as-ext 可指定后缀）") "；密码：密码库/手动/--password；回退：bsdtar=" IniIntDefault("bsdtarFallback", 1) " WinRAR=" IniIntDefault("winrarFallback", 1)
+        if id = "frame-setup"
+            return "创建隔离临时目录、设置工作目录、初始化结果报告与帧状态"
+        if id = "volume-preflight"
+            return "分卷归一到第一卷；缺卷/未下完等待；RAR5 .r32 单卷不误判；检查分卷完整性"
+        if id = "content-gate"
+            return "仅允许已知压缩后缀/分卷/--as-ext，拦截无后缀伪装文件"
+        if id = "precheck"
+            return "20MB 以上包解压前检查目标盘/临时盘空间与同名冲突"
+        if id = "layout-direct"
+            return "直接移动到 --output 指定目录（保持目录结构）"
+        if id = "layout-folder"
+            return "创建同名文件夹并按重名自动编号；单项目/嵌套产物放入该文件夹"
+        if id = "layout-smart"
+            return "单顶层项目保留并按冲突编号；多顶层直接放入目标目录，不套压缩包名文件夹"
+        if id = "nested-expand"
+            return "按开关继续解压" (this.nesting ? " 单个内层压缩包" : "") (this.nestingMuilt ? " 结果文件夹顶层压缩包" : "") "；最多 8 层，帧栈展开/回溯"
+        if id = "nested-mark"
+            return "嵌套帧入栈/出栈标记；出栈时回收成功解开的单卷中间包并恢复原名"
+        if id = "watch-layer"
+            return "下载监视层标记：按分卷层标记嵌套/外层路径，回溯时恢复"
+        if id = "copy-outputs"
+            return (this.copyTo ? "回溯阶段复制到已配置目标文件夹" (IniIntDefault("delAfterCopy", 0) != 0 ? "；复制成功后删除原产物" : "") "；失败/取消/跳过保留原产物" : "copyTo=0，当前不会注册执行（when 谓词不满足）")
+        if id = "finalize-maintain"
+            return "维护密码使用次数/成功密码缓存（受密码库保护状态约束）"
+        if id = "finalize-mojibake"
+            return "检测/还原乱码文件名" (this.mojibakeFix ? "，无法判断时调用修复工具并自动关闭" : "（mojibakeFix=0，跳过修复检测）") "；未触发修复时执行延迟复制"
+        if id = "finalize-delete-sources"
+            return "成功且无失败/跳过/取消/复制问题后删除源文件" (this.delSource ? "；delSource 开启" : "") (this.delWhenHasPass ? "；delWhenHasPass 开启" : "") "；按完整路径去重"
+        return ""
+    }
+
+    FlowStepAppliesToFrame(id, frameKey)
+    {
+        isFinal := InStr(id, "finalize-") = 1
+        isNestedOnly := id = "nested-mark" || id = "watch-layer"
+        if frameKey = "final"
+            return isFinal
+        if isFinal
+            return false
+        if isNestedOnly
+            return frameKey = "nested"
+        return true
+    }
+
     BuildConfiguredExtractFlow()
     {
-        steps := []
-        metaOff := []
-        add(s) => steps.Push(s)
-        add({ order: 10, id: "frame-setup", status: "已启用 · 创建临时目录/切换工作目录" })
-        add({ order: 12, id: "volume-preflight", status: "已启用 · 分卷归一并检查完整性/缺卷等待" })
-        if IniIntDefault("extractPrecheck", 1) != 0
-            add({ order: 16, id: "precheck", status: "已启用 · 20MB 以上包预检目标盘/临时盘空间" })
-        else
-            metaOff.Push("预检")
-        if IniIntDefault("embeddedAuto", 1) = 0
+        this.SyncFlowSettings()
+        p := this.BuildExtractionPipeline()
+        rootFrame := this.NewExtractionFrame("示例.zip")
+        nestedFrame := this.NewExtractionFrame("内层示例.zip", "", 1, 0, true)
+        finalFrame := { isFinalize: true, isNested: false, stop: false, children: [] }
+        rootActive := p.ActiveSteps(this, rootFrame)
+        nestedActive := p.ActiveSteps(this, nestedFrame)
+        finalActive := p.ActiveSteps(this, finalFrame)
+        specs := [
+            { key: "root", label: "外层解压帧（来自 Pipeline 注册表与 when 谓词）", active: rootActive, showDisabled: true },
+            { key: "nested", label: "嵌套解压帧（来自 Pipeline 注册表与 when 谓词）", active: nestedActive, showDisabled: false },
+            { key: "final", label: "任务收尾帧（来自 Pipeline 注册表与 when 谓词）", active: finalActive, showDisabled: true }
+        ]
+        frames := []
+        enabledCount := 0
+        for spec in specs
         {
-            add({ order: 14, id: "content-gate", status: "已启用 · 关闭内容识别，仅允许已知压缩后缀/--as-ext" })
-            add({ order: 20, id: "embedded-extract", status: "已启用 · 按后缀直读 + 7-Zip 解压（密码库/回退引擎）" })
+            if spec.key = "nested" && !(this.nesting || this.nestingMuilt)
+                continue
+            activeIds := Map()
+            for st in spec.active
+                activeIds[st.id] := true
+            steps := []
+            for st in p.steps
+            {
+                if !this.FlowStepAppliesToFrame(st.id, spec.key)
+                    continue
+                enabled := activeIds.Has(st.id)
+                if spec.key = "nested" && !enabled && !(st.id = "nested-mark" || st.id = "watch-layer")
+                    continue
+                if enabled
+                    enabledCount++
+                steps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.ExtractionFlowDetail(st.id, spec.key) })
+            }
+            if steps.Length
+                frames.Push({ id: frames.Length + 1, depth: 0, label: spec.label, status: "Pipeline 注册", steps: steps })
         }
-        else
-        {
-            add({ order: 20, id: "embedded-extract", status: "已启用 · 内容识别/内嵌切片 + 7-Zip 解压（密码库/回退引擎）" })
-        }
-        if IniIntDefault("extractToSameNameFolder", 0) != 0
-            add({ order: 30, id: "layout-folder", status: "已启用 · 为每个压缩包创建同名文件夹（重名自动编号）" })
-        else
-            add({ order: 30, id: "layout-smart", status: "已启用 · smart 布局（单项目保留、多顶层直接放入、不套压缩包名）" })
-        n1 := IniIntDefault("nesting", 0) != 0
-        n2 := IniIntDefault("nestingMuilt", 0) != 0
-        if n1 || n2
-            add({ order: 32, id: "nested-expand", status: "已启用 · 继续解压" (n1 ? "单个内层包" : "") (n1 && n2 ? "+" : "") (n2 ? "结果文件夹顶层包" : "") "（最多 8 层，帧栈回溯）" })
-        else
-            metaOff.Push("嵌套解压")
-        if IniIntDefault("copyTo", 0) != 0
-            add({ order: 40, id: "copy-outputs", status: "已启用 · 回溯阶段复制到已配置目标文件夹" (IniIntDefault("delAfterCopy", 0) != 0 ? "，复制成功后删除原产物" : "") })
-        else
-            metaOff.Push("复制结果")
-        add({ order: 100, id: "finalize-maintain", status: "已启用 · 维护密码使用记录" })
-        if IniIntDefault("mojibakeFix", 1) != 0
-            add({ order: 110, id: "finalize-mojibake", status: "已启用 · 乱码检测/自动还原/修复工具兜底" })
-        else
-            metaOff.Push("乱码修复")
-        if IniIntDefault("delSource", 0) != 0 || IniIntDefault("delWhenHasPass", 0) != 0
-            add({ order: 120, id: "finalize-delete-sources", status: "已启用 · 全部成功后删除源文件" (IniIntDefault("delWhenHasPass", 0) != 0 ? "（含用过密码的源包）" : "") })
-        else
-            metaOff.Push("删除源文件")
-        frame := { id: 1, depth: 0, label: "解压主流程（按当前设置生成的步骤链）", status: "已配置", steps: steps }
-        meta := "embeddedAuto=" IniIntDefault("embeddedAuto", 1)
-            . " · precheck=" IniIntDefault("extractPrecheck", 1)
-            . " · sameNameFolder=" IniIntDefault("extractToSameNameFolder", 0)
-            . " · nesting=" IniIntDefault("nesting", 0) "/" IniIntDefault("nestingMuilt", 0)
-            . " · copyTo=" IniIntDefault("copyTo", 0)
-            . " · mojibakeFix=" IniIntDefault("mojibakeFix", 1)
-            . " · delSource=" IniIntDefault("delSource", 0) "/" IniIntDefault("delWhenHasPass", 0)
-        if metaOff.Length
-            meta .= " · 未启用步骤: " this.JoinFileNames(metaOff, 8)
-        return FlowTraceFormat("SmartZip 解压流程", meta, "configured", [frame], "实时配置")
+        meta := "注册表: Pipeline('extract') 共 " p.steps.Length " 步；when(当前配置) 命中 " enabledCount " 步 · embeddedAuto=" this.embeddedAuto
+            . " precheck=" this.extractPrecheck " sameName=" (this.extractToSameNameFolder ? 1 : 0)
+            . " nesting=" (this.nesting ? 1 : 0) "/" (this.nestingMuilt ? 1 : 0)
+            . " copyTo=" (this.copyTo ? 1 : 0) " mojibakeFix=" this.mojibakeFix
+        return FlowTraceFormat("SmartZip 解压流程", meta, "configured", frames, "实时配置")
+    }
+
+    PreviewFlowDetail(id)
+    {
+        if id = "depth-guard"
+            return "深度/数量/体积限制：自动展开 " IniIntDefault("previewMaxNested", 30) " 个、单轮候选 " IniIntDefault("previewMaxProbeCandidates", 60) " 个、内藏 " IniIntDefault("previewMaxEmbeddedProbes", 12) " 个、单候选 " IniIntDefault("previewMaxProbeMB", 10240) "MB"
+        if id = "suffix-expand"
+            return "按改名/后缀规则尝试展开嵌套压缩包；规则: " this.FlowRuleSummary()
+        if id = "direct-expand"
+            return "当前后缀可识别时直接展开嵌套（nesting=" IniIntDefault("nesting", 0) " nestingMuilt=" IniIntDefault("nestingMuilt", 0) "）；失败/损坏时继续内藏探测"
+        if id = "embedded-expand"
+            return "按内容签名识别内藏压缩包并切片探测（embeddedAuto=" IniIntDefault("embeddedAuto", 1) "，最多 " IniIntDefault("previewMaxEmbeddedProbes", 12) " 个）"
+        if id = "probe-cleanup"
+            return "up 回溯步骤：失败/取消时清理本次探测临时切片与别名目录；成功展开时保留临时目录给树使用"
+        return ""
     }
 
     BuildConfiguredPreviewFlow()
     {
+        p := PreviewProbePipelineSpec()
+        autoOn := IniIntDefault("previewAutoProbe", 1) != 0
+        embOn := IniIntDefault("embeddedAuto", 1) != 0
         steps := []
-        metaOff := []
-        add(s) => steps.Push(s)
-        add({ order: 10, id: "load", status: "已启用 · 读取目录/编码探测，按密码库尝试外层密码" })
-        if IniIntDefault("previewCache", 1) != 0
-            add({ order: 20, id: "preview-cache", status: "已启用 · 命中缓存直接复用（上限 " IniIntDefault("previewCacheMaxMB", 200) "MB / " IniIntDefault("previewCacheMaxDays", 30) "天 / " IniIntDefault("previewCacheMaxFiles", 200) "个）" })
-        else
-            metaOff.Push("预览缓存")
-        if IniIntDefault("previewAutoProbe", 1) != 0
+        enabledCount := 0
+        for st in p.steps
         {
-            add({ order: 30, id: "depth-guard", status: "已启用 · 限制：展开 " IniIntDefault("previewMaxNested", 30) " 个 / 候选 " IniIntDefault("previewMaxProbeCandidates", 60) " 个 / 内藏 " IniIntDefault("previewMaxEmbeddedProbes", 12) " 个 / 单候选 " IniIntDefault("previewMaxProbeMB", 10240) "MB" })
-            add({ order: 40, id: "suffix-expand", status: "已启用 · 按改名/后缀规则尝试展开嵌套压缩包" })
-            add({ order: 50, id: "direct-expand", status: "已启用 · 按当前后缀展开嵌套（nesting=" IniIntDefault("nesting", 0) " nestingMuilt=" IniIntDefault("nestingMuilt", 0) "）" })
-            if IniIntDefault("embeddedAuto", 1) != 0
-                add({ order: 60, id: "embedded-expand", status: "已启用 · 内容识别/内嵌压缩包切片探测" })
-            else
-                metaOff.Push("内藏识别")
-            add({ order: 70, id: "probe-cleanup", status: "回溯步骤 · 失败/取消时清理探测临时切片与别名目录" })
+            enabled := autoOn
+            if st.id = "embedded-expand" && !embOn
+                enabled := false
+            if enabled
+                enabledCount++
+            steps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
         }
-        else
-            add({ order: 30, id: "auto-probe-disabled", status: "未启用 · 仅显示当前目录，可手动点「预览内层」" })
-        add({ order: 80, id: "password-budget", status: "已配置 · 内层密码自动尝试总时长 " IniIntDefault("previewPasswordBudgetSec", 15) " 秒" })
-        add({ order: 90, id: "tree-projection", status: "已启用 · 预计解压结构/包内目录/上次实际结果投影（每页 " IniIntDefault("previewPageSize", 250) " 条，同名文件夹=" IniIntDefault("extractToSameNameFolder", 0) "）" })
-        add({ order: 95, id: "write-cache", status: "已启用 · 树缓存最大 " IniIntDefault("previewMaxTreeCacheNodes", 4000) " 节点" })
-        add({ order: 100, id: "close-cleanup", status: "回溯步骤 · 窗口关闭时断开连接并清理预览临时目录" })
-        frame := { id: 1, depth: 0, label: "预览探测流程（按当前设置生成的步骤链）", status: "已配置", steps: steps }
-        meta := "previewAutoProbe=" IniIntDefault("previewAutoProbe", 1)
-            . " · embeddedAuto=" IniIntDefault("embeddedAuto", 1)
-            . " · nesting=" IniIntDefault("nesting", 0) "/" IniIntDefault("nestingMuilt", 0)
-            . " · previewCache=" IniIntDefault("previewCache", 1)
-            . " · passwordBudget=" IniIntDefault("previewPasswordBudgetSec", 15) "s"
-        if metaOff.Length
-            meta .= " · 未启用步骤: " this.JoinFileNames(metaOff, 8)
+        frame := { id: 1, depth: 0, label: "预览探测帧（来自 Pipeline('preview-probe') 注册表与 when 谓词）", status: "Pipeline 注册", steps: steps }
+        meta := "注册表: Pipeline('preview-probe') 共 " p.steps.Length " 步；when(当前配置) 命中 " enabledCount " 步 · previewAutoProbe=" (autoOn ? 1 : 0)
+            . " embeddedAuto=" IniIntDefault("embeddedAuto", 1) " previewCache=" IniIntDefault("previewCache", 1)
+            . " · 外层: 目录/密码/缓存/规则/结构投影（" this.FlowRuleSummary() "）"
         return FlowTraceFormat("SmartZip 预览流程", meta, "configured", [frame], "实时配置")
     }
+
+

@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.11.0
-;@Ahk2Exe-SetProductVersion 4.15.11
+;@Ahk2Exe-SetFileVersion 4.15.12.0
+;@Ahk2Exe-SetProductVersion 4.15.12
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 126
-MainVersion := "4.15.11"
+buildVersion := 127
+MainVersion := "4.15.12"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/26 07:00:00"
+buileTime := "2026/12/26 08:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -19,6 +19,7 @@ app := "SmartZip"
 #Include modules\Util.ahk
 #Include modules\Pipeline.ahk
 #Include modules\FlowTrace.ahk
+#Include modules\PreviewPipeline.ahk
 #Include modules\ArchiveSupport.ahk
 #Include modules\AppMaintenance.ahk
 #Include modules\IniStore.ahk

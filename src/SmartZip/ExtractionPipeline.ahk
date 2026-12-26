@@ -15,7 +15,9 @@
         p.Add("volume-preflight", 12, "PipeStep_VolumePreflightDown", "", "PipeWhen_Normal")
         p.Add("content-gate", 14, "PipeStep_ContentGateDown", "", "PipeWhen_ContentGate")
         p.Add("precheck", 16, "PipeStep_PrecheckDown", "", "PipeWhen_Precheck")
+        p.Add("exclude-rules", 18, "PipeStep_ExcludeRulesDown", "", "PipeWhen_Normal")
         p.Add("embedded-extract", 20, "PipeStep_ExtractDown", "", "PipeWhen_Normal")
+        p.Add("output-rules", 28, "PipeStep_OutputRulesDown", "", "PipeWhen_Normal")
         p.Add("layout-direct", 30, "PipeStep_LayoutDirectDown", "", "PipeWhen_LayoutDirect")
         p.Add("layout-folder", 30, "PipeStep_LayoutFolderDown", "", "PipeWhen_LayoutFolder")
         p.Add("layout-smart", 30, "PipeStep_LayoutSmartDown", "", "PipeWhen_LayoutSmart")
@@ -62,6 +64,7 @@
             watchLayer: 0,
             nestRestoredPath: "",
             outputsPlan: 0,
+            outputPlan: 0,
             primaryOutput: "",
             primaryOutputIsDir: false,
             primarySingle: false
@@ -83,7 +86,7 @@
     PipeWhen_Copy(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo) ? true : false
     PipeWhen_FinalizeMaintain(frame) => (frame.isFinalize && (!this.worker || this.vaultProtected)) ? true : false
     PipeWhen_FinalizeMojibake(frame) => (frame.isFinalize && !this.worker) ? true : false
-    PipeWhen_FinalizeDelete(frame) => (frame.isFinalize && !this.worker) ? true : false
+    PipeWhen_FinalizeDelete(frame) => (frame.isFinalize && !this.worker && (this.delSource || this.delWhenHasPass)) ? true : false
 
     RunExtractionFrames(frames)
     {
@@ -373,6 +376,22 @@
         }
     }
 
+    ; ===== 排除规则与输出规则步骤 =====
+    PipeStep_ExcludeRulesDown(frame)
+    {
+        ; 重新按当前规则生成 7-Zip 排除参数，确保本步骤实际过滤 excludeExt/excludeName。
+        if this.HasOwnProp("excludeRulesUse")
+            this.excludeArgs := this.ExcludeArguments(frame.isNested ? true : this.excludeRulesUse, this.excludeRulesExtra)
+        else
+            this.excludeArgs := this.ExcludeArguments(true)
+    }
+
+    PipeStep_OutputRulesDown(frame)
+    {
+        ; 对临时解压产物应用 deleteExp（移入回收站）、renameExt/renameName/renameExp 改名，并清理空目录。
+        frame.outputPlan := this.PrepareOutputLayout(frame)
+    }
+
     ; ===== 输出布局步骤（按 outputLayout 注册其中一个） =====
     PrepareOutputLayout(frame)
     {
@@ -441,7 +460,7 @@
 
     PipeStep_LayoutDirectDown(frame)
     {
-        p := this.PrepareOutputLayout(frame)
+        p := frame.HasOwnProp("outputPlan") ? frame.outputPlan : this.PrepareOutputLayout(frame)
         if !IsObject(p)
             return
         result := this.MoveDirectOutputs(frame.extractPath, frame.tmpDir, frame.loopPath ? A_WorkingDir : "", !frame.isNested)
@@ -451,7 +470,7 @@
 
     PipeStep_LayoutFolderDown(frame)
     {
-        p := this.PrepareOutputLayout(frame)
+        p := frame.HasOwnProp("outputPlan") ? frame.outputPlan : this.PrepareOutputLayout(frame)
         if !IsObject(p)
             return
         displayI := frame.displayI
@@ -494,7 +513,7 @@
 
     PipeStep_LayoutSmartDown(frame)
     {
-        p := this.PrepareOutputLayout(frame)
+        p := frame.HasOwnProp("outputPlan") ? frame.outputPlan : this.PrepareOutputLayout(frame)
         if !IsObject(p)
             return
         singleItem := this.IsSingleOutput(p.count, p.notDir)

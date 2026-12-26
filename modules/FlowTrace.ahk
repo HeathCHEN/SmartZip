@@ -32,7 +32,7 @@ FlowTraceFormat(title, meta, state, frames, stamp := "")
     {
         text .= "frame=" frame.id "`t" frame.depth "`t" FlowTraceSafe(frame.label) "`t" FlowTraceSafe(frame.status) "`n"
         for step in frame.steps
-            text .= "step=" frame.id "`t" step.order "`t" step.id "`t" FlowTraceSafe(step.status) "`n"
+            text .= "step=" frame.id "`t" step.order "`t" step.id "`t" FlowTraceSafe(step.status) "`t" FlowTraceSafe(step.HasOwnProp("detail") ? step.detail : "") "`n"
     }
     return text
 }

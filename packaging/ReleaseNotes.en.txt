@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.12
+==================================================
+[UI / Flow]
+- Extraction flow and Preview flow pages now use timeline cards: overview hero card (state badge/settings summary/update time), phase groups (preparation/precheck, extraction engine, output rules/layout, copy, finalize; preview: load/password, background probing, structure/rules, cleanup), each step with order badge, friendly title, status badge and detail text; disabled steps are dimmed; latest live run is rendered as a timeline too.
+- Completed missing steps in configured chains: extraction now includes output rules (excludeExclude/delete/rename summary from current excludeExt/excludeName/deleteExp/renameExt/renameName/renameExp), auto-copy, nested cleanup, delete-source conditions, plus enable/disable states for all major steps; preview includes password stage, rules, cache, structure projection and close cleanup details; live trace is appended as "Latest run state".
+[Verification]
+- Built 4.15.12 (build 127), validate passed; quick, settings-switches-ui, preview-auto regression.
+==================================================
 SmartZip 4.15.11
 ==================================================
 [Fixes]

@@ -117,6 +117,8 @@
         this.externalVaultIssue := false
         this.vaultLockedIssue := false
 
+        this.excludeRulesUse := useRules
+        this.excludeRulesExtra := options.excludes
         this.excludeArgs := this.ExcludeArguments(useRules, options.excludes)
 
         if this.dynamicPassSort || this.autoAddPass

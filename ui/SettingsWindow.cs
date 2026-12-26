@@ -878,12 +878,272 @@ namespace SmartZip.Settings
             }
         }
 
+        private sealed class FlowStepInfo
+        {
+            public int Order;
+            public string Id = "";
+            public string Status = "";
+            public string Detail = "";
+        }
+
+        private sealed class FlowFrameInfo
+        {
+            public string Id = "";
+            public int Depth;
+            public string Label = "";
+            public string Status = "";
+            public List<FlowStepInfo> Steps = new List<FlowStepInfo>();
+        }
+
+        private static string FlowStepTitle(string id)
+        {
+            switch (id)
+            {
+                case "frame-setup": return "帧初始化";
+                case "volume-preflight": return "分卷预检与归一";
+                case "content-gate": return "内容识别门禁";
+                case "precheck": return "解压前预检";
+                case "exclude-rules": return "排除规则（7-Zip 过滤）";
+                case "embedded-extract": return "解压引擎（识别 / 切片 / 密码 / 回退）";
+                case "output-rules": return "输出规则（删除 / 重命名）";
+                case "nested-mark": return "嵌套帧标记 / 中间包回收";
+                case "watch-layer": return "下载监视层标记";
+                case "layout-folder": return "同名文件夹布局";
+                case "layout-smart": return "智能布局";
+                case "nested-expand": return "嵌套解压";
+                case "nested-cleanup": return "嵌套中间包回收";
+                case "copy-outputs": return "自动复制结果";
+                case "finalize-maintain": return "维护密码记录";
+                case "finalize-mojibake": return "乱码修复";
+                case "finalize-delete-sources": return "删除源文件";
+                case "load": return "读取目录与编码";
+                case "preview-cache": return "预览缓存";
+                case "password-stage": return "密码处理";
+                case "depth-guard": return "探测预算与深度限制";
+                case "suffix-expand": return "按后缀 / 改名规则展开";
+                case "direct-expand": return "按当前后缀展开";
+                case "embedded-expand": return "内藏压缩包探测";
+                case "probe-cleanup": return "探测临时清理";
+                case "auto-probe-disabled": return "后台自动探测";
+                case "preview-rules": return "排除 / 删除 / 重命名规则";
+                case "tree-projection": return "预览结构投影";
+                case "write-cache": return "写入预览缓存";
+                case "close-cleanup": return "关闭与清理";
+                default: return id;
+            }
+        }
+
+        private static string FlowStepDetailFallback(string id)
+        {
+            switch (id)
+            {
+                case "frame-setup": return "创建隔离临时目录、设置工作目录、准备结果报告";
+                case "volume-preflight": return "分卷归一到第一卷；缺卷/未下完等待；RAR5 .r32 单卷不误判";
+                case "content-gate": return "内容识别开关控制的入口门禁";
+                case "precheck": return "检查目标盘/临时盘空间与同名冲突";
+                case "exclude-rules": return "按当前排除扩展名/名称重新生成 7-Zip 排除参数";
+                case "embedded-extract": return "识别压缩格式、切片内嵌包、调用 7-Zip 与回退引擎";
+                case "output-rules": return "deleteExp 移入回收站，renameExt/renameName/renameExp 在移动前改名";
+                case "nested-mark": return "嵌套帧入栈/出栈标记；出栈时回收成功解开的单卷中间包";
+                case "watch-layer": return "下载监视层标记嵌套/外层路径，回溯时恢复";
+                case "layout-smart": return "单顶层保留，多顶层直接放入，不套压缩包名文件夹";
+                case "layout-folder": return "创建同名文件夹并按需编号";
+                case "nested-expand": return "按嵌套开关展开内层/顶层嵌套压缩包";
+                case "nested-cleanup": return "回收成功解开的单卷嵌套中间包";
+                case "copy-outputs": return "回溯阶段复制产物到目标文件夹";
+                case "finalize-maintain": return "维护密码使用次数与成功密码缓存";
+                case "finalize-mojibake": return "检测并修复乱码文件名";
+                case "finalize-delete-sources": return "按配置在成功后删除源文件";
+                case "load": return "读取压缩包目录与文件名编码";
+                case "preview-cache": return "复用/写入预览缓存";
+                case "password-stage": return "验证外层/内层密码";
+                case "depth-guard": return "限制探测深度、候选数和体积";
+                case "suffix-expand": return "按后缀/改名规则展开嵌套";
+                case "direct-expand": return "按当前后缀展开嵌套";
+                case "embedded-expand": return "内容识别内藏压缩包";
+                case "probe-cleanup": return "失败/取消时清理探测临时目录";
+                case "preview-rules": return "排除/删除/重命名规则";
+                case "tree-projection": return "投影预计解压结构/包内目录";
+                case "write-cache": return "写入目录/树缓存";
+                case "close-cleanup": return "关闭连接并清理预览临时目录";
+                default: return "";
+            }
+        }
+
+        private static string FlowPhase(string id)
+        {
+            switch (id)
+            {
+                case "frame-setup":
+                case "volume-preflight":
+                case "content-gate":
+                case "precheck":
+                    return "准备与预检";
+                case "exclude-rules":
+                case "embedded-extract":
+                    return "解压引擎";
+                case "output-rules":
+                case "layout-folder":
+                case "layout-smart":
+                case "layout-direct":
+                    return "输出整理与规则";
+                case "nested-mark":
+                case "watch-layer":
+                case "nested-expand":
+                case "nested-cleanup":
+                    return "嵌套展开";
+                case "copy-outputs":
+                    return "复制结果";
+                case "finalize-maintain":
+                case "finalize-mojibake":
+                case "finalize-delete-sources":
+                    return "任务收尾";
+                case "load":
+                case "preview-cache":
+                case "password-stage":
+                    return "加载与密码";
+                case "depth-guard":
+                case "suffix-expand":
+                case "direct-expand":
+                case "embedded-expand":
+                case "probe-cleanup":
+                case "auto-probe-disabled":
+                    return "后台探测";
+                case "preview-rules":
+                case "tree-projection":
+                case "write-cache":
+                    return "结构与规则";
+                case "close-cleanup":
+                    return "收尾";
+                default:
+                    return "";
+            }
+        }
+
+        private Brush FlowResourceBrush(string key, Brush fallback)
+        {
+            return TryFindResource(key) as Brush ?? fallback;
+        }
+
+        private static Color FlowStatusColor(string status)
+        {
+            switch (status)
+            {
+                case "已启用":
+                case "完成":
+                case "回溯完成":
+                case "done":
+                    return Color.FromRgb(34, 139, 96);
+                case "执行中":
+                case "运行中":
+                case "检查中":
+                case "running":
+                    return Color.FromRgb(214, 128, 28);
+                case "回溯中":
+                    return Color.FromRgb(67, 126, 196);
+                case "已停止":
+                case "提前停止":
+                case "取消":
+                case "cancelled":
+                    return Color.FromRgb(196, 68, 68);
+                case "等待":
+                    return Color.FromRgb(130, 138, 150);
+                case "未启用":
+                    return Color.FromRgb(145, 150, 160);
+                case "已配置":
+                case "configured":
+                default:
+                    return Color.FromRgb(72, 126, 196);
+            }
+        }
+
+        private Border FlowBadge(string text, Color color)
+        {
+            return new Border {
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(8, 2, 8, 2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(color),
+                Background = new SolidColorBrush(Color.FromArgb(32, color.R, color.G, color.B)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock {
+                    Text = LocalizeFlowStatus(text), FontSize = 11, FontWeight = FontWeights.Medium,
+                    Foreground = new SolidColorBrush(color)
+                }
+            };
+        }
+
+        private FrameworkElement BuildFlowStepCard(FlowStepInfo step)
+        {
+            var color = FlowStatusColor(step.Status);
+            bool disabled = step.Status == "未启用";
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 7), Opacity = disabled ? 0.68 : 1.0 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var rail = new Grid();
+            var line = new Border {
+                Width = 2, HorizontalAlignment = HorizontalAlignment.Center,
+                Background = FlowResourceBrush("Line", Brushes.LightGray),
+                Margin = new Thickness(0, 14, 0, -8)
+            };
+            rail.Children.Add(line);
+            var dot = new Ellipse {
+                Width = 10, Height = 10, Fill = new SolidColorBrush(color),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 9, 0, 0)
+            };
+            rail.Children.Add(dot);
+            row.Children.Add(rail);
+            var detailText = step.Detail != "" ? step.Detail : FlowStepDetailFallback(step.Id);
+            var card = new Border {
+                CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 7, 10, 7)
+            };
+            card.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+            card.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var content = new StackPanel();
+            var top = new Grid();
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var orderBadge = new Border {
+                CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center
+            };
+            orderBadge.SetResourceReference(Border.BackgroundProperty, "Line");
+            orderBadge.Child = new TextBlock {
+                Text = step.Order.ToString(), FontSize = 10.5,
+                Foreground = FlowResourceBrush("Muted", Brushes.Gray)
+            };
+            titleRow.Children.Add(orderBadge);
+            var title = FlowText(FlowStepTitle(step.Id), 12.5);
+            title.FontWeight = FontWeights.SemiBold;
+            titleRow.Children.Add(title);
+            top.Children.Add(titleRow);
+            var badge = FlowBadge(step.Status, color);
+            Grid.SetColumn(badge, 1);
+            top.Children.Add(badge);
+            content.Children.Add(top);
+            if (!String.IsNullOrWhiteSpace(detailText))
+            {
+                var detail = FlowText(detailText, 12);
+                detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                detail.Margin = new Thickness(0, 3, 0, 0);
+                content.Children.Add(detail);
+            }
+            card.Child = content;
+            Grid.SetColumn(card, 1);
+            row.Children.Add(card);
+            AutomationProperties.SetName(row, "流程步骤 " + FlowStepTitle(step.Id));
+            return row;
+        }
+
         private void AppendFlowSection(string text, StackPanel list)
         {
             if (String.IsNullOrWhiteSpace(text)) return;
             string title = "", meta = "", state = "", updated = "";
-            var framePanels = new Dictionary<string, StackPanel>();
-            var parsed = new List<Action>();
+            var frames = new List<FlowFrameInfo>();
+            var frameMap = new Dictionary<string, FlowFrameInfo>();
             foreach (var rawLine in text.Replace("\r", "").Split('\n'))
             {
                 var line = rawLine.TrimEnd();
@@ -896,48 +1156,102 @@ namespace SmartZip.Settings
                     var parts = line.Substring(6).Split('\t');
                     if (parts.Length < 4) continue;
                     int depth = 0; int.TryParse(parts[1], out depth);
-                    var frameId = parts[0];
-                    var frameLabel = parts[2];
-                    var frameStatus = parts[3];
-                    parsed.Add(() =>
-                    {
-                        var head = FlowText(new string(' ', Math.Max(0, depth) * 2) + "▸ " + frameLabel + "　[" + LocalizeFlowStatus(frameStatus) + "]", 13);
-                        head.FontWeight = FontWeights.SemiBold;
-                        head.Margin = new Thickness(0, 6, 0, 2);
-                        list.Children.Add(head);
-                        var stepsPanel = new StackPanel { Margin = new Thickness(20, 0, 0, 2) };
-                        framePanels[frameId] = stepsPanel;
-                        list.Children.Add(stepsPanel);
-                    });
+                    var frame = new FlowFrameInfo { Id = parts[0], Depth = depth, Label = parts[2], Status = parts[3] };
+                    frames.Add(frame);
+                    frameMap[frame.Id] = frame;
                     continue;
                 }
                 if (line.StartsWith("step="))
                 {
                     var parts = line.Substring(5).Split('\t');
                     if (parts.Length < 4) continue;
-                    var frameId = parts[0];
-                    var orderText = parts[1];
-                    var stepId = parts[2];
-                    var statusText = parts[3];
-                    parsed.Add(() =>
+                    int order = 0; int.TryParse(parts[1], out order);
+                    FlowFrameInfo frame;
+                    if (!frameMap.TryGetValue(parts[0], out frame))
                     {
-                        StackPanel target;
-                        if (!framePanels.TryGetValue(frameId, out target)) { target = list; }
-                        var stepText = FlowText("• " + orderText + ". " + stepId + " — " + LocalizeFlowStatus(statusText), 12);
-                        stepText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-                        stepText.Margin = new Thickness(0, 1, 0, 1);
-                        target.Children.Add(stepText);
+                        frame = new FlowFrameInfo { Id = parts[0] };
+                        frames.Add(frame);
+                        frameMap[frame.Id] = frame;
+                    }
+                    frame.Steps.Add(new FlowStepInfo {
+                        Order = order, Id = parts[2], Status = parts[3],
+                        Detail = parts.Length > 4 ? parts[4] : ""
                     });
                 }
             }
-            if (title != "" || meta != "")
+            // 顶部概览卡片：标题、配置/运行状态、当前开关摘要。
+            if (title != "" || meta != "" || state != "")
             {
-                var info = FlowText((title != "" ? title : "") + (state != "" ? " · " + LocalizeFlowStatus(state) : "") + (meta != "" ? " · " + meta : "") + (updated != "" ? " · " + updated : ""), 12);
-                info.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                info.Margin = new Thickness(0, 2, 0, 4);
-                list.Children.Add(info);
+                var hero = new Border {
+                    CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+                    Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 2, 0, 8)
+                };
+                hero.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+                hero.SetResourceReference(Border.BorderBrushProperty, "Line");
+                var heroStack = new StackPanel();
+                var heroTop = new Grid();
+                heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var heroTitle = FlowText(title != "" ? title : "SmartZip 流程", 14);
+                heroTitle.FontWeight = FontWeights.SemiBold;
+                heroTitle.VerticalAlignment = VerticalAlignment.Center;
+                heroTop.Children.Add(heroTitle);
+                var stateColor = FlowStatusColor(state != "" ? state : "configured");
+                var stateBadge = FlowBadge(state != "" ? state : "已配置", stateColor);
+                Grid.SetColumn(stateBadge, 1);
+                heroTop.Children.Add(stateBadge);
+                heroStack.Children.Add(heroTop);
+                if (meta != "")
+                {
+                    var metaText = FlowText(meta, 12);
+                    metaText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                    metaText.Margin = new Thickness(0, 4, 0, 0);
+                    heroStack.Children.Add(metaText);
+                }
+                if (updated != "")
+                {
+                    var updatedText = FlowText(updated, 11);
+                    updatedText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                    updatedText.Margin = new Thickness(0, 3, 0, 0);
+                    heroStack.Children.Add(updatedText);
+                }
+                hero.Child = heroStack;
+                list.Children.Add(hero);
             }
-            foreach (var render in parsed) render();
+            foreach (var frame in frames)
+            {
+                if (frames.Count > 1 || frame.Depth > 0 || frame.Label != "")
+                {
+                    var frameHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 5) };
+                    var frameTitle = FlowText(frame.Label != "" ? frame.Label : "流程帧", 12.5);
+                    frameTitle.FontWeight = FontWeights.SemiBold;
+                    frameTitle.VerticalAlignment = VerticalAlignment.Center;
+                    if (frame.Depth > 0) frameTitle.Margin = new Thickness(frame.Depth * 14, 0, 0, 0);
+                    frameHead.Children.Add(frameTitle);
+                    if (frame.Status != "")
+                    {
+                        var fbadge = FlowBadge(frame.Status, FlowStatusColor(frame.Status));
+                        fbadge.Margin = new Thickness(8, 0, 0, 0);
+                        frameHead.Children.Add(fbadge);
+                    }
+                    list.Children.Add(frameHead);
+                }
+                string lastPhase = "";
+                foreach (var step in frame.Steps)
+                {
+                    var phase = FlowPhase(step.Id);
+                    if (phase != "" && phase != lastPhase)
+                    {
+                        var phaseText = FlowText(phase, 11);
+                        phaseText.FontWeight = FontWeights.Medium;
+                        phaseText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                        phaseText.Margin = new Thickness(0, 7, 0, 4);
+                        list.Children.Add(phaseText);
+                        lastPhase = phase;
+                    }
+                    list.Children.Add(BuildFlowStepCard(step));
+                }
+            }
         }
 
         private static string LocalizeFlowStatus(string status)

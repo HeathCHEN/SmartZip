@@ -3,13 +3,7 @@
     ; 失败/取消时把本次探测产生的临时切片/别名目录清掉，成功展开时保留临时目录给树使用。
     BuildPreviewProbePipeline()
     {
-        p := Pipeline("preview-probe")
-        p.Add("depth-guard", 5, "PreviewProbe_DepthGuard", "", "PreviewProbe_Always")
-        p.Add("suffix-expand", 10, "PreviewProbe_Suffix", "", "PreviewProbe_WhenSuffix")
-        p.Add("direct-expand", 20, "PreviewProbe_Direct", "", "PreviewProbe_WhenDirect")
-        p.Add("embedded-expand", 30, "PreviewProbe_Embedded", "", "PreviewProbe_WhenEmbedded")
-        p.Add("probe-cleanup", 40, "", "PreviewProbe_CleanupUp", "PreviewProbe_Always")
-        return p
+        return PreviewProbePipelineSpec()
     }
 
     PreviewProbe_Always(frame) => true
