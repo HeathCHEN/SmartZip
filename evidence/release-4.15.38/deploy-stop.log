@@ -1,0 +1,11 @@
+BEFORE:
+  PID 11180 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 46784 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" preview -- "C:\Users\Administrator\Downloads\3_1226_012610.jpg"
+  PID 53536 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 37252 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.46784.2061209618 46784 preview light
+  PID 53136 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.11180.949533734 11180 settings light zh-CN
+closing settings PID 37252 hwnd=148839594
+closing settings PID 53136 hwnd=27856552
+closing main host PID 46784 hwnd=104275038
+closing watcher PID 53536 hwnd=23141380
+AFTER remaining=0

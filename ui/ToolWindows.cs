@@ -922,6 +922,14 @@ namespace SmartZip.Settings
                     fileStatus.Text = archive
                         ? "已选择：" + selectedNode.DisplayName + "（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）"
                         : "已选择：" + selectedNode.DisplayName + "（可用「解压选中」或「解压此文件」解压，也可直接打开）";
+                else if (selectedNode != null && selectedNode.IsNested)
+                {
+                    fileStatus.Text = Tr("已选择嵌套压缩包：", "Selected nested archive: ") + selectedNode.DisplayName
+                        + Tr("（可解压其中的文件，展开或勾选可指定范围）", " (expand or check items to extract)");
+                    var nestedItem = nodes.Values.FirstOrDefault(entry => entry.Tag == selectedNode);
+                    if (nestedItem != null && !nestedItem.IsExpanded)
+                        nestedItem.IsExpanded = true;
+                }
                 else if (selectedNode != null && selectedNode.IsFolder)
                 {
                     fileStatus.Text = "已选择文件夹：" + selectedNode.DisplayName + "（可解压其中的文件，展开或勾选可指定范围）";

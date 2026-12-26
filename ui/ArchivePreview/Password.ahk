@@ -419,7 +419,9 @@
         this.passwordRowBusy := false
         this.pwStage := ""
         this.probeActive := false
-        if noCandidates
+        if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
+            text := "密码探测已关闭"
+        else if noCandidates
             text := "密码库没有可用密码（未解锁、为空或读取失败）"
         else if this.pwUnknown > 0
             text := "密码库未确认（已试 " this.pwIndex " 条，其中 " this.pwUnknown " 条大条目无法快速校验）"
@@ -505,7 +507,8 @@
             target := this.path
         this.passwordRowBusy := false
         prefix := layerLabel != "" ? (vaultTried ? "密码库没有解开" layerLabel "。" : layerLabel "已加密，需要密码。")
-            : auto ? "密码库没有命中。" : ""
+            : (this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled ? "密码探测已关闭。"
+            : auto ? "密码库没有命中。" : "")
         description := prefix "请输入这个压缩包的密码；取消可继续只读预览。"
         cancelCall := this.probeActive ? ObjBindMethod(this, "ProbeCancelled") : 0
         loop 3

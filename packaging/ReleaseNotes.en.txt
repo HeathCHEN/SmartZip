@@ -2,6 +2,16 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.38
+==================================================
+[Bug review fixes]
+- When password probing is off, previewing an encrypted archive no longer shows the misleading "no available passwords in the password library" message; it clearly says "Password probing is off" while keeping manual password entry available.
+- Fixed legacy single-password task records showing an extra "outer:" label in the show-password dialog; new multi-password records still show per-layer context.
+- Selecting a nested archive container in the preview tree now shows "Selected nested archive" instead of "Selected folder" in the status bar.
+- Added missing English translations for reset-settings error and success message tails.
+[Verification]
+- Built 4.15.38 (build 153); quick regression.
+==================================================
 SmartZip 4.15.37
 ==================================================
 [Source deletion settings grouping and intermediate cleanup switch]

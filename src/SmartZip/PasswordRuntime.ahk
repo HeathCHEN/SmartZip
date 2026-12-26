@@ -531,7 +531,10 @@
         if !rec.HasProp("name") && !rec.HasProp("depth") && !rec.HasProp("nested")
             return ""
         name := rec.HasProp("name") ? rec.name : ""
-        if !name && rec.HasProp("archive") && rec.archive != "" && StrLower(rec.archive) = StrLower(this.path)
+        archive := rec.HasProp("archive") ? rec.archive : ""
+        if name = "" && archive = "" && (!rec.nested) && (!rec.depth)
+            return ""
+        if !name && archive != "" && StrLower(archive) = StrLower(this.path)
             name := this.BaseName(this.path)
         layer := rec.nested ? "嵌套第 " rec.depth " 层" : "外层"
         return name != "" ? layer " " name : layer
