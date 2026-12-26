@@ -112,12 +112,11 @@
         this.RunExtractionFrames(frames)
     }
 
+    ; 输出前只应用 deleteExp；重命名规则统一延后到全部嵌套完成后的最终产物阶段。
     AfterUnzip(path)
     {
         rules := this.outputRules
-        isDir := DirExist(path)
-
-        SplitPath(path, &name, &dir)
+        SplitPath(path, &name)
 
         for i in rules.deleteExp
             if name ~= i
@@ -125,15 +124,100 @@
                 this.AddStep("删除: " path "（匹配 deleteExp）")
                 return this.RecycleItem(path, A_LineNumber)
             }
+    }
 
-        name := this.RenameOutputName(name, isDir, this.renameExtMap, rules, () => this.IsArchiveFile(path))
-
-        if path != dir "\" name
+    ; 最终产物改名：嵌套解压全部结束后，对最终产物（含目录内文件）应用 renameExt/renameName/renameExp。
+    FinalizeOutputRenames(rootId := 0)
+    {
+        if !this.HasOwnProp("outputRules")
+            return
+        rules := this.outputRules
+        if !this.HasOwnProp("outputOwners")
+            this.outputOwners := Map()
+        targets := []
+        for out in this.outputs
         {
-            this.MarkStage("改名")
-            this.AddStep("renameExt: " path " -> " dir "\" name)
-            this.MoveItem(path, dir "\" name, isDir, A_LineNumber)
+            if !out || !FileExist(out)
+                continue
+            ownerKey := WatchPathKey(WatchNormalizePath(out))
+            if rootId && this.outputOwners.Has(ownerKey) && this.outputOwners[ownerKey] != rootId
+                continue
+            targets.Push(out)
         }
+        for src in targets
+        {
+            if !FileExist(src)
+                continue
+            oldPath := src
+            newPath := this.RenameFinalOutputTree(src, rules)
+            oldKey := WatchPathKey(WatchNormalizePath(oldPath))
+            newKey := WatchPathKey(WatchNormalizePath(newPath))
+            if newKey = oldKey
+                continue
+            for i, out in this.outputs
+                if WatchPathKey(WatchNormalizePath(out)) = oldKey
+                    this.outputs[i] := newPath
+            if this.outputOwners.Has(oldKey)
+            {
+                owner := this.outputOwners[oldKey]
+                this.outputOwners.Delete(oldKey)
+                this.outputOwners[newKey] := owner
+            }
+            if this.extractedFolder && WatchPathKey(WatchNormalizePath(this.extractedFolder)) = oldKey
+                this.extractedFolder := newPath
+        }
+    }
+
+    RenameFinalOutputTree(path, rules)
+    {
+        if DirExist(path)
+        {
+            if InStr(FileGetAttrib(path), "L")
+                return path
+            items := []
+            loop files path "\*.*", "DF"
+                items.Push(A_LoopFileFullPath)
+            for item in items
+                this.RenameFinalOutputTree(item, rules)
+        }
+        return this.RenameFinalOutputItem(path, rules)
+    }
+
+    RenameFinalOutputItem(path, rules)
+    {
+        if !FileExist(path)
+            return path
+        SplitPath(path, &name, &dir)
+        isDir := DirExist(path)
+        newName := this.RenameOutputName(name, isDir, this.renameExtMap, rules, () => this.IsArchiveFile(path))
+        if newName = "" || newName = name || !this.ValidOutputName(newName)
+            return path
+        dest := RTrim(dir, "\") "\" newName
+        if StrLower(WatchNormalizePath(dest)) = StrLower(WatchNormalizePath(path))
+            return path
+        if FileExist(dest)
+            dest := this.PathDupl(dest, isDir)
+        if StrLower(WatchNormalizePath(dest)) = StrLower(WatchNormalizePath(path))
+            return path
+        try
+        {
+            if isDir
+            {
+                DirMove(path, dest)
+                if !DirExist(dest)
+                    return path
+            }
+            else
+            {
+                FileMove(path, dest)
+                if !FileExist(dest)
+                    return path
+            }
+        }
+        catch
+            return path
+        this.AddStep("按规则改名: " path " -> " dest)
+        return dest
     }
 
     MoveDirectOutputs(archive, tempFolder, targetDir := "", countSuccess := true)

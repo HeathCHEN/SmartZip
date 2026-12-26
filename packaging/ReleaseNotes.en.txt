@@ -2,6 +2,35 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.41
+==================================================
+[Move rename rules to final outputs]
+- Extraction no longer renames inside nested frames/intermediate layers: renameExt, renameName and renameExp now run once in the root unwind step "final output rename" after all nested extraction completes, applied to final outputs (including files inside output folders).
+- Preview probing removes the suffix-expand path; nested and embedded archives are discovered by content only (including encrypted-header inner archives at offset 0), no longer depending on renameExt for discovery; preview projection still shows final output names after rename rules.
+- Final-output renames update task outputs, copy sources, watch outputs and task logs ("Rename by rule"); copy, notifications and finalization use the final names, with collision-safe numbering.
+- output-rules now only handles deleteExp and empty-folder cleanup; a real registered output-final-rename step and a "Final output rename" flow stage were added.
+[Verification]
+- Built 4.15.41 (build 156); quick, preview-auto, nested rename / rename combo / watch nesting regressions.
+==================================================
+SmartZip 4.15.40
+==================================================
+[Critical preview nested archive fix]
+- Fixed the suffix-expanded result being overwritten by the embedded-expand step in the same probe frame: suffix success no longer reruns embedded probing, and later steps no longer overwrite a successful expansion; the tree now correctly shows the nested container and its contents.
+- Embedded content probing on a whole encrypted-header nested archive at offset 0 (e.g. RAR5 renamed to .r32/.bin) no longer skips with "cannot determine end offset"; it now aliases the whole file, tries password candidates and expands that layer, independent of suffix-rename rules.
+[Verification]
+- Built 4.15.40 (build 155); quick, preview-auto and RAR5 nested encrypted-header verification.
+==================================================
+SmartZip 4.15.39
+==================================================
+[Preview password probing fixes]
+- Preview (including encrypted outer and nested inner archives) now also tries extra password files and dictionary tables from the unified "Password / dictionary files" list after password-library candidates, matching extraction probing; deduplicated, up to the first 2000 candidates.
+- When an external password library read fails or times out and no password was tried, preview now clearly reports "External password library read failed or timed out; no password was tried" instead of misleadingly saying the library is empty.
+[UI polish]
+- All information, confirmation, error and import-choice dialogs in the settings window now use app-styled custom dialogs instead of native system MessageBox windows; if the backend exits and the pipe disconnects, the settings window closes silently instead of showing a native "Pipe is broken." error box.
+- Typing a digit into an automatic numeric input in `auto` mode now replaces the automatic value directly (multi-digit input is supported) instead of prepending to it; the `auto` marker disappears and the value saves, while entering `0` still restores Auto.
+[Verification]
+- Built 4.15.39 (build 154); quick, preview-auto and extra password/dictionary file preview verification.
+==================================================
 SmartZip 4.15.38
 ==================================================
 [Bug review fixes]
@@ -9,6 +38,7 @@ SmartZip 4.15.38
 - Fixed legacy single-password task records showing an extra "outer:" label in the show-password dialog; new multi-password records still show per-layer context.
 - Selecting a nested archive container in the preview tree now shows "Selected nested archive" instead of "Selected folder" in the status bar.
 - Added missing English translations for reset-settings error and success message tails.
+- Fixed automatic numeric inputs (maximum parallel tasks, concurrency, thread count, and password-library retention limit) where clicking and typing appended the new digits to the old value, producing an out-of-range value that could not be saved and reverted to auto: clicking while in auto mode now selects all, typing replaces the value and exits auto mode, and the `auto` marker disappears and saves accordingly.
 [Verification]
 - Built 4.15.38 (build 153); quick regression.
 ==================================================

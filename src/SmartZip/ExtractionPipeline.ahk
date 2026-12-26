@@ -27,6 +27,7 @@
         p.Add("layout-folder", 30, "PipeStep_LayoutFolderDown", "", "PipeWhen_LayoutFolder")
         p.Add("layout-smart", 30, "PipeStep_LayoutSmartDown", "", "PipeWhen_LayoutSmart")
         p.Add("nested-expand", 32, "PipeStep_NestedExpandDown", "", "PipeWhen_NestedExpand")
+        p.Add("output-final-rename", 44, "", "PipeStep_OutputFinalRenameUp", "PipeWhen_OutputFinalRename")
         p.Add("copy-watch-before", 42, "", "PipeStep_CopyWatchBeforeUp", "PipeWhen_CopyWatch")
         p.Add("copy-outputs", 40, "", "PipeStep_CopyOutputsUp", "PipeWhen_Copy")
         p.Add("copy-delete-originals", 39, "", "PipeStep_CopyDeleteOriginalsUp", "PipeWhen_CopyDeleteAfter")
@@ -48,6 +49,7 @@
             loopPath: loopPath,
             nestingDepth: nestingDepth,
             rootIndex: rootIndex,
+            rootId: isNested ? 0 : rootIndex,
             isNested: isNested ? true : false,
             isFinalize: false,
             children: [],
@@ -94,6 +96,7 @@
         && (frame.isNested || (this.outputLayout = "smart" && !this.outputFolderName))) ? true : false
     PipeWhen_NestedExpand(frame) => (!frame.isFinalize && (this.nesting || this.nestingMuilt)) ? true : false
     PipeWhen_Copy(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo) ? true : false
+    PipeWhen_OutputFinalRename(frame) => (!frame.isFinalize && !frame.isNested) ? true : false
     PipeWhen_CopyWatch(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.watchNotifyItem && !this.worker) ? true : false
     PipeWhen_CopyDeleteAfter(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.delAfterCopy && !this.worker) ? true : false
     PipeWhen_FinalizeMaintain(frame) => (frame.isFinalize && (!this.worker || this.vaultProtected)) ? true : false
@@ -154,6 +157,7 @@
 
     PipeStep_FrameSetupDown(frame)
     {
+        this.activeRootId := frame.HasOwnProp("rootId") ? frame.rootId : 0
         if frame.isNested
         {
             SplitPath(frame.extractPath, , &dir)
@@ -770,8 +774,14 @@
 
     PipeStep_OutputRulesDown(frame)
     {
-        ; 对临时解压产物应用 deleteExp（移入回收站）、renameExt/renameName/renameExp 改名，并清理空目录。
+        ; 输出整理前只应用 deleteExp（移入回收站）并清理空目录；改名统一在最终产物阶段执行。
         frame.outputPlan := this.PrepareOutputLayout(frame)
+    }
+
+    ; 全部嵌套子帧回溯完成后，对本次根任务的最终产物应用改名规则。
+    PipeStep_OutputFinalRenameUp(frame)
+    {
+        this.FinalizeOutputRenames(frame.HasOwnProp("rootId") ? frame.rootId : 0)
     }
 
     ; ===== 输出布局步骤（按 outputLayout 注册其中一个） =====
@@ -1022,6 +1032,7 @@
             return
         }
         child := this.NewExtractionFrame(path, path, depth, 0, true)
+        child.rootId := parent.rootId
         child.nestPart := part
         child.nestSplitState := splitState
         child.nestTimeSave := FileGetTime(path)

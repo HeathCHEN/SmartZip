@@ -17,15 +17,49 @@
         if !this.zip.HasOwnProp("password")
             return this.libraryPasswordsCache
         list := [], seen := Map()
-        for value in this.zip.password
-        {
-            if value = "" || seen.Has(value)
-                continue
-            seen[value] := true
-            list.Push(value)
-        }
+        if this.zip.HasOwnProp("password")
+            for value in this.zip.password
+            {
+                if value = "" || seen.Has(value)
+                    continue
+                seen[value] := true
+                list.Push(value)
+            }
+        this.AppendExtraPasswordFiles(list, seen)
         this.libraryPasswordsCache := list
         return list
+    }
+
+    ; 预览也尝试统一「密码 / 字典文件」列表里的额外文件（主密码库由上面的密码库流程负责）。
+    AppendExtraPasswordFiles(list, seen)
+    {
+        maxCandidates := 2000
+        for file in PassExtraFiles()
+        {
+            if list.Length >= maxCandidates
+                return
+            if !file || !FileExist(file)
+                continue
+            enc := this.zip.DictionaryEncoding(file)
+            try f := FileOpen(file, "r", enc)
+            catch
+                continue
+            try
+            {
+                loop
+                {
+                    if f.AtEOF || list.Length >= maxCandidates
+                        break
+                    line := f.ReadLine()
+                    p := Trim(line, " `t" Chr(0xFEFF))
+                    if p = "" || seen.Has(p) || !PasswordIsSane(p)
+                        continue
+                    seen[p] := true
+                    list.Push(p)
+                }
+            }
+            finally f.Close()
+        }
     }
 
 
@@ -421,6 +455,8 @@
         this.probeActive := false
         if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
             text := "密码探测已关闭"
+        else if this.zip.HasOwnProp("externalVaultIssue") && this.zip.externalVaultIssue && noCandidates
+            text := "外部密码库读取失败或超时，本次未试到密码"
         else if noCandidates
             text := "密码库没有可用密码（未解锁、为空或读取失败）"
         else if this.pwUnknown > 0

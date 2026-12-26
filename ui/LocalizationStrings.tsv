@@ -6532,7 +6532,7 @@ Star 收藏	Star
 
 密码 / 字典文件	Password / dictionary files
 
-可添加多个密码文件或字典文件（每行一个密码）。第一个非空文件作为密码库主文件（用于密码列表读写与保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16 编码，最多读取前 200 万条。	Multiple password files or dictionary files can be added (one password per line). The first non-empty file is the primary password library file (used for reading/writing the password list); remaining files are tried in list order after password-library candidates. Supports UTF-8/ANSI/UTF-16 encodings, up to the first 2 million entries.
+可添加多个密码文件或字典文件（每行一个密码）。第一个非空文件作为密码库主文件（用于密码列表读写与保存），其余文件在密码库候选之后按列表顺序尝试；各文件中的密码会自动合并到主密码库并在密码列表中显示。支持 UTF-8/ANSI/UTF-16 编码，最多读取前 200 万条。	Multiple password files or dictionary files can be added (one password per line). The first non-empty file is the primary password library file (used for reading/writing the password list); remaining files are tried in list order after password-library candidates. Passwords from all listed files are merged into the primary password library automatically and shown in the password list. Supports UTF-8/ANSI/UTF-16 encodings, up to the first 2 million entries.
 
 选择密码文件或字典文件	Choose password file or dictionary file
 
@@ -6570,7 +6570,7 @@ Star 收藏	Star
 当前使用外部密码/字典文件（明文保存）。开启密码库保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。是否继续？	Currently using external password/dictionary files (stored in plain text). Enabling password library protection migrates passwords into the built-in encrypted password library and clears the "Password / dictionary files" list; the external files themselves are not deleted. Continue?
 迁移并开启	Migrate and enable
 把输入的路径添加为一条密码文件；列表按顺序尝试，第一个非空文件作为密码库主文件。	Add the entered path as a password file; files are tried in order and the first non-empty file is used as the primary password library file.
-密码文件：	Password files:
+密码文件	Password files
 展开或收起自动保存密码设置	Show or hide auto-save password settings
 自动保存密码设置	Auto-save password settings
 重置设置	Reset settings
@@ -6595,3 +6595,26 @@ Star 收藏	Star
 」。	".
 请等当前任务结束后再重置设置。	Wait for the current task to finish before resetting settings.
 无法备份当前配置，未执行重置。	Could not back up the current configuration; reset was not performed.
+重置	Reset
+继续任务	Continue task
+导入	Import
+\n\n如果这是标题行，选择「跳过标题」。\n	\n\nIf this is a header line, choose "Skip header".\n
+继续导入	Continue import
+如果它也是密码（例如字典文件），选择「作为密码导入」。\n\n选择「取消」放弃导入。	If it is also a password (for example a dictionary file), choose "Import as password".\n\nChoose "Cancel" to abort the import.
+作为密码导入	Import as password
+跳过标题	Skip header
+关闭窗口	Close window
+继续编辑	Keep editing
+刷新密码列表	Refresh password list
+重新读取密码库和密码文件列表。	Reload the password library and password file list.
+刷新	Refresh
+全部嵌套解压完成后，对最终产物文件按最长后缀匹配改名，例如「mp+3」→「mp3」；改成压缩格式前会检查文件内容。	After all nested extraction completes, renames final output files by longest suffix match, e.g. mp+3 → mp3; converting to an archive extension still verifies file content.
+全部嵌套解压完成后，对最终产物文件或文件夹名称查找并替换指定文本，匹配范围包含扩展名；替换内容留空时移除匹配文本。	After all nested extraction completes, finds and replaces the specified text in final output file or folder names, including extensions; leaving the replacement empty removes the matched text.
+全部嵌套解压完成后，在普通文本替换之后，使用正则表达式匹配最终产物名称并替换。例如将 ^旧版- 替换为「新版-」。	After all nested extraction completes, matches and replaces final output names using a regular expression after plain text replacement, e.g. replacing ^old- with new-.
+删除规则 / 清理空目录	Delete rules / clean empty folders
+最终产物改名	Rename final outputs
+deleteExp 移入回收站并清理空目录；改名规则已移至最终产物步骤	deleteExp moves items to the Recycle Bin and cleans empty folders; rename rules now run in the final-output step
+全部嵌套解压完成后，对最终产物应用 renameExt/renameName/renameExp	After all nested extraction completes, apply renameExt/renameName/renameExp to final outputs
+最终产物改名（全部嵌套完成后）	Rename final outputs (after all nesting completes)
+最终产物	Final outputs
+密码文件	Password files

@@ -144,8 +144,17 @@
             loop Integer(args[offset++])
                 values.Push(args[offset++])
         }
+        passFilesMerged := false
         if sections.Has("passFiles")
         {
+            oldFiles := PassFileList()
+            oldKeys := Map()
+            for file in oldFiles
+            {
+                k := StrLower(TrimPathText(file))
+                if k
+                    oldKeys[k] := true
+            }
             sections["passFiles"] := values := this.CleanPassFileValues(sections["passFiles"])
             newPrimary := values.Length ? TrimPathText(values[1]) : ""
             if !(newPrimary = TrimPathText(ini.Read("vaultPath", "", "set")))
@@ -155,6 +164,54 @@
             }
             if TrimPathText(ini.Read("passDictFile", "", "set")) != ""
                 ini.setWrite("passDictFile", "")
+            ; 新增的额外密码文件：把其中的密码合并到当前密码库，刷新底部密码列表。
+            if values.Length > 1
+            {
+                try
+                {
+                    info := ReadPasswordSection(ini.path, this.passwordGrant)
+                    seen := Map()
+                    for value in info.values
+                        seen[value] := true
+                    mergedAny := false
+                    for i, raw in values
+                    {
+                        if i = 1
+                            continue
+                        path := TrimPathText(raw)
+                        key := StrLower(path)
+                        if !key || oldKeys.Has(key) || key = StrLower(newPrimary)
+                            continue
+                        if !FileExist(path)
+                            continue
+                        try fileInfo := ReadPasswordFile(path)
+                        catch
+                            continue
+                        for j, value in fileInfo.values
+                        {
+                            if info.values.Length >= 2000
+                                break
+                            if !PasswordIsSane(value) || seen.Has(value)
+                                continue
+                            info.values.Push(value)
+                            info.counts.Push(j <= fileInfo.counts.Length ? fileInfo.counts[j] : 0)
+                            seen[value] := true
+                            mergedAny := true
+                        }
+                    }
+                    if mergedAny
+                    {
+                        try
+                        {
+                            ini.WithWriteLock(() => WritePasswordLibrary(ini.path, info, this.passwordGrant))
+                            PasswordVault.InvalidateSnapshot()
+                            passFilesMerged := true
+                        }
+                        catch
+                            passFilesMerged := false
+                    }
+                }
+            }
         }
         ; 路径设置保存前统一去掉首尾空白（含全角空格/NBSP），与设置窗口的规范化一致。
         for key in ["targetDir", "zipDir", "copyToDir", "bsdtarExe", "winrarDir", "mojibakeExe", "watchDir", "icon", "passDictFile"]
@@ -215,7 +272,7 @@
             }
         }
         this.Send("saved", args[2])
-        if vaultLocationChanged
+        if vaultLocationChanged || passFilesMerged
             this.SendPasswordList(true)
     }
 

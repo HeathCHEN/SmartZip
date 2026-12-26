@@ -28,9 +28,10 @@ namespace SmartZip.Settings
             var file = new OpenFileDialog {
                 Title = Localization.T("导入 SmartZip 配置"), Filter = Localization.T(ConfigurationFileFilter), DefaultExt = ".ini"
             };
-            if (file.ShowDialog(this) != true || MessageBox.Show(this,
-                Localization.T("导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。"),
-                Localization.T("导入配置"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (file.ShowDialog(this) != true)
+                return;
+            if (!SettingsMessageDialog.Confirm(this, Localization.T("导入配置"),
+                Localization.T("导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。"), Localization.T("导入")))
                 return;
 
             configurationImportPending = true;
@@ -40,9 +41,9 @@ namespace SmartZip.Settings
 
         private void ResetAllSettings()
         {
-            if (MessageBox.Show(this,
+            if (!SettingsMessageDialog.Confirm(this, Localization.T("重置设置"),
                 Localization.T("重置会把整个软件的所有设置和规则恢复为默认值，但不会重置密码库（已保存的密码、密码库保护、外部密码库位置、密码/字典文件列表都会保留）。当前配置会先备份到程序目录。继续吗？"),
-                Localization.T("重置设置"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                Localization.T("重置")))
                 return;
             configurationImportPending = true;
             body.IsEnabled = false;
@@ -51,9 +52,8 @@ namespace SmartZip.Settings
 
         private void SettingsReset(string backupName)
         {
-            MessageBox.Show(this,
-                Localization.T("已重置全部设置，密码库已保留。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"),
-                Localization.T("重置设置"), MessageBoxButton.OK, MessageBoxImage.Information);
+            SettingsMessageDialog.Info(this, Localization.T("重置设置"),
+                Localization.T("已重置全部设置，密码库已保留。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"));
             Send("restart-settings");
         }
 
@@ -69,8 +69,8 @@ namespace SmartZip.Settings
 
         private void ConfigurationImported(string backupName)
         {
-            MessageBox.Show(this, Localization.T("配置已导入。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"),
-                Localization.T("导入配置"), MessageBoxButton.OK, MessageBoxImage.Information);
+            SettingsMessageDialog.Info(this, Localization.T("导入配置"),
+                Localization.T("配置已导入。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"));
             Send("restart-settings");
         }
 
@@ -256,8 +256,8 @@ namespace SmartZip.Settings
                 return;
             closeAfterSave = false;
             ExitCommand = "close";
-            if (MessageBox.Show(this, Localization.T("设置保存失败，是否关闭窗口？\n\n") + error, "SmartZip",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            if (SettingsMessageDialog.Confirm(this, Localization.T("保存设置失败"),
+                Localization.T("设置保存失败，是否关闭窗口？\n\n") + error, Localization.T("关闭窗口"), Localization.T("继续编辑")))
             {
                 allowClose = true;
                 Close();

@@ -1090,7 +1090,7 @@ namespace SmartZip.Settings
                         batchPending = false;
                         fileStatus.Text = fields[1];
                         UpdateFileButtons();
-                        MessageBox.Show(Window, Localization.T(fields[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
+                        SettingsMessageDialog.Info(Window, "SmartZip", Localization.T(fields[1]), true);
                         break;
                 }
             }

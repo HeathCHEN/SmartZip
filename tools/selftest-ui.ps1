@@ -286,7 +286,7 @@ try {
         Use-Button $settings '导入密码'
         Submit-File '选择要导入的密码文件' $dictionary
         $preview = Wait-Window '导入密码'
-        Close-NativeDialog $preview 7
+        Use-Button $preview '作为密码导入'
         $null = Wait-Ui { Find-Element $settings '3 条密码' } '字典导入未完成'
     }
 
@@ -334,7 +334,7 @@ try {
         Submit-File '导入 SmartZip 配置' $export
         $confirm = Wait-Window '导入配置'
         $previousHandle = $confirm.Current.NativeWindowHandle
-        Close-NativeDialog $confirm 6
+        Use-Button $confirm '导入'
         $notice = Wait-Ui { $dialog = Read-Window '导入配置'; if ($dialog -and $dialog.Current.NativeWindowHandle -ne $previousHandle) { $dialog } } '导入配置未完成'
         $oldPid = $settings.Current.ProcessId
         $ack = Find-Element $notice '确定' 'Button'
@@ -605,7 +605,7 @@ try {
     }
 
     Test-Case 'U15_path_status_marker' {
-        Select-Page $settings '常规' '解压设置'
+        Select-Page $settings '解压工具' '解压设置'
         $field = Wait-Ui { Find-Element $settings '7-Zip 安装文件夹' 'TextBox' } '找不到 7-Zip 安装文件夹输入框'
         $original = $field.GetCurrentPattern($valuePattern).Current.Value
         try {
@@ -700,7 +700,7 @@ try {
             } '不存在的监视路径没有按 trim 后给出顶部提示'
 
             # 同一套规范化也覆盖设置页其它路径输入框。
-            Select-Page $settings '常规' '解压设置'
+            Select-Page $settings '解压工具' '解压设置'
             $zipField = Wait-Ui { Find-Element $settings '7-Zip 安装文件夹' 'TextBox' } '找不到 7-Zip 安装文件夹输入框'
             $zipDir = Split-Path -Parent $sevenZip
             $zipOriginal = $zipField.GetCurrentPattern($valuePattern).Current.Value
@@ -735,6 +735,12 @@ try {
     Test-Case 'U29_watch_multi_dirs_ui' {
         Select-Page $settings '监听文件' '文件处理'
         $watchToggle = Wait-Ui { Find-Element $settings '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
+        $originalEnabled = $watchToggle.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        if ($watchToggle.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+            $watchToggle.GetCurrentPattern($toggle).Toggle()
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^watchEnabled=1\s*$' } '无法开启下载监视'
+            Start-Sleep -Milliseconds 350
+        }
         $addWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 添加' 'Button' } '找不到添加监视文件夹按钮'
         $pickWatchButton = Wait-Ui { Find-Element $settings '要监视的文件夹 · 选文件夹' 'Button' } '找不到选择监视文件夹按钮'
         if (!$pickWatchButton.Current.IsEnabled) { throw '选文件夹按钮不可用' }
@@ -784,7 +790,6 @@ try {
             return $result
         }
         $originalDirs = @(Read-WatchIniDirs)
-        $originalEnabled = $watchToggle.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
         try {
             # 清空原有条目，从干净状态开始（仅定向场景也应保持可重复）
             $inputs = @(Wait-Ui { $list = @(Get-WatchInputs); if ($list.Count -ge 1) { $list } } '找不到要监视的文件夹输入框')
@@ -796,10 +801,6 @@ try {
                 Start-Sleep -Milliseconds 150
             }
             $null = Wait-Ui { @(Read-WatchIniDirs).Count -eq 0 } '无法清空原有监视文件夹'
-            if ($originalEnabled) {
-                $watchToggle.GetCurrentPattern($toggle).Toggle()
-                $null = Wait-Ui { (Read-WatchIniText) -match '(?m)^watchEnabled=0\s*$' } '无法关闭原有下载监视'
-            }
 
             # 手工输入第一条，添加按钮追加第二条；空条目忽略、重复路径去重
             $inputs = @(Get-WatchInputs)

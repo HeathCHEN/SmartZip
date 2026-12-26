@@ -302,7 +302,8 @@
             case "embedded-extract": return "7-Zip 解压"
             case "fallback-engines": return "bsdtar / WinRAR 回退"
             case "extract-classify": return "结果判定 / 空包成功"
-            case "output-rules": return (frameKey = "nested" ? "删除 / 重命名规则（嵌套同用）" : "删除 / 重命名规则")
+            case "output-rules": return "删除规则 / 清理空目录"
+            case "output-final-rename": return "最终产物改名（全部嵌套完成后）"
             case "layout-direct": return "直接输出到目标目录"
             case "layout-folder": return "同名文件夹布局"
             case "layout-smart": return "智能布局"
@@ -327,14 +328,17 @@
         isFinal := InStr(id, "finalize-") = 1 || id = "mojibake-auto" || id = "mojibake-tool"
         isWatch := id = "watch-layer" || id = "copy-watch-before" || id = "copy-watch-after"
         isCopy := id = "copy-outputs" || id = "copy-delete-originals"
+        isOutputFinal := id = "output-final-rename"
         isNestedOnly := id = "nested-mark" || id = "watch-layer"
         if isWatch
             return false
+        if frameKey = "post"
+            return isOutputFinal
         if frameKey = "copy"
             return isCopy
         if frameKey = "final"
             return isFinal
-        if isFinal || isCopy
+        if isFinal || isCopy || isOutputFinal
             return false
         if frameKey = "nested"
             return true
@@ -357,6 +361,7 @@
         nestedEnabled := this.nesting || this.nestingMuilt
         specs := [
             { key: "root", depth: 0, label: "嵌套解压帧", active: rootActive },
+            { key: "post", depth: 0, label: "最终产物改名", active: rootActive },
             { key: "copy", depth: 0, label: "复制结果", active: rootActive },
             { key: "final", depth: 0, label: "任务收尾帧", active: finalActive }
         ]
@@ -409,7 +414,6 @@
             case "preview-node-probe": return "逐层探测（可递归嵌套）"
             case "preview-close": return "断开连接 / 清临时目录"
             case "depth-guard": return "层数 / 数量 / 体积限制"
-            case "suffix-expand": return "后缀 / 改名规则展开"
             case "direct-expand": return "按后缀直接展开"
             case "embedded-expand": return "内嵌压缩包探测（可递归嵌套）"
             case "probe-cleanup": return "回溯清理探测临时项"

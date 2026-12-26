@@ -81,7 +81,7 @@ $settingsArgs = @(
     (Join-Path $repo 'ui\Program.cs'), (Join-Path $repo 'ui\SettingsWindow.cs'), (Join-Path $repo 'ui\SettingsNavigation.cs'),
     (Join-Path $repo 'ui\SettingsPersistence.cs'), (Join-Path $repo 'ui\SettingsReleaseNotes.cs'),
     (Join-Path $repo 'ui\SettingsPasswordLibrary.cs'), (Join-Path $repo 'ui\SettingsRuleLists.cs'),
-    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\SettingsPathCheck.cs'),
+    (Join-Path $repo 'ui\SettingsEntryEditor.cs'), (Join-Path $repo 'ui\SettingsMessageDialog.cs'), (Join-Path $repo 'ui\SettingsNumberBox.cs'), (Join-Path $repo 'ui\SettingsPathCheck.cs'),
     (Join-Path $repo 'ui\SettingsWatchFolders.cs'), (Join-Path $repo 'ui\WatchLogStore.cs'),
     (Join-Path $repo 'ui\WatchLogView.cs'), (Join-Path $repo 'ui\DataGridHeaderRounding.cs'),
     (Join-Path $repo 'ui\SettingsTheme.cs'), (Join-Path $repo 'ui\SettingsAppearance.cs'), (Join-Path $repo 'ui\SettingsBackdrop.cs'),

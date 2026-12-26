@@ -43,6 +43,8 @@
         if !path || !FileExist(path)
             return
 
+        if !this.HasOwnProp("outputOwners")
+            this.outputOwners := Map()
         path := WatchNormalizePath(path)
         key := WatchPathKey(path)
         for out in this.outputs
@@ -58,12 +60,18 @@
         {
             kept := []
             for out in this.outputs
-                if !WatchPathIsUnder(WatchPathKey(out), key)
+            {
+                outKey := WatchPathKey(out)
+                if !WatchPathIsUnder(outKey, key)
                     kept.Push(out)
+                else if this.outputOwners.Has(outKey)
+                    this.outputOwners.Delete(outKey)
+            }
             this.outputs := kept
         }
 
         this.outputs.Push(path)
+        this.outputOwners[key] := this.HasOwnProp("activeRootId") ? this.activeRootId : 0
     }
 
     MarkStage(name)

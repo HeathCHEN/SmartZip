@@ -50,7 +50,7 @@
             case "save": this.Save(args)
             case "import-config", "export-config": ini.WithWriteLock(() => this.TransferConfiguration(args[2], args[1] = "import-config"))
             case "reset-settings": this.ResetAllSettings()
-            case "password-list": this.SendPasswordList()
+            case "password-list": this.SendPasswordList(false, args.Has(2) && args[2] = "refresh")
             case "password-leave": this.passwordGrant := 0
             case "password-unlock": this.UnlockPasswordLibrary(args[2])
             case "password-protection": this.ChangePasswordProtection(args[2], args.Has(3) ? args[3] : "")

@@ -1,10 +1,10 @@
 ; 设置页后端分区（PasswordLibrary.ahk）：SmartZip 设置窗口对应页面/功能的 AHK 桥接逻辑。
 ; 由 ui/SettingsPanel.ahk 的 class SettingsPanel 通过 #Include 组成；只调用公共核心模块。
 
-    SendPasswordList(changed := false)
+    SendPasswordList(changed := false, force := false)
     {
         ; 外部密码库可能在网络盘上：统一走带超时探测的缓存快照，不在设置页同步全量读取。
-        snapshot := PasswordVault.SourceSnapshot()
+        snapshot := PasswordVault.SourceSnapshot(force)
         sourceText := snapshot.text
         vault := PasswordVault.Parse(sourceText)
         if vault && !PasswordVault.Matches(vault, this.passwordGrant)
@@ -38,6 +38,10 @@
             }
             throw
         }
+        ; 让密码列表始终反映「密码文件」列表里所有文件的内容：已有额外文件也会合并进来。
+        try this.MergeExtraPasswordFiles(info, this.passwordGrant)
+        catch
+            PasswordVault.InvalidateSnapshot()
         this.Send("password-protection-state", vault ? vault.mode : "", "1")
         message := [changed ? "passwords-changed" : "passwords", info.categories.Count]
         for id, name in info.categories
@@ -45,6 +49,47 @@
         for i, value in info.values
             message.Push(value, info.counts[i], info.memberships.Get(value, ""))
         this.Send(message*)
+    }
+
+    MergeExtraPasswordFiles(info, credential := 0)
+    {
+        files := PassFileList()
+        if files.Length <= 1
+            return false
+        seen := Map()
+        for value in info.values
+            seen[value] := true
+        merged := false
+        for i, raw in files
+        {
+            if i = 1
+                continue
+            path := TrimPathText(raw)
+            if path = "" || !FileExist(path)
+                continue
+            if StrLower(path) = StrLower(PasswordVault.ExternalPath())
+                continue
+            try fileInfo := ReadPasswordFile(path)
+            catch
+                continue
+            for j, value in fileInfo.values
+            {
+                if info.values.Length >= 2000
+                    break
+                if !PasswordIsSane(value) || seen.Has(value)
+                    continue
+                info.values.Push(value)
+                info.counts.Push(j <= fileInfo.counts.Length ? fileInfo.counts[j] : 0)
+                seen[value] := true
+                merged := true
+            }
+        }
+        if merged
+        {
+            try ini.WithWriteLock(() => WritePasswordLibrary(ini.path, info, credential))
+            PasswordVault.InvalidateSnapshot()
+        }
+        return merged
     }
 
     UnlockPasswordLibrary(password)

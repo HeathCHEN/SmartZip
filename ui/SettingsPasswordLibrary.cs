@@ -61,6 +61,9 @@ namespace SmartZip.Settings
         private Button passwordExportButton;
         private Button renamePasswordCategory;
         private Button deletePasswordCategory;
+        private Button refreshPasswordButton;
+        private RotateTransform refreshPasswordGlyphRotate;
+        private bool passwordRefreshPending;
         private FrameworkElement passwordPage;
         private FrameworkElement passwordPageBody;
         private FrameworkElement passwordOptions;
@@ -117,12 +120,34 @@ namespace SmartZip.Settings
             var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             heading.Children.Add(title);
             heading.Children.Add(passwordCount);
+            var refreshGlyph = new TextBlock {
+                Text = "\uE72C", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false, RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(0)
+            };
+            refreshGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+            refreshPasswordGlyphRotate = refreshGlyph.RenderTransform as RotateTransform;
+            refreshPasswordButton = new Button {
+                Content = refreshGlyph,
+                Style = (Style)Application.Current.FindResource("IconButton"),
+                Width = 30, Height = 30, MinHeight = 30, Padding = new Thickness(0),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+                ToolTip = Localization.T("重新读取密码库和密码文件列表。")
+            };
+            AutomationProperties.SetName(refreshPasswordButton, Localization.T("刷新密码列表"));
+            AutomationProperties.SetHelpText(refreshPasswordButton, Localization.T("重新读取密码库和密码文件列表。"));
+            refreshPasswordButton.Click += (sender, args) => RefreshPasswordList();
+            var headingRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            headingRow.Children.Add(heading);
+            headingRow.Children.Add(refreshPasswordButton);
 
             var toolbar = new DockPanel { Margin = new Thickness(13, 9, 13, 9) };
             passwordListToolbar = toolbar;
             DockPanel.SetDock(commands, Dock.Right);
             toolbar.Children.Add(commands);
-            toolbar.Children.Add(heading);
+            toolbar.Children.Add(headingRow);
 
             var categoryLabel = Text("分类");
             categoryLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -187,7 +212,7 @@ namespace SmartZip.Settings
                 "自动保存密码设置", "展开或收起自动保存密码设置");
 
             var passwordFilesRow = PasswordFilesField(
-                "可添加多个密码文件或字典文件（每行一个密码）。第一个非空文件作为密码库主文件（用于密码列表读写与保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16 编码，最多读取前 200 万条。");
+                "可添加多个密码文件或字典文件（每行一个密码）。第一个非空文件作为密码库主文件（用于密码列表读写与保存），其余文件在密码库候选之后按列表顺序尝试；各文件中的密码会自动合并到主密码库并在密码列表中显示。支持 UTF-8/ANSI/UTF-16 编码，最多读取前 200 万条。");
             var passProbeMaster = (CheckBox)Check("passProbeEnabled", "密码探测",
                 "主开关：关闭后不使用密码库、密码文件和字典文件自动尝试密码，仍可手动输入；展开后可管理密码文件，并配置常用密码排序与并发解密。");
             Func<FrameworkElement, Border> subRow = content =>
@@ -308,6 +333,8 @@ namespace SmartZip.Settings
             bool locked = !passwordViewUnlocked;
             passwordProtectionToggle.IsChecked = protectedLibrary;
             passwordProtectionToggle.IsEnabled = available;
+            if (refreshPasswordButton != null)
+                refreshPasswordButton.IsEnabled = available && passwordViewUnlocked;
             SetToggleLabel(passwordProtectionToggle, "密码库保护",
                 externalVault ? "当前使用外部密码/字典文件（明文保存）。开启保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。"
                     : "开启后加密保存密码库，使用时需输入解锁密码。");
@@ -331,7 +358,10 @@ namespace SmartZip.Settings
             passwordViewReady = true;
             passwordViewUnlocked = unlocked;
             if (!unlocked)
+            {
+                StopPasswordRefresh();
                 ResetPasswordList(PasswordListLoadingHint);
+            }
             UpdatePasswordProtectionControls();
         }
 
@@ -375,6 +405,33 @@ namespace SmartZip.Settings
             if (passwordProtectionMode.Length == 0)
                 return;
             SetPasswordProtection(passwordProtectionMode, false);
+        }
+
+        private void RefreshPasswordList()
+        {
+            if (!passwordViewReady || !passwordViewUnlocked || passwordWritePending || passwordRefreshPending)
+                return;
+            passwordRefreshPending = true;
+            passwordListHint = PasswordListLoadingHint;
+            RefreshPasswordFilter();
+            if (refreshPasswordGlyphRotate != null)
+            {
+                refreshPasswordGlyphRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                refreshPasswordGlyphRotate.BeginAnimation(RotateTransform.AngleProperty, PathSpinnerAnimation);
+            }
+            Send("password-list", "refresh");
+        }
+
+        private void StopPasswordRefresh()
+        {
+            if (!passwordRefreshPending)
+                return;
+            passwordRefreshPending = false;
+            if (refreshPasswordGlyphRotate != null)
+            {
+                refreshPasswordGlyphRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                refreshPasswordGlyphRotate.Angle = 0;
+            }
         }
 
         private void EnterPasswordLibrary()
@@ -495,6 +552,7 @@ namespace SmartZip.Settings
             PasswordCategory restored;
             passwordCategoryFilter.SelectedItem = byId.TryGetValue(selected.Id, out restored) ? restored : AllPasswordCategories;
             RefreshPasswordFilter();
+            StopPasswordRefresh();
             UpdatePasswordProtectionControls();
             if (scroll != null && offset > 0 && SelectedPasswordCategory.Id == selected.Id)
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
@@ -606,8 +664,8 @@ namespace SmartZip.Settings
             bool adding = entry == null;
             if (adding && passwordEntries.Count >= 2000)
             {
-                MessageBox.Show(this, Localization.T("密码库已达到 2000 条。请先删除一条再新增。"), Localization.T("密码库"),
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                SettingsMessageDialog.Info(this, Localization.T("密码库"),
+                    Localization.T("密码库已达到 2000 条。请先删除一条再新增。"));
                 return;
             }
 
@@ -669,8 +727,8 @@ namespace SmartZip.Settings
             var category = SelectedPasswordCategory;
             if (!deletePasswordCategory.IsEnabled)
                 return;
-            if (MessageBox.Show(this, Localization.T("删除空分类「") + category.Name + Localization.T("」？"), Localization.T("删除分类"), MessageBoxButton.YesNo,
-                MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            if (SettingsMessageDialog.Confirm(this, Localization.T("删除分类"),
+                Localization.T("删除空分类「") + category.Name + Localization.T("」？"), Localization.T("删除")))
                 StartPasswordWrite("password-category-change", "delete", category.Id);
         }
 
@@ -807,9 +865,9 @@ namespace SmartZip.Settings
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var label = Text("密码文件：", 14, FontWeights.Medium);
+            var label = Text("密码文件", 14, FontWeights.Medium);
             label.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetName(label, "密码文件：");
+            AutomationProperties.SetName(label, "密码文件");
             header.Children.Add(label);
             var pick = Button("选择文件", AddPasswordFileFromPicker, "选择一个密码文件或字典文件并添加到列表。");
             pick.Margin = new Thickness(6, 0, 0, 0);

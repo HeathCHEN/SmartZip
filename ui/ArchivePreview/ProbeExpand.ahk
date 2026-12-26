@@ -1,103 +1,3 @@
-    TrySuffixExpand(node)
-    {
-        this.suffixFail := ""
-        this.suffixMaterialized := ""
-        rule := this.SuffixRuleFor(node)
-        if !rule
-        {
-            this.suffixFail := "norule"
-            return ""
-        }
-        if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
-        {
-            this.probeSkipBig++
-            this.suffixFail := "size"
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
-                this.NoteEmbeddedSkip("size", node)
-            return ""
-        }
-        if this.nestedCount >= this.maxNested
-        {
-            this.probeLimit++
-            this.suffixFail := "limit"
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
-                this.NoteEmbeddedSkip("limit", node)
-            return ""
-        }
-        ; 条目本身加密且没有密码时，改名后 7-Zip 只会等待密码直到超时；先直接说明原因，
-        ; 由内藏探测兜底记录「已加密，未检查」。
-        srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
-        if node.HasOwnProp("encrypted") && node.encrypted && this.ArchivePassword(srcArchive) = ""
-        {
-            this.suffixFail := "materialize"
-            this.NotePassword()
-            return ""
-        }
-        try
-        {
-            this.nestedCount++
-            this.ProbeLog("suffix materialize " node.path)
-            this.SetProbePhase("正在解出嵌套候选", node)
-            materialized := this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
-            this.ProbeLog("suffix materialized " materialized)
-            if !materialized
-            {
-                ; 加密/无密码、临时盘不足、解出失败都走这里；具体原因由内藏探测兜底再判一次。
-                this.suffixFail := "materialize"
-                return ""
-            }
-            this.suffixMaterialized := materialized
-            if this.ProbeCancelled()
-            {
-                this.suffixFail := "cancel"
-                return ""
-            }
-            alias := this.CreateProbeAlias(materialized, rule.target)
-            this.ProbeLog("suffix alias " alias)
-            this.SetProbePhase("正在读取内层目录", node)
-            resolved := this.ReadListingWithAuto(alias, node, ObjBindMethod(this, "ProbeCancelled"), false, "内层压缩包", true)
-            this.ProbeLog("suffix listed ok=" (resolved.ok ? "yes" : "no"))
-            if this.ProbeCancelled()
-            {
-                this.suffixFail := "cancel"
-                return ""
-            }
-            if !resolved.ok
-            {
-                this.suffixFail := resolved.HasOwnProp("locked") && resolved.locked ? "locked" : "unreadable"
-                if this.suffixFail = "locked"
-                    this.NotePassword()
-                return ""
-            }
-            listing := resolved.listing
-            if !listing || (listing.HasOwnProp("locked") && listing.locked)
-            {
-                this.suffixFail := "unreadable"
-                return ""
-            }
-            if !listing.readable
-            {
-                ; 典型情况：mp4 前缀 + ZIP 的 polyglot，7-Zip 只改后缀读不出来，需要切片做签名探测。
-                this.suffixFail := "unreadable"
-                return ""
-            }
-            expanded := this.BuildExpandedNode(node, listing, alias, ObjBindMethod(this, "ProbeCancelled"), resolved.password)
-            this.ProbeLog("suffix expanded=" (expanded ? "yes" : "no"))
-            if expanded
-                this.probeSuffixOK++
-            else
-                this.suffixFail := "damaged"
-            return expanded
-        }
-        catch as err
-        {
-            this.suffixFail := "error"
-            this.ProbeLog("suffix error " err.Message)
-            return ""
-        }
-    }
-
-
     TryDirectExpand(node)
     {
         this.directFail := ""
@@ -272,22 +172,27 @@
             ; 命中数按实际探测结果统计，包含随后因密码/结构无法展开的包。
             this.probeEmbeddedFound++
             endKnown := !probe.HasOwnProp("endKnown") || probe.endKnown
-            if !endKnown
+            offset := probe.HasOwnProp("offset") ? probe.offset : 0
+            endPos := probe.HasOwnProp("end") ? probe.end : 0
+            size := FileGetSize(materialized)
+            ; 偏移 0 的整个文件本身就是嵌套压缩包：即使加密头无法确认结束位置，
+            ; 也可以用整文件别名 + 密码候选尝试解开，不再直接跳过。
+            wholeAtZero := offset = 0
+            if !endKnown && !wholeAtZero
             {
                 this.NotePassword("内藏压缩包使用了加密头，预览无法确认结束位置。")
                 this.NoteEmbeddedSkip("locked", node, "内藏包使用了加密头")
                 return ""
             }
             scanPath := materialized
-            size := FileGetSize(materialized)
-            if probe.offset > 0 || probe.end < size
+            if offset > 0 || (endKnown && endPos > 0 && endPos < size)
             {
-                if !this.ProbeDiskBudget(probe.end - probe.offset + 268435456, node, "复制内藏切片")
+                if !this.ProbeDiskBudget(endPos - offset + 268435456, node, "复制内藏切片")
                     return ""
                 dir := this.NewProbeTempDir("embedded")
                 scanPath := RTrim(dir, "\") "\slice." probe.ext
                 this.SetProbePhase("正在复制内藏切片", node)
-                if !EmbeddedArchive.Slice(materialized, probe.offset, probe.end, scanPath, cancel, progress)
+                if !EmbeddedArchive.Slice(materialized, offset, endPos, scanPath, cancel, progress)
                 {
                     try FileDelete(scanPath)
                     if this.ProbeCancelled()

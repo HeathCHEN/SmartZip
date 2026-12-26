@@ -8,8 +8,6 @@
         this.probeActive := false
         this.probeAbort := false
         this.probeNodes := []
-        this.stage1 := []
-        this.stage2Initial := []
     }
 
 
@@ -91,10 +89,10 @@
                 return
             }
         }
-        this.probed := Map(), this.nodeDepth := Map(), this.suffixTried := Map()
+        this.probed := Map(), this.nodeDepth := Map()
         this.probeNote := ""
         this.probeTruncated := false
-        this.probeSuffixOK := this.probeDirectOK := this.probeEmbeddedOK := 0
+        this.probeDirectOK := this.probeEmbeddedOK := 0
         this.probePasswordBlocked := this.probeSkipBig := this.probeDamaged := this.probeLimit := 0
         this.probeDone := 0
         this.embeddedProbes := 0
@@ -120,8 +118,6 @@
         this.probeProgressTick := 0
         this.probeActivityTick := 0
         this.probeDiskSkipped := 0
-        this.suffixMaterialized := ""
-        this.suffixFail := ""
         this.directFail := ""
         this.cacheTreeUsed := false
         this.cacheTreeView := 0
@@ -175,16 +171,8 @@
                 }
             }
         }
-        this.stage1 := [], this.stage2Initial := []
-        for node in candidates
-        {
-            if this.SuffixRuleFor(node)
-                this.stage1.Push(node)
-            else
-                this.stage2Initial.Push(node)
-        }
-        this.probeStage := this.stage1.Length ? 1 : 2
-        this.probeNodes := this.probeStage = 1 ? this.stage1 : this.stage2Initial
+        this.probeStage := 2
+        this.probeNodes := candidates
         this.probeIndex := 0
         this.probeActive := true
         this.ProbeLog("start probe view=" this.viewMode " stage=" this.probeStage " nodes=" this.probeNodes.Length)
@@ -195,8 +183,7 @@
         this.previewFlowState := "running"
         this.previewFlowNote := "阶段 " this.probeStage " · 候选 " this.probeNodes.Length
         this.WritePreviewFlow()
-        this.SendProgress(this.probeStage = 1 ? "正在按后缀规则尝试嵌套" : "正在识别内藏压缩包",
-            0, this.probeNodes.Length, false)
+        this.SendProgress("正在识别内藏压缩包", 0, this.probeNodes.Length, false)
     }
 
     ; 内藏识别状态与阶段/结果共用同一套探测回调，不另起扫描。
@@ -291,8 +278,6 @@
 
     EmbeddedScanText(stage, done, total)
     {
-        if stage = 1
-            return "正在按后缀规则尝试嵌套…（第 " done "/" total " 个），随后检查内藏压缩包"
         return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
     }
 
@@ -302,8 +287,6 @@
     {
         if InStr(label, "内藏")
             return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
-        if InStr(label, "后缀规则")
-            return "正在按后缀规则尝试嵌套…（第 " done "/" total " 个），随后检查内藏压缩包"
         if InStr(label, "展开嵌套")
             return "正在展开嵌套压缩包…（第 " done "/" total " 个候选）"
         return "正在检查内藏候选…（第 " done "/" total " 个候选）"
@@ -371,8 +354,6 @@
             text := "本次没有实际检查内藏候选"
         else
             text := "已检查 " checkedCount " 个候选，未发现内藏压缩包"
-        if this.probeSuffixOK > 0 && !InStr(text, "已按后缀规则展开")
-            text .= "；已按后缀规则展开 " this.probeSuffixOK " 个伪装候选"
         if skipParts.Length
         {
             detail := ""
@@ -525,18 +506,6 @@
 
     ; 后缀规则来自 [renameExt]；只接受目标是压缩包格式的规则，且只用于预览尝试。
 
-    SuffixRuleFor(node)
-    {
-        if node.folder
-            return ""
-        name := node.HasOwnProp("path") && node.path != "" ? RegExReplace(node.path, "^.*[\\/]", "") : node.name
-        rule := this.zip.FindExtensionRename(name, this.zip.renameExtMap)
-        if rule && this.zip.IsArchiveExt(rule.target)
-            return rule
-        return ""
-    }
-
-
     ProbeKey(node)
     {
         archivePath := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
@@ -613,10 +582,7 @@
         }
         if this.probeIndex >= this.probeNodes.Length
         {
-            if this.probeStage = 1
-                this.BeginStage2()
-            else
-                this.FinishProbe()
+            this.FinishProbe()
             return
         }
         node := this.probeNodes[this.probeIndex + 1]
@@ -626,11 +592,8 @@
         this.probeAbortMsg := ""
         this.ProbeLog("step begin " node.name)
         key := this.ProbeKey(node)
-        isSuffix := this.SuffixRuleFor(node) ? true : false
-        this.ProbeLog("step flags suffix=" (isSuffix ? 1 : 0) " archive=" (this.IsArchiveNode(node) ? 1 : 0))
-        label := this.probeStage = 1 ? "正在按后缀规则尝试嵌套"
-            : isSuffix && !this.suffixTried.Has(key) ? "正在按后缀规则尝试嵌套"
-            : this.IsArchiveNode(node) ? "正在展开嵌套压缩包"
+        this.ProbeLog("step flags archive=" (this.IsArchiveNode(node) ? 1 : 0))
+        label := this.IsArchiveNode(node) ? "正在展开嵌套压缩包"
             : this.IsEmbeddedCandidate(node) ? "正在识别内藏压缩包" : "正在检查候选文件"
         this.SendProgress(label "：" node.name, this.probeIndex - 1, this.probeNodes.Length, false)
         this.SetProbePhase(label, node)
@@ -643,8 +606,8 @@
         this.previewFlowNode := node.name
         this.previewFlowNote := label " · 候选 " this.probeIndex "/" this.probeNodes.Length
         this.previewFlowState := "running"
-        frame := { node: node, key: key, isSuffix: isSuffix, depth: depth, expanded: "",
-            tempStart: tempStart, branch: "", stop: false, serial: this.probeStepSerial }
+        frame := { node: node, key: key, depth: depth, expanded: "",
+            tempStart: tempStart, branch: "", stop: false, serial: this.probeStepSerial, embeddedTried: false }
         this.BuildPreviewProbePipeline().Run(this, frame)
         expanded := frame.expanded
         if this.probeAbort || this.probeSerial != this.probeStepSerial
@@ -683,29 +646,6 @@
     }
 
 
-    BeginStage2()
-    {
-        nodes := []
-        for node in this.stage1
-            if !this.probed.Has(this.ProbeKey(node))
-                nodes.Push(node)
-        for node in this.stage2Initial
-            if !this.probed.Has(this.ProbeKey(node))
-                nodes.Push(node)
-        this.probeStage := 2
-        this.probeNodes := nodes
-        this.probeIndex := 0
-        if !this.probeNodes.Length
-        {
-            this.FinishProbe()
-            return
-        }
-        if this.embeddedAuto
-            this.EmbeddedStatus("scanning", this.EmbeddedScanText(2, 0, this.probeNodes.Length))
-        this.SendProgress("正在识别内藏压缩包", 0, this.probeNodes.Length, false)
-    }
-
-
     FinishProbe()
     {
         this.probeActive := false
@@ -713,8 +653,6 @@
         this.previewFlowNote := "探测完成 · 候选 " this.probeNodes.Length
         try this.WritePreviewFlow()
         parts := []
-        if this.probeSuffixOK
-            parts.Push("按后缀规则展开 " this.probeSuffixOK " 个")
         if this.probeDirectOK
             parts.Push("展开嵌套 " this.probeDirectOK " 个")
         if this.probeEmbeddedOK
@@ -762,7 +700,7 @@
             ; 内层只有一个压缩包时 BuildExpandedNode 返回该文件本身，也必须继续递归探测。
             ; 同时把内藏形状的单个文件也入队：单文件套单文件的链条很像内藏压缩包，尽量都扫。
             if expanded.HasOwnProp("path") && expanded.path != ""
-                && (this.SuffixRuleFor(expanded) || this.IsArchiveNode(expanded)
+                && (this.IsArchiveNode(expanded)
                     || (this.embeddedAuto && this.IsEmbeddedShape(expanded)))
                 found.Push(expanded)
         }
@@ -774,24 +712,12 @@
             if this.probed.Has(key) || this.QueueHas(child)
                 continue
             this.nodeDepth[child] := depth
-            if this.probeStage = 1
+            if this.probeNodes.Length >= this.maxProbeTotal
             {
-                if this.stage2Initial.Length + this.stage1.Length >= this.maxProbeTotal
-                {
-                    this.probeTruncated := true
-                    continue
-                }
-                this.stage2Initial.Push(child)
+                this.probeTruncated := true
+                continue
             }
-            else
-            {
-                if this.probeNodes.Length >= this.maxProbeTotal
-                {
-                    this.probeTruncated := true
-                    continue
-                }
-                this.probeNodes.Push(child)
-            }
+            this.probeNodes.Push(child)
         }
     }
 
@@ -806,7 +732,7 @@
                     this.CollectDeeperCandidates(child.items, depth + 1, out)
             }
             else if child.HasOwnProp("path") && child.path != ""
-                && (this.SuffixRuleFor(child) || this.IsArchiveNode(child)
+                && (this.IsArchiveNode(child)
                     || (this.embeddedAuto && this.IsEmbeddedShape(child)))
                 out.Push(child)
         }
@@ -816,12 +742,6 @@
     QueueHas(node)
     {
         for item in this.probeNodes
-            if ObjPtr(item) = ObjPtr(node)
-                return true
-        for item in this.stage1
-            if ObjPtr(item) = ObjPtr(node)
-                return true
-        for item in this.stage2Initial
             if ObjPtr(item) = ObjPtr(node)
                 return true
         return false

@@ -198,6 +198,8 @@
 
         this.settingsLoaded := false
         this.outputs := []
+        this.outputOwners := Map()
+        this.activeRootId := 0
         this.failures := []
         this.skips := []
         this.pendingDeleteSources := []
@@ -495,6 +497,8 @@
         this.failures := []
         this.skips := []
         this.outputs := []
+        this.outputOwners := Map()
+        this.activeRootId := 0
         this.usedPasses := []
         this.passwordCountsDirty := false
         this.resultPasswords := Map()

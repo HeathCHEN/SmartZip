@@ -24,7 +24,7 @@ namespace SmartZip.Settings
             Localization.SetCurrent(args.Length > 4 ? args[4] : "");
             if ((args.Length < 2 || args.Length > 5) || !uint.TryParse(args[1], out hostId))
             {
-                MessageBox.Show(Localization.T("请运行 SmartZip.exe 打开设置。"), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
+                SettingsMessageDialog.ShowStandalone(Localization.T("SmartZip"), Localization.T("请运行 SmartZip.exe 打开设置。"));
                 return;
             }
 
@@ -48,11 +48,18 @@ namespace SmartZip.Settings
             }
             catch (Exception error)
             {
-                MessageBox.Show(error.Message, Localization.T("SmartZip 设置"), MessageBoxButton.OK, MessageBoxImage.Error);
+                // 后台进程关闭时管道会中断；此时设置窗口已经随之关闭，不再弹出原生错误框。
+                if (error is ObjectDisposedException)
+                    return;
+                if (error is IOException && (error.Message.IndexOf("pipe", StringComparison.OrdinalIgnoreCase) >= 0
+                    || error.Message.Contains("管道")))
+                    return;
+                SettingsMessageDialog.ShowStandalone(Localization.T("SmartZip 设置"), error.Message, true,
+                    args.Length > 3 ? args[3] : "");
             }
         }
 
-        private static Application LoadApplication()
+        internal static Application LoadApplication()
         {
             // 勾选框的键盘焦点圈依赖这个类挂的输入层处理器；先触发静态构造再解析样式。
             SettingsKeyboardFocus.Initialize();

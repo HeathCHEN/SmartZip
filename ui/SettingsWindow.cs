@@ -405,9 +405,9 @@ namespace SmartZip.Settings
                     RuleList("excludeName", "按名称关键词排除文件", "解压时跳过压缩包内名称包含指定关键词的条目。例如输入「广告」可跳过名为「广告.txt」的文件。", collapseLongList: true),
                     RuleList("deleteExp", "按正则规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。", collapseLongList: true)),
                 RuleSection("重命名",
-                    RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。多条规则同时匹配时采用最长后缀；改为压缩格式前会检查文件内容。", true, true),
-                    RuleList("renameName", "替换名称中的指定文本", "查找并替换解压后文件或文件夹名称中的指定文本，匹配范围包含扩展名；替换内容留空时移除匹配文本。", true, true),
-                    RuleList("renameExp", "正则表达式重命名", "在普通文本替换之后，使用正则表达式匹配名称并替换。例如将 ^旧版- 替换为「新版-」，可批量修改名称前缀。", true, true)));
+                    RuleList("renameExt", "替换文件扩展名", "全部嵌套解压完成后，对最终产物文件按最长后缀匹配改名，例如「mp+3」→「mp3」；改成压缩格式前会检查文件内容。", true, true),
+                    RuleList("renameName", "替换名称中的指定文本", "全部嵌套解压完成后，对最终产物文件或文件夹名称查找并替换指定文本，匹配范围包含扩展名；替换内容留空时移除匹配文本。", true, true),
+                    RuleList("renameExp", "正则表达式重命名", "全部嵌套解压完成后，在普通文本替换之后，使用正则表达式匹配最终产物名称并替换。例如将 ^旧版- 替换为「新版-」。", true, true)));
             var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "bsdtar 备用解压",
                 "7-Zip 解压失败时，使用 bsdtar 尝试解压其支持的格式；遇到加密 RAR 时跳过此工具。");
             var bsdtarRow = PathField("bsdtarExe", "bsdtar 路径",
@@ -1077,7 +1077,8 @@ namespace SmartZip.Settings
                 case "embedded-extract": return "7-Zip 解压";
                 case "fallback-engines": return "回退引擎";
                 case "extract-classify": return "结果判定";
-                case "output-rules": return "删除 / 重命名规则";
+                case "output-rules": return "删除规则 / 清理空目录";
+                case "output-final-rename": return "最终产物改名";
                 case "nested-mark": return "嵌套帧回溯清理";
                 case "watch-layer": return "下载监视层标记";
                 case "layout-folder": return "同名文件夹布局";
@@ -1103,7 +1104,6 @@ namespace SmartZip.Settings
                 case "preview-cache": return "预览缓存";
                 case "password-stage": return "密码处理";
                 case "depth-guard": return "探测预算与深度限制";
-                case "suffix-expand": return "按后缀 / 改名规则展开";
                 case "direct-expand": return "按当前后缀展开";
                 case "embedded-expand": return "内藏压缩包探测";
                 case "probe-cleanup": return "探测临时清理";
@@ -1131,7 +1131,8 @@ namespace SmartZip.Settings
                 case "embedded-extract": return "7-Zip x 解压（密码/排除参数/别名切片）";
                 case "fallback-engines": return "bsdtar / WinRAR 回退重试";
                 case "extract-classify": return "产物检查、空包成功、失败归类、临时清理";
-                case "output-rules": return "deleteExp 移入回收站，renameExt/renameName/renameExp 在移动前改名";
+                case "output-rules": return "deleteExp 移入回收站并清理空目录；改名规则已移至最终产物步骤";
+                case "output-final-rename": return "全部嵌套解压完成后，对最终产物应用 renameExt/renameName/renameExp";
                 case "nested-mark": return "嵌套帧入栈/出栈标记；出栈时回收成功解开的单卷中间包";
                 case "watch-layer": return "下载监视层标记嵌套/外层路径，回溯时恢复";
                 case "layout-smart": return "单顶层保留，多顶层直接放入，不套压缩包名文件夹";
@@ -1157,7 +1158,6 @@ namespace SmartZip.Settings
                 case "preview-cache": return "复用/写入预览缓存";
                 case "password-stage": return "验证外层/内层密码";
                 case "depth-guard": return "限制探测深度、候选数和体积";
-                case "suffix-expand": return "按后缀/改名规则展开嵌套";
                 case "direct-expand": return "按当前后缀展开嵌套";
                 case "embedded-expand": return "内容识别内藏压缩包";
                 case "probe-cleanup": return "失败/取消时清理探测临时目录";
@@ -1191,6 +1191,8 @@ namespace SmartZip.Settings
                 case "layout-smart":
                 case "layout-direct":
                     return "输出整理与规则";
+                case "output-final-rename":
+                    return "最终产物";
                 case "nested-mark":
                 case "watch-layer":
                 case "nested-expand":
@@ -1218,7 +1220,6 @@ namespace SmartZip.Settings
                 case "preview-node-probe":
                     return "后台探测";
                 case "depth-guard":
-                case "suffix-expand":
                 case "direct-expand":
                 case "embedded-expand":
                 case "probe-cleanup":
@@ -1805,8 +1806,7 @@ namespace SmartZip.Settings
             string message = enable
                 ? "将把整个资源管理器的右键菜单切换为 Windows 10 经典样式，并重启资源管理器。\n\n此改动影响所有程序；Windows 更新后可能需要重新设置。\n\n继续吗？"
                 : "将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？";
-            if (MessageBox.Show(this, Localization.T(message), Localization.T("经典右键菜单"), MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!SettingsMessageDialog.Confirm(this, Localization.T("经典右键菜单"), Localization.T(message), Localization.T("继续")))
                 return;
             classicMenuButton.IsEnabled = false;
             Send("classic-menu", enable ? "1" : "0");
@@ -2445,25 +2445,34 @@ namespace SmartZip.Settings
                     LoadTimeline(data);
                     break;
                 case "task-password":
-                    MessageBox.Show(this, Localization.T("此任务使用的密码：\n\n") + data[1], Localization.T("任务密码"),
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    SettingsMessageDialog.Info(this, Localization.T("任务密码"),
+                        Localization.T("此任务使用的密码：\n\n") + data[1], false, true);
                     break;
                 case "import-preview":
                     // data[2] 为 1 时首行是 SmartZip 以前导出的标题，直接跳过。
                     bool knownHeader = data.Length > 2 && data[2] == "1";
-                    string preview = knownHeader
-                        ? Localization.T("文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n") + data[1] + Localization.T("\n\n是否继续导入？")
-                        : Localization.T("文件第一行是：\n\n") + data[1] + Localization.T("\n\n如果这是标题行，选择「是」跳过它。\n") +
-                          Localization.T("如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。");
-                    var choice = MessageBox.Show(this, preview, Localization.T("导入密码"),
-                        knownHeader ? MessageBoxButton.YesNo : MessageBoxButton.YesNoCancel,
-                        MessageBoxImage.Question, knownHeader ? MessageBoxResult.Yes : MessageBoxResult.No);
-                    if (choice == MessageBoxResult.Yes)
-                        Send("confirm-import", "skip");
-                    else if (choice == MessageBoxResult.No && !knownHeader)
-                        Send("confirm-import", "keep");
+                    if (knownHeader)
+                    {
+                        string knownPreview = Localization.T("文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n") + data[1]
+                            + Localization.T("\n\n是否继续导入？");
+                        if (SettingsMessageDialog.Confirm(this, Localization.T("导入密码"), knownPreview, Localization.T("继续导入")))
+                            Send("confirm-import", "skip");
+                        else
+                            CompletePasswordWrite();
+                    }
                     else
-                        CompletePasswordWrite();
+                    {
+                        string preview = Localization.T("文件第一行是：\n\n") + data[1] + Localization.T("\n\n如果这是标题行，选择「跳过标题」。\n")
+                            + Localization.T("如果它也是密码（例如字典文件），选择「作为密码导入」。\n\n选择「取消」放弃导入。");
+                        int choice = SettingsMessageDialog.Choice(this, Localization.T("导入密码"), preview,
+                            Localization.T("跳过标题"), Localization.T("作为密码导入"));
+                        if (choice == 1)
+                            Send("confirm-import", "skip");
+                        else if (choice == 0)
+                            Send("confirm-import", "keep");
+                        else
+                            CompletePasswordWrite();
+                    }
                     break;
                 case "passwords":
                     if (IsPasswordLibraryOpen && !passwordReloadAfterWrite)
@@ -2482,7 +2491,8 @@ namespace SmartZip.Settings
                     CompletePasswordWrite();
                     break;
                 case "password-error":
-                    MessageBox.Show(this, Localization.T(data[1]), Localization.T("密码库"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    StopPasswordRefresh();
+                    SettingsMessageDialog.Info(this, Localization.T("密码库"), Localization.T(data[1]), true);
                     // 列表一直没送到时不能停在“正在读取密码库…”，提示重新进入本页再试。
                     if (!passwordListLoaded && passwordViewUnlocked)
                     {
@@ -2499,7 +2509,7 @@ namespace SmartZip.Settings
                     break;
                 case "config-import-error":
                     RestoreAfterConfigurationImport();
-                    MessageBox.Show(this, Localization.T(data[1]), Localization.T("导入配置失败"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SettingsMessageDialog.Info(this, Localization.T("导入配置失败"), Localization.T(data[1]), true);
                     SaveChanges();
                     break;
                 case "settings-reset":
@@ -2533,12 +2543,12 @@ namespace SmartZip.Settings
                         SetStatus("");
                     break;
                 case "notice":
-                    MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
+                    SettingsMessageDialog.Info(this, "SmartZip", Localization.T(data[1]));
                     break;
                 case "error":
                     if (configurationImportPending)
                         RestoreAfterConfigurationImport();
-                    MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
+                    SettingsMessageDialog.Info(this, "SmartZip", Localization.T(data[1]), true);
                     break;
             }
         }
@@ -2733,8 +2743,9 @@ namespace SmartZip.Settings
             var row = logTable.SelectedItem as LogRow;
             if (row == null || !row.CanControl)
                 return;
-            if (MessageBox.Show(this, Localization.T("取消会结束这个任务，已经写出的文件会保留。继续吗？"),
-                Localization.T("SmartZip - 取消任务"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!SettingsMessageDialog.Confirm(this, Localization.T("SmartZip - 取消任务"),
+                Localization.T("取消会结束这个任务，已经写出的文件会保留。继续吗？"),
+                Localization.T("取消任务"), Localization.T("继续任务")))
                 return;
             Send("cancel-task", row.Key);
             SetStatus("正在取消任务…");

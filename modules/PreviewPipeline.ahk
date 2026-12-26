@@ -4,7 +4,6 @@ PreviewProbePipelineSpec()
 {
     p := Pipeline("preview-probe")
     p.Add("depth-guard", 5, "PreviewProbe_DepthGuard", "", "PreviewProbe_Always")
-    p.Add("suffix-expand", 10, "PreviewProbe_Suffix", "", "PreviewProbe_WhenSuffix")
     p.Add("direct-expand", 20, "PreviewProbe_Direct", "", "PreviewProbe_WhenDirect")
     p.Add("embedded-expand", 30, "PreviewProbe_Embedded", "", "PreviewProbe_WhenEmbedded")
     p.Add("probe-cleanup", 40, "", "PreviewProbe_CleanupUp", "PreviewProbe_Always")

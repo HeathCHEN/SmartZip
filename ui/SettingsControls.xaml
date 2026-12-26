@@ -50,30 +50,21 @@
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding BorderThickness}" Focusable="False"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
-                                    HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False">
-                            <TextBlock x:Name="AutoBadge" Margin="0,0,6,0" Visibility="Collapsed"
+                                    HorizontalAlignment="Right" Margin="0,0,4,0">
+                            <TextBlock x:Name="AutoBadge" Margin="0,0,4,0" Visibility="Collapsed"
                                        VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
-                                       FontSize="11" Text="auto"/>
-                            <TextBlock x:Name="SpinIndicator" Visibility="Collapsed"
-                                       VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
-                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
+                                       FontSize="11" Text="auto" IsHitTestVisible="False"/>
+                            <StackPanel x:Name="SpinButtons" Orientation="Vertical" VerticalAlignment="Center" Visibility="Collapsed">
+                                <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}" Width="18" Height="15"
+                                              FontSize="10" Content="&#xE70E;" AutomationProperties.Name="增加"/>
+                                <RepeatButton x:Name="SpinDown" Style="{StaticResource NumberSpinButton}" Width="18" Height="15"
+                                              FontSize="10" Content="&#xE70D;" AutomationProperties.Name="减少"/>
+                            </StackPanel>
                         </StackPanel>
-                        <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
-                            <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
-                                    BorderThickness="1" CornerRadius="8" Padding="4" Margin="6" SnapsToDevicePixels="True"
-                                    UseLayoutRounding="True" Effect="{DynamicResource PopupShadow}">
-                                <StackPanel>
-                                    <RepeatButton x:Name="SpinUp" Style="{StaticResource NumberSpinButton}"
-                                                  Content="&#xE70E;" AutomationProperties.Name="增加"/>
-                                    <RepeatButton x:Name="SpinDown" Style="{StaticResource NumberSpinButton}"
-                                                  Content="&#xE70D;" AutomationProperties.Name="减少"/>
-                                </StackPanel>
-                            </Border>
-                        </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="local:SettingsNumberBox.HasSpinButtons" Value="True">
-                            <Setter TargetName="SpinIndicator" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="SpinButtons" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="local:SettingsNumberBox.IsAuto" Value="True">
                             <Setter TargetName="AutoBadge" Property="Visibility" Value="Visible"/>
@@ -88,7 +79,7 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource TextDisabled}"/>
                             <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ControlFillDisabled}"/>
-                            <Setter TargetName="SpinIndicator" Property="Foreground" Value="{DynamicResource TextDisabled}"/>
+                            <Setter TargetName="SpinButtons" Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -7,9 +7,8 @@
     }
 
     PreviewProbe_Always(frame) => true
-    PreviewProbe_WhenSuffix(frame) => (!frame.stop && (this.probeStage = 1 || (frame.isSuffix && !this.suffixTried.Has(frame.key)))) ? true : false
-    PreviewProbe_WhenDirect(frame) => (!frame.stop && frame.branch = "" && this.IsArchiveNode(frame.node)) ? true : false
-    PreviewProbe_WhenEmbedded(frame) => (!frame.stop && frame.branch = "" && !this.IsArchiveNode(frame.node)) ? true : false
+    PreviewProbe_WhenDirect(frame) => (!frame.stop && this.IsArchiveNode(frame.node)) ? true : false
+    PreviewProbe_WhenEmbedded(frame) => (!frame.stop && !this.IsArchiveNode(frame.node)) ? true : false
 
     PreviewProbe_DepthGuard(frame)
     {
@@ -19,7 +18,7 @@
             this.probeLimit++
             if this.embeddedAuto && this.IsEmbeddedShape(node)
                 this.NoteEmbeddedSkip("limit", node)
-            if this.embeddedAuto && !frame.isSuffix && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
+            if this.embeddedAuto && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
             {
                 this.probeEmbeddedExamined++
                 this.probeEmbeddedLimitSkipped++
@@ -28,44 +27,10 @@
         }
     }
 
-    PreviewProbe_Suffix(frame)
-    {
-        node := frame.node, key := frame.key
-        frame.branch := "suffix"
-        this.suffixTried[key] := true
-        this.suffixFail := ""
-        this.suffixMaterialized := ""
-        expanded := this.TrySuffixExpand(node)
-        suffixExpanded := expanded != ""
-        suffixFallback := !suffixExpanded && this.suffixFail != "" && this.suffixFail != "norule"
-            && this.suffixFail != "size" && this.suffixFail != "limit"
-            && this.suffixFail != "cancel" && this.suffixFail != "locked"
-        if !this.probeAbort && this.probeSerial = this.probeStepSerial && this.embeddedAuto
-            && (suffixExpanded || (suffixFallback && this.IsEmbeddedShape(node)))
-        {
-            if this.IsEmbeddedCandidate(node, suffixExpanded)
-            {
-                prepared := this.suffixMaterialized
-                label := "正在识别内藏压缩包"
-                this.SetProbePhase(label, node)
-                embeddedExpanded := this.TryEmbeddedExpand(node, prepared, suffixExpanded, prepared != "")
-                if embeddedExpanded
-                    expanded := embeddedExpanded
-            }
-            else
-            {
-                this.probeEmbeddedExamined++
-                this.probeEmbeddedBudgetSkipped++
-                this.NoteEmbeddedSkip("budget", node)
-            }
-        }
-        frame.expanded := expanded
-        if this.probeAbort || this.probeSerial != this.probeStepSerial
-            frame.stop := true
-    }
-
     PreviewProbe_Direct(frame)
     {
+        if frame.expanded != ""
+            return
         node := frame.node
         frame.branch := "direct"
         expanded := this.TryDirectExpand(node)
@@ -75,6 +40,7 @@
         {
             if this.IsEmbeddedCandidate(node)
             {
+                frame.embeddedTried := true
                 label := "正在识别内藏压缩包"
                 this.SetProbePhase(label, node)
                 expanded := this.TryEmbeddedExpand(node)
@@ -93,10 +59,15 @@
 
     PreviewProbe_Embedded(frame)
     {
+        if frame.expanded != "" || frame.embeddedTried
+            return
         node := frame.node
         frame.branch := "embedded"
         if this.IsEmbeddedCandidate(node)
+        {
+            frame.embeddedTried := true
             frame.expanded := this.TryEmbeddedExpand(node)
+        }
         else if this.embeddedAuto && this.IsEmbeddedShape(node)
         {
             this.probeEmbeddedExamined++

@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.15.38（build 153）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.15.41（build 156）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -326,9 +326,11 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 - **按扩展名排除文件**（`excludeExt`）：让 7-Zip 跳过包内指定扩展名（填写时省略点，如 `tmp`）。
 - **按名称关键词排除文件**（`excludeName`）：跳过名称包含关键词的项目（如 `Thumbs.db`）。
 - **按正则规则删除解压结果**（`deleteExp`）：在重命名之前用正则匹配已解出的文件/文件夹名称，匹配项移入回收站。
-- **替换文件扩展名**（`renameExt`）：按最长后缀匹配改名，如 `mp+3 → mp3`；改成压缩格式前会验证文件头/尾部结构，避免把普通文件误改成压缩包。
+- **最终产物改名**：`renameExt` / `renameName` / `renameExp` 三条改名规则统一延后到全部嵌套解压完成后的「最终产物改名」步骤执行，不再在嵌套帧里逐层改名；中间嵌套包始终保留原文件名交给内容探测，避免改名参与发现压缩包或污染嵌套循环。
+- **替换文件扩展名**（`renameExt`）：在最终产物上按最长后缀匹配改名，如 `mp+3 → mp3`；改成压缩格式前会验证文件头/尾部结构，避免把普通文件误改成压缩包。
 - **替换名称中的指定文本**（`renameName`）：匹配范围包括扩展名，替换内容为空时移除文字。
 - **正则表达式重命名**（`renameExp`）：在普通替换之后按正则重命名。
+- **预览/探测**：嵌套与内藏压缩包按内容探测（含加密头内层），不再用 `renameExt` 后缀改名来发现嵌套包；预览树仍按这些规则投影最终产物名称。
 
 示例：解压 `学习资料.zip` 后，`旧版-安装说明（试读版）.txt` 可通过「查找 `（试读版）` 替换为空」和「查找 `^旧版-` 替换为 `新版-`」变成 `新版-安装说明.txt`，包里的 `Thumbs.db` 会被跳过。
 

@@ -271,7 +271,7 @@ class TaskLog
                 prevDeleted := m[1]
                 steps.Push("删除本地副本: " m[1])
             }
-            else if RegExMatch(value, "^renameExt: (.+?) -> (.+)$", &m)
+            else if RegExMatch(value, "^(?:renameExt|按规则改名): (.+?) -> (.+)$", &m)
             {
                 prevRename := m[2]
                 steps.Push("按规则改名: " m[1] " → " m[2])
