@@ -2,7 +2,7 @@
 
 > 来源与许可：本仓库基于 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip) 二次开发，原始版权归 vvyoko 所有，按 MIT License 发布；本仓库的修改与新增部分版权归 HeathCHEN 及对应贡献者所有，详见仓库 LICENSE 与 README。
 
-本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.48（build 163）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
+本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.49（build 164）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
 
 > **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list`、`detect` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
 
@@ -54,7 +54,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 | 选项 | 取值 / 默认值 | 行为 |
 | --- | --- | --- |
 | `--nested=<mode>` | `off`（默认，除非 ini 开启嵌套） / `single` / `top` / `all` | `off` 只解外层；`single` 继续解压单文件内层压缩包；`top` 继续解压结果文件夹顶层的压缩包；`all` 同时开启两者；内层继续向下最多 8 层。 |
-| `--as-ext=<ext>` | 扩展名，如 `zip`、`7z`、`tar.gz` | 为外层输入临时按指定后缀解压，适合改后缀/内嵌压缩包；不修改原后缀，原包回收由 `--source`/设置决定。分卷请保留原始文件名并从第一卷开始。 |
+| `--as-ext=<ext>` | 扩展名，如 `zip`、`7z`、`tar.gz` | 为外层输入临时按指定后缀解压，适合改后缀/内嵌压缩包；不修改原后缀，原包回收由 `--source`/设置决定。自动识别开启时仍先按统一内容检测处理（如 MP4/PNG+尾部 ZIP/ZIP64 复合包会与默认行为一致地提取内嵌包，没有可切出的内嵌包时才按指定后缀建别名兜底）。分卷请保留原始文件名并从第一卷开始。 |
 | `--rename-ext=<旧>:<新>` | 可重复，如 `--rename-ext=mp+3:zip` | 解压后把结果中指定后缀改名；改成压缩后缀时会校验内容；可与 `--nested=all` 组合。 |
 | `--output=<目录>` 或 `source` | 默认：ini `targetDir`（若有效）否则各外层原包所在目录 | 保存到已存在的绝对目录（不存在会返回 `2`），或 `source` 表示各自原包所在目录。 |
 | `--layout=<mode>` | `smart`（默认，或 ini 开启同名文件夹时 `archive-name`） / `archive-name` / `archive-file-name` / `direct` | `smart` 按内容安排；`archive-name` 为 `sample.zip` 建 `sample` 文件夹；`archive-file-name` 建 `sample.zip` 文件夹；`direct` 把包内顶层项目直接放入目标目录并保留包内子目录。 |
@@ -122,7 +122,8 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 - 始终无头：不会弹预览窗口，也不会弹出密码输入/解锁确认；受保护且未解锁的密码库在无头模式下不会询问用户。
 - 传入同一分卷组的多个分卷会自动归一并去重；传入后续分卷也会归一到第一卷。缺少任一分卷/空卷会返回失败项。
-- `list` 支持普通 ZIP/7z/RAR 等以及 MP4+ZIP 等复合文件的尾部目录；格式不支持、损坏或加密且无法解锁时返回失败任务。
+- `list` 支持普通 ZIP/7z/RAR 等以及 MP4+ZIP / PNG+ZIP 等复合文件的尾部目录（含普通 EOCD 字段置满、带注释的 ZIP64 EOCD）；格式不支持、损坏或加密且无法解锁时返回失败任务。
+- 分卷 ZIP 允许主卷带浏览器重名后缀（如 `name(01).zip` / `name(1).zip` 与 `name.z01` 同目录）：同组会按一个任务归并读取目录；缺少任一分卷仍返回失败/部分提示。
 
 ### 2.7 检测与探测选项：`detect`
 
@@ -138,8 +139,12 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 | `--deep=on\|off` | `off` | 额外读取压缩包目录，列出名称扩展名像压缩包/分卷的嵌套条目（`nested.entries[]`，含 `path`/`name`/`extension`/`size`/`encrypted`/`formatHint`）；只按名称提示，不解包、不递归解压。 |
 
 - `detect` 始终无头只读：不弹窗、不写任务日志、不修改输入文件；每个输入路径在 `items[]` 中按输入顺序逐项返回（不去重）。
-- 核心检测覆盖：真实格式（按内容魔数/结构确认，不依赖后缀）、后缀伪装/改错后缀（`extensionMismatch`/`renamed`/`fakeExtension`）、分卷组成员与整组完整性（`split.complete`/`missing`/`zero`/`expectedVolumes`）、任意偏移的内嵌/隐藏压缩包（`embedded.format`/`offset`/`end`，如 MP4+ZIP、PDF+ZIP 等；干净原生包不重复报内嵌）。
+- 目录入参（空目录或普通文件夹）不会内部报错：仍输出 JSON，对应项 `isDirectory=true`、`status="failed"`、`reason`/`errors` 说明仅支持文件路径；顶层状态按混合规则计算（如目录与普通包混合为 `partial`、退出码 `1`）。
+- 核心检测覆盖：真实格式（按内容魔数/结构确认，不依赖后缀）、后缀伪装/改错后缀（`extensionMismatch`/`renamed`/`fakeExtension`）、分卷组成员与整组完整性（`split.complete`/`missing`/`zero`/`expectedVolumes`）、任意偏移的内嵌/隐藏压缩包（`embedded.format`/`offset`/`end`，如 MP4+ZIP/ZIP64、PDF+ZIP 等；干净原生包不重复报内嵌）。
 - 分卷成员按整组处理，不单独扫描单卷内嵌压缩包（`embedded.failure="skipped-volume"`）；请传入完整组或合并后的包。`--deep=on` 对普通压缩包和 MP4+ZIP 尾部目录同样生效。
+- 分卷命名容错：ZIP 分卷主卷被浏览器重命名为 `name(01).zip` / `name(1).zip` 时，只要同目录存在 `name.z01` 等分卷，会归为同一组（`split.first` 指向实际存在的主卷）；仅传入主卷（对齐名或重命名）时按主卷内容的分卷标记返回 `kind=zip-split`、`complete=false`、`missing` 含缺失的 `.z01`、`expectedVolumes`，并计入 `partial`/退出码 `1`，不会静默当单卷成功。
+- 原生 RAR5（含 `-hp` 头加密、改错后缀 `.r32`）按原生包报告 `isArchive=true`、`format=RAR5`、`embedded.found=false`（不再误报内嵌偏移 0）。
+- 大文件性能：原生格式（偏移 0 且结构确认）直接走原生路径，不做整文件内嵌扫描；MP4/PNG 等带尾部 ZIP/ZIP64 的复合包优先用尾部 EOCD/ZIP64 索引定位内嵌 ZIP（GB 级文件通常毫秒到秒级）。尾部没有 ZIP 索引、需要查找任意偏移内嵌 RAR/7z/ZIP 的大文件仍会分块扫描整个文件，可能耗时数十秒；批量处理大文件时请先用 `--verify=off` 或按格式分流。
 - `detect` 的密码只用于本次读取/校验，不落盘；受保护且未解锁的密码库不会弹窗，密码库锁定时相关校验以失败原因说明。
 
 ### 2.8 分卷计划选项：`plan`
@@ -148,7 +153,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 | --- | --- |
 | `--result=<绝对.json路径>` | 除 stdout 外，同时把同一份计划 JSON 写入该文件。 |
 
-- 始终无头、只读；输入路径会按 SmartZip 的分卷识别规则归组，输出每组第一卷、预期任务数、缺失/空卷等，不解压、不修改文件。
+- 始终无头、只读；输入路径会按 SmartZip 的分卷识别规则归组（含浏览器重命名的 ZIP 主卷与仅主卷按内容分卷标记识别缺卷），输出每组第一卷、预期任务数、缺失/空卷等，不解压、不修改文件。找不到第一卷、缺分卷或空卷的组均计入 `blockedGroups` 且 `expectedTasks=0`。
 - 与 `plan` 等价的旧内部诊断参数 `--sz-plan` / `--sz-plan-out=` 仍保留，但新脚本请使用公共 `plan` 命令。
 
 ### 2.9 环境信息选项：`info`
@@ -281,7 +286,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 }
 ```
 
-- `selected`：输入文件数；`groups`：归并后分卷组数；`expectedTasks`：可启动任务数（`firstExists=true` 的组数）；`blockedGroups`：找不到第一卷的组数。
+- `selected`：输入文件数；`groups`：归并后分卷组数；`expectedTasks`：可启动任务数（`firstExists=true` 且无缺失/空卷的组数）；`blockedGroups`：无法启动的组数（找不到第一卷、缺少分卷或存在空卷）。
 - `kind`：分卷类型标识（如 `single`、`numeric` 等，由 ArchiveVolumes 识别）；`first`：归一后的第一卷路径；`firstExists`：第一卷是否存在；`selectedCount`：选中的该组文件数；`volumeCount`：该组总分卷数；`isFirstSelected`：选中项是否包含第一卷；`missing`/`zero`：缺失分卷/空分卷文件名数组；`setBytes`：该组总字节数；`expectedTasks`：该组预期任务数（0/1）。
 - 即使存在 `blockedGroups`，只要生成了计划仍返回 `0`；输入路径不存在/参数错误返回 `2`。
 
@@ -377,7 +382,7 @@ SmartZip.exe x --notify=off --open-folder=off --mojibake=off --output=source --l
 
 - `isArchive`：按内容可被 SmartZip 直接识别/打开（含改错后缀的原生压缩包、MP4+ZIP 尾部目录，以及 PE 可执行文件尾部带结构有效的 ZIP/RAR4/RAR5/7z 归档的自解压包）；普通文件为 `false`。`format`：真实格式标签（`ZIP`、`RAR4`、`RAR5`、`7z`、`CAB`、`xz`、`gzip`、`bzip2`、`tar`、`ISO`、`zstd`、`lz4`、`lz5`、`brotli` 等），无法识别时为空字符串。`brotli` 无魔数时沿用后缀兜底。`sfx` 表示是否为自解压可执行文件，`sfxStub` 给出识别到的存根类型（如 `WinRAR SFX`、`7-Zip SFX`、`Bandizip SFX`、`PE 自解压`）；自解压 `.exe`/`.com`/`.scr` 的 `extensionMismatch` 与 `renamed` 均为 `false`。`x`/`t` 会把自解压可执行文件直接交给 7-Zip 解压/校验，不再切出内嵌切片副本。
 - `extensionLooksArchive`：后缀是否在压缩包扩展名表（含配置 + 内置）；`extensionMismatch`：后缀与内容是否不一致（改错后缀 `.mp4` 的真 ZIP、伪 `.zip` 文本都会为 `true`）；`renamed`：真压缩包但后缀不是压缩包后缀；`fakeExtension`：后缀像压缩包但内容不是可识别压缩包。
-- `split`：`isVolume` 是否分卷组成员；`complete` 仅分卷成员为 `true/false`，非分卷为 `null`；`kind` 为 `single`/`rar-part`/`numeric`/`zip-split`/`rar-old`；`first` 为归一第一卷；`presentVolumes` 为当前存在的卷数；`expectedVolumes` 为根据命名/内容能确定的期望总卷数（未知为 `null`）；`missing` 为缺失卷文件名数组（`其余分卷` 表示单卷 RAR 带卷标记但找不到同组其他卷）；`zero` 为空卷路径数组；`reason` 为不齐全原因；`contentFormat`/`headerEncrypted`/`needsMoreVolumes` 来自内容层面的分卷识别。
+- `split`：`isVolume` 是否分卷组成员；`complete` 仅分卷成员为 `true/false`，非分卷为 `null`；`kind` 为 `single`/`rar-part`/`numeric`/`zip-split`/`rar-old`；`first` 为归一第一卷（ZIP 分卷指向实际主卷 `.zip` 路径，可能是带浏览器 `(01)`/`(1)` 后缀的重命名文件）；`presentVolumes` 为当前存在的卷数；`expectedVolumes` 为根据命名/内容能确定的期望总卷数（未知为 `null`）；`missing` 为缺失卷文件名数组（`其余分卷` 表示单卷 RAR 带卷标记但找不到同组其他卷；ZIP 仅传主卷时会列出缺失的 `.z01` 等）；`zero` 为空卷路径数组；`reason` 为不齐全原因；`contentFormat`/`headerEncrypted`/`needsMoreVolumes` 来自内容层面的分卷识别。
 - `embedded`：`found` 表示在容器中发现内嵌/隐藏压缩包（任意偏移，`offset` 从 0 起算、`end` 不含在区间内、`endKnown=false` 时 `end=null`）；干净原生包 `found=false`；分卷成员跳过单独扫描（`failure="skipped-volume"`）；`failure` 可为 `none`/`no-candidate`/`damaged`/`error`/`skipped-volume`；`damaged` 为结构确认失败的可疑候选数；`encrypted` 表示识别到加密头。自解压可执行文件在 `embedded` 中报告尾部归档的 `format`/`offset`/`end`（`reason` 以「发现自解压压缩包」开头），顶层 `isArchive=true`、`sfx=true`、`reason` 以「自解压压缩包（<sfxStub>，内嵌 ...）」说明。
 - `verify`（仅 `--verify=on`）：`checked=true`；`ok` 校验是否通过；`reason`/`warning` 同 `t`；`encrypted`/`corrupt`/`invalid`/`incomplete`/`missing`/`code` 为 7-Zip 校验摘要；`volumes`/`size` 整组卷数与总字节。
 - `encoding`（仅 `--encoding=on`）：`readable` 目录是否可读；`locked`/`encrypted`/`incomplete` 同上；`garbled` 是否检测到疑似 GBK 乱码文件名；`codePage` 为命令行指定编码，`detectedCodePage` 为自动按 UTF-8(65001) 重试成功后的编码，`recommendedCodePage` 为建议编码；`entries` 条目数；`reason` 说明。
@@ -503,7 +508,7 @@ $packed
 - **路径含空格**：命令行参数要整体加引号；PowerShell 用 `Start-Process -ArgumentList` 传字符串数组时 PowerShell 不负责逐个加引号，建议按模板显式拼好引号。路径末尾反斜杠在 Windows 命令行中要写成双反斜杠或避免直接截断。
 - **`--password` 安全**：命令行明文可能被进程列表/终端历史/脚本记录看到；优先用密码库/外部密码库。程序不把 `--password` 写入任务参数存档和结果 JSON，但任务日志/上次密码/自动保存行为仍遵循现有设置；敏感环境请开启密码库保护并关闭 `cmdLog`。
 - **乱码文件名**：已知编码用 `--code-page=编号`；自动乱码修复在交互模式可能调用外部修复程序；无头建议 `--mojibake=off` 或直接用 `--code-page` 指定正确编码。
-- **分卷**：可传第一卷或任意分卷（`x`/`t`/`list`/`plan` 会按分卷组归一）；保留同组所有分卷在同一目录并使用原始文件名。缺卷/空卷会失败或在 `checks`/`errors` 中说明。
+- **分卷**：可传第一卷或任意分卷（`x`/`t`/`list`/`plan` 会按分卷组归一）；保留同组所有分卷在同一目录并使用原始文件名。ZIP 分卷主卷被浏览器重命名为 `name(01).zip`/`name(1).zip` 时，只要 `name.z01` 等同组卷在同一目录会自动归组并按实际主卷处理。缺卷/空卷会失败或在 `checks`/`errors` 中说明；仅传主卷且缺少 `.z01` 时 `detect` 报 `partial` 并列出 `missing`，`plan` 计入 `blockedGroups`，`x` 立即停止且不产生产物。
 - **`list` 与 `t` 的区别**：`t` 检验完整性/分卷/加密（会尝试完整测试），`list` 只读取目录和条目元数据；预览/列目录不会解出文件。`list` 对未加密文件名但加密数据的压缩包可能仍可显示 `encrypted=true` 的条目列表。
 - **`--limit` 只截断 `entries`**：`files`/`folders`/`bytes`/`totalEntries` 仍按完整目录统计；不要用 `entries.Length` 判断总数，用 `totalEntries`。
 - **`plan` 只归组不验证内容**：它只做路径/分卷识别；完整性检查用 `t`，目录内容用 `list`，真正解压用 `x`。

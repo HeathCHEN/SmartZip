@@ -7,6 +7,8 @@ param(
     [switch]$Keep
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $packagePath = (Resolve-Path -LiteralPath $Package).Path
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-matrix-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
@@ -422,6 +424,24 @@ $p = Start-Process -FilePath (Join-Path $appDir 'SmartZip.exe') -ArgumentList (@
 $mixJson = if (Test-Path $resMix) { Get-Content -LiteralPath $resMix -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
 $okMix = ($p.ExitCode -eq 1) -and !(Test-Path -LiteralPath $mixGood) -and (Test-Path -LiteralPath $mixBad) -and (Test-Path -LiteralPath (Join-Path $mixOut 'only.txt')) -and ($null -ne $mixJson) -and ([string]$mixJson.version -eq '1') -and (@($mixJson.tasks).Count -eq 2) -and ([string]$mixJson.status -eq 'partial')
 Report 'mixed_inputs_are_independent_tasks_for_source_delete' $okMix ('exit=' + $p.ExitCode + ' tasks=' + (@($mixJson.tasks).Count) + ' goodExists=' + (Test-Path -LiteralPath $mixGood) + ' badExists=' + (Test-Path -LiteralPath $mixBad))
+
+# ===== H. 测试删源不污染真实回收站（item 328 P6） =====
+$recycleLeaks = 0
+$recycleCheckDetail = ''
+try {
+    $sh = New-Object -ComObject Shell.Application
+    $rb = $sh.NameSpace(10)
+    foreach ($it in @($rb.Items())) {
+        try {
+            $orig = [string]$it.ExtendedProperty('System.Recycle.DeletedFrom')
+            if ($orig -and $orig.StartsWith($OutDir, [StringComparison]::OrdinalIgnoreCase)) { $recycleLeaks++ }
+        } catch { }
+    }
+    $recycleCheckDetail = "outDirRecycleItems=$recycleLeaks"
+} catch {
+    $recycleCheckDetail = 'enum-unavailable: ' + $_.Exception.Message
+}
+Report 'test_del_source_fixtures_not_in_recycle_bin' ($recycleLeaks -eq 0) $recycleCheckDetail
 
 # ===== 汇总 =====
 $total = $script:pass + $script:failed

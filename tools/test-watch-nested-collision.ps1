@@ -10,6 +10,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 . (Join-Path $PSScriptRoot 'watch-test-session.ps1')
 Start-SmartZipWatchTestSession
 

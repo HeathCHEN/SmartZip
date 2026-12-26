@@ -6,6 +6,8 @@ param(
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $packagePath = (Resolve-Path -LiteralPath $Package).Path
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-cli-agent-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
@@ -86,6 +88,37 @@ function Make-Files($ws, $dir, [hashtable]$files) {
         [IO.File]::WriteAllText($path, $files[$key], $enc)
     }
 }
+function Set-U16([byte[]]$b, [int]$o, [int]$v) { [Array]::Copy([BitConverter]::GetBytes([uint16]$v), 0, $b, $o, 2) }
+function Set-U32([byte[]]$b, [int]$o, [long]$v) { [Array]::Copy([BitConverter]::GetBytes([uint32]$v), 0, $b, $o, 4) }
+function Set-U64([byte[]]$b, [int]$o, [long]$v) { [Array]::Copy([BitConverter]::GetBytes([uint64]$v), 0, $b, $o, 8) }
+function Get-U16([byte[]]$b, [int]$o) { return [int][BitConverter]::ToUInt16($b, $o) }
+function Get-U32([byte[]]$b, [int]$o) { return [long][BitConverter]::ToUInt32($b, $o) }
+# MP4+尾部 ZIP64（普通 EOCD 字段置满 + ZIP64 EOCD/定位器 + 注释）
+function New-Zip64Polyglot([string]$plainZip, [string]$dest, [byte[]]$prefix, [int]$commentLen = 0) {
+    $b = [IO.File]::ReadAllBytes($plainZip)
+    $eocd = $b.Length - 22
+    $total = Get-U16 $b ($eocd + 10); $cdSize = Get-U32 $b ($eocd + 12); $cdOff = Get-U32 $b ($eocd + 16)
+    $z64 = New-Object byte[] 56
+    Set-U32 $z64 0 0x06064B50; Set-U64 $z64 4 44; Set-U16 $z64 12 45; Set-U16 $z64 14 45
+    Set-U32 $z64 16 0; Set-U32 $z64 20 0; Set-U64 $z64 24 $total; Set-U64 $z64 32 $total
+    Set-U64 $z64 40 $cdSize; Set-U64 $z64 48 $cdOff
+    $loc = New-Object byte[] 20
+    Set-U32 $loc 0 0x07064B50; Set-U32 $loc 4 0; Set-U64 $loc 8 ($cdOff + $cdSize); Set-U32 $loc 16 1
+    $tail = New-Object byte[] (22 + $commentLen)
+    [Array]::Copy($b, $eocd, $tail, 0, 22)
+    Set-U16 $tail 4 0xFFFF; Set-U16 $tail 6 0xFFFF; Set-U16 $tail 8 0xFFFF; Set-U16 $tail 10 0xFFFF
+    Set-U32 $tail 12 4294967295; Set-U32 $tail 16 4294967295; Set-U16 $tail 20 $commentLen
+    $zip = New-Object byte[] ($eocd + 56 + 20 + $tail.Length)
+    [Array]::Copy($b, 0, $zip, 0, $eocd)
+    [Array]::Copy($z64, 0, $zip, $eocd, 56)
+    [Array]::Copy($loc, 0, $zip, $eocd + 56, 20)
+    [Array]::Copy($tail, 0, $zip, $eocd + 76, $tail.Length)
+    $out = New-Object byte[] ($prefix.Length + $zip.Length)
+    [Array]::Copy($prefix, 0, $out, 0, $prefix.Length)
+    [Array]::Copy($zip, 0, $out, $prefix.Length, $zip.Length)
+    [IO.File]::WriteAllBytes($dest, $out)
+    return [pscustomobject]@{ ZipStart = $prefix.Length; End = $prefix.Length + $zip.Length }
+}
 
 try {
     # ---------- 1) 文档内容覆盖新命令/选项/无头安全提示 ----------
@@ -104,7 +137,7 @@ try {
     $r = Invoke-Cli $ws @('info', "--result=$infoResult")
     $obj = Parse-Json $r.Out
     $fileObj = if (Test-Path -LiteralPath $infoResult) { Parse-Json ([IO.File]::ReadAllText($infoResult, [Text.Encoding]::UTF8)) } else { $null }
-    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -and $obj.build -eq 121 -and $obj.resultVersion -eq 1 -and
+    $infoOk = $r.Code -eq 0 -and $obj -and $fileObj -and $obj.version -match '^4\.15\.\d+$' -and [int]$obj.build -ge 121 -and $obj.resultVersion -eq 1 -and
         $obj.sevenZipExists -eq $true -and $obj.iniExists -eq $true -and $obj.commands -contains 'list' -and $obj.commands -contains 'detect' -and
         $obj.headlessCommands -contains 'plan' -and $obj.headlessCommands -contains 'info' -and $obj.headlessCommands -contains 'detect' -and
         $obj.version -eq $fileObj.version -and $r.Out -notmatch 'vaultPath|SynthPass'
@@ -172,13 +205,25 @@ try {
     $polyObj = Parse-Json $rPoly.Out
     $polyOk = $rPoly.Code -eq 0 -and $polyObj.status -eq 'ok' -and $polyObj.tasks[0].listing.readable -eq $true -and
         $polyObj.tasks[0].listing.files -eq 2
+    # MP4+尾部 ZIP64（普通 EOCD 字段置满 + 注释）：list 必须与 detect/x 一致可读
+    $z64Prefix = New-Object byte[] (64 * 1024)
+    [Random]::new(64).NextBytes($z64Prefix)
+    [Array]::Copy([byte[]](0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D), 0, $z64Prefix, 0, 12)
+    $poly64Path = Join-Path $fx 'poly64.zip'
+    $z64Info = New-Zip64Polyglot (Join-Path $fx 'plain.zip') $poly64Path $z64Prefix 19
+    $rPoly64 = Invoke-Cli $ws @('list', '--limit=1', $poly64Path)
+    $poly64Obj = Parse-Json $rPoly64.Out
+    $poly64Ok = $rPoly64.Code -eq 0 -and $poly64Obj.status -eq 'ok' -and
+        $poly64Obj.tasks[0].listing.readable -eq $true -and $poly64Obj.tasks[0].listing.incomplete -eq $false -and
+        $poly64Obj.tasks[0].listing.files -eq 2 -and $poly64Obj.tasks[0].listing.totalEntries -eq 3 -and
+        $poly64Obj.tasks[0].listing.returnedEntries -eq 1 -and $poly64Obj.tasks[0].listing.truncated -eq $true
     $rBadLimit = Invoke-Cli $ws @('list', '--limit=abc', (Join-Path $fx 'plain.zip'))
     $rMissingList = Invoke-Cli $ws @('list', (Join-Path $OutDir 'no-such.zip'))
     $listErrorsOk = $rBadLimit.Code -eq 2 -and $rBadLimit.Err.Contains('--limit') -and
         $rMissingList.Code -eq 2 -and $rMissingList.Err.Contains('输入路径不存在')
-    Report 'list_plain_limit_polyglot_errors' ([bool]($listOk -and $limitOk -and $polyOk -and $listErrorsOk)) (
+    Report 'list_plain_limit_polyglot_errors' ([bool]($listOk -and $limitOk -and $polyOk -and $poly64Ok -and $listErrorsOk)) (
         "code=$($r.Code) entries=$($list.tasks[0].listing.totalEntries) files=$($list.tasks[0].listing.files) folders=$($list.tasks[0].listing.folders) " +
-        "limitOk=$limitOk polyOk=$polyOk badLimit=$($rBadLimit.Code) missing=$($rMissingList.Code)")
+        "limitOk=$limitOk polyOk=$polyOk poly64Ok=$poly64Ok badLimit=$($rBadLimit.Code) missing=$($rMissingList.Code)")
 
     # ---------- 5) list 加密包：无密码/错密码/右密码（全新工作区避免 lastPass 干扰） ----------
     $fx = New-FixtureDir 'enc'
@@ -300,6 +345,24 @@ try {
         $rA.Code -eq 0 -and $packed.Count -eq 1 -and (Test-Path -LiteralPath $packed[0])
     Report 'extract_password_xhere_and_result_pipeline' ([bool]($xPasswordOk -and $argPrivacyOk -and $hereOk -and $pipeOk)) (
         "xWrong=$($rWrong.Code) xRight=$($rRight.Code) passwordArgLeaked=$(!$argPrivacyOk) xhere=$hereOk pipeline=$pipeOk")
+
+    # P5：MP4+ZIP64 复合包默认 x 与 --as-ext=zip 行为一致（都提取内嵌 ZIP64）
+    $asDefOut = Join-Path $OutDir 'x-as-ext-default'; $asExtOut = Join-Path $OutDir 'x-as-ext-zip'
+    $null = New-Item -ItemType Directory -Path $asDefOut, $asExtOut -Force
+    $asDefRes = Join-Path $OutDir 'x-as-ext-default.json'; $asExtRes = Join-Path $OutDir 'x-as-ext-zip.json'
+    $rAsDef = Invoke-Cli $wsX @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $asDefOut), ('--result=' + $asDefRes), $poly64Path)
+    $rAsExt = Invoke-Cli $wsX @('x', '--as-ext=zip', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $asExtOut), ('--result=' + $asExtRes), $poly64Path)
+    $asDefObj = if (Test-Path $asDefRes) { Parse-Json ([IO.File]::ReadAllText($asDefRes, [Text.Encoding]::UTF8)) } else { $null }
+    $asExtObj = if (Test-Path $asExtRes) { Parse-Json ([IO.File]::ReadAllText($asExtRes, [Text.Encoding]::UTF8)) } else { $null }
+    $asExtOk = $rAsDef.Code -eq 0 -and $asDefObj -and $asDefObj.status -eq 'ok' -and
+        $rAsExt.Code -eq 0 -and $asExtObj -and $asExtObj.status -eq 'ok' -and
+        (Test-Path -LiteralPath (Join-Path $asDefOut 'docs\a.txt')) -and
+        (Test-Path -LiteralPath (Join-Path $asExtOut 'docs\a.txt')) -and
+        ([IO.File]::ReadAllText((Join-Path $asDefOut 'docs\b.txt')) -eq [IO.File]::ReadAllText((Join-Path $asExtOut 'docs\b.txt')))
+    Report 'extract_as_ext_matches_default_for_mp4_zip64' ([bool]$asExtOk) (
+        "default=$($rAsDef.Code)/$($asDefObj.status) asExt=$($rAsExt.Code)/$($asExtObj.status) defFile=$(Test-Path (Join-Path $asDefOut 'docs\a.txt')) extFile=$(Test-Path (Join-Path $asExtOut 'docs\a.txt'))")
 
     # ---------- 8) 参数/输入错误退出码 ----------
     $xMissingResult = Join-Path $OutDir 'x-missing.json'

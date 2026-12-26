@@ -7,6 +7,8 @@
 
 最近一次执行：4.15.48（build 163），匿名报告与证据见
 [`evidence/realdata-test-4.15.48/report.md`](../evidence/realdata-test-4.15.48/report.md)。
+4.15.49（build 164）已修复该报告 P1–P6（含 `SMARTZIP_TEST_PERMANENT_DELETE=1` 测试删除模式避免污染回收站），
+对应合成回归与部署证据见 [`evidence/release-4.15.49/`](../evidence/release-4.15.49/)。原有回收站 311 项历史测试残留仍未清理，留主人决定。
 
 ## 1. 定位与触发
 

@@ -180,6 +180,13 @@ ReadTextFileAuto(path, &encoding := "")
     return FileRead(path, "CP0")
 }
 
+; 测试专用删除模式：测试脚本设置 SMARTZIP_TEST_PERMANENT_DELETE=1 时，
+; 删源/回收类操作改为永久删除，避免把合成夹具丢进主人真实回收站；正常运行不设置该变量。
+TestPermanentDeleteMode()
+{
+    return EnvGet("SMARTZIP_TEST_PERMANENT_DELETE") = "1"
+}
+
 ; 按 time 字段倒序（修改时间新的在前）的插入排序；输入数组原地排序并返回。
 SortByTimeDesc(arr)
 {

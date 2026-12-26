@@ -1378,9 +1378,12 @@ class WatchService
                 continue
             if protectKey && WatchPathKey(p) = protectKey
                 continue
-            try FileRecycle(p)
-            catch
+            if !TestPermanentDeleteMode()
             {
+                try FileRecycle(p)
+                catch
+                {
+                }
             }
             if FileExist(p)
                 try FileDelete(p)

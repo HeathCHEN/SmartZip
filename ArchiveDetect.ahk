@@ -41,6 +41,125 @@ class ArchiveDetect
         return info
     }
 
+    ; 浏览器/下载器重名后缀：name(01).zip / name(1).zip / name（1）.zip。
+    ; 只在明确出现分卷兄弟文件时用于分组，找不到兄弟卷时返回空串，不影响普通文件名。
+    static SplitBrowserBase(name)
+    {
+        if RegExMatch(name, "i)^(.*?)[ \t]*[\(\（]\d{1,3}[\)\）]$", &m)
+        {
+            base := RTrim(m[1], " `t")
+            if base != ""
+                return base
+        }
+        return ""
+    }
+
+    ; 收集同目录下与 base 精确匹配的 .z01/.z02… 分卷（不包含主卷 .zip）。
+    static CollectZipParts(dir, base)
+    {
+        found := Map()
+        loop files dir "\*.z*", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f)
+                && StrLower(f[1]) = StrLower(base)
+                found[Integer(f[2])] := A_LoopFileFullPath
+        }
+        return found
+    }
+
+    ; 查找 base(01).zip / base (1).zip 这类被浏览器改名的同组分卷主卷。
+    static FindBrowserZipMain(dir, base)
+    {
+        list := []
+        loop files dir "\*.zip", "F"
+        {
+            if RegExMatch(A_LoopFileName, "i)^(.*)\.zip$", &f)
+            {
+                stripped := this.SplitBrowserBase(f[1])
+                if stripped != "" && StrLower(stripped) = StrLower(base)
+                    list.Push(A_LoopFileFullPath)
+            }
+        }
+        return list
+    }
+
+    ; 浏览器重命名的主卷（name(01).zip）在交给 7-Zip 前需要一个基名一致的临时别名目录：
+    ; 优先硬链接（同盘零拷贝），跨盘时尝试符号链接；都不可用则返回 "" 保持原路径行为。
+    static CreateSplitAlias(splitState, path)
+    {
+        if !IsObject(splitState) || !splitState.HasOwnProp("vol") || !IsObject(splitState.vol)
+            return ""
+        vol := splitState.vol
+        if !vol.HasOwnProp("zipBase") || !vol.zipBase
+            return ""
+        SplitPath(path, &mainName)
+        mainBase := RegExReplace(mainName, "i)\.zip$", "")
+        if StrLower(mainBase) = StrLower(vol.zipBase)
+            return ""
+        folder := ""
+        loop 20
+        {
+            cand := A_Temp "\SmartZip-split-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(100000, 999999)
+            try DirCreate(cand)
+            catch
+                continue
+            if DirExist(cand)
+            {
+                folder := cand
+                break
+            }
+        }
+        if !folder
+            return ""
+        keys := [], seen := Map()
+        for vp in vol.volumes
+        {
+            if !vp || !FileExist(vp)
+                continue
+            key := StrLower(vp)
+            if seen.Has(key)
+                continue
+            seen[key] := true
+            keys.Push(vp)
+        }
+        ok := keys.Length > 1
+        for vp in keys
+        {
+            if !ok
+                break
+            linkName := ""
+            if StrLower(vp) = StrLower(path)
+                linkName := vol.zipBase ".zip"
+            else
+            {
+                SplitPath(vp, &vn, , &vext)
+                if RegExMatch(vext, "i)^z\d\d$")
+                    linkName := vol.zipBase "." vext
+                else
+                    linkName := vn
+            }
+            linkPath := folder "\" linkName
+            linked := false
+            try linked := DllCall("CreateHardLinkW", "Str", linkPath, "Str", vp, "Ptr", 0) ? true : false
+            catch
+                linked := false
+            if !linked
+            {
+                try linked := DllCall("CreateSymbolicLinkW", "Str", linkPath, "Str", vp, "UInt", 0) ? true : false
+                catch
+                    linked := false
+            }
+            if !linked
+                ok := false
+        }
+        if !ok
+        {
+            try DirDelete(folder, 1)
+            return ""
+        }
+        return { main: folder "\" vol.zipBase ".zip", dir: folder }
+    }
+
     static Volumes(path)
     {
         SplitPath(path, &name, &dir)
@@ -113,36 +232,73 @@ class ArchiveDetect
         ; 3) 资料.zip + 资料.z01 / 资料.z02
         if low ~= "\.zip$" || RegExMatch(name, "i)^(.*)\.z\d\d$", &zm)
         {
-            base := low ~= "\.zip$" ? SubStr(name, 1, -4) : zm[1]
-            found := Map()
-            loop files dir "\*.z*", "F"
+            isZipMain := low ~= "\.zip$"
+            base := isZipMain ? SubStr(name, 1, -4) : zm[1]
+            canonical := base
+            found := this.CollectZipParts(dir, base)
+            first := ""
+            if isZipMain
             {
-                if RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f) && StrLower(f[1]) = StrLower(base)
-                    found[Integer(f[2])] := A_LoopFileFullPath
+                first := path
+                ; 主卷被浏览器重命名为 name(01).zip / name(1).zip，而分卷仍是 name.z01：
+                ; 仅当精确基名没有分卷、且不存在同名规范主卷 name.zip 时，才按去掉重名后缀的基名归组。
+                if !found.Count
+                {
+                    stripped := this.SplitBrowserBase(base)
+                    if stripped != "" && stripped != base && !FileExist(dir "\" stripped ".zip")
+                    {
+                        altFound := this.CollectZipParts(dir, stripped)
+                        if altFound.Count
+                        {
+                            canonical := stripped
+                            found := altFound
+                        }
+                    }
+                }
             }
-            if found.Count || !(low ~= "\.zip$")
+            else
             {
+                ; 传入 .z01 时，主卷优先精确匹配 base.zip；找不到时再接受唯一的 base(01).zip。
                 first := dir "\" base ".zip"
+                if !FileExist(first)
+                {
+                    mains := this.FindBrowserZipMain(dir, base)
+                    if mains.Length = 1
+                        first := mains[1]
+                }
+            }
+            if isZipMain ? found.Count : true
+            {
+                if !isZipMain
+                {
+                    ; .z01 输入也把选中文件纳入组内（目录扫描通常已包含，异常路径兜底）。
+                    if RegExMatch(name, "i)\.z(\d\d)$", &zmSelf)
+                        found[Integer(zmSelf[1])] := path
+                }
+                if !canonical
+                    canonical := base
                 numbers := []
                 for index, volumePath in found
                     numbers.Push(index)
                 SortNumbers(numbers)
                 missing := []
                 if !FileExist(first)
-                    missing.Push(base ".zip")
+                    missing.Push(canonical ".zip")
                 if numbers.Length
                 {
                     maxIndex := numbers[numbers.Length]
                     loop maxIndex
                         if !found.Has(A_Index)
-                            missing.Push(base ".z" PadNumber(A_Index, 2))
+                            missing.Push(canonical ".z" PadNumber(A_Index, 2))
                 }
                 volumes := []
                 if FileExist(first)
                     volumes.Push(first)
                 for index in numbers
                     volumes.Push(found[index])
-                return this.VolumeSetFinish(path, first, volumes, missing, "zip-split")
+                info := this.VolumeSetFinish(path, first, volumes, missing, "zip-split")
+                info.zipBase := canonical
+                return info
             }
         }
 
@@ -488,6 +644,18 @@ class ArchiveDetect
         {
             isVol := true
             vol.kind := "zip-split"
+            if RegExMatch(name, "i)^(.*)\.zip$", &zmMain)
+            {
+                ; 浏览器重命名的末卷 name(01).zip 缺少兄弟卷时，按去掉重名后缀的基名提示缺 .z01；
+                ; 只有规范主卷 name.zip 不存在时才这样推断，避免和同名普通包混淆。
+                stripped := this.SplitBrowserBase(base)
+                if stripped != "" && stripped != base && !FileExist(dir "\" stripped ".zip")
+                    base := stripped
+                first := path
+            }
+            else
+                first := dir "\" base ".zip"
+            vol.zipBase := base
             expected := content.volumeIndex
             if expected < 1
                 expected := 1
@@ -497,7 +665,6 @@ class ArchiveDetect
                 if !FileExist(dir "\" zname) && !this.HasName(missing, zname)
                     missing.Push(zname)
             }
-            first := dir "\" base ".zip"
             firstExists := FileExist(first) ? true : false
             if !firstExists && !this.HasName(missing, base ".zip")
                 missing.Push(base ".zip")
@@ -513,7 +680,7 @@ class ArchiveDetect
             SplitPath(zipVol, &zname, &zdir)
             if !zdir
                 zdir := dir
-            zbase := RegExReplace(zname, "i)\.zip$", "")
+            zbase := (vol.HasOwnProp("zipBase") && vol.zipBase) ? vol.zipBase : RegExReplace(zname, "i)\.zip$", "")
             if zinfo.detected && zinfo.kind = "zip-split" && zinfo.volumeIndex > 0
             {
                 loop zinfo.volumeIndex
@@ -657,14 +824,36 @@ class ArchiveDetect
         for path in arr
         {
             vol := this.Volumes(path)
-            key := StrLower(vol.first)
+            kind := vol.kind
+            first := vol.first
+            firstExists := vol.firstExists
+            volumes := vol.volumes
+            missing := vol.missing
+            zero := vol.zero
+            ; 单卷文件名（如仅选 .zip 主卷）再按内容分卷标记确认缺卷，供 plan/x 提前归组/阻塞。
+            if kind = "single"
+            {
+                content := EmbeddedArchive.SplitVolumeInfo(path)
+                if content.detected && content.kind = "zip-split"
+                {
+                    split := this.InspectSplit(path)
+                    kind := split.kind
+                    first := split.first
+                    firstExists := split.firstExists
+                    missing := split.missing
+                    zero := split.zero
+                    if IsObject(split.vol) && split.vol.HasOwnProp("volumes")
+                        volumes := split.vol.volumes
+                }
+            }
+            key := StrLower(first)
             if byFirst.Has(key)
             {
                 byFirst[key].selected.Push(path)
                 continue
             }
-            group := { first: vol.first, firstExists: vol.firstExists, selected: [path],
-                volumes: vol.volumes, missing: vol.missing, zero: vol.zero, kind: vol.kind,
+            group := { first: first, firstExists: firstExists, selected: [path],
+                volumes: volumes, missing: missing, zero: zero, kind: kind,
                 isFirstSelected: false }
             byFirst[key] := group
             groups.Push(group)
@@ -737,8 +926,11 @@ class ArchiveDetect
                     return "ISO"
             }
 
-            ; MP4+ZIP 复合文件：ZIP 尾部 EOCD 可能不在文件最后，往前找 64KB
+            ; MP4+ZIP 复合文件：ZIP 尾部 EOCD 可能不在文件最后，往前找 64KB。
+            ; 先按完整 EOCD/ZIP64/中央目录结构定位（支持 ZIP64 字段置满）；不通过时再保留旧宽松扫描兜底。
             size := f.Length
+            if IsObject(EmbeddedArchive.ZipTailInfo(f, size))
+                return "ZIP"
             tailLen := size < 65557 ? size : 65557
             if tailLen >= 22
             {
@@ -1169,8 +1361,9 @@ class ArchiveDetect
             if zip.IsArchiveExt(ext)
                 return { skip: true, detectedFormat: native.format }
             result := { found: true, format: native.format, ext: native.ext, offset: 0
-                , end: native.end, candidates: 1, damaged: 0, failure: "none", encrypted: false
-                , endKnown: true, cancelled: false }
+                , end: native.end, candidates: 1, damaged: 0, failure: "none"
+                , encrypted: native.HasOwnProp("encrypted") ? native.encrypted : false
+                , endKnown: native.HasOwnProp("endKnown") ? native.endKnown : true, cancelled: false }
             return { result: result, detectedFormat: native.format }
         }
         ; 自解压可执行文件（PE + 尾部归档）只确认 overlay 处的归档，不整文件扫描；
@@ -1194,25 +1387,51 @@ class ArchiveDetect
                 seen[p] := true, attempts.Push(p)
         }
         listing := 0, lastListing := 0, lastError := ""
-        for pw in attempts
+        aliasInfo := 0
+        try
         {
-            curr := 0
-            try curr := preview.ReadListingFor(target, pw, "", detectCodePage, 0)
-            catch as err
+            ; 浏览器重命名的分卷主卷先建基名一致的临时别名，让 7-Zip 能正常读取完整目录。
+            vol := this.Volumes(target)
+            if vol.kind = "zip-split" && vol.HasOwnProp("zipBase") && vol.zipBase
             {
-                lastError := err.Message
-                continue
+                SplitPath(target, &tname)
+                tbase := RegExReplace(tname, "i)\.zip$", "")
+                if StrLower(tbase) != StrLower(vol.zipBase)
+                {
+                    split := this.InspectSplit(target)
+                    if split.isVolume && split.complete
+                    {
+                        aliasInfo := this.CreateSplitAlias(split, target)
+                        if IsObject(aliasInfo)
+                            target := aliasInfo.main
+                    }
+                }
             }
-            if curr
-                lastListing := curr
-            if curr && curr.readable && !curr.locked
+            for pw in attempts
             {
-                listing := curr
-                break
+                curr := 0
+                try curr := preview.ReadListingFor(target, pw, "", detectCodePage, 0)
+                catch as err
+                {
+                    lastError := err.Message
+                    continue
+                }
+                if curr
+                    lastListing := curr
+                if curr && curr.readable && !curr.locked
+                {
+                    listing := curr
+                    break
+                }
             }
+            if !listing && lastListing
+                listing := lastListing
         }
-        if !listing && lastListing
-            listing := lastListing
+        finally
+        {
+            if IsObject(aliasInfo)
+                try DirDelete(aliasInfo.dir, 1)
+        }
         return { listing: listing, preview: preview, error: lastError }
     }
 
@@ -1491,11 +1710,18 @@ class ArchiveDetect
         requestedCodePage := opts.HasOwnProp("codePage") ? opts.codePage : ""
 
         SplitPath(path, &name, , &ext)
+        ; split/embedded 在目录、不存在、不可读等提前返回路径上也必须是完整对象，
+        ; 否则 BuildDetectItemJson 访问 split.isVolume 会对整数报错、拿不到 JSON。
+        emptySplit := { isVolume: false, complete: false, completeKnown: false, kind: "single",
+            first: path, firstExists: false, presentVolumes: 0, expectedVolumes: -1, expectedKnown: false,
+            missing: [], zero: [], reason: "", contentFormat: "", headerEncrypted: false, needsMoreVolumes: false }
+        emptyEmbedded := { found: false, format: "", offset: 0, end: 0, endKnown: true, encrypted: false,
+            candidates: 0, damaged: 0, failure: "no-candidate", reason: "未检测内嵌压缩包", native: false }
         item := { status: "ok", path: path, name: name, exists: false, isDirectory: false,
             size: 0, mtime: "", extension: StrLower(ext),
             extensionLooksArchive: false, extensionMismatch: false, renamed: false, fakeExtension: false,
-            isArchive: false, format: "", sfx: false, sfxStub: "", split: 0, embedded: 0, verify: 0, encoding: 0,
-            precheck: 0, nested: 0, reason: "", errors: [] }
+            isArchive: false, format: "", sfx: false, sfxStub: "", split: emptySplit, embedded: emptyEmbedded,
+            verify: 0, encoding: 0, precheck: 0, nested: 0, reason: "", errors: [] }
 
         if DirExist(path)
         {
@@ -1579,8 +1805,10 @@ class ArchiveDetect
         }
         else if IsObject(native)
         {
+            nativeEndKnown := !native.HasOwnProp("endKnown") || native.endKnown
             item.embedded := { found: false, format: native.format, offset: 0, end: native.end,
-                endKnown: true, encrypted: false, candidates: 0, damaged: 0, failure: "none",
+                endKnown: nativeEndKnown, encrypted: native.HasOwnProp("encrypted") ? native.encrypted : false,
+                candidates: 0, damaged: 0, failure: "none",
                 reason: "文件本身是完整压缩包（偏移 0），无额外内嵌压缩包", native: true }
         }
         else
@@ -1598,8 +1826,20 @@ class ArchiveDetect
         }
 
         isSfx := IsObject(sfxInfo)
-        isArchive := (magicFormat != "") || isSfx
-        format := isSfx ? sfxInfo.format : (isArchive ? (IsObject(native) ? native.format : magicFormat) : "")
+        ; ZIP 分卷主卷（.zip 末卷）文件头是数据区，MagicFormat 可能认不出；内容分卷标记已确认时同样算可识别压缩包。
+        splitContentDetected := content.HasOwnProp("detected") && content.detected
+            && content.HasOwnProp("format") && content.format != ""
+        isArchive := (magicFormat != "") || isSfx || (isVol && splitContentDetected)
+        if isSfx
+            format := sfxInfo.format
+        else if IsObject(native)
+            format := native.format
+        else if magicFormat != ""
+            format := magicFormat
+        else if (isVol && splitContentDetected)
+            format := content.format
+        else
+            format := ""
         item.isArchive := isArchive
         item.format := format
         item.sfx := isSfx

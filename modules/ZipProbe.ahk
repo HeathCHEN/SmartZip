@@ -244,53 +244,22 @@ class ZipProbe
     {
         if !path || !FileExist(path) || DirExist(path)
             return ""
-        size := FileGetSize(path)
-        if (size < 22)
+        ; 统一从 EmbeddedArchive.ZipTailInfoFile 取 EOCD/ZIP64 定位结果（支持 ZIP64 字段置满与注释）。
+        info := EmbeddedArchive.ZipTailInfoFile(path)
+        if !IsObject(info)
             return ""
+        if info.zipStart < 0
+            return ""
+        total := info.entTotal
+        if total < 1 || total > 10000000
+            return ""
+        cdAbs := info.cdAbs
+        zipStart := info.zipStart
         f := 0
         try
         {
             f := FileOpen(path, "r")
             if !f
-                return ""
-            tailLen := Min(size, 65557)
-            tailBase := size - tailLen
-            f.Seek(tailBase)
-            tail := Buffer(tailLen)
-            if f.RawRead(tail, tailLen) != tailLen
-                return ""
-            eocd := -1
-            i := tailLen - 22
-            while (i >= 0)
-            {
-                if NumGet(tail, i, "UInt") = 0x06054B50
-                {
-                    commentLen := NumGet(tail, i + 20, "UShort")
-                    if (i + 22 + commentLen <= tailLen)
-                    {
-                        total := NumGet(tail, i + 10, "UShort")
-                        cdSize := NumGet(tail, i + 12, "UInt")
-                        cdOff := NumGet(tail, i + 16, "UInt")
-                        if (total != 0xFFFF && cdSize != 0xFFFFFFFF && cdOff != 0xFFFFFFFF && cdSize >= 46 && total > 0)
-                        {
-                            eocd := i
-                            break
-                        }
-                    }
-                }
-                i--
-            }
-            if (eocd < 0)
-                return ""
-            total := NumGet(tail, eocd + 10, "UShort")
-            cdSize := NumGet(tail, eocd + 12, "UInt")
-            cdOff := NumGet(tail, eocd + 16, "UInt")
-            eocdAbs := tailBase + eocd
-            zipStart := eocdAbs - cdSize - cdOff
-            if (zipStart < 0)
-                return ""
-            cdAbs := zipStart + cdOff
-            if (cdAbs != eocdAbs - cdSize)
                 return ""
             f.Seek(cdAbs)
             header := Buffer(46)

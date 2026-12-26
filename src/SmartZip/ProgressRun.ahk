@@ -479,7 +479,7 @@
     {
         try
         {
-            if delete
+            if delete || TestPermanentDeleteMode()
                 DirExist(souce) ? DirDelete(souce, 1) : FileDelete(souce)
             else
                 FileRecycle(souce)
@@ -496,16 +496,23 @@
         displaySrc := WatchStripInProgressSuffix(src)
         if !FileExist(src)
             return true
+        permanent := TestPermanentDeleteMode()
         reason := ""
         try
-            FileRecycle(src)
+        {
+            if permanent
+                FileDelete(src)
+            else
+                FileRecycle(src)
+        }
         catch as err
             reason := err.Message
         if FileExist(src)
         {
             if !reason
                 reason := "未知错误"
-            reason := "回收站操作失败（文件被占用、权限不足或回收站不可用）：" reason
+            reason := (permanent ? "永久删除失败（测试删除模式；文件被占用或权限不足）："
+                : "回收站操作失败（文件被占用、权限不足或回收站不可用）：") reason
             this.sourceDeleteFailures.Push({ file: displaySrc, reason: reason })
             this.AddStep("删除源文件失败: " displaySrc " / " reason)
             this.AddFailure(displaySrc, "解压完成但删除源文件失败：" reason)

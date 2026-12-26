@@ -4,6 +4,8 @@
     [string]$ModulePath = ''
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-pipe-unit-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null

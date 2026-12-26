@@ -6,6 +6,8 @@ param(
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $packagePath = (Resolve-Path -LiteralPath $Package).Path
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-detect-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
@@ -83,6 +85,106 @@ function Make-Files($dir, [hashtable]$files) {
 }
 function Write-BytesFile([string]$path, [byte[]]$bytes) { [IO.File]::WriteAllBytes($path, $bytes) }
 function Get-RandomBytes([int]$count, [int]$seed) { $b = New-Object byte[] $count; [Random]::new($seed).NextBytes($b); return ,$b }
+function Get-Crc32([byte[]]$data) {
+    [uint32]$crc = [uint32]::MaxValue
+    for ($i = 0; $i -lt $data.Length; $i++) {
+        $crc = [uint32]($crc -bxor [uint32]$data[$i])
+        for ($k = 0; $k -lt 8; $k++) {
+            if (($crc -band [uint32]1) -ne 0) { $crc = [uint32](($crc -shr 1) -bxor [uint32]3988292384) }
+            else { $crc = [uint32]($crc -shr 1) }
+        }
+    }
+    return [uint32]($crc -bxor [uint32]::MaxValue)
+}
+function Set-U16([byte[]]$b, [int]$o, [int]$v) { [Array]::Copy([BitConverter]::GetBytes([uint16]$v), 0, $b, $o, 2) }
+function Set-U32([byte[]]$b, [int]$o, [long]$v) { [Array]::Copy([BitConverter]::GetBytes([uint32]$v), 0, $b, $o, 4) }
+function Set-U64([byte[]]$b, [int]$o, [long]$v) { [Array]::Copy([BitConverter]::GetBytes([uint64]$v), 0, $b, $o, 8) }
+function Get-U16([byte[]]$b, [int]$o) { return [int][BitConverter]::ToUInt16($b, $o) }
+function Get-U32([byte[]]$b, [int]$o) { return [long][BitConverter]::ToUInt32($b, $o) }
+
+# 生成 ZIP64 EOCD（普通 EOCD 字段置满 + ZIP64 EOCD/定位器），可加前导数据/注释。
+function New-Zip64Polyglot([string]$plainZip, [string]$dest, [byte[]]$prefix, [int]$commentLen = 0) {
+    $b = [IO.File]::ReadAllBytes($plainZip)
+    $eocd = $b.Length - 22
+    $total = Get-U16 $b ($eocd + 10)
+    $cdSize = Get-U32 $b ($eocd + 12)
+    $cdOff = Get-U32 $b ($eocd + 16)
+    $z64 = New-Object byte[] 56
+    Set-U32 $z64 0 0x06064B50; Set-U64 $z64 4 44; Set-U16 $z64 12 45; Set-U16 $z64 14 45
+    Set-U32 $z64 16 0; Set-U32 $z64 20 0; Set-U64 $z64 24 $total; Set-U64 $z64 32 $total
+    Set-U64 $z64 40 $cdSize; Set-U64 $z64 48 $cdOff
+    $loc = New-Object byte[] 20
+    Set-U32 $loc 0 0x07064B50; Set-U32 $loc 4 0; Set-U64 $loc 8 ($cdOff + $cdSize); Set-U32 $loc 16 1
+    $tail = New-Object byte[] (22 + $commentLen)
+    [Array]::Copy($b, $eocd, $tail, 0, 22)
+    Set-U16 $tail 4 0xFFFF; Set-U16 $tail 6 0xFFFF; Set-U16 $tail 8 0xFFFF; Set-U16 $tail 10 0xFFFF
+    Set-U32 $tail 12 4294967295; Set-U32 $tail 16 4294967295; Set-U16 $tail 20 $commentLen
+    $zip = New-Object byte[] ($eocd + 56 + 20 + $tail.Length)
+    [Array]::Copy($b, 0, $zip, 0, $eocd)
+    [Array]::Copy($z64, 0, $zip, $eocd, 56)
+    [Array]::Copy($loc, 0, $zip, $eocd + 56, 20)
+    [Array]::Copy($tail, 0, $zip, $eocd + 76, $tail.Length)
+    $out = New-Object byte[] ($prefix.Length + $zip.Length)
+    [Array]::Copy($prefix, 0, $out, 0, $prefix.Length)
+    [Array]::Copy($zip, 0, $out, $prefix.Length, $zip.Length)
+    [IO.File]::WriteAllBytes($dest, $out)
+    return [pscustomobject]@{ ZipStart = $prefix.Length; End = $prefix.Length + $zip.Length }
+}
+
+# 由普通 ZIP 切成真实两卷 ZIP（.z01 + .zip 末卷，EOCD 磁盘号=1）。
+function New-SplitZipFixture([string]$dir, [string]$baseName, [byte[]]$big1, [byte[]]$big2) {
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $src = Join-Path $dir 'src'; New-Item -ItemType Directory -Path $src -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $src 'big1.bin'), $big1)
+    [IO.File]::WriteAllBytes((Join-Path $src 'big2.bin'), $big2)
+    $normal = Join-Path $dir ($baseName + '-normal.zip')
+    & $ws.Sz7 a -tzip -mx=0 $normal (Join-Path $src 'big1.bin') (Join-Path $src 'big2.bin') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw '创建分卷夹具失败' }
+    $data = [IO.File]::ReadAllBytes($normal)
+    $eocd = -1
+    for ($i = $data.Length - 22; $i -ge 0; $i--) {
+        if ($data[$i] -eq 0x50 -and $data[$i + 1] -eq 0x4B -and $data[$i + 2] -eq 0x05 -and $data[$i + 3] -eq 0x06) {
+            $cl = Get-U16 $data ($i + 20)
+            if ($i + 22 + $cl -le $data.Length) { $eocd = $i; break }
+        }
+    }
+    if ($eocd -lt 0) { throw '普通 ZIP 无 EOCD' }
+    $total = Get-U16 $data ($eocd + 10); $cdSize = Get-U32 $data ($eocd + 12); $cdOff = Get-U32 $data ($eocd + 16)
+    $entries = @(); $p = [int]$cdOff
+    for ($n = 0; $n -lt $total; $n++) {
+        $nlen = Get-U16 $data ($p + 28); $elen = Get-U16 $data ($p + 30); $clen = Get-U16 $data ($p + 32)
+        $lo = Get-U32 $data ($p + 42)
+        $entries += [pscustomobject]@{ Pos = $p; Lo = [int]$lo }
+        $p += 46 + $nlen + $elen + $clen
+    }
+    if ($entries.Count -lt 2) { throw '分卷夹具需要两个条目' }
+    $firstLo = $entries[0].Lo; $secondLo = $entries[1].Lo
+    $lnlen = Get-U16 $data ($firstLo + 26); $lelen = Get-U16 $data ($firstLo + 28)
+    $dataStart = $firstLo + 30 + $lnlen + $lelen
+    $mid = $dataStart + [int][Math]::Floor(($secondLo - $dataStart) / 2)
+    $newCd = New-Object byte[] ([int]$cdSize)
+    [Array]::Copy($data, [int]$cdOff, $newCd, 0, [int]$cdSize)
+    foreach ($e in $entries) {
+        if ($e.Lo -lt $mid) { $disk = 0; $off = $e.Lo } else { $disk = 1; $off = $e.Lo - $mid }
+        $rel = $e.Pos - [int]$cdOff
+        Set-U16 $newCd ($rel + 34) $disk
+        Set-U32 $newCd ($rel + 42) $off
+    }
+    $part1 = New-Object byte[] $mid
+    [Array]::Copy($data, 0, $part1, 0, $mid)
+    $dataLen = [int]$cdOff - $mid
+    $part2 = New-Object byte[] ($dataLen + [int]$cdSize + 22)
+    [Array]::Copy($data, $mid, $part2, 0, $dataLen)
+    [Array]::Copy($newCd, 0, $part2, $dataLen, [int]$cdSize)
+    $eo = $dataLen + [int]$cdSize
+    $part2[$eo] = 0x50; $part2[$eo + 1] = 0x4B; $part2[$eo + 2] = 0x05; $part2[$eo + 3] = 0x06
+    Set-U16 $part2 ($eo + 4) 1; Set-U16 $part2 ($eo + 6) 1
+    Set-U16 $part2 ($eo + 8) $total; Set-U16 $part2 ($eo + 10) $total
+    Set-U32 $part2 ($eo + 12) ([int]$cdSize); Set-U32 $part2 ($eo + 16) $dataLen; Set-U16 $part2 ($eo + 20) 0
+    $z01 = Join-Path $dir ($baseName + '.z01'); $zip = Join-Path $dir ($baseName + '.zip')
+    [IO.File]::WriteAllBytes($z01, $part1); [IO.File]::WriteAllBytes($zip, $part2)
+    return [pscustomobject]@{ Zip = $zip; Z01 = $z01; Big1 = (Join-Path $src 'big1.bin'); Big2 = (Join-Path $src 'big2.bin') }
+}
 
 try {
     $ws = New-Workspace 'ws-detect'
@@ -131,6 +233,60 @@ try {
     Write-BytesFile (Join-Path $fx 'big21.bin') $big21
     & $ws.Sz7 a -tzip $bigZipPath (Join-Path $fx 'big21.bin') | Out-Null
 
+    # ---- 真实素材测试问题 P1-P5 合成夹具 ----
+    # P1：空目录、普通目录（不含/含压缩包）
+    $emptyDir = Join-Path $fx 'dir-empty'; $null = New-Item -ItemType Directory -Path $emptyDir -Force
+    $plainDir = Join-Path $fx 'dir-plain'; $null = New-Item -ItemType Directory -Path $plainDir -Force
+    Make-Files $plainDir @{ 'note.txt' = 'folder-note-328' }
+    $dirWithZip = Join-Path $fx 'dir-with-zip'; $null = New-Item -ItemType Directory -Path $dirWithZip -Force
+    Copy-Item (Join-Path $fx 'plain.zip') (Join-Path $dirWithZip 'inside.zip') -Force
+    # P2 / P5：MP4 + 尾部 ZIP64（EOCD32 字段置满、带注释），以及小文本 ZIP64 对照
+    $z64Prefix = Get-RandomBytes (128 * 1024) 41
+    [Array]::Copy([byte[]](0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D), 0, $z64Prefix, 0, 12)
+    Make-Files $fx @{ 'z64src\p64.bin' = 'zip64-payload-328' }
+    $z64BaseZip = Join-Path $fx 'z64base.zip'
+    Push-Location -LiteralPath (Join-Path $fx 'z64src')
+    try { & $ws.Sz7 a -tzip -mx=0 $z64BaseZip 'p64.bin' | Out-Null } finally { Pop-Location }
+    $z64Info = New-Zip64Polyglot $z64BaseZip (Join-Path $fx 'mp4_zip64.zip') $z64Prefix 24
+    $z64Plain = New-Zip64Polyglot $z64BaseZip (Join-Path $fx 'plain64.zip') ([byte[]]::new(0)) 0
+    # P3：真实两卷 ZIP，对齐命名 / 浏览器重命名 (01)、(1) / 仅主卷
+    $bigVol1 = Get-RandomBytes (256 * 1024) 42
+    $bigVol2 = Get-RandomBytes (64 * 1024) 43
+    $splitBase = New-SplitZipFixture (Join-Path $fx 'splitbase') 'movie' $bigVol1 $bigVol2
+    $splitAlign = Join-Path $fx 'split-align'; $null = New-Item -ItemType Directory -Path $splitAlign -Force
+    Copy-Item $splitBase.Zip (Join-Path $splitAlign 'aligned.zip') -Force
+    Copy-Item $splitBase.Z01 (Join-Path $splitAlign 'aligned.z01') -Force
+    $splitBrowser = Join-Path $fx 'split-browser'; $null = New-Item -ItemType Directory -Path $splitBrowser -Force
+    Copy-Item $splitBase.Zip (Join-Path $splitBrowser 'name(01).zip') -Force
+    Copy-Item $splitBase.Z01 (Join-Path $splitBrowser 'name.z01') -Force
+    $splitBrowser1 = Join-Path $fx 'split-browser1'; $null = New-Item -ItemType Directory -Path $splitBrowser1 -Force
+    Copy-Item $splitBase.Zip (Join-Path $splitBrowser1 'clip (1).zip') -Force
+    Copy-Item $splitBase.Z01 (Join-Path $splitBrowser1 'clip.z01') -Force
+    $splitOnlyAligned = Join-Path $fx 'split-only-aligned'; $null = New-Item -ItemType Directory -Path $splitOnlyAligned -Force
+    Copy-Item $splitBase.Zip (Join-Path $splitOnlyAligned 'aligned.zip') -Force
+    $splitOnlyBrowser = Join-Path $fx 'split-only-browser'; $null = New-Item -ItemType Directory -Path $splitOnlyBrowser -Force
+    Copy-Item $splitBase.Zip (Join-Path $splitOnlyBrowser 'name(01).zip') -Force
+    # P4：最小原生 RAR5 头加密（-hp）夹具：标记 + CRC32 头 + 类型 4 头，无真实数据。
+    $rar5Body = New-Object byte[] 34
+    $rar5Body[0] = 33; $rar5Body[1] = 4; $rar5Body[2] = 0
+    $rar5Crc = Get-Crc32 $rar5Body
+    $rar5Hp = New-Object byte[] 46
+    [Array]::Copy([byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00), 0, $rar5Hp, 0, 8)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]$rar5Crc), 0, $rar5Hp, 8, 4)
+    [Array]::Copy($rar5Body, 0, $rar5Hp, 12, $rar5Body.Length)
+    $rar5Path = Join-Path $fx 'native_hp.rar'; Write-BytesFile $rar5Path $rar5Hp
+    $rar5R32 = Join-Path $fx 'native_hp.r32'; Write-BytesFile $rar5R32 $rar5Hp
+    # P4 大文件快路径：64MB 前导 + 尾部 ZIP，detect 不应整文件扫描
+    $largePath = Join-Path $fx 'large_mp4_zip.mp4'
+    $lfs = [IO.File]::Open($largePath, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite)
+    try {
+        $lfs.SetLength(64 * 1024 * 1024)
+        $lfs.Write($z64Prefix, 0, [Math]::Min(12, $z64Prefix.Length))
+        $z64Bytes = [IO.File]::ReadAllBytes((Join-Path $fx 'plain64.zip'))
+        $null = $lfs.Seek(-$z64Bytes.Length, [IO.SeekOrigin]::End)
+        $lfs.Write($z64Bytes, 0, $z64Bytes.Length)
+    } finally { $lfs.Dispose() }
+
     # ---------- 1) 文档覆盖 ----------
     $docPath = Join-Path $packagePath 'SmartZip-Agent.md'
     $doc = if (Test-Path -LiteralPath $docPath) { [IO.File]::ReadAllText($docPath, [Text.Encoding]::UTF8) } else { '' }
@@ -143,7 +299,7 @@ try {
     # ---------- 2) info 命令 ----------
     $r = Invoke-Cli $ws @('info')
     $info = Parse-Json $r.Out
-    $infoOk = $r.Code -eq 0 -and $info -and $info.build -eq 121 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
+    $infoOk = $r.Code -eq 0 -and $info -and $info.version -match '^4\.15\.\d+$' -and [int]$info.build -ge 121 -and $info.commands -contains 'detect' -and $info.headlessCommands -contains 'detect'
     Report 'info_lists_detect' ([bool]$infoOk) ("code=$($r.Code) build=$($info.build) commands=" + (($info.commands) -join ','))
 
     # ---------- 3) detect 核心：真实格式/改错后缀/普通文件/内嵌隐藏包 ----------
@@ -281,6 +437,162 @@ try {
     Report 'detect_password_not_persisted_no_task_log' ([bool]$cleanOk) (
         "code=$($rC.Code) status=$($dc.status) verify=$($dc.items[0].verify.ok) encReadable=$($dc.items[0].encoding.readable) " +
         "iniDiff=$($diffIni.Count) newFiles=[" + ($newFiles -join ',') + "] logExists=$(Test-Path (Join-Path $wsClean.Dir 'SmartZip.log'))")
+
+    # ---------- 7b) item 328 真实素材测试问题 P1-P5 回归用例 ----------
+    # P1：目录输入必须返回结构化 failed 项，不能内部异常
+    $rEmpty = Invoke-Cli $ws @('detect', '--verify=off', $emptyDir)
+    $rPlainDir = Invoke-Cli $ws @('detect', '--verify=off', $plainDir)
+    $rDirMix = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $fx 'plain.zip'), $dirWithZip)
+    $jEmpty = Parse-Json $rEmpty.Out; $jPlainDir = Parse-Json $rPlainDir.Out; $jDirMix = Parse-Json $rDirMix.Out
+    $dirOk = $rEmpty.Code -eq 1 -and $jEmpty -and $jEmpty.status -eq 'failed' -and $jEmpty.items.Count -eq 1 -and
+        $jEmpty.items[0].status -eq 'failed' -and $jEmpty.items[0].isDirectory -eq $true -and $jEmpty.items[0].exists -eq $true -and
+        $jEmpty.items[0].split.isVolume -eq $false -and $jEmpty.items[0].embedded.found -eq $false -and
+        $jEmpty.items[0].errors.Count -ge 1 -and $jEmpty.items[0].reason -match '文件夹' -and
+        !($rEmpty.Err -match 'no property named|Expected an') -and
+        $rPlainDir.Code -eq 1 -and $jPlainDir -and $jPlainDir.items[0].isDirectory -eq $true -and $jPlainDir.items[0].status -eq 'failed' -and
+        $rDirMix.Code -eq 1 -and $jDirMix -and $jDirMix.status -eq 'partial' -and $jDirMix.items.Count -eq 2 -and
+        $jDirMix.items[0].status -eq 'ok' -and $jDirMix.items[0].isArchive -eq $true -and
+        $jDirMix.items[1].isDirectory -eq $true -and $jDirMix.items[1].status -eq 'failed'
+    Report 'detect_directory_returns_structured_failed_item' ([bool]$dirOk) (
+        "empty=$($rEmpty.Code)/$($jEmpty.items[0].status)/dir=$($jEmpty.items[0].isDirectory) plain=$($rPlainDir.Code) mix=$($rDirMix.Code)/$($jDirMix.status) err=[$($rEmpty.Err.Trim())]")
+
+    # P2/P5：MP4+尾部 ZIP64 复合包 detect/list/x 默认与 --as-ext=zip 行为一致
+    $rZ64D = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $fx 'mp4_zip64.zip'))
+    $jZ64D = Parse-Json $rZ64D.Out
+    $z64Item = if ($jZ64D) { $jZ64D.items[0] } else { $null }
+    $rZ64L = Invoke-Cli $ws @('list', '--limit=1', (Join-Path $fx 'mp4_zip64.zip'))
+    $jZ64L = Parse-Json $rZ64L.Out
+    $z64LTask = if ($jZ64L) { $jZ64L.tasks[0] } else { $null }
+    $z64LEntry = if ($z64LTask -and $z64LTask.listing.entries.Count -ge 1) { $z64LTask.listing.entries[0] } else { $null }
+    $z64Out1 = Join-Path $OutDir 'x-z64-default'; $z64Out2 = Join-Path $OutDir 'x-z64-asext'
+    $null = New-Item -ItemType Directory -Path $z64Out1, $z64Out2 -Force
+    $z64Res1 = Join-Path $OutDir 'x-z64-default.json'; $z64Res2 = Join-Path $OutDir 'x-z64-asext.json'
+    $rZ64X1 = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $z64Out1), ('--result=' + $z64Res1), (Join-Path $fx 'mp4_zip64.zip'))
+    $rZ64X2 = Invoke-Cli $ws @('x', '--as-ext=zip', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $z64Out2), ('--result=' + $z64Res2), (Join-Path $fx 'mp4_zip64.zip'))
+    $jZ64X1 = if (Test-Path $z64Res1) { Parse-Json ([IO.File]::ReadAllText($z64Res1, [Text.Encoding]::UTF8)) } else { $null }
+    $jZ64X2 = if (Test-Path $z64Res2) { Parse-Json ([IO.File]::ReadAllText($z64Res2, [Text.Encoding]::UTF8)) } else { $null }
+    $z64File1 = Join-Path $z64Out1 'p64.bin'; $z64File2 = Join-Path $z64Out2 'p64.bin'
+    $z64Ok = $rZ64D.Code -eq 0 -and $z64Item -and $z64Item.isArchive -eq $true -and $z64Item.format -eq 'ZIP' -and
+        $z64Item.extensionMismatch -eq $false -and $z64Item.embedded.found -eq $true -and $z64Item.embedded.format -eq 'ZIP' -and
+        $z64Item.embedded.offset -eq $z64Info.ZipStart -and $z64Item.embedded.end -eq $z64Info.End -and $z64Item.embedded.endKnown -eq $true -and
+        $rZ64L.Code -eq 0 -and $jZ64L.status -eq 'ok' -and $z64LTask.listing.readable -eq $true -and
+        $z64LTask.listing.files -eq 1 -and $z64LEntry -and $z64LEntry.path -eq 'p64.bin' -and $z64LEntry.size -eq 17 -and
+        $rZ64X1.Code -eq 0 -and $jZ64X1.status -eq 'ok' -and (Test-Path -LiteralPath $z64File1) -and
+        ([IO.File]::ReadAllText($z64File1) -eq 'zip64-payload-328') -and
+        $rZ64X2.Code -eq 0 -and $jZ64X2.status -eq 'ok' -and (Test-Path -LiteralPath $z64File2) -and
+        ([IO.File]::ReadAllText($z64File2) -eq 'zip64-payload-328')
+    Report 'detect_list_extract_mp4_zip64_polyglot' ([bool]$z64Ok) (
+        "detect=$($rZ64D.Code)/off$($z64Item.embedded.offset)/end$($z64Item.embedded.end) list=$($rZ64L.Code)/entries$($z64LTask.listing.totalEntries) " +
+        "xDefault=$($rZ64X1.Code)/$($jZ64X1.status) xAsExt=$($rZ64X2.Code)/$($jZ64X2.status)")
+
+    # P3：浏览器重命名 (01)/(1) 分卷归组；仅主卷提示缺 .z01；缺卷立即停无产物
+    $rSplitPair = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $splitBrowser 'name(01).zip'), (Join-Path $splitBrowser 'name.z01'))
+    $jSplitPair = Parse-Json $rSplitPair.Out
+    $rSplitPair1 = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $splitBrowser1 'clip (1).zip'), (Join-Path $splitBrowser1 'clip.z01'))
+    $jSplitPair1 = Parse-Json $rSplitPair1.Out
+    $rSplitPlan = Invoke-Cli $ws @('plan', (Join-Path $splitBrowser 'name(01).zip'), (Join-Path $splitBrowser 'name.z01'))
+    $jSplitPlan = Parse-Json $rSplitPlan.Out
+    $rSplitL = Invoke-Cli $ws @('list', '--limit=1', (Join-Path $splitBrowser 'name(01).zip'), (Join-Path $splitBrowser 'name.z01'))
+    $jSplitL = Parse-Json $rSplitL.Out
+    $splitOut = Join-Path $OutDir 'x-split-browser'; $null = New-Item -ItemType Directory -Path $splitOut -Force
+    $splitRes = Join-Path $OutDir 'x-split-browser.json'
+    $rSplitX = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $splitOut), ('--result=' + $splitRes), (Join-Path $splitBrowser 'name(01).zip'), (Join-Path $splitBrowser 'name.z01'))
+    $jSplitX = if (Test-Path $splitRes) { Parse-Json ([IO.File]::ReadAllText($splitRes, [Text.Encoding]::UTF8)) } else { $null }
+    $splitPairOk = $rSplitPair.Code -eq 0 -and $jSplitPair.status -eq 'ok' -and $jSplitPair.items.Count -eq 2 -and
+        $jSplitPair.items[0].split.isVolume -eq $true -and $jSplitPair.items[0].split.complete -eq $true -and
+        $jSplitPair.items[0].split.kind -eq 'zip-split' -and $jSplitPair.items[0].split.expectedVolumes -eq 2 -and
+        $jSplitPair.items[0].split.missing.Count -eq 0 -and $jSplitPair.items[1].split.complete -eq $true -and
+        $jSplitPair.items[1].split.first -eq (Join-Path $splitBrowser 'name(01).zip') -and
+        $rSplitPair1.Code -eq 0 -and $jSplitPair1.items[0].split.complete -eq $true -and $jSplitPair1.items[1].split.complete -eq $true -and
+        $jSplitPair1.items[0].split.expectedVolumes -eq 2 -and
+        $rSplitPlan.Code -eq 0 -and $jSplitPlan.groups -eq 1 -and $jSplitPlan.expectedTasks -eq 1 -and $jSplitPlan.blockedGroups -eq 0 -and
+        $jSplitPlan.items[0].kind -eq 'zip-split' -and $jSplitPlan.items[0].volumeCount -eq 2 -and $jSplitPlan.items[0].missing.Count -eq 0 -and
+        $rSplitL.Code -eq 0 -and $jSplitL.status -eq 'ok' -and $jSplitL.tasks[0].listing.readable -eq $true -and
+        $jSplitL.tasks[0].listing.files -eq 2 -and $jSplitL.tasks[0].listing.incomplete -eq $false -and
+        $rSplitX.Code -eq 0 -and $jSplitX.status -eq 'ok' -and
+        ((Get-FileHash -LiteralPath (Join-Path $splitOut 'big1.bin') -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $splitBase.Big1 -Algorithm SHA256).Hash) -and
+        ((Get-FileHash -LiteralPath (Join-Path $splitOut 'big2.bin') -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $splitBase.Big2 -Algorithm SHA256).Hash)
+    Report 'split_browser_renamed_grouped_plan_list_extract' ([bool]$splitPairOk) (
+        "detect=$($rSplitPair.Code)/$($jSplitPair.items[0].split.complete)/exp$($jSplitPair.items[0].split.expectedVolumes) " +
+        "browser1=$($jSplitPair1.items[0].split.complete) plan=$($rSplitPlan.Code)/g$($jSplitPlan.groups)/b$($jSplitPlan.blockedGroups) " +
+        "list=$($rSplitL.Code)/files$($jSplitL.tasks[0].listing.files) x=$($rSplitX.Code)/$($jSplitX.status)")
+
+    $rOnlyA = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $splitOnlyAligned 'aligned.zip'))
+    $jOnlyA = Parse-Json $rOnlyA.Out
+    $rOnlyB = Invoke-Cli $ws @('detect', '--verify=off', (Join-Path $splitOnlyBrowser 'name(01).zip'))
+    $jOnlyB = Parse-Json $rOnlyB.Out
+    $rPlanOnlyA = Invoke-Cli $ws @('plan', (Join-Path $splitOnlyAligned 'aligned.zip'))
+    $jPlanOnlyA = Parse-Json $rPlanOnlyA.Out
+    $rPlanOnlyB = Invoke-Cli $ws @('plan', (Join-Path $splitOnlyBrowser 'name(01).zip'))
+    $jPlanOnlyB = Parse-Json $rPlanOnlyB.Out
+    $missOut1 = Join-Path $OutDir 'x-miss-aligned'; $missOut2 = Join-Path $OutDir 'x-miss-browser'
+    $null = New-Item -ItemType Directory -Path $missOut1, $missOut2 -Force
+    $missRes1 = Join-Path $OutDir 'x-miss-aligned.json'; $missRes2 = Join-Path $OutDir 'x-miss-browser.json'
+    $rMissX1 = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $missOut1), ('--result=' + $missRes1), (Join-Path $splitOnlyAligned 'aligned.zip'))
+    $rMissX2 = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $missOut2), ('--result=' + $missRes2), (Join-Path $splitOnlyBrowser 'name(01).zip'))
+    $jMissX1 = if (Test-Path $missRes1) { Parse-Json ([IO.File]::ReadAllText($missRes1, [Text.Encoding]::UTF8)) } else { $null }
+    $jMissX2 = if (Test-Path $missRes2) { Parse-Json ([IO.File]::ReadAllText($missRes2, [Text.Encoding]::UTF8)) } else { $null }
+    $splitMissingOk = $rOnlyA.Code -eq 1 -and $jOnlyA.status -eq 'partial' -and
+        $jOnlyA.items[0].split.isVolume -eq $true -and $jOnlyA.items[0].split.complete -eq $false -and
+        $jOnlyA.items[0].split.kind -eq 'zip-split' -and $jOnlyA.items[0].split.expectedVolumes -eq 2 -and
+        ($jOnlyA.items[0].split.missing -contains 'aligned.z01') -and $jOnlyA.items[0].reason -match '缺少.*z01' -and
+        $rOnlyB.Code -eq 1 -and $jOnlyB.items[0].split.kind -eq 'zip-split' -and $jOnlyB.items[0].split.complete -eq $false -and
+        ($jOnlyB.items[0].split.missing -contains 'name.z01') -and
+        $rPlanOnlyA.Code -eq 0 -and $jPlanOnlyA.blockedGroups -eq 1 -and $jPlanOnlyA.expectedTasks -eq 0 -and
+        $jPlanOnlyA.items[0].kind -eq 'zip-split' -and ($jPlanOnlyA.items[0].missing -contains 'aligned.z01') -and
+        $rPlanOnlyB.Code -eq 0 -and $jPlanOnlyB.blockedGroups -eq 1 -and $jPlanOnlyB.expectedTasks -eq 0 -and
+        ($jPlanOnlyB.items[0].missing -contains 'name.z01') -and
+        $rMissX1.Code -eq 1 -and $jMissX1.status -eq 'failed' -and $jMissX1.tasks[0].errors[0].message -match '分卷不齐全' -and
+        (@(Get-ChildItem -LiteralPath $missOut1 -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0) -and
+        $rMissX2.Code -eq 1 -and $jMissX2.status -eq 'failed' -and $jMissX2.tasks[0].errors[0].message -match '缺少.*name\.z01' -and
+        (@(Get-ChildItem -LiteralPath $missOut2 -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0)
+    Report 'split_main_only_reports_missing_z01_and_stops_without_outputs' ([bool]$splitMissingOk) (
+        "alignedDetect=$($rOnlyA.Code)/$($jOnlyA.items[0].split.missing -join ',') plan=$($rPlanOnlyA.blockedGroups)/$($jPlanOnlyA.expectedTasks) " +
+        "browserDetect=$($rOnlyB.Code)/$($jOnlyB.items[0].split.missing -join ',') plan=$($rPlanOnlyB.blockedGroups)/$($jPlanOnlyB.expectedTasks) " +
+        "xMiss=$($rMissX1.Code)/$($rMissX2.Code) outFiles=$((@(Get-ChildItem -LiteralPath $missOut1 -Recurse -File -Force -ErrorAction SilentlyContinue).Count))")
+
+    # P4：原生 RAR5（含 -hp 头加密）embedded.found=false；改错后缀 .r32 同样不误报内嵌
+    $rRar = Invoke-Cli $ws @('detect', '--verify=off', $rar5Path)
+    $jRar = Parse-Json $rRar.Out
+    $rRar32 = Invoke-Cli $ws @('detect', '--verify=off', $rar5R32)
+    $jRar32 = Parse-Json $rRar32.Out
+    $rarOut = Join-Path $OutDir 'x-rar32'; $null = New-Item -ItemType Directory -Path $rarOut -Force
+    $rarRes = Join-Path $OutDir 'x-rar32.json'
+    $swRar = [Diagnostics.Stopwatch]::StartNew()
+    $rRarX = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $rarOut), ('--result=' + $rarRes), $rar5R32)
+    $swRar.Stop()
+    $jRarX = if (Test-Path $rarRes) { Parse-Json ([IO.File]::ReadAllText($rarRes, [Text.Encoding]::UTF8)) } else { $null }
+    $rarOk = $rRar.Code -eq 0 -and $jRar.status -eq 'ok' -and $jRar.items[0].isArchive -eq $true -and $jRar.items[0].format -eq 'RAR5' -and
+        $jRar.items[0].embedded.found -eq $false -and $jRar.items[0].embedded.format -eq 'RAR5' -and $jRar.items[0].split.isVolume -eq $false -and
+        $rRar32.Code -eq 0 -and $jRar32.items[0].renamed -eq $true -and $jRar32.items[0].extensionMismatch -eq $true -and
+        $jRar32.items[0].format -eq 'RAR5' -and $jRar32.items[0].embedded.found -eq $false -and
+        $rRarX.Code -eq 1 -and $jRarX.status -eq 'failed' -and $jRarX.tasks[0].errors.Count -ge 1 -and
+        $jRarX.tasks[0].outputs.Count -eq 0 -and
+        (@(Get-ChildItem -LiteralPath $rarOut -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0) -and
+        $swRar.ElapsedMilliseconds -lt 10000
+    Report 'detect_native_rar5_hp_embedded_false_and_fast_failure' ([bool]$rarOk) (
+        "rar=$($rRar.Code)/emb$($jRar.items[0].embedded.found)/$($jRar.items[0].embedded.format) " +
+        "r32=$($rRar32.Code)/emb$($jRar32.items[0].embedded.found)/renamed$($jRar32.items[0].renamed) x=$($rRarX.Code)/ms$($swRar.ElapsedMilliseconds)")
+
+    # P4：大文件内嵌扫描走尾部 ZIP 快路径（64MB；不整文件扫描）
+    $swLarge = [Diagnostics.Stopwatch]::StartNew()
+    $rLarge = Invoke-Cli $ws @('detect', '--verify=off', $largePath)
+    $swLarge.Stop()
+    $jLarge = Parse-Json $rLarge.Out
+    $plain64Len = (Get-Item -LiteralPath (Join-Path $fx 'plain64.zip')).Length
+    $largeItem = if ($jLarge) { $jLarge.items[0] } else { $null }
+    $largeOk = $rLarge.Code -eq 0 -and $largeItem -and $largeItem.isArchive -eq $true -and $largeItem.format -eq 'ZIP' -and
+        $largeItem.embedded.found -eq $true -and $largeItem.embedded.format -eq 'ZIP' -and
+        $largeItem.embedded.offset -eq ((64 * 1024 * 1024) - $plain64Len) -and $largeItem.embedded.end -eq (64 * 1024 * 1024) -and
+        $swLarge.ElapsedMilliseconds -lt 5000
+    Report 'detect_large_tail_zip_uses_fast_path' ([bool]$largeOk) (
+        "code=$($rLarge.Code) ms=$($swLarge.ElapsedMilliseconds) off=$($largeItem.embedded.offset) end=$($largeItem.embedded.end)")
 
     # ---------- 8) 原流程回归：自动解压/改错后缀/嵌套/分卷不齐即停/检查/列目录/预检 ----------
     # 8.1 MP4+ZIP 尾部目录自动解压 + embedded 结果 + 日志偏移

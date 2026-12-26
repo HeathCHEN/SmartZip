@@ -131,7 +131,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
 - 明确前置依赖：`test-rar-fallback.ps1` 需要 WinRAR `Rar.exe`，缺失时 runner 记 `SKIPPED_PREREQ`；
   其他跳过必须来自脚本内的真实环境条件（如固定 RAR5 夹具无需 WinRAR）；
 - 禁止“catch 后 exit 0”掩盖失败：runner 独立解析日志计数；后续脚本统一输出 `CASE|name|PASS/FAIL|detail`。
-- 测试删源不得污染真实回收站：`delSource`/删源类用例只在隔离目录/VM 或合成小夹具上运行，测试负责只清理自己产生的回收站项，不得清空回收站；发现回收站被污染记为流程问题。
+- 测试删源不得污染真实回收站：`delSource`/删源类用例只在隔离目录/VM 或合成小夹具上运行，测试负责只清理自己产生的回收站项，不得清空回收站；发现回收站被污染记为流程问题。自 4.15.49 起所有测试脚本顶部统一设置 `SMARTZIP_TEST_PERMANENT_DELETE=1`，产品删源/回收辅助函数在测试模式下永久删除；`test-pipeline-matrix.ps1` 新增 `test_del_source_fixtures_not_in_recycle_bin` 断言本次隔离目录无回收站残留。
 - 真实素材测试使用隔离副本与匿名证据：只复制代表样本到隔离目录、原件只读，报告/证据只含中性编号与计数/大小/哈希/耗时等元数据，流程见 `docs/realdata-testing.md`；大素材不重复拷贝/解压。
 
 ## 6. 已知验证基线
@@ -145,3 +145,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
   - 真实 SFX（308MB）在 VM 预览（约 4s 打开、显示加密/密码标识、可正常关闭无残留）与隔离下载监视（按内容识别、加密无密码干净失败、源保留、无 `.解压中` 残留、写入 state/record）通过；
   - 发现产品问题 P1–P5 与流程问题 P6（P1 detect 目录入参报错、P2 MP4+ZIP64 复合 list 失败、P3 浏览器 `(01)` 分卷命名/仅主卷缺卷提示、P4 原生 RAR5 `embedded` 误报与大文件内嵌扫描耗时、P5 `--as-ext` 与默认行为不一致、P6 历史 `delSource` 回归污染真实回收站 311 项），详见 evidence 报告；
   - 缺口用例（后续修复时应补进 `headless` 合成夹具）：`detect` 目录入参、MP4+ZIP64 复合 `list`（及预览）、浏览器 `(01)` 分卷命名与仅主卷缺 `.z01` 提示、原生 RAR5 `embedded=false`、`--as-ext` 与默认行为一致性；另 >4GB 新建 zip64、3–4GB 大包 VM 预览/watcher、以及加密/RAR5/分卷真实成功解压仍为空缺，继续由合成夹具与后续专项覆盖。
+  - 4.15.49（build 164）已修复 P1–P5 产品问题与 P6 测试删源回收站污染，合成回归用例补入 `test-detect.ps1`、`test-cli-agent.ps1`、`test-pipeline-matrix.ps1`；修复与部署证据见 `evidence/release-4.15.49/`。真实大包加密成功解压、>4GB 新建 zip64、VM 大包预览/watcher 等缺口仍保留。

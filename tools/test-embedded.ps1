@@ -15,6 +15,8 @@
 )
 
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('szemb_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 $fix = Join-Path $root 'fixtures'
 $sliceDir = Join-Path $root 'slices'

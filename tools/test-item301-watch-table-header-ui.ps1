@@ -1,4 +1,4 @@
-# 定向界面验证（item 301 追加，Win11 测试机 SmartZipTest11 交互桌面运行）：
+﻿# 定向界面验证（item 301 追加，Win11 测试机 SmartZipTest11 交互桌面运行）：
 # 设置 → 任务日志 → 下载监视 的「监视记录」表格表头左上/右上圆角。
 # 明暗主题下截图 + 局部放大 + 像素采样验证：表头首行顶部两角露出卡片背景，表体列宽、
 # 滚动、选中详情与自动刷新不受影响。只使用合成记录与隔离工作区。
@@ -7,6 +7,8 @@ param(
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $packagePath = (Resolve-Path -LiteralPath $Package).Path
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-item301-header-ui-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)

@@ -294,6 +294,7 @@
     {
         frame.aliasPath := ""
         frame.aliasFolder := ""
+        frame.aliasDir := ""
         frame.scanCancelled := false
         frame.embeddedInfo := ""
         frame.embeddedProbe := ""
@@ -308,13 +309,20 @@
         }
         try
         {
-            if !frame.isNested && (asExt := this.commandOptions.values.Get("as-ext", ""))
+            ; 浏览器重命名的 zip 分卷主卷：在交给 7-Zip 前建基名一致的临时别名。
+            if frame.part != -1 && frame.HasOwnProp("splitState") && IsObject(frame.splitState)
             {
-                if frame.part != -1
-                    throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
-                frame.aliasPath := this.CreateArchiveAlias(frame.extractPath, asExt)
+                aliasGroup := ArchiveDetect.CreateSplitAlias(frame.splitState, frame.extractPath)
+                if IsObject(aliasGroup)
+                {
+                    frame.aliasPath := aliasGroup.main
+                    frame.aliasDir := aliasGroup.dir
+                }
             }
-            else if this.embeddedAuto
+            asExt := !frame.isNested ? this.commandOptions.values.Get("as-ext", "") : ""
+            if asExt != "" && frame.part != -1
+                throw ValueError("指定后缀适用于单卷压缩包。请保留分卷的文件名并从第一卷解压。")
+            if this.embeddedAuto
             {
                 if frame.prepShown
                     this.SetPrepStatus("正在扫描压缩包结构，大文件可能需要几十秒…")
@@ -340,7 +348,10 @@
                 scanDetail := (IsObject(probe) && probe.found) ? "识别到内嵌压缩包 " probe.format : "按后缀识别"
                 this.StageEnd(scanStage, frame.scanCancelled ? "cancel" : "ok", scanDetail)
             }
-            else if !frame.isNested
+            ; --as-ext 仍先按统一内容检测（与默认自动识别一致）；没有可切出的内嵌切片时再按指定后缀建别名。
+            if asExt != "" && frame.aliasPath = ""
+                frame.aliasPath := this.CreateArchiveAlias(frame.extractPath, asExt)
+            else if asExt = "" && !this.embeddedAuto && !frame.isNested
             {
                 scanStage := this.StageBegin("格式识别与内嵌扫描")
                 this.ReportNativeArchiveOffset(frame.extractPath)
@@ -373,6 +384,12 @@
             SplitPath(aliasPath, , &aliasFolder)
             try FileDelete(aliasPath)
             try DirDelete(aliasFolder)
+        }
+        if frame.HasOwnProp("aliasDir") && frame.aliasDir
+        {
+            aliasDir := frame.aliasDir
+            frame.aliasDir := ""
+            try DirDelete(aliasDir, 1)
         }
         if frame.HasOwnProp("addDir2PassPushed") && frame.addDir2PassPushed
         {

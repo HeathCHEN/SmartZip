@@ -1,0 +1,19 @@
+[RUN ] pipeline-unit ...
+[DONE] pipeline-unit PASS pass=9 fail=0 skip=0 sec=1
+[RUN ] settings-contract ...
+[DONE] settings-contract PASS pass=31 fail=0 skip=0 sec=1
+[RUN ] pipeline-matrix ...
+[DONE] pipeline-matrix PASS pass=42 fail=0 skip=0 sec=31
+
+=== REGRESSION SUMMARY ===
+
+name              status exit pass fail skip sec detail
+----              ------ ---- ---- ---- ---- --- ------
+pipeline-unit     PASS      0    9    0    0   1       
+settings-contract PASS      0   31    0    0   1       
+pipeline-matrix   PASS      0   42    0    0  31       
+
+
+
+SUITES=3 FAILED=0 PASS=82 FAIL=0 SKIP=0
+JSON=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\final\quick\regression-summary.json

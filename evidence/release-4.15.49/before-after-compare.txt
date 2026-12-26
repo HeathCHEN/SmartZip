@@ -1,0 +1,20 @@
+# Before/after comparison: 4.15.48 (build 163) baseline vs 4.15.49 (build 164), synthetic fixtures
+timestamp=2026-12-27T05:04:28.5141990+08:00
+P1_detect_empty_dir|old|code=1|ms=103||err=SmartZip: This value of type "Integer" has no property named "isVolume".
+P1_detect_empty_dir|new|code=1|ms=82|failed/isDir=True/status=failed/reason=仅支持检测文件路径（输入是文件夹）|err=
+P2_list_mp4_zip64_zip_ext|old|code=1|ms=132|failed/readable=/files=/entries=/err=无法读取压缩包目录（不是压缩包、格式不支持或文件已损坏）|err=
+P2_list_mp4_zip64_zip_ext|new|code=0|ms=127|ok/readable=True/files=1/entries=1/err=|err=
+P3_detect_browser_split_pair|old|code=1|ms=123|partial/g1.kind=zip-split/g1.complete=False/g1.first=name(01).zip/g2.missing=name.zip|err=
+P3_detect_browser_split_pair|new|code=0|ms=127|ok/g1.kind=zip-split/g1.complete=True/g1.first=name(01).zip/g2.missing=|err=
+P3_plan_browser_split_pair|old|code=0|ms=82|groups=2/expectedTasks=1/blocked=1/kind=single/complete=True/missing=|err=
+P3_plan_browser_split_pair|new|code=0|ms=87|groups=1/expectedTasks=1/blocked=0/kind=zip-split/complete=True/missing=|err=
+P3_detect_browser_main_only|old|code=1|ms=92|partial/isVol=True/kind=zip-split/complete=False/missing=name(01).z01|err=
+P3_detect_browser_main_only|new|code=1|ms=101|partial/isVol=True/kind=zip-split/complete=False/missing=name.z01|err=
+P3_plan_browser_main_only|old|code=0|ms=93|groups=1/expectedTasks=1/blocked=0/kind=single/complete=True/missing=|err=
+P3_plan_browser_main_only|new|code=0|ms=94|groups=1/expectedTasks=0/blocked=1/kind=zip-split/complete=True/missing=name.z01|err=
+P4_detect_native_rar5_hp|old|code=0|ms=88|ok/format=RAR5/embFound=True/embFormat=RAR5|err=
+P4_detect_native_rar5_hp|new|code=0|ms=99|ok/format=RAR5/embFound=False/embFormat=RAR5|err=
+P5_x_default|old|code=0|ms=1030|ok/msg=|files=secret.txt
+P5_x_as-ext-zip|old|code=1|ms=498|failed/msg=这是 MP4 视频，不是压缩包（文件后缀可能被改错）|files=
+P5_x_default|new|code=0|ms=1062|ok/msg=|files=secret.txt
+P5_x_as-ext-zip|new|code=0|ms=1039|ok/msg=|files=secret.txt

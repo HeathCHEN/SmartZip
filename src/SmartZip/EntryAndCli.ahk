@@ -809,7 +809,9 @@
         spawnable := 0, blocked := 0
         for group in groups
         {
-            if group.firstExists
+            ; 缺卷/空卷/找不到第一卷都无法启动解压任务，按阻塞组统计，不能静默按可执行成功计划。
+            groupBlocked := !group.firstExists || group.missing.Length || group.zero.Length
+            if !groupBlocked
                 spawnable++
             else
                 blocked++
@@ -822,7 +824,7 @@
                 . ',"missing":' this.JsonArray(group.missing, true)
                 . ',"zero":' this.JsonArray(group.zero, true)
                 . ',"setBytes":' this.ArchiveSetSize({ volumes: group.volumes })
-                . ',"expectedTasks":' (group.firstExists ? 1 : 0) '}')
+                . ',"expectedTasks":' (groupBlocked ? 0 : 1) '}')
         }
         text := '{"selected":' this.arr.Length ',"groups":' groups.Length
             . ',"expectedTasks":' spawnable ',"blockedGroups":' blocked

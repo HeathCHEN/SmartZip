@@ -1,0 +1,17 @@
+# Performance comparison 4.15.48 baseline vs 4.15.49 (synthetic 4GB-class fixtures, host)
+timestamp=2026-12-27T04:55:45.7514317+08:00
+fixtures: rar5hp_4g=4294967296 mp4_zip64_4g=4294967296 png_zip64_enc_3g=3221225472
+detect_rar5hp_4g|old|code=0|ms=44803|status=ok/found=True/off=0/end=|err=
+detect_rar5hp_4g|new|code=0|ms=93|status=ok/found=False/off=0/end=|err=
+x_fail_r32_4g|old|code=2|ms=95|status=|err=SmartZip: 无效的命令参数：--result=
+x_fail_r32_4g|new|code=2|ms=95|status=|err=SmartZip: 无效的命令参数：--result=
+detect_mp4_zip64_4g|old|code=0|ms=44652|status=ok/found=True/off=4294967051/end=4294967296|err=
+detect_mp4_zip64_4g|new|code=0|ms=97|status=ok/found=True/off=4294967051/end=4294967296|err=
+detect_png_zip64_enc_3g|old|code=0|ms=33540|status=ok/found=True/off=3221225177/end=3221225472|err=
+detect_png_zip64_enc_3g|new|code=0|ms=97|status=ok/found=True/off=3221225177/end=3221225472|err=
+x_fail_png_zip64_enc_3g|old|code=2|ms=76|status=|err=SmartZip: 无效的命令参数：--result=
+x_fail_png_zip64_enc_3g|new|code=2|ms=71|status=|err=SmartZip: 无效的命令参数：--result=
+x_fail_r32_4g|old|code=1|ms=45645|status=failed/无法读取压缩包（不是压缩包、格式不支持或文件已损坏）；已识别为 RAR5，但「WinRAR / UnRAR 备用解压」未启用|err=
+x_fail_r32_4g|new|code=1|ms=455|status=failed/无法读取压缩包（不是压缩包、格式不支持或文件已损坏）；已识别为 RAR5，但「WinRAR / UnRAR 备用解压」未启用|err=
+x_fail_png_zip64_enc_3g|old|code=1|ms=33773|status=failed/内嵌压缩包已加密，但没有可用密码|err=
+x_fail_png_zip64_enc_3g|new|code=1|ms=473|status=failed/内嵌压缩包已加密，但没有可用密码|err=

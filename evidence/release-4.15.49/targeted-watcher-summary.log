@@ -1,0 +1,45 @@
+### run-item274-41549.log
+CASE|same_name_same_content_two_dirs_independent|PASS|bothDone=True itemA=True itemB=True outOk=True outMarker=True contentOk=True recordsA=1 recordsB=1 outA=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item274-41549\same-content\dirA\payload outB=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item274-41549\same-content\dirB\payload
+CASE|same_name_different_content_two_dirs_independent|PASS|bothDone=True contentC=from-C-274 contentD=from-D-274 contentOk=True outOk=True recordsC=1 recordsD=1 md5Diff=True
+CASE|remove_one_dir_keeps_other_dir_markers|PASS|bothDone=True onlyACleared=True aGone=True bKept=True bFilesIntact=True noCrossClear=True cleanupLines=2
+CASE|del_source_deletes_both_same_name_sources_by_full_path|PASS|done=True itemsGone=True outputsKept=True sourcesGone=True contentOk=True decoyOk=True recordsA=1 recordsB=1 deletedLogged=True
+CASE|delete_failure_logged_and_state_failed|PASS|failedObserved=True failedState=True logOk=True sourceStillThere=True outputExists=True recOk=True reason=解压完成但删除源文件失败：C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item274-41549\delete-failure\downloads\locked.zip / 永久删除失败（测试删除模式；文件被占用或权限不足）：(32) 另一个程序正在使用此文件，进程无法访问。
+### run-item275-41549.log
+CASE|in_progress_suffix_visible_then_restored_no_duplicate|PASS|sawMarked=True origAbsentWhileMarked=True done=True restored=True noResidual=True outputOk=True recordOk=True stateOk=True records=1 startCount=1 suffixState=0
+CASE|output_folder_and_conflict_numbering_ignore_suffix|PASS|done=True outOk=True oldUntouched=True noSuffixOutput=True restored=True out=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item275-41549\output-naming\downloads\named_1
+CASE|del_source_deletes_marked_source_without_residue|PASS|done=True sourceGone=True noResidual=True outputOk=True recordOk=True records=1
+CASE|failure_restores_name_and_does_not_repeat|PASS|failedSeen=True restored=True noResidual=True stateOk=True noLoop=True records=1 startCount=1 outputAbsent=True reason=压缩包已加密，密码库中没有可用密码（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默解压」后重试）
+CASE|leftover_inprogress_recovered_and_processed|PASS|recovered=True recoverLogged=True stateOk=True recordOk=True noResidual=True originalPresent=True records=1 out=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item275-41549\leftover-recover\downloads\legacyout
+### run-item281-41549.log
+CASE|encrypted_embedded_nested_split_zip_incomplete_stops|PASS|exited=True ms=1006 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True status=partial
+CASE|encrypted_nested_split_zip_incomplete_stops|PASS|exited=True ms=1005 keptVolume=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|nested_split7z_first_volume_only_stops|PASS|exited=True ms=1330 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|nested_split7z_complete_volumes_continues|PASS|exited=True ms=1566 filesOk=True noStop=True status=ok
+CASE|nested_split_zip_complete_volumes_continues|PASS|exited=True ms=1377 filesOk=True noStop=True status=ok
+CASE|nested_split_zip_z01_only_stops|PASS|exited=True ms=1257 volKept=True sourceKept=True notExtracted=True reasonOk=True resOk=True
+CASE|nested_rar5_volume_incomplete_stops|PASS|exited=True ms=1165 volKept=True sourceKept=True reasonOk=True resOk=True
+CASE|nested_normal_zip_still_extracts|PASS|exited=True finalOk=True innerGone=True status=ok
+CASE|watch_encrypted_nested_incomplete_volume_records_skip|PASS|recorded=True sec=4.3 resultCode=skip recOk=True logOk=True sourceKept=True volumeKept=True noInProgress=True state=failed
+### run-item317-41549.log
+CASE|cli_copy_del_after_removes_extracted_keeps_copy_and_source|PASS|exit=0 copied=True extractedGone=True sourceKept=True resultOk=True
+CASE|cli_copy_del_after_direct_layout_removes_all_top_level|PASS|exit=0 copied=True allGone=True sourceKept=True
+CASE|cli_copy_del_after_respects_del_source|PASS|exit=0 copied=True extractedGone=True sourceGone=True
+CASE|cli_copy_failure_keeps_extracted_result|PASS|kept=True failedReasonRecorded=True exit=1
+CASE|watch_copy_keeps_extracted_and_records_output|PASS|record=已解压 kept=True copied=True sourceKept=True outputRecorded=True stateOk=True recordOutput=[C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item317-41549\watch-copy-keep\downloads\payload]
+CASE|watch_copy_del_after_removes_extracted_keeps_copy_source_and_record|PASS|copied=True extractedGone=True sourceKept=True recordOutput=[C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-item317-41549\watch-copy-del\downloads\payload] recordPathOk=True stateOk=True recordCount=1
+CASE|watch_copy_failure_keeps_extracted_and_records_failure|PASS|result=失败 kept=True sourceKept=True reasonOk=True stateStatus=failed
+CASE|watch_copy_skipped_keeps_extracted_result|PASS|result=已解压 innerKept=True sourceKept=True skippedCopy=True
+### run-item318-41549.log
+CASE|nested3_active_layer_mark_progress_chain_no_residue|PASS|done=True final=True marks=[a.zip.解压中,b.zip.解压中,c.zip.解压中] maxMarks=1 overlap=False layer2=True layer3=True restored=True intermediatesGone=True noResidual=True noChainNames=True logProgress=True recordOk=True chain=a.zip → b.zip → c.zip → bigout stateOk=True startCount=1 progressCleared=True
+CASE|nested_failure_restores_inner_name_no_residue|PASS|done=True restoredOuter=True restoredInner=True noResidual=True logRename=True logRestore=True recordOk=True records=1 reason=压缩包已加密，密码库中没有可用密码 chain=a.zip → b.zip
+CASE|nested_incomplete_split_restores_names_no_residue|PASS|done=True outerRestored=True volumeKept=True noResidual=True recordOk=True result=跳过 reason=分卷不齐全，停止解压：split.7z.001 之后缺少后续分卷（现有 1 卷总大小不足）
+CASE|cli_nested_extraction_never_marks_inprogress|PASS|exited=True exit=0 exitOk=True resultOk=True final=True inProgressSeen=False progressSeen=False noResidual=True intermediatesGone=True noChainNames=True noWatchLog=True
+CASE|leftover_nested_inprogress_recovered_and_processed|PASS|done=True recoverLogged=True restored=True noResidual=True stateOk=True recordOk=True chain=c.zip → leaf.txt
+CASE|show_chain_off_migrates_default_hides_progress_chain|PASS|done=True migrated=True progressSeen=False noChainLog=True marksStillWork=True recordNoChain=True fields=9 noResidual=True
+CASE|nested_del_source_deletes_restored_outer_no_residue|PASS|done=True sourceGone=True intermediatesGone=True noResidual=True recordOk=True chain=a.zip → b.zip → c.zip → leaf.txt
+### run-item327-41549.log
+CASE|detect_sfx_exe_and_plain_exe|PASS|code=0 sfx=True/7z/sfx=True/stub=7-Zip SFX/off=629248 plain=False/False/emb=False
+CASE|verify_and_extract_sfx_exe|PASS|t=0/ok=True x=0/payload=True err=
+CASE|watch_sfx_extracted_plain_exe_ignored|PASS|alive=True done=True payload=True record=True state=True residue=True plainRecs=0 plainState=False sourceKept=True
+CASE|nested_sfx_extracted_and_recycled|PASS|code=0 nested=True innerGone=True
+CASE|no_processes_left|PASS|left=0

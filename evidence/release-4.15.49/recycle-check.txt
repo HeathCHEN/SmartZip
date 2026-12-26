@@ -1,0 +1,9 @@
+Recycle Bin count check (read-only enumeration, no items touched)
+timestamp=2026-12-27T05:08:18.2660048+08:00
+before_all=361
+after_quick=361
+after_detect_cli_embedded_rar=361
+after_targeted_watcher_suites=361
+after_deploy=361
+delta=0
+suite_exit|quick=0|detect=0|cli-agent=0|embedded=0|rar-fallback=0|item274=0|item275=0|item281=0|item317=0|item318=0|item327=0

@@ -1,0 +1,15 @@
+CASE|doc_covers_detect_command_and_schema|PASS|length=31488 missing=[]
+CASE|info_lists_detect|PASS|code=0 build=164 commands=x,a,copy,t,list,plan,info,detect,xhere,preview,xc,xto,o
+CASE|detect_core_formats_suffix_and_embedded|PASS|code=0 status=ok items=6 plain=True/ZIP disguised=True/True fake=True movie=off4096/end4521 bigoff=archFalse/foundTrue/off2560000
+CASE|detect_split_complete_missing_onlyfirst_zero|PASS|code=1 status=partial complete=True/6 laterVol=True/C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\final\detect\fixtures\main\split\split.zip.001 gap=partial/gap.zip.003/6 onlyfirst=partial/exp zero=partial/分卷不齐全，停止解压：分卷为空（zero.zip.002）
+CASE|detect_batch_result_and_exit_codes|PASS|batch=True missing=2 badOpt=2 badDir=2 exists=2 writeFail=3/[SmartZip: 无法写入结果文件：(5) 拒绝访问。]
+CASE|detect_verify_encoding_deep_precheck|PASS|verify=1/plainTrue/secretFalse/gap缺少分卷：gap.zip.003 verifyPw=0/True encoding=0/garbledTrue/lockFalse encodingPw=True codePage=True deep=True precheck=True/True/conflicts1
+CASE|detect_password_not_persisted_no_task_log|PASS|code=0 status=ok verify=True encReadable=True iniDiff=0 newFiles=[] logExists=False
+CASE|detect_directory_returns_structured_failed_item|PASS|empty=1/failed/dir=True plain=1 mix=1/partial err=[]
+CASE|detect_list_extract_mp4_zip64_polyglot|PASS|detect=0/off131072/end131337 list=0/entries1 xDefault=0/ok xAsExt=0/ok
+CASE|split_browser_renamed_grouped_plan_list_extract|PASS|detect=0/True/exp2 browser1=True plan=0/g1/b0 list=0/files2 x=0/ok
+CASE|split_main_only_reports_missing_z01_and_stops_without_outputs|PASS|alignedDetect=1/aligned.z01 plan=/0 browserDetect=1/name.z01 plan=/0 xMiss=1/1 outFiles=0
+CASE|detect_native_rar5_hp_embedded_false_and_fast_failure|PASS|rar=0/embFalse/RAR5 r32=0/embFalse/renamedTrue x=1/ms484
+CASE|detect_large_tail_zip_uses_fast_path|PASS|code=0 ms=106 off=67108623 end=67108864
+CASE|internal_extract_nested_split_check_list_precheck_regression|PASS|movie=True(embedded+log) disguised=True nested=True splitFail=True precheck=True t=True list=True
+CASE|no_gui_or_background_processes_left|PASS|left=0

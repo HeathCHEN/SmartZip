@@ -10,6 +10,8 @@ param(
     [string]$RealSample = 'C:\SmartZipTest\fixtures29\C5262_1130_180351.zip'
 )
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $nl = [string][char]13 + [string][char]10
 $script:ws = ''
 $script:exe = ''

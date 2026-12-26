@@ -1,0 +1,73 @@
+[1/7] Graceful stop...
+BEFORE:
+  PID 24884 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 54548 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 30476 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.54548.552795950 54548 settings light zh-CN
+closing settings PID 30476 hwnd=120527640
+closing watcher PID 24884 hwnd=396102978
+AFTER remaining=0
+
+[2/7] Backup...
+[3/7] Copy files...
+[4/7] Migrate owner ini...
+[5/7] Guard old leftover output folder...
+[6/7] Start watcher and verify...
+[7/7] Write verification...
+Deploy verification (4.15.49)
+time=2026-12-27T05:07:57.7398983+08:00
+package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.49
+package_zip_sha256=A0932E8D601EFA053AFB4180B59AAC51B14BBB31C3DC838B09B1405361F98752
+deployed_dir=F:\系统软件\SmartZip
+backup=F:\系统软件\SmartZip\backup_before_4.15.49_20261227_050748
+backup_ini_sha256=32DB2186B33202EB586C792B37BDA5B434269C912A551BABA38598F03D610781
+ini_migrate_exit=2
+deployed|SmartZip.exe|B7FC97CDB9F154089CFD704267FC579647C12E7B6154EE4723B05E3936EB95E8|package_match=True
+deployed|SmartZip.Settings.exe|BBC5F4BFD8002A933F9CE1ECF755388810673898600575716B2EE49D89F1558A|package_match=True
+deployed|Contextmenu.exe|B0AA467084A206BA0063E55677FE8ECB00D237B4CB1B38AD719230F7B8C54736|package_match=True
+deployed|SmartZip-Agent.md|6F1C0797824E3667FA0373ABA3031D1700527F2677D009F76799AF22048180D0|package_match=True
+deployed|README.md|A725404B4595695E23B73DEA5B0AE1B782E6609D89855AE72AF2DD0237840467|package_match=True
+deployed|ini.md|5DD29672029E16608B6AA607BC48B927CC8262C76CF6C5AD3CE5ADC93D04BE1C|package_match=True
+deployed|功能说明.md|E4DA7A0E7C18BA70E8B4AB5C1230F7180830E93A59412E3DE3AF0FC95EF466FC|package_match=True
+deployed_version|SmartZip.exe|FileVersion=4.15.49.0|ProductVersion=4.15.49
+deployed_version|Contextmenu.exe|FileVersion=3.5.0.0|ProductVersion=4.15.0
+owner_ini_changed_keys=temp|version
+owner_ini_missing_old_keys=
+owner_ini_added_keys=
+owner_ini_key_count_after=129
+owner_ini_temp_version_after=164
+owner_ini_sha256_after=BCCBC928E7F7BF6D6C841EBCC68FDBF23345AE7F4DC9EE0C24E7BE96698493AF
+watch-state_sha256_before=024DDD5CB62351F940C635395935EB06B29527BA3831558272B8FAAEA43BB866
+watch-state_sha256_after=024DDD5CB62351F940C635395935EB06B29527BA3831558272B8FAAEA43BB866
+watch-records_sha256_before=8250B6187F6B63E4ED2F257BFFF034296E4D5FC99ACD55FFFB423A1C2BB21331
+watch-records_sha256_after=8250B6187F6B63E4ED2F257BFFF034296E4D5FC99ACD55FFFB423A1C2BB21331
+watch_state_guard_dir=E:\Downloads\C6576
+watch_state_guard_added=False
+watcher_was_running_before=True
+watcher_pid=9072
+watcher_alive=True
+watch-mode=version=1 mode=realtime realtime=2 polling=0 degraded=
+post_start_bad_c6576_extract_lines=0
+exe_marker|watchShowChain|count=5
+exe_marker|NotifyWatchCopyStage|count=5
+exe_marker|NotifyCopyDone|count=3
+exe_marker|WatchLayerEnter|count=2
+exe_marker|WatchProgressPath|count=4
+exe_marker|WatchOwner|count=8
+exe_marker|WatchClaimOwnership|count=2
+exe_marker|WatchIntermediateTrack|count=5
+exe_marker|WatchTrayTip|count=11
+exe_marker|VolumeMeta|count=4
+exe_marker|HasFileMagic|count=3
+exe_marker|sfxStub|count=9
+exe_marker|VerifyPasswordFor|count=4
+exe_marker|Run7zStreamProbe|count=2
+exe_marker|StreamConfirmsMatch|count=2
+exe_marker|RunBoundedEntryTest|count=3
+settings_exe_marker|watchShowChain|count=5
+settings_exe_marker|ShowChainVisible|count=1
+settings_exe_marker|SmartZip 4.15.49|count=2
+deployed_info_exit=0
+deployed_info={"version":"4.15.49","build":164,"buildTime":"2026/12/28 09:00:00","app":"SmartZip","executable":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptPath":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptDir":"F:\\系统软件\\SmartZip","iniPath":"F:\\系统软件\\SmartZip\\SmartZip.ini","iniExists":true,"sevenZipDir":"C:\\Program Files\\7-Zip\\","sevenZipExe":"C:\\Program Files\\7-Zip\\\\7z.exe","sevenZipExists":true,"sevenZipVersion":"19.00","bundledSevenZipVersion":"26.05 ZS v1.5.7 R1","vaultProtected":false,"resultVersion":1,"commands":["x","a","copy","t","list","plan","info","detect","xhere","preview","xc","xto","o"],"headlessCommands":["x","a","copy","t","list","plan","info","detect","xhere"]}
+deployed_process_count=1
+visible_deployed_windows=0
+deployed_proc pid=9072 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch

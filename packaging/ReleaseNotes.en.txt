@@ -1,6 +1,19 @@
-﻿SmartZip release notes
+SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.49
+==================================================
+[Fix 5 product issues from real-data testing and test source-delete Recycle Bin pollution]
+- `detect` on directories no longer throws internally: empty and normal folders return structured failed items (isDirectory=true, errors) with JSON output so automation can continue.
+- `list` now reads MP4+trailing ZIP64 composites (ZIP64 EOCD with saturated/zeroed EOCD32 fields and comments); it agrees with detect/x and shares the same ZIP64 tail lookup for large files.
+- Split ZIP grouping no longer requires an exact main-volume base name: browser-renamed mains such as name(01).zip / name(1).zip group with name.z01 as one set in detect/plan/list/x. Passing only the main volume now reports kind=zip-split with missing .z01 in detect, marks the group blocked in plan, and x stops immediately with no outputs; missing/zero/absent-first groups all count as blocked in plan.
+- Native RAR5 (including -hp header encryption) no longer reports embedded.found=true in detect; renamed .r32 RAR5 files also take the fast native failure path instead of a full-file embedded scan.
+- Large-file detect/failure paths: native formats recognized at offset 0 are not rescanned; MP4/PNG with trailing ZIP use the tail EOCD/ZIP64 index fast path. Non-tail embedded archives are still scanned in chunks (remaining cost is documented in SmartZip-Agent.md).
+- `--as-ext` now runs unified content detection first: `--as-ext=zip` on an MP4+ZIP64 composite extracts the embedded ZIP64 payload like the default x path instead of reporting "this is an MP4 video".
+- Test source deletion no longer pollutes the real Recycle Bin: when tests set SMARTZIP_TEST_PERMANENT_DELETE=1, product source/recycle helpers use permanent deletion (normal user behavior is unchanged); existing owner Recycle Bin items are left untouched.
+[Verification]
+- Built 4.15.49 (build 164); quick, test-detect, test-cli-agent, test-embedded, test-rar-fallback, pipeline-matrix and deploy verification; Recycle Bin count unchanged before/after tests, with new synthetic regressions for P1-P6.
 ==================================================
 SmartZip 4.15.48
 ==================================================

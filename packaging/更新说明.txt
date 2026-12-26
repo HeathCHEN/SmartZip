@@ -1,6 +1,19 @@
-﻿SmartZip 更新说明
+SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
+==================================================
+SmartZip 4.15.49
+==================================================
+【修复真实素材测试发现的 5 个产品问题 + 测试删源回收站污染】
+- detect 目录入参不再内部报错：空目录/普通目录返回结构化 failed 项（isDirectory=true、errors 说明），始终输出 JSON，不再中断自动化流程。
+- list 支持 MP4+尾部 ZIP64 复合包：支持普通 EOCD 字段置满/带注释的 ZIP64 尾部目录；与 detect/x 结论一致，并同时修复大文件 ZIP64 复合包的尾部目录定位。
+- 分卷 zip 识别不再绑定主卷基名精确一致：浏览器重命名主卷 name(01).zip / name(1).zip 与 name.z01 可正确归为 1 组（detect/plan/list/x 均按同一组处理）；仅传入主卷时 detect 返回 kind=zip-split、missing 缺 .z01，plan 标为阻塞组，x 立即停止且不产生任何产物；缺卷/空卷/找不到第一卷在 plan 中均计入 blockedGroups。
+- 原生 RAR5（含 -hp 头加密）detect 不再误报 embedded.found=true（embedded.found=false）；改错后缀 .r32 同样按原生 RAR5 快速失败，不再走整文件内嵌扫描。
+- 大文件 detect/失败路径优化：原生格式识别后不再重复整文件内嵌扫描；MP4/PNG+尾部 ZIP 走尾部 EOCD/ZIP64 索引快路径（含 ZIP64 字段置满与注释），大文件内嵌扫描不再从头扫全文件；非尾部内嵌仍按分块扫描（仍有耗时，详见 SmartZip-Agent.md 说明）。
+- --as-ext 与默认行为统一：指定 --as-ext=zip 时仍先按统一内容检测处理，MP4+尾部 ZIP64 复合包与默认 x 一样提取内嵌文件，不再报“这是 MP4 视频，不是压缩包”。
+- 测试删源不再污染真实回收站：测试运行设置 SMARTZIP_TEST_PERMANENT_DELETE=1 时，产品删源/回收辅助函数改用永久删除（正常用户使用不受影响）；现有主人回收站项保持不变。
+【验证】
+- 构建 4.15.49（build 164）；quick、test-detect、test-cli-agent、test-embedded、test-rar-fallback、pipeline-matrix 与部署校验；回收站前后计数一致，新增 P1-P6 合成回归用例。
 ==================================================
 SmartZip 4.15.48
 ==================================================

@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
+$env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 if (!(Test-Path $SmartZipExe)) { throw "找不到 SmartZip.exe: $SmartZipExe" }
 if (!(Test-Path $Rar)) { throw "找不到 Rar.exe（真实加密 RAR5 样例需要 WinRAR）: $Rar" }
 if (!(Test-Path $Ahk2Exe) -or !(Test-Path $AutoHotkey)) { throw '缺少 Ahk2Exe.exe / AutoHotkey64.exe，无法编译受控失败的 7z.exe' }

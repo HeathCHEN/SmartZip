@@ -18,6 +18,8 @@ class EmbeddedArchive
     static MaxHeader := 4194304
     static SliceChunk := 1048576
     static LastSliceError := ""
+    ; 大文件尾部 ZIP 快路径阈值：小于该值的文件仍走完整签名扫描，保持候选计数等旧语义不变。
+    static FastTailZipMinSize := 8388608
 
     ; 返回对象（始终返回，便于报告失败分类）：
     ; { found, format, offset, end, candidates, damaged, failure, encrypted, cancelled }
@@ -53,6 +55,21 @@ class EmbeddedArchive
             {
                 result.failure := "error", result.error := "无法打开文件"
                 return result
+            }
+
+            ; 取消回调在进入任何快路径前先检查一次，避免大文件快路径跳过取消。
+            if IsObject(cancel) && cancel.Call()
+            {
+                result.failure := "cancelled", result.cancelled := true
+                return result
+            }
+            ; 大文件先走 ZIP 尾部索引快路径（MP4+ZIP / PNG+ZIP 等复合包），不用整文件扫签名。
+            ; 只有尾部 EOCD/ZIP64 结构、中央目录和本地头都通过校验时才命中；否则回退完整扫描。
+            if (size >= this.FastTailZipMinSize)
+            {
+                fast := this.FastTailZip(f, size)
+                if IsObject(fast)
+                    return fast
             }
 
             candidates := []
@@ -224,7 +241,12 @@ class EmbeddedArchive
         if (info.end != size)
             return ""
         if (info.HasOwnProp("endKnown") && !info.endKnown)
-            return ""
+        {
+            ; RAR5 头加密（-hp）无法读取 END 头确认结束位置，但偏移 0 的魔数/加密头已通过
+            ; 结构确认，整个文件就是这一个原生包；按原生包处理，不再整文件扫描当“内嵌偏移 0”。
+            if !(info.HasOwnProp("encrypted") && info.encrypted && info.format = "RAR5" && info.end = size)
+                return ""
+        }
         return info
     }
 
@@ -1018,17 +1040,20 @@ class EmbeddedArchive
         }
     }
 
-    static ZipSplitInfo(f, size)
+    ; ---------- ZIP 尾部目录 / ZIP64 EOCD 定位（预览列表、分卷检测、内嵌快路径共用） ----------
+    ; 返回 {eocdAbs, eocdEnd, commentLen, disk, cdDisk, entDisk, entTotal, cdSize, cdOff,
+    ;       cdAbs, zip64, z64Abs, z64OffRel, zipStart, zipStartLoc}
+    ; 普通 EOCD 字段可能置 0xFFFF/0xFFFFFFFF，也可能保留正常值但同时带 ZIP64 记录；
+    ; 两者都接受。ZIP64 EOCD 按“紧挨定位器之前”在本地文件内定位，兼容带前缀的复合包和分卷末卷。
+    static ZipTailInfo(f, size)
     {
-        result := { detected: false, kind: "", format: "ZIP", volumeIndex: -1, totalVolumes: 0
-            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
-        if (size < 22)
-            return result
+        if !f || size < 22
+            return ""
         tailLen := Min(size, 65557)
-        tail := this.ReadAt(f, size - tailLen, tailLen)
+        tailBase := size - tailLen
+        tail := this.ReadAt(f, tailBase, tailLen)
         if (tail.len != tailLen)
-            return result
-        found := -1
+            return ""
         i := tailLen - 22
         while (i >= 0)
         {
@@ -1037,45 +1062,186 @@ class EmbeddedArchive
                 commentLen := NumGet(tail.buf, i + 20, "UShort")
                 if (i + 22 + commentLen <= tailLen)
                 {
-                    found := i
-                    break
+                    info := this.ParseZipTailEocd(f, size, tail, tailBase, i, commentLen)
+                    if IsObject(info)
+                        return info
                 }
             }
             i--
         }
-        if (found < 0)
-            return result
-        disk := NumGet(tail.buf, found + 4, "UShort")
-        cdDisk := NumGet(tail.buf, found + 6, "UShort")
-        entDisk := NumGet(tail.buf, found + 8, "UShort")
-        entTotal := NumGet(tail.buf, found + 10, "UShort")
-        cdSize := NumGet(tail.buf, found + 12, "UInt")
-        cdOff := NumGet(tail.buf, found + 16, "UInt")
-        if (disk = 0xFFFF || cdDisk = 0xFFFF || entDisk = 0xFFFF || entTotal = 0xFFFF
-            || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF)
+        return ""
+    }
+
+    static ParseZipTailEocd(f, size, tail, tailBase, i, commentLen)
+    {
+        eocdAbs := tailBase + i
+        eocdEnd := eocdAbs + 22 + commentLen
+        disk := NumGet(tail.buf, i + 4, "UShort")
+        cdDisk := NumGet(tail.buf, i + 6, "UShort")
+        entDisk := NumGet(tail.buf, i + 8, "UShort")
+        entTotal := NumGet(tail.buf, i + 10, "UShort")
+        cdSize := NumGet(tail.buf, i + 12, "UInt")
+        cdOff := NumGet(tail.buf, i + 16, "UInt")
+        zip64 := false
+        z64Abs := -1
+        z64OffRel := -1
+        locAbs := eocdAbs - 20
+        if (locAbs >= 0)
         {
-            ; ZIP64：定位器紧挨在普通 EOCD 前面 20 字节。
-            eocdAbs := size - tailLen + found
-            if (eocdAbs >= 20)
+            loc := this.ReadAt(f, locAbs, 20)
+            if (loc.len = 20 && NumGet(loc.buf, 0, "UInt") = 0x07064B50)
             {
-                loc := this.ReadAt(f, eocdAbs - 20, 20)
-                if (loc.len = 20 && NumGet(loc.buf, 0, "UInt") = 0x07064B50)
+                z64OffRel := NumGet(loc.buf, 8, "Int64")
+                z64Abs := this.FindZip64Record(f, locAbs, z64OffRel)
+                if (z64Abs >= 0)
                 {
-                    z64Off := NumGet(loc.buf, 8, "Int64")
-                    if (z64Off >= 0 && z64Off + 56 <= size)
+                    z := this.ReadAt(f, z64Abs, 56)
+                    if (z.len = 56 && NumGet(z.buf, 0, "UInt") = 0x06064B50)
                     {
-                        z := this.ReadAt(f, z64Off, 56)
-                        if (z.len = 56 && NumGet(z.buf, 0, "UInt") = 0x06064B50)
-                        {
-                            disk := NumGet(z.buf, 16, "UInt")
-                            cdDisk := NumGet(z.buf, 20, "UInt")
-                            entDisk := NumGet(z.buf, 24, "Int64")
-                            entTotal := NumGet(z.buf, 32, "Int64")
-                        }
+                        disk := NumGet(z.buf, 16, "UInt")
+                        cdDisk := NumGet(z.buf, 20, "UInt")
+                        entDisk := NumGet(z.buf, 24, "Int64")
+                        entTotal := NumGet(z.buf, 32, "Int64")
+                        cdSize := NumGet(z.buf, 40, "Int64")
+                        cdOff := NumGet(z.buf, 48, "Int64")
+                        zip64 := true
                     }
                 }
             }
         }
+        if !zip64
+        {
+            if (entTotal = 0 || entTotal = 0xFFFF || cdSize = 0xFFFFFFFF || cdOff = 0xFFFFFFFF
+                || disk = 0xFFFF || cdDisk = 0xFFFF || entDisk = 0xFFFF)
+                return ""
+        }
+        if (entTotal <= 0 || cdSize < 46 || cdSize > size || cdOff < 0)
+            return ""
+        if zip64
+        {
+            if (z64Abs < 0 || z64Abs < cdSize)
+                return ""
+            cdAbs := z64Abs - cdSize
+        }
+        else
+        {
+            if (eocdAbs < cdSize)
+                return ""
+            cdAbs := eocdAbs - cdSize
+        }
+        if (cdAbs < 0 || cdAbs + 46 > size)
+            return ""
+        sig := this.ReadAt(f, cdAbs, 4)
+        if (sig.len != 4 || NumGet(sig.buf, 0, "UInt") != 0x02014B50)
+            return ""
+        zipStart := cdAbs - cdOff
+        zipStartLoc := -1
+        if (zip64 && z64OffRel >= 0)
+        {
+            cand := z64Abs - z64OffRel
+            if (cand >= 0)
+                zipStartLoc := cand
+        }
+        return { eocdAbs: eocdAbs, eocdEnd: eocdEnd, commentLen: commentLen
+            , disk: disk, cdDisk: cdDisk, entDisk: entDisk, entTotal: entTotal
+            , cdSize: cdSize, cdOff: cdOff, cdAbs: cdAbs, zip64: zip64
+            , z64Abs: z64Abs, z64OffRel: z64OffRel
+            , zipStart: zipStart, zipStartLoc: zipStartLoc }
+    }
+
+    static ZipTailInfoFile(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return ""
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            size := f.Length
+            return this.ZipTailInfo(f, size)
+        }
+        catch
+            return ""
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
+    static ValidZip64At(f, locAbs, z64Abs)
+    {
+        if (z64Abs < 0 || z64Abs + 12 > locAbs)
+            return false
+        h := this.ReadAt(f, z64Abs, 12)
+        if (h.len != 12 || NumGet(h.buf, 0, "UInt") != 0x06064B50)
+            return false
+        recSize := NumGet(h.buf, 4, "Int64")
+        return recSize >= 44 && z64Abs + 12 + recSize = locAbs
+    }
+
+    static FindZip64Record(f, locAbs, z64OffRel)
+    {
+        ; 标准布局：ZIP64 EOCD 紧挨定位器之前（固定 56 字节）。
+        if (locAbs >= 56 && this.ValidZip64At(f, locAbs, locAbs - 56))
+            return locAbs - 56
+        ; 允许扩展数据扇区：在定位器前最多 1 MiB 内回溯查找结束位置正好是 locAbs 的记录。
+        minPos := Max(0, locAbs - 1048576)
+        pos := locAbs - 57
+        while (pos >= minPos)
+        {
+            h := this.ReadAt(f, pos, 4)
+            if (h.len = 4 && NumGet(h.buf, 0, "UInt") = 0x06064B50
+                && this.ValidZip64At(f, locAbs, pos))
+                return pos
+            pos--
+        }
+        ; 某些写入器在定位器里写的是绝对偏移（标准应为相对压缩包起点）。
+        if (z64OffRel >= 0 && z64OffRel < locAbs && this.ValidZip64At(f, locAbs, z64OffRel))
+            return z64OffRel
+        return -1
+    }
+
+    ; 大文件尾部 ZIP 快路径：从 EOCD/ZIP64 直接推出压缩包起点并做结构确认，避免整文件扫描。
+    static FastTailZip(f, size)
+    {
+        info := this.ZipTailInfo(f, size)
+        if !IsObject(info)
+            return ""
+        starts := []
+        if (info.zipStart >= 0)
+            starts.Push(info.zipStart)
+        if (info.zipStartLoc >= 0 && info.zipStartLoc != info.zipStart)
+            starts.Push(info.zipStartLoc)
+        for start in starts
+        {
+            if (start < 0 || start + 30 > size)
+                continue
+            if !this.ZipHeaderOk(f, size, start)
+                continue
+            zipCache := { positions: [], map: Map(), tailDone: false, forwardDone: false }
+            if !this.ConfirmZip(f, size, start, zipCache)
+                continue
+            return { found: true, format: "ZIP", ext: "zip", offset: start, end: info.eocdEnd
+                , candidates: 1, damaged: 0, failure: "none", encrypted: false
+                , endKnown: true, cancelled: false }
+        }
+        return ""
+    }
+
+    static ZipSplitInfo(f, size)
+    {
+        result := { detected: false, kind: "", format: "ZIP", volumeIndex: -1, totalVolumes: 0
+            , isVolume: false, needsMoreVolumes: false, headerEncrypted: false, error: "" }
+        info := this.ZipTailInfo(f, size)
+        if !IsObject(info)
+            return result
+        disk := info.disk
+        cdDisk := info.cdDisk
+        entDisk := info.entDisk
+        entTotal := info.entTotal
         isSplit := (disk > 0) || (cdDisk > 0) || (entTotal > 0 && entDisk != entTotal)
         if !isSplit
             return result
