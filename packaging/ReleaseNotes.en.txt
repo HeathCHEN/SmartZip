@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.19
+==================================================
+[UI polish]
+- Replaced the default gray TabControl tabs on the Pipeline page with a rounded segmented switch matching the appearance 3-way switch: Extraction pipeline / Preview pipeline / Watch pipeline; supports mouse, Left/Right keyboard keys and UI Automation, with a borderless content area.
+[Verification]
+- Built 4.15.19 (build 134); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.18
 ==================================================
 [Nested frame level fix]

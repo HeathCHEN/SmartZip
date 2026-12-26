@@ -837,17 +837,93 @@ namespace SmartZip.Settings
 
         private FrameworkElement BuildPipelineTabs()
         {
-            var tabs = new TabControl { Margin = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            var extractTab = new TabItem { Header = Localization.T("解压流水线"), Content = BuildFlowPanel("extract") };
-            var previewTab = new TabItem { Header = Localization.T("预览流水线"), Content = BuildFlowPanel("preview") };
-            var watchTab = new TabItem { Header = Localization.T("监听流水线"), Content = BuildFlowPanel("watch") };
-            AutomationProperties.SetName(extractTab, "解压流水线");
-            AutomationProperties.SetName(previewTab, "预览流水线");
-            AutomationProperties.SetName(watchTab, "监听流水线");
-            tabs.Items.Add(extractTab);
-            tabs.Items.Add(previewTab);
-            tabs.Items.Add(watchTab);
-            return tabs;
+            var extractPanel = BuildFlowPanel("extract");
+            var previewPanel = BuildFlowPanel("preview");
+            var watchPanel = BuildFlowPanel("watch");
+            var panels = new[] { extractPanel, previewPanel, watchPanel };
+            previewPanel.Visibility = Visibility.Collapsed;
+            watchPanel.Visibility = Visibility.Collapsed;
+
+            var frame = new Border {
+                CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+                Padding = new Thickness(3), Margin = new Thickness(0, 0, 0, 10),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            frame.SetResourceReference(Border.BorderBrushProperty, "ControlStroke");
+            frame.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+            AutomationProperties.SetName(frame, "流水线切换");
+
+            var grid = new Grid();
+            var buttons = new ToggleButton[3];
+            string[] labels = { "解压流水线", "预览流水线", "监听流水线" };
+            bool switching = false;
+            Action<int> select = index =>
+            {
+                if (switching)
+                    return;
+                switching = true;
+                try
+                {
+                    for (int j = 0; j < buttons.Length; j++)
+                        buttons[j].IsChecked = j == index;
+                }
+                finally
+                {
+                    switching = false;
+                }
+                for (int j = 0; j < panels.Length; j++)
+                    panels[j].Visibility = j == index ? Visibility.Visible : Visibility.Collapsed;
+            };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                string label = Localization.T(labels[i]);
+                var button = new ToggleButton {
+                    Content = label, MinWidth = 102, Height = 30, Padding = new Thickness(14, 0, 14, 0),
+                    FontSize = 12.5, FontWeight = FontWeights.Medium, IsTabStop = true, Focusable = true,
+                    Cursor = Cursors.Hand, ToolTip = label
+                };
+                button.Style = (Style)Application.Current.FindResource("AppearanceSegment");
+                AutomationProperties.SetName(button, labels[i]);
+                int index = i;
+                button.Checked += (sender, args) => { if (!switching && button.IsChecked == true) select(index); };
+                button.Unchecked += (sender, args) =>
+                {
+                    if (!switching && button.IsChecked == false)
+                    {
+                        switching = true;
+                        button.IsChecked = true;
+                        switching = false;
+                    }
+                };
+                button.PreviewKeyDown += (sender, args) =>
+                {
+                    int next = index;
+                    if (args.Key == Key.Left)
+                        next = Math.Max(0, index - 1);
+                    else if (args.Key == Key.Right)
+                        next = Math.Min(buttons.Length - 1, index + 1);
+                    else
+                        return;
+                    args.Handled = true;
+                    select(next);
+                    buttons[next].Focus();
+                };
+                Grid.SetColumn(button, i);
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.Children.Add(button);
+                buttons[i] = button;
+            }
+            frame.Child = grid;
+
+            buttons[0].IsChecked = true;
+            var root = new DockPanel { Margin = new Thickness(0) };
+            DockPanel.SetDock(frame, Dock.Top);
+            root.Children.Add(frame);
+            var host = new Grid();
+            foreach (var panel in panels)
+                host.Children.Add(panel);
+            root.Children.Add(host);
+            return root;
         }
 
         private FrameworkElement BuildFlowPanel(string kind)
