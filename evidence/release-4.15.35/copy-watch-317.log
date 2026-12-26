@@ -1,0 +1,8 @@
+CASE|cli_copy_del_after_removes_extracted_keeps_copy_and_source|PASS|exit=0 copied=True extractedGone=True sourceKept=True resultOk=True
+CASE|cli_copy_del_after_direct_layout_removes_all_top_level|PASS|exit=0 copied=True allGone=True sourceKept=True
+CASE|cli_copy_del_after_respects_del_source|PASS|exit=0 copied=True extractedGone=True sourceGone=True
+CASE|cli_copy_failure_keeps_extracted_result|PASS|kept=True failedReasonRecorded=True exit=1
+CASE|watch_copy_keeps_extracted_and_records_output|PASS|record=已解压 kept=True copied=True sourceKept=True outputRecorded=True stateOk=True recordOutput=[C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\cleanup-vm\tray-317\watch-copy-keep\downloads\payload]
+CASE|watch_copy_del_after_removes_extracted_keeps_copy_source_and_record|PASS|copied=True extractedGone=True sourceKept=True recordOutput=[C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\cleanup-vm\tray-317\watch-copy-del\downloads\payload] recordPathOk=True stateOk=True recordCount=1
+CASE|watch_copy_failure_keeps_extracted_and_records_failure|PASS|result=失败 kept=True sourceKept=True reasonOk=True stateStatus=failed
+CASE|watch_copy_skipped_keeps_extracted_result|PASS|result=已解压 innerKept=True sourceKept=True skippedCopy=True

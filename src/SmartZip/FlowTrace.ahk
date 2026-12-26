@@ -271,6 +271,7 @@
         this.nesting := IniIntDefault("nesting", 0) != 0
         this.nestingMuilt := IniIntDefault("nestingMuilt", 0) != 0
         this.copyTo := Integer(ini.copyTo || 0)
+        this.delAfterCopy := IniIntDefault("delAfterCopy", 0)
         this.delSource := ini.delSource
         this.delWhenHasPass := ini.delWhenHasPass
         this.mojibakeFix := IniIntDefault("mojibakeFix", 1)

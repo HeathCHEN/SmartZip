@@ -1,6 +1,13 @@
-SmartZip release notes
+﻿SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.35
+==================================================
+[Download watch tray menu]
+- Added a checkable "Auto-copy extraction results" toggle to the download-watch tray menu: toggles copyTo directly, immediately updates the setting for subsequent watch extractions, keeps the check state in sync with the current config, and shows a tray tip on change.
+[Verification]
+- Built 4.15.35 (build 150); quick and watch copy-related regression.
 ==================================================
 SmartZip 4.15.34
 ==================================================

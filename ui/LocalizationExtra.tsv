@@ -156,3 +156,5 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 正在重新读取压缩包…	Re-reading archive…
 本次没有实际检查内藏候选：只读预览不自动展开嵌套压缩包，也不自动解出隐藏的内藏压缩包	No embedded candidates checked: read-only preview does not auto-expand nested archives or auto-extract hidden embedded archives
 只读预览：未自动展开嵌套或内藏压缩包	Read-only preview: nested and embedded archives were not auto-expanded
+已开启自动复制解压结果	Auto-copy extraction results enabled
+已关闭自动复制解压结果	Auto-copy extraction results disabled

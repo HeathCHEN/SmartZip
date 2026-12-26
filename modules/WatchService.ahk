@@ -9,6 +9,7 @@ class WatchService
     static cache := 0
     static stopped := false
     static trayPaused := false
+    static trayAutoCopyChecked := false
     static scanRequested := false
 
     static WatchWhen_Always(frame) => true
@@ -121,6 +122,7 @@ class WatchService
     ; ===== 单次扫描周期的注册式 Pipeline（洋葱回溯） =====
     static RunCyclePipeline()
     {
+        this.SyncTrayAutoCopy()
         frame := { paused: this.trayPaused, scanned: [], inProgressFound: [], stale: [], staleContent: [], staleNotified: [],
             seenKeys: Map(), ready: [], noDirs: false, noReady: false }
         WatchCyclePipelineSpec().Run(this, [frame])
@@ -716,6 +718,9 @@ class WatchService
         A_TrayMenu.Add(LocTr("打开 SmartZip 设置"), (*) => this.OpenSettings())
         A_TrayMenu.Add(LocTr("暂停监视"), (*) => this.TogglePause())
         A_TrayMenu.Add(LocTr("立即扫描"), (*) => this.ScanNow())
+        A_TrayMenu.Add(LocTr("自动复制解压结果"), (*) => this.ToggleAutoCopy())
+        this.trayAutoCopyChecked := false
+        this.SyncTrayAutoCopy()
         A_TrayMenu.Add()
         A_TrayMenu.Add(LocTr("退出下载监视"), (*) => ExitApp(0))
         A_TrayMenu.Default := LocTr("打开 SmartZip 设置")
@@ -769,6 +774,28 @@ class WatchService
         return text
     }
 
+    static SyncTrayAutoCopy()
+    {
+        enabled := Integer(ini.copyTo || 0) != 0
+        if enabled = this.trayAutoCopyChecked
+            return
+        A_TrayMenu.ToggleCheck(LocTr("自动复制解压结果"))
+        this.trayAutoCopyChecked := enabled
+    }
+
+    static ToggleAutoCopy()
+    {
+        enabled := !(Integer(ini.copyTo || 0) != 0)
+        try ini.setWrite("copyTo", enabled ? 1 : 0)
+        catch as err
+        {
+            WatchLog("切换自动复制解压结果失败：" err.Message)
+            return
+        }
+        this.SyncTrayAutoCopy()
+        WatchTrayTip(LocTr(enabled ? "已开启自动复制解压结果" : "已关闭自动复制解压结果"), LocTr("SmartZip 下载监视"))
+    }
+
     static TogglePause()
     {
         this.trayPaused := !this.trayPaused
@@ -792,7 +819,7 @@ class WatchService
     static WatchSettingsSignature()
     {
         return WatchInterval() "|" JoinWatchDirs(WatchDirs(), "|") "|" ini.watchAuto "|" WatchSilent()
-            . "|" ini.watchRecursive "|" ini.watchStable "|" ini.watchEnabled
+            . "|" ini.watchRecursive "|" ini.watchStable "|" ini.watchEnabled "|" Integer(ini.copyTo || 0)
     }
 
     ; 尚未处理、正在等待稳定时间的文件距离可处理的剩余毫秒；没有时返回 -1。

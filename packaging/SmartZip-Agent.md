@@ -2,7 +2,7 @@
 
 > 来源与许可：本仓库基于 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip) 二次开发，原始版权归 vvyoko 所有，按 MIT License 发布；本仓库的修改与新增部分版权归 HeathCHEN 及对应贡献者所有，详见仓库 LICENSE 与 README。
 
-本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.34（build 149）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
+本文件是 SmartZip 的 **AI Agent 命令行参考**，对应版本 **4.15.35（build 150）**。请使用与本文件同目录的 `SmartZip.exe`（也可用 `SmartZip.exe info` 查询实际路径、版本与 7-Zip 信息），并将示例里的路径替换为用户要处理的实际路径。
 
 > **无头安全原则**：AI/脚本调用解压或检查时，优先使用 `--result=<尚不存在的绝对.json路径>`，或显式传 `--notify=off --open-folder=off --mojibake=off` 关闭交互弹窗；`info`、`plan`、`list`、`detect` 始终无头。不要用 `o`、`preview`、`xto`、未带 `--code-page` 的 `xc` 做无人值守调用（它们需要桌面交互）。
 
