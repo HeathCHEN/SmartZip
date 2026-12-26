@@ -1,11 +1,23 @@
-﻿SmartZip release notes
+SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.31
+==================================================
+[Password page cleanup]
+- Password / dictionary files now render as a clean row list inside a card (one path per row with path status and delete, choose/add at the bottom), matching preview settings list styling.
+- Protection, auto-save, common-password sorting and retention are merged into one simple list card; "Password probing" now only manages the password/dictionary file list; "Concurrent probing" is a separate card instead of nested inside password probing.
+[UI polish]
+- The right-side arrow area of every collapsible settings card is now also clickable to expand/collapse (it remains a plain indicator arrow with no hover background), matching clicking the title/description area; clicking the switch itself still only toggles the setting.
+[Verification]
+- Built 4.15.31 (build 146); quick, settings-switches-ui and selftest-ui password cases.
 ==================================================
 SmartZip 4.15.30
 ==================================================
 [Auto-dismissing notifications]
 - Settings window top status notices (such as "Configuration exported" or "Saved") now auto-hide after about 4 seconds instead of remaining on screen; a new notice resets the timer.
+[UI polish]
+- Regrouped extraction settings on General into pre/during/post action categories: Before extraction (first split volume only, check available space before extraction); During extraction (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); After extraction (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success, plus the auto-copy extraction results card); a separate Extraction tools section holds the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
 [Verification]
 - Built 4.15.30 (build 145); quick and settings-switches-ui regression.
 ==================================================
@@ -33,7 +45,7 @@ SmartZip 4.15.27
 - Download Watch system notifications are now a single "System notifications" master-switch card, and the old "System notifications" section heading is removed. The master card is collapsed by default; click its title/description to expand and reveal the existing three sub-switches ("Download watch started", "Extraction started", "Extraction finished") for granular control. When the master switch is off, the three sub-switches are disabled and keep their saved values, and no Download Watch system notifications are sent at runtime; when on, the three sub-switches control them individually. Added `watchNotifyEnabled` (default 1; older ini files are migrated to 1).
 - "Enable download folder watch" now acts as the Download Watch master switch: when off, all dependent settings below it (watch folders, auto-extract, chain display, system notification card, silent extraction, recursive scan, fallback scan cycle, file stability wait time) are disabled and greyed out while keeping their saved values; turning it back on restores them according to their configuration.
 - Preview settings are now one collapsible master card "Auto-expand nested/embedded archives in the background while previewing": collapsed by default; click its title/description to expand all 7 numeric settings from the former "Background auto-probe" and "Password and performance" sections. When the master switch is off, all sub-settings are disabled and greyed out while keeping their saved values.
-- "Remember archive structure" on the Structure cache page is now a collapsible master card; expanding reveals cache size limit, retention days, and maximum cached archives; when off, all three sub-settings are disabled and greyed out.
+- "Cache archive structure" on the Structure cache page is now a collapsible master card; expanding reveals cache size limit, retention days, and maximum cached archives; when off, all three sub-settings are disabled and greyed out.
 - "Auto-copy extraction results" on the Copy results page is now a collapsible master card; expanding reveals the copy destination folder, delete original extraction results after copy, and delete copied files on cancel; when off, the sub-settings are disabled and greyed out.
 - Existing collapsible cards for bsdtar/WinRAR/mojibake fixer and password-library parallel decryption now also disable and grey out their sub-settings when their master switch is off, keeping the saved values.
 - Regrouped extraction settings on General into pre/during/post action categories: Before extraction (first split volume only, check available space before extraction); During extraction (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); After extraction (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success); and a separate Extraction tools section for the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.

@@ -473,7 +473,7 @@ namespace SmartZip.Settings
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
             pages.Add(new SettingsPage("流水线", "任务日志", "\uE7B8", Page("流水线", BuildPipelineTabs())));
 
-            var previewCacheToggle = (CheckBox)Check("previewCache", "记住压缩包结构",
+            var previewCacheToggle = (CheckBox)Check("previewCache", "缓存压缩包结构",
                 "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。关闭时下面这些缓存上限设置将置灰不可用；点击本行可展开或收起。");
             var previewCacheMaxMBRow = Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
                 "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。");
@@ -1868,13 +1868,14 @@ namespace SmartZip.Settings
                 Data = Geometry.Parse("M 0,0 L 5,5 L 10,0"),
                 Width = 10, Height = 6, Stretch = Stretch.Fill,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(14, 0, 2, 0),
+                Margin = new Thickness(0, 0, 2, 0),
                 IsHitTestVisible = false, Focusable = false
             };
             arrow.SetResourceReference(Shape.StrokeProperty, "Muted");
             arrow.StrokeThickness = 1.4;
             arrow.StrokeStartLineCap = PenLineCap.Round;
             arrow.StrokeEndLineCap = PenLineCap.Round;
+            var arrowHit = CreateArrowHitArea(header, arrow);
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1882,8 +1883,8 @@ namespace SmartZip.Settings
             line.Children.Add(header);
             Grid.SetColumn(toggle, 1);
             line.Children.Add(toggle);
-            Grid.SetColumn(arrow, 2);
-            line.Children.Add(arrow);
+            Grid.SetColumn(arrowHit, 2);
+            line.Children.Add(arrowHit);
             var mainBorder = new Border { Padding = new Thickness(13, 6, 13, 6), Child = line };
             cardContent.Children.Add(mainBorder);
             var subHost = new Grid { ClipToBounds = true, Height = 0, Visibility = Visibility.Collapsed };
@@ -1951,6 +1952,23 @@ namespace SmartZip.Settings
                 };
                 host.BeginAnimation(FrameworkElement.HeightProperty, animation);
             }
+        }
+
+        // 箭头外观保持纯指示，但点击箭头所在区域同样切换展开/收起；不添加悬停背景或按钮外观。
+        private static FrameworkElement CreateArrowHitArea(ToggleButton header, Path arrow)
+        {
+            var hit = new Border {
+                Background = Brushes.Transparent,
+                Padding = new Thickness(14, 0, 0, 0),
+                Child = arrow,
+                Cursor = Cursors.Hand
+            };
+            hit.MouseLeftButtonUp += (sender, args) =>
+            {
+                header.IsChecked = header.IsChecked != true;
+                args.Handled = true;
+            };
+            return hit;
         }
 
         private static Border RowCard(params FrameworkElement[] rows)

@@ -1,5 +1,5 @@
 ## INI设置
-本文对应 SmartZip 4.15.30（build 145）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
+本文对应 SmartZip 4.15.31（build 146）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
 
 - 直接运行 `SmartZip.exe` 会弹出设置
 - 推荐设置
@@ -90,7 +90,7 @@
 | logLevel  | set | 2.0(0) | 0 | 操作日志等级 0-5 | 依次为 禁用日志,删除,重命名,命令行错误,命令行正确,其他 |
 | cmdLog  | set | 2.11(9) | 0 | 启用命令行日志 | 启用后写入程序目录 cmdLog.txt；开启密码库保护时强制禁用 |
 | compactSettings  | set | 4.12.13 | 0 | 设置窗口简洁模式 | 1 收起设置项下方说明，悬停名称查看说明 |
-| previewCache  | set | 4.11.0 | 1 | 记住压缩包结构（预览缓存） | 源包/规则/embeddedAuto 变化后自动失效 |
+| previewCache  | set | 4.11.0 | 1 | 缓存压缩包结构（预览缓存） | 源包/规则/embeddedAuto 变化后自动失效 |
 | previewCacheMaxMB  | set | 4.11.0 | 200 | 预览缓存占用上限（MB） | 0 不限制 |
 | previewCacheMaxDays  | set | 4.11.0 | 30 | 预览缓存保留天数 | 0 不限制 |
 | previewCacheMaxFiles  | set | 4.11.0 | 200 | 最多缓存多少个压缩包 | 0 不限制 |

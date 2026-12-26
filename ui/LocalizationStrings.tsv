@@ -3126,7 +3126,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-记住压缩包结构	Remember archive structure
+缓存压缩包结构	Cache archive structure
 
 
 
@@ -6528,7 +6528,7 @@ Star 收藏	Star
 
 密码探测	Password probing
 
-总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可配置密码文件/字典表、自动保存、常用密码排序、并发解密和保留条数。	Master switch: when off, the password library, password files and dictionary tables are not used for automatic password attempts (manual input still works). Expand to configure password/dictionary files, auto-save, common-password sorting, concurrent probing and retention.
+总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表。	Master switch: when off, the password library, password files and dictionary tables are not used for automatic password attempts (manual input still works). Expand to add multiple password files or dictionary tables.
 
 密码 / 字典文件	Password / dictionary files
 
