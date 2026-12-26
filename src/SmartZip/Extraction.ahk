@@ -726,7 +726,8 @@
     {
         if !this.HasOwnProp("detectedArchiveFormat") || this.detectedArchiveFormat = ""
             return ""
-        display := this.HasOwnProp("DisplayArchivePath") ? this.DisplayArchivePath(path) : path
+        ; 下载监视的 .解压中 占用后缀只是磁盘改名，格式判断仍按去掉后缀的原文件名。
+        display := this.DisplayArchivePath(path)
         SplitPath(display, , , &ext)
         ext := StrLower(ext)
         if ext = "" || ext = "rar" || ext = "exe"

@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.45
+==================================================
+[Fix detecting .r32 RAR5 format when download-watch marks files with .解压中]
+- ExtractionFormatArg now resolves the logical original path via DisplayArchivePath, correctly recognizes files temporarily renamed to .r32.解压中 during download-watch extraction and still passes -tRar5/-tRar to avoid 7zG warnings/error counts; previously it saw the .解压中 suffix and returned empty.
+[Verification]
+- Built 4.15.45 (build 160); quick, marked .r32 RAR5 extraction and deploy.
+==================================================
 SmartZip 4.15.44
 ==================================================
 [Fix extraction stuck on 7-Zip warning for .r32-renamed RAR5]
