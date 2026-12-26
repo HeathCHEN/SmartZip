@@ -56,6 +56,7 @@ namespace SmartZip.Settings
         private readonly Border windowOutline = new Border();
         private IntPtr windowHandle;
         private readonly TextBlock status = Text("");
+        private readonly DispatcherTimer statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         private Border statusCard;
         private readonly TextBlock version = Text("");
         private readonly TextBlock buildTime = Text("");
@@ -163,6 +164,7 @@ namespace SmartZip.Settings
             statusCard.Margin = new Thickness(20, 3, 21, 6);
             statusCard.MaxWidth = 1040;
             statusCard.Visibility = Visibility.Collapsed;
+            statusTimer.Tick += (sender, args) => SetStatus("");
             AutomationProperties.SetName(statusCard, "操作状态");
             DockPanel.SetDock(statusCard, Dock.Top);
             content.Children.Add(statusCard);
@@ -2736,8 +2738,11 @@ namespace SmartZip.Settings
 
         private void SetStatus(string text)
         {
-            status.Text = text;
-            statusCard.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            status.Text = text ?? "";
+            statusCard.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            statusTimer.Stop();
+            if (status.Text.Length != 0)
+                statusTimer.Start();
         }
 
         internal void Disconnect()

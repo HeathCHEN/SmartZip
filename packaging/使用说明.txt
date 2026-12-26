@@ -1,4 +1,4 @@
-SmartZip 4.15.29（build 144）使用说明
+SmartZip 4.15.30（build 145）使用说明
 
 本项目基于 vvyoko/SmartZip 二次开发，由 HeathCHEN/SmartZip 维护；原始版权归 vvyoko 所有，项目使用 MIT License，详见同目录功能说明.md、README.md 与仓库 LICENSE；本仓库的修改与新增部分版权归 HeathCHEN 及对应贡献者所有。完整功能用法、示例和实际效果见同目录的 功能说明.md。
 

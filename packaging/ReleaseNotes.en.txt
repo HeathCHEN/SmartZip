@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.30
+==================================================
+[Auto-dismissing notifications]
+- Settings window top status notices (such as "Configuration exported" or "Saved") now auto-hide after about 4 seconds instead of remaining on screen; a new notice resets the timer.
+[Verification]
+- Built 4.15.30 (build 145); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.29
 ==================================================
 [UI regrouping]
