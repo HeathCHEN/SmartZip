@@ -14,6 +14,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Shell;
@@ -382,14 +383,11 @@ namespace SmartZip.Settings
             var mojibakeRow = PathField("mojibakeExe", "文件名乱码修复工具位置",
                 "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder);
             AddPage("备用工具", "解压设置", "\uE90F",
-                Section("备用解压工具",
-                    ExpandableSettingRow(bsdtarToggle, bsdtarRow, "bsdtar 程序位置设置", "展开或收起 bsdtar 程序位置"),
-                    bsdtarRow,
-                    ExpandableSettingRow(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置"),
-                    winrarRow),
-                Section("乱码处理",
-                    ExpandableSettingRow(mojibakeToggle, mojibakeRow, "文件名乱码修复工具位置设置", "展开或收起文件名乱码修复工具位置"),
-                    mojibakeRow));
+                SectionCards("备用解压工具",
+                    CollapsibleSettingCard(bsdtarToggle, bsdtarRow, "bsdtar 程序位置设置", "展开或收起 bsdtar 程序位置"),
+                    CollapsibleSettingCard(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置")),
+                SectionCards("乱码处理",
+                    CollapsibleSettingCard(mojibakeToggle, mojibakeRow, "文件名乱码修复工具位置设置", "展开或收起文件名乱码修复工具位置")));
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
                 "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
@@ -970,14 +968,14 @@ namespace SmartZip.Settings
             list.Children.Clear();
             if (summary != null)
                 summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : preview ? Localization.T("按当前设置生成的预览流程链路") : Localization.T("按当前设置生成的监听流水线");
-            AppendFlowSection(configText, list, extraction, extraction);
+            AppendFlowSection(configText, list, extraction, kind);
             if (!String.IsNullOrWhiteSpace(liveText))
             {
                 var liveHead = FlowText(Localization.T("最近运行状态"), 13);
                 liveHead.FontWeight = FontWeights.SemiBold;
                 liveHead.Margin = new Thickness(0, 12, 0, 2);
                 list.Children.Add(liveHead);
-                AppendFlowSection(liveText, list, extraction, false);
+                AppendFlowSection(liveText, list, extraction, "");
             }
         }
 
@@ -1290,7 +1288,7 @@ namespace SmartZip.Settings
             return row;
         }
 
-        private void AppendFlowSection(string text, StackPanel list, bool hideWatchSteps = false, bool recursionPreview = false)
+        private void AppendFlowSection(string text, StackPanel list, bool hideWatchSteps = false, string recursionKind = "")
         {
             if (String.IsNullOrWhiteSpace(text)) return;
             string title = "", meta = "", state = "", updated = "";
@@ -1379,31 +1377,33 @@ namespace SmartZip.Settings
                 while (frameTargets.Count > 0 && frameTargets.Peek().Item1 >= frame.Depth)
                     frameTargets.Pop();
                 var target = frameTargets.Count > 0 ? frameTargets.Peek().Item2 : list;
-                var frameBox = BuildFlowFrameBox(frame, recursionPreview);
+                var frameBox = BuildFlowFrameBox(frame, recursionKind);
                 target.Children.Add(frameBox.Box);
                 frameTargets.Push(Tuple.Create(frame.Depth, frameBox.Body));
             }
         }
 
-        private FrameworkElement BuildNestedRecursionPreview(FlowFrameInfo frame)
+        private FrameworkElement BuildNestedRecursionPreview(FlowFrameInfo frame, bool isExtract)
         {
             var titles = frame.Steps
                 .Where(s => s.Status != "未启用")
                 .Select(s => FlowStepTitle(s.Id))
                 .ToList();
+            string label = isExtract ? "嵌套解压帧" : "嵌套预览帧";
             if (titles.Count == 0)
-                titles.Add("嵌套解压帧");
+                titles.Add(label);
             var wrap = new StackPanel { Margin = new Thickness(26, 0, 0, 4) };
-            var caption = FlowText("↻ 嵌套解压帧 · 递归复用同一套流程", 10.5);
+            var caption = FlowText("↻ " + label + " · 递归复用同一套流程", 10.5);
             caption.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             caption.Margin = new Thickness(0, 0, 0, 3);
             wrap.Children.Add(caption);
-            wrap.Children.Add(BuildMiniNestedBox(titles, 1));
+            wrap.Children.Add(BuildMiniNestedBox(titles, 1, isExtract));
             return wrap;
         }
 
-        private FrameworkElement BuildMiniNestedBox(List<string> titles, int depth)
+        private FrameworkElement BuildMiniNestedBox(List<string> titles, int depth, bool isExtract)
         {
+            string label = isExtract ? "嵌套解压帧" : "嵌套预览帧";
             var box = new Border {
                 CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
                 Padding = new Thickness(depth == 1 ? 6 : 5),
@@ -1418,15 +1418,15 @@ namespace SmartZip.Settings
             loop.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             loop.Margin = new Thickness(0, 0, 4, 0);
             head.Children.Add(loop);
-            var label = FlowText(depth == 1 ? "嵌套解压帧" : depth == 2 ? "嵌套解压帧 · 再套一层" : "嵌套解压帧 · 继续递归", depth == 1 ? 10.5 : 10);
-            label.FontWeight = depth == 1 ? FontWeights.Medium : FontWeights.Normal;
-            label.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            head.Children.Add(label);
+            var title = FlowText(depth == 1 ? label : depth == 2 ? label + " · 再套一层" : label + " · 继续递归", depth == 1 ? 10.5 : 10);
+            title.FontWeight = depth == 1 ? FontWeights.Medium : FontWeights.Normal;
+            title.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            head.Children.Add(title);
             content.Children.Add(head);
             if (depth <= 2)
             {
                 var chips = new WrapPanel();
-                foreach (var title in titles)
+                foreach (var chipTitle in titles)
                 {
                     var chip = new Border {
                         CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
@@ -1434,21 +1434,18 @@ namespace SmartZip.Settings
                         Background = FlowResourceBrush("Line", Brushes.LightGray)
                     };
                     chip.Opacity = 0.72;
-                    var text = FlowText(title, depth == 1 ? 9.5 : 9.0);
+                    var text = FlowText(chipTitle, depth == 1 ? 9.5 : 9.0);
                     text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
                     text.Margin = new Thickness(0);
                     chip.Child = text;
                     chips.Children.Add(chip);
                 }
                 content.Children.Add(chips);
-                if (depth == 1)
-                    content.Children.Add(BuildMiniNestedBox(titles, 2));
-                else
-                    content.Children.Add(BuildMiniNestedBox(titles, 3));
+                content.Children.Add(BuildMiniNestedBox(titles, depth + 1, isExtract));
             }
             else
             {
-                var tail = FlowText("↻ 再套一层…（最多 8 层后回溯）", 9.5);
+                var tail = FlowText(isExtract ? "↻ 再套一层…（最多 8 层后回溯）" : "↻ 再套一层…（受 previewMaxNested 等限制）", 9.5);
                 tail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 content.Children.Add(tail);
             }
@@ -1462,7 +1459,7 @@ namespace SmartZip.Settings
             public StackPanel Body;
         }
 
-        private FlowFrameUI BuildFlowFrameBox(FlowFrameInfo frame, bool recursionPreview = false)
+        private FlowFrameUI BuildFlowFrameBox(FlowFrameInfo frame, string recursionKind = "")
         {
             bool nested = frame.Depth > 0;
             var box = new Border {
@@ -1515,8 +1512,10 @@ namespace SmartZip.Settings
                     lastPhase = phase;
                 }
                 body.Children.Add(BuildFlowStepCard(step));
-                if (recursionPreview && step.Id == "nested-expand")
-                    body.Children.Add(BuildNestedRecursionPreview(frame));
+                if (recursionKind == "extract" && step.Id == "nested-expand")
+                    body.Children.Add(BuildNestedRecursionPreview(frame, true));
+                else if (recursionKind == "preview" && step.Id == "embedded-expand")
+                    body.Children.Add(BuildNestedRecursionPreview(frame, false));
             }
             box.Child = body;
             AutomationProperties.SetName(box, nested ? "嵌套解压帧" : "流程帧");
@@ -1760,9 +1759,11 @@ namespace SmartZip.Settings
             return check;
         }
 
-        // PowerToys 风格的主开关 + 收纳箭头：子设置行默认折叠，点箭头展开/收起。
-        private FrameworkElement ExpandableSettingRow(CheckBox toggle, FrameworkElement subRow, string automationName, string tip)
+        // PowerToys 风格的主开关卡片：主开关 + 收纳箭头在上方，子设置向下平滑展开/收起；
+        // 每张卡片之间保留间距，避免多个大设置挤在同一块里。
+        private FrameworkElement CollapsibleSettingCard(CheckBox toggle, FrameworkElement subRow, string automationName, string tip)
         {
+            var cardContent = new StackPanel();
             var chevron = new ToggleButton {
                 Style = (Style)Application.Current.FindResource("SettingExpandChevron"),
                 IsChecked = false, IsTabStop = true,
@@ -1770,16 +1771,92 @@ namespace SmartZip.Settings
             };
             AutomationProperties.SetName(chevron, automationName);
             AutomationProperties.SetHelpText(chevron, tip);
-            subRow.Visibility = Visibility.Collapsed;
-            chevron.Checked += (sender, args) => subRow.Visibility = Visibility.Visible;
-            chevron.Unchecked += (sender, args) => subRow.Visibility = Visibility.Collapsed;
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.Children.Add(toggle);
             Grid.SetColumn(chevron, 1);
             line.Children.Add(chevron);
-            return line;
+            var mainBorder = new Border { Padding = new Thickness(13, 6, 13, 6), Child = line };
+            cardContent.Children.Add(mainBorder);
+            var subHost = new Grid { ClipToBounds = true, Height = 0, Visibility = Visibility.Collapsed };
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(13, 6, 13, 6), Child = subRow };
+            divider.SetResourceReference(Border.BorderBrushProperty, "Line");
+            subHost.Children.Add(divider);
+            cardContent.Children.Add(subHost);
+            var card = Card(cardContent);
+            chevron.Checked += (sender, args) => AnimateSubRow(card, subHost, true);
+            chevron.Unchecked += (sender, args) => AnimateSubRow(card, subHost, false);
+            return card;
+        }
+
+        private static void AnimateSubRow(Border card, FrameworkElement host, bool expand)
+        {
+            host.BeginAnimation(FrameworkElement.HeightProperty, null);
+            if (expand)
+            {
+                host.Visibility = Visibility.Visible;
+                host.Height = double.NaN;
+                double available = card.ActualWidth > 0 ? card.ActualWidth : 800;
+                host.Measure(new Size(available, double.PositiveInfinity));
+                double target = host.DesiredSize.Height;
+                if (target <= 0.5)
+                {
+                    host.Height = double.NaN;
+                    return;
+                }
+                host.Height = 0;
+                var animation = new DoubleAnimation(0, target, TimeSpan.FromMilliseconds(220)) {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                animation.Completed += (sender, args) =>
+                {
+                    host.BeginAnimation(FrameworkElement.HeightProperty, null);
+                    host.Height = double.NaN;
+                };
+                host.BeginAnimation(FrameworkElement.HeightProperty, animation);
+            }
+            else
+            {
+                double from = host.ActualHeight;
+                if (from <= 0.5)
+                {
+                    host.Height = 0;
+                    host.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                var animation = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(170)) {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+                };
+                animation.Completed += (sender, args) =>
+                {
+                    host.BeginAnimation(FrameworkElement.HeightProperty, null);
+                    host.Height = 0;
+                    host.Visibility = Visibility.Collapsed;
+                };
+                host.BeginAnimation(FrameworkElement.HeightProperty, animation);
+            }
+        }
+
+        private static Border RowCard(params FrameworkElement[] rows)
+        {
+            return Card(SettingRows(rows));
+        }
+
+        private static FrameworkElement SectionCards(string title, params FrameworkElement[] cards)
+        {
+            var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
+            var heading = Text(title, 16, FontWeights.Medium);
+            heading.Margin = new Thickness(0, 0, 0, 7);
+            heading.Tag = "section";
+            AutomationProperties.SetName(heading, title);
+            stack.Children.Add(heading);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                cards[i].Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0);
+                stack.Children.Add(cards[i]);
+            }
+            return stack;
         }
 
         private CheckBox CreateToggle(string label, string description)

@@ -387,7 +387,7 @@
             case "depth-guard": return "层数 / 数量 / 体积限制"
             case "suffix-expand": return "后缀 / 改名规则展开"
             case "direct-expand": return "按后缀直接展开"
-            case "embedded-expand": return "内嵌压缩包探测"
+            case "embedded-expand": return "内嵌压缩包探测（可递归嵌套）"
             case "probe-cleanup": return "回溯清理探测临时项"
         }
         return ""
@@ -409,33 +409,24 @@
         }
         frames.Push({ id: 1, depth: 0, label: "预览会话", status: "Pipeline 注册", steps: sessionSteps })
         probe := PreviewProbePipelineSpec()
-        layerLabels := [
-            "预览探测 · 外层",
-            "嵌套预览 1",
-            "嵌套预览 2"
-        ]
-        for layer in [1, 2, 3]
+        probeSteps := []
+        enabledCount := 0
+        for st in probe.steps
         {
-            probeSteps := []
-            for st in probe.steps
-            {
-                enabled := autoOn
-                if st.id = "embedded-expand" && !embOn
-                    enabled := false
-                detail := this.PreviewFlowDetail(st.id)
-                status := enabled ? (layer = 3 ? "按需递归" : "已启用") : "未启用"
-                probeSteps.Push({ order: st.order, id: st.id, status: status, detail: detail })
-            }
-            frames.Push({ id: frames.Length + 1, depth: layer,
-                label: layerLabels[layer],
-                status: autoOn ? (layer = 3 ? "按需递归" : "已启用") : "未启用",
-                steps: probeSteps })
+            enabled := autoOn
+            if st.id = "embedded-expand" && !embOn
+                enabled := false
+            if enabled
+                enabledCount++
+            probeSteps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
         }
-        frames.Push({ id: frames.Length + 1, depth: 0, label: "预览收尾帧", status: "Pipeline 注册",
+        frames.Push({ id: 2, depth: 0, label: "嵌套预览帧", status: "Pipeline 注册", steps: probeSteps })
+        frames.Push({ id: 3, depth: 0, label: "预览收尾帧", status: "Pipeline 注册",
             steps: [ { order: 90, id: "preview-close", status: "已启用", detail: this.PreviewFlowDetail("preview-close") } ] })
         meta := "自动探测 " (autoOn ? "开" : "关") " · 内嵌 " (embOn ? "开" : "关") " · 嵌套层上限 " IniIntDefault("previewMaxNested", 30) " · 缓存 " (IniIntDefault("previewCache", 1) ? "开" : "关") "（只投影，不解压/复制/删除）"
         return FlowTraceFormat("SmartZip 预览流程", meta, "configured", frames, "实时配置")
     }
+
 
 
 

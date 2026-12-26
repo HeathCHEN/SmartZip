@@ -149,24 +149,29 @@ namespace SmartZip.Settings
             probeToggle.Unchecked += (sender, args) => probeThreads.IsEnabled = false;
             probeThreads.IsEnabled = probeToggle.IsChecked == true;
             // 并发数作为并发解密的子设置收纳起来：默认折叠，点右侧箭头展开/收起（PowerToys 风格）。
-            var probeLine = ExpandableSettingRow(probeToggle, probeThreadsRow, "并发数设置", "展开或收起并发数设置");
-            passwordOptions = Section("密码管理设置",
-                PathField("vaultPath", "密码库文件位置",
-                    "留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。",
-                    VaultFile),
-                protection,
-                passwordUnlockModeRow,
-                Check("autoAddPass", "自动保存解压成功的密码",
-                    "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。"),
-                Check("dynamicPassSort", "优先尝试常用密码",
-                    "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。"),
-                probeLine,
-                probeThreadsRow,
-                PathField("passDictFile", "字典文件",
-                    "每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。",
-                    DictionaryFile),
-                Number("autoRemovePass", "密码库自动保留条数", 3600,
-                    "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。"));
+            // 每个大设置独立成卡片并保留间距，和 PowerToys 设置页一致。
+            var vaultPathRow = PathField("vaultPath", "密码库文件位置",
+                "留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。",
+                VaultFile);
+            var protectionCard = RowCard(protection, passwordUnlockModeRow);
+            var autoAddPassRow = Check("autoAddPass", "自动保存解压成功的密码",
+                "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。");
+            var dynamicPassSortRow = Check("dynamicPassSort", "优先尝试常用密码",
+                "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。");
+            var probeCard = CollapsibleSettingCard(probeToggle, probeThreadsRow, "并发数设置", "展开或收起并发数设置");
+            var passDictRow = PathField("passDictFile", "字典文件",
+                "每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。",
+                DictionaryFile);
+            var autoRemoveRow = Number("autoRemovePass", "密码库自动保留条数", 3600,
+                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。");
+            passwordOptions = SectionCards("密码管理设置",
+                RowCard(vaultPathRow),
+                protectionCard,
+                RowCard(autoAddPassRow),
+                RowCard(dynamicPassSortRow),
+                probeCard,
+                RowCard(passDictRow),
+                RowCard(autoRemoveRow));
 
             var vaultPathField = (TextBox)fields["vaultPath"];
             vaultPathField.TextChanged += (sender, args) => UpdatePasswordProtectionControls();

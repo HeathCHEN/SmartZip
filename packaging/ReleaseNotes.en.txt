@@ -2,6 +2,15 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.25
+==================================================
+[Preview pipeline alignment]
+- Preview pipeline no longer duplicates Nested Preview 1 / 2 steps: now Preview Session + one Nested Preview Frame + Preview Finalize Frame, with the same compact recursive nested preview under the "embedded archive probe" step inside the nested preview frame (nested preview frames wrap the same flow, bounded by previewMaxNested etc.).
+[UI polish]
+- Password-library setting cards and fallback-tool bsdtar/WinRAR/mojibake-fixer collapsible cards are now independent cards with spacing (PowerToys style); expanding/collapsing uses a smooth bottom-down height animation instead of popping instantly.
+[Verification]
+- Built 4.15.25 (build 140); quick, settings-switches-ui and preview-auto regression.
+==================================================
 SmartZip 4.15.24
 ==================================================
 [UI polish]
