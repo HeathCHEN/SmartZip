@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.20
+==================================================
+[Flow ownership fix]
+- Extraction pipeline no longer shows download-watch steps (watch-layer, copy-watch-before/after); they remain in the extraction Pipeline registry for watch-triggered execution, but are displayed under Pipeline -> Watch pipeline in a "Watch-triggered extraction hooks" frame (read from the extraction Pipeline registry).
+- Extraction configured chain and live trace filter out these three watch steps; Watch pipeline shows their enabled state based on current watch/copy switches.
+[Verification]
+- Built 4.15.20 (build 135); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.19
 ==================================================
 [UI polish]

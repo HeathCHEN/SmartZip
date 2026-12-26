@@ -188,10 +188,25 @@
                 enabledCount++
             steps.Push({ order: st.order, id: st.id, status: status, detail: this.WatchFlowDetail(st.id) })
         }
-        frame := { id: 1, depth: 0, label: "下载监视主循环（来自 Pipeline('watch') 注册表）", status: enabled ? "已启用" : "未启用", steps: steps }
+        frames := [{ id: 1, depth: 0, label: "下载监视主循环（来自 Pipeline('watch') 注册表）", status: enabled ? "已启用" : "未启用", steps: steps }]
+        ; 下载监视相关的解压钩子步骤从解压流水线移到这里展示（仍来自解压 Pipeline 注册表）。
+        hookSteps := []
+        extractPipeline := this.BuildExtractionPipeline()
+        copyOn := Integer(ini.copyTo || 0) != 0
+        for st in extractPipeline.steps
+        {
+            if st.id != "watch-layer" && st.id != "copy-watch-before" && st.id != "copy-watch-after"
+                continue
+            hookOn := enabled
+            if (st.id = "copy-watch-before" || st.id = "copy-watch-after") && !copyOn
+                hookOn := false
+            hookSteps.Push({ order: st.order, id: st.id, status: hookOn ? "已启用" : "未启用", detail: this.ExtractionFlowDetail(st.id, "root") })
+        }
+        if hookSteps.Length
+            frames.Push({ id: frames.Length + 1, depth: 0, label: "监视触发的解压钩子（watch-layer / 监视复制通知）", status: enabled ? "已启用" : "未启用", steps: hookSteps })
         meta := "监视 " (enabled ? "开" : "关") " · 自动解压 " (auto ? "开" : "关") " · 通知 " (notifyOn ? "开" : "关")
             . " · 启用 " enabledCount " / " p.steps.Length " 步"
-        return FlowTraceFormat("SmartZip 监听流水线", meta, "configured", [frame], "实时配置")
+        return FlowTraceFormat("SmartZip 监听流水线", meta, "configured", frames, "实时配置")
     }
 
     FlowRuleItems(section, maxItems := 8)
@@ -297,8 +312,11 @@
     FlowStepAppliesToFrame(id, frameKey)
     {
         isFinal := InStr(id, "finalize-") = 1
-        isCopy := id = "copy-watch-before" || id = "copy-outputs" || id = "copy-delete-originals" || id = "copy-watch-after"
+        isWatch := id = "watch-layer" || id = "copy-watch-before" || id = "copy-watch-after"
+        isCopy := id = "copy-outputs" || id = "copy-delete-originals"
         isNestedOnly := id = "nested-mark" || id = "watch-layer"
+        if isWatch
+            return false
         if frameKey = "copy"
             return isCopy
         if frameKey = "final"

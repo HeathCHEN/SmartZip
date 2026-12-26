@@ -964,14 +964,14 @@ namespace SmartZip.Settings
             list.Children.Clear();
             if (summary != null)
                 summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : preview ? Localization.T("按当前设置生成的预览流程链路") : Localization.T("按当前设置生成的监听流水线");
-            AppendFlowSection(configText, list);
+            AppendFlowSection(configText, list, extraction);
             if (!String.IsNullOrWhiteSpace(liveText))
             {
                 var liveHead = FlowText(Localization.T("最近运行状态"), 13);
                 liveHead.FontWeight = FontWeights.SemiBold;
                 liveHead.Margin = new Thickness(0, 12, 0, 2);
                 list.Children.Add(liveHead);
-                AppendFlowSection(liveText, list);
+                AppendFlowSection(liveText, list, extraction);
             }
         }
 
@@ -1284,7 +1284,7 @@ namespace SmartZip.Settings
             return row;
         }
 
-        private void AppendFlowSection(string text, StackPanel list)
+        private void AppendFlowSection(string text, StackPanel list, bool hideWatchSteps = false)
         {
             if (String.IsNullOrWhiteSpace(text)) return;
             string title = "", meta = "", state = "", updated = "";
@@ -1319,6 +1319,8 @@ namespace SmartZip.Settings
                         frames.Add(frame);
                         frameMap[frame.Id] = frame;
                     }
+                    if (hideWatchSteps && (parts[2] == "watch-layer" || parts[2] == "copy-watch-before" || parts[2] == "copy-watch-after"))
+                        continue;
                     frame.Steps.Add(new FlowStepInfo {
                         Order = order, Id = parts[2], Status = parts[3],
                         Detail = parts.Length > 4 ? parts[4] : ""
