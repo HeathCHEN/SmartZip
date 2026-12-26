@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.22
+==================================================
+[UI wording]
+- Shortened the extraction frame heading from the long shared-flow description to "Nested extraction frame"; live trace frame labels now use the same wording.
+[Verification]
+- Built 4.15.22 (build 137); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.21
 ==================================================
 [Flow display fix]

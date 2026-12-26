@@ -94,7 +94,7 @@
         if frame.HasOwnProp("isFinalize") && frame.isFinalize
             label := "任务收尾（复制/乱码/删源）"
         else
-            label := "解压帧: " this.BaseName(frame.HasOwnProp("archive") ? frame.archive : "")
+            label := "嵌套解压帧: " this.BaseName(frame.HasOwnProp("archive") ? frame.archive : "")
         entry := { id: this.flowTraceNext, depth: depth, label: label, status: "等待", steps: [] }
         this.flowTraceFrames[ptr] := entry
         this.flowTraceOrder.Push(entry)
@@ -340,7 +340,7 @@
         finalActive := p.ActiveSteps(this, finalFrame)
         nestedEnabled := this.nesting || this.nestingMuilt
         specs := [
-            { key: "root", depth: 0, label: "解压帧（外层与内层嵌套共用同一套注册流程；内层帧递归执行同一流程）", active: rootActive },
+            { key: "root", depth: 0, label: "嵌套解压帧", active: rootActive },
             { key: "copy", depth: 0, label: "复制结果（所有解压帧回溯完成后统一执行）", active: rootActive },
             { key: "final", depth: 0, label: "任务收尾帧（全部解压/复制完成后）", active: finalActive }
         ]

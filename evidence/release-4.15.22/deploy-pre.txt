@@ -1,0 +1,16 @@
+Deploy pre-state (4.15.22)
+time=2026-12-26T20:14:04.4815249+08:00
+package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.22
+zip_sha256=BA23F1CFC5DC82AD2065FDD810BBE4EC5BE97257BD3BB8E8C696D936BE5A431D
+package_SmartZip.exe_sha256=135A3713C4B36054FBCA48C1694C1024F31E603A277B65DA7968C2A2FC6F5945
+package_SmartZip.Settings.exe_sha256=71C6CDC5ACA403255E5DCE27CCF32975712630B9F87AE90FC9E2B2A37CC114F5
+package_Contextmenu.exe_sha256=B0AA467084A206BA0063E55677FE8ECB00D237B4CB1B38AD719230F7B8C54736
+proc pid=35512 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+proc pid=41200 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+proc pid=44876 name=SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.35512.85652204 35512 settings light zh-CN
+owner_ini_sha256_before=06ED824D7D2E355FB28728CE4879B897A911FF9C72CA08BF88983D814A640281
+owner_ini_key_count_before=133
+owner_ini_temp_version_before=136
+watch-state_sha256_before=514FA4D23663251F63EDC07A74DE722F852879F6CD270B82BE6F551312E35070
+watch-records_sha256_before=C5EC4C292AE4AE52930CD119336068DD1A5320ADA5618F0D7114D8C9CC17060D
+watcher_running_before=True

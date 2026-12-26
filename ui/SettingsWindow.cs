@@ -1400,7 +1400,7 @@ namespace SmartZip.Settings
                 box.SetResourceReference(Border.BorderBrushProperty, "Line");
             var body = new StackPanel();
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
-            if (nested && !frame.Label.StartsWith("嵌套帧") && !frame.Label.StartsWith("解压帧"))
+            if (nested && !frame.Label.StartsWith("嵌套") && !frame.Label.StartsWith("解压帧"))
             {
                 var depthBadge = new Border {
                     CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1, 7, 1),
