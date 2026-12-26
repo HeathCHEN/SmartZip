@@ -1,0 +1,16 @@
+﻿CLICKED_RESET
+CONFIRMED
+SUCCESS_OK
+CHECK|preserveVault|True
+CHECK|preservePassDict|True
+CHECK|preservePassword|True
+CHECK|preservePassFiles|True
+CHECK|preservePassCat|True
+CHECK|preservePassMeta|True
+CHECK|preservePassSwitches|True
+CHECK|resetNesting|True
+CHECK|resetPartSkip|True
+CHECK|resetCopy|True
+CHECK|resetWatchDirs|True
+CHECK|resetExclude|True
+CHECK|backupExists|1

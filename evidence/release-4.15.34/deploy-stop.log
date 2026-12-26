@@ -1,0 +1,8 @@
+BEFORE:
+  PID 1852 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 28992 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 53752 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.28992.132235134 28992 settings light zh-CN
+closing settings PID 53752 hwnd=290986388
+closing main host PID 28992 hwnd=0
+closing watcher PID 1852 hwnd=124328474
+AFTER remaining=0

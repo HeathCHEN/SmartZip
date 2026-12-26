@@ -2,12 +2,23 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.34
+==================================================
+[Reset all settings]
+- Added "Reset settings -> Reset all settings" on the General page: restores all settings and rules to defaults (UI, extraction/copy/preview/watch/compression, exclude/rename rules, menu shortcuts, tool paths, etc.) and automatically backs up the current configuration into the program directory first.
+- Password library is preserved: saved passwords, password-vault protection, external password library location, password categories/metadata, password/dictionary file list and password-library related switches are not reset; the settings window restarts after reset so defaults take effect immediately.
+[UI polish]
+- Fixed the `auto` marker overlapping the spin arrows in automatic numeric inputs: `auto` and the spin arrows now sit side by side without overlapping.
+[Verification]
+- Built 4.15.34 (build 149); quick regression and UI verification that reset preserves the password library.
+==================================================
 SmartZip 4.15.33
 ==================================================
 [Pipeline display fix]
 - Fixed mismatch between the "Auto-fix likely mojibake filenames" toggle and the extraction pipeline: `mojibake-auto` / `mojibake-tool` are now registered only when the switch is on and belong to the "Finalize frame"; they show disabled when off and enabled when on, sharing the same registration predicate as real execution; the `finalize-mojibake` delayed-copy fallback remains always registered.
 [UI polish]
 - Numeric automatic settings no longer show the abstract value 0: when the raw value is 0, maximum parallel extractions, concurrency, thread count and password-library auto-retention display their effective value (such as 8, CPU thread count, or 2000) with an `auto` marker at the far right of the input; editing saves an explicit value, and entering 0 restores Auto (the ini still stores 0).
+- Unified the spacing between the cards in "Password management settings" and between the last card and the "Password list" below (all 8px), so compact mode no longer has oversized or touching gaps.
 [Verification]
 - Built 4.15.33 (build 148); quick regression.
 ==================================================

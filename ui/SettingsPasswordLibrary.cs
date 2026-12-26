@@ -228,7 +228,7 @@ namespace SmartZip.Settings
 
             var page = new StackPanel { Height = PasswordPageMinimumContentHeight };
             passwordPageBody = page;
-            passwordOptions.Margin = new Thickness(0);
+            passwordOptions.Margin = new Thickness(0, 0, 0, 8);
             unlockPasswordLibrary = Button("解锁密码库", UnlockPasswordLibrary);
             unlockPasswordLibrary.Style = (Style)Application.Current.FindResource("PrimaryButton");
             var locked = new DockPanel { Margin = new Thickness(13) };

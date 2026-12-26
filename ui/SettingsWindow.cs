@@ -323,7 +323,10 @@ namespace SmartZip.Settings
                             "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
                         Check("openFolderAfter", "解压成功后打开结果文件夹",
                             "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
-                    copyCard));
+                    copyCard),
+                Section("重置设置",
+                    Hint("恢复所有设置和规则为默认值，但保留密码库（已保存的密码、密码库保护、外部密码库位置和密码/字典文件列表）。操作前会自动备份当前配置。"),
+                    ButtonRow(Button("重置所有设置", ResetAllSettings, "将整个软件的所有设置和规则恢复为默认值，保留密码库"))));
             var previewAutoToggle = (CheckBox)Check("previewAutoProbe", "预览时后台自动展开嵌套/内藏压缩包",
                 "开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
             var previewMaxNestedRow = Number("previewMaxNested", "最多自动展开压缩包数", 9999,
@@ -2492,6 +2495,9 @@ namespace SmartZip.Settings
                     MessageBox.Show(this, Localization.T(data[1]), Localization.T("导入配置失败"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     SaveChanges();
                     break;
+                case "settings-reset":
+                    SettingsReset(data[1]);
+                    break;
                 case "saved":
                     CompleteSave();
                     break;
@@ -2523,6 +2529,8 @@ namespace SmartZip.Settings
                     MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 case "error":
+                    if (configurationImportPending)
+                        RestoreAfterConfigurationImport();
                     MessageBox.Show(this, Localization.T(data[1]), "SmartZip", MessageBoxButton.OK, MessageBoxImage.Error);
                     break;
             }

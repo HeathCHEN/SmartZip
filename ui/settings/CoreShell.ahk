@@ -49,6 +49,7 @@
                     this.Send("restart-close")
             case "save": this.Save(args)
             case "import-config", "export-config": ini.WithWriteLock(() => this.TransferConfiguration(args[2], args[1] = "import-config"))
+            case "reset-settings": this.ResetAllSettings()
             case "password-list": this.SendPasswordList()
             case "password-leave": this.passwordGrant := 0
             case "password-unlock": this.UnlockPasswordLibrary(args[2])

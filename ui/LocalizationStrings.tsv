@@ -6573,3 +6573,9 @@ Star 收藏	Star
 密码文件：	Password files:
 展开或收起自动保存密码设置	Show or hide auto-save password settings
 自动保存密码设置	Auto-save password settings
+重置设置	Reset settings
+重置所有设置	Reset all settings
+恢复所有设置和规则为默认值，但保留密码库（已保存的密码、密码库保护、外部密码库位置和密码/字典文件列表）。操作前会自动备份当前配置。	Restore all settings and rules to defaults while keeping the password library (saved passwords, password library protection, external password library location, and password/dictionary file list). The current configuration is backed up first.
+将整个软件的所有设置和规则恢复为默认值，保留密码库	Restore all SmartZip settings and rules to defaults while keeping the password library
+重置会把整个软件的所有设置和规则恢复为默认值，但不会重置密码库（已保存的密码、密码库保护、外部密码库位置、密码/字典文件列表都会保留）。当前配置会先备份到程序目录。继续吗？	Resetting restores all SmartZip settings and rules to defaults, but does NOT reset the password library (saved passwords, password library protection, external password library location, and password/dictionary file list are preserved). The current configuration will be backed up to the program directory first. Continue?
+已重置全部设置，密码库已保留。原配置已备份到程序目录中的「	All settings have been reset; the password library has been preserved. The previous configuration was backed up to "

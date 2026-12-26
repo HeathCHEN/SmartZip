@@ -49,12 +49,15 @@
                                 BorderBrush="{DynamicResource Accent}" BorderThickness="0,0,0,2" Visibility="Collapsed"/>
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding BorderThickness}" Focusable="False"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        <TextBlock x:Name="SpinIndicator" Grid.Column="1" Margin="0,0,8,0" Visibility="Collapsed"
-                                   VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"
-                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
-                        <TextBlock x:Name="AutoBadge" Grid.Column="1" Margin="0,0,28,0" Visibility="Collapsed"
-                                   VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"
-                                   FontSize="11" Text="auto"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                    HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False">
+                            <TextBlock x:Name="AutoBadge" Margin="0,0,6,0" Visibility="Collapsed"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
+                                       FontSize="11" Text="auto"/>
+                            <TextBlock x:Name="SpinIndicator" Visibility="Collapsed"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xEC8F;"/>
+                        </StackPanel>
                         <Popup x:Name="SpinPopup" Placement="AbsolutePoint" AllowsTransparency="True">
                             <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupBorder}"
                                     BorderThickness="1" CornerRadius="8" Padding="4" Margin="6" SnapsToDevicePixels="True"

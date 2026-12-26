@@ -38,6 +38,25 @@ namespace SmartZip.Settings
             SendAfterSaving("import-config", file.FileName);
         }
 
+        private void ResetAllSettings()
+        {
+            if (MessageBox.Show(this,
+                Localization.T("重置会把整个软件的所有设置和规则恢复为默认值，但不会重置密码库（已保存的密码、密码库保护、外部密码库位置、密码/字典文件列表都会保留）。当前配置会先备份到程序目录。继续吗？"),
+                Localization.T("重置设置"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+            configurationImportPending = true;
+            body.IsEnabled = false;
+            SendAfterSaving("reset-settings");
+        }
+
+        private void SettingsReset(string backupName)
+        {
+            MessageBox.Show(this,
+                Localization.T("已重置全部设置，密码库已保留。原配置已备份到程序目录中的「") + backupName + Localization.T("」。"),
+                Localization.T("重置设置"), MessageBoxButton.OK, MessageBoxImage.Information);
+            Send("restart-settings");
+        }
+
         private void ExportConfiguration()
         {
             var file = new SaveFileDialog {

@@ -340,6 +340,108 @@
         }
     }
 
+    ResetAllSettings()
+    {
+        if this.HasOwnProp("dropPending") || (this.zip.HasProp("isRunning") && this.zip.isRunning)
+            throw Error("请等当前任务结束后再重置设置。")
+        oldPath := ini.path
+        pid := DllCall("GetCurrentProcessId", "UInt")
+        backupName := "SmartZip-重置前-" FormatTime(, "yyyyMMdd-HHmmss") "-" pid ".ini"
+        try FileCopy(oldPath, A_ScriptDir "\" backupName, 1)
+        catch
+            throw Error("无法备份当前配置，未执行重置。")
+        oldText := ReadTextFileAuto(oldPath)
+        keepKeys := ["vaultPath", "passDictFile", "passProbeEnabled", "passProbe",
+            "passProbeThreads", "dynamicPassSort", "autoAddPass", "autoRemovePass", "addDir2Pass"]
+        keepSections := ["password", "passwordSort", "passwordCategories", "passwordCategory",
+            "passwordMeta", "passwordVault", "passFiles"]
+        savedKeys := Map()
+        for key in keepKeys
+            if IniText.Has(oldPath, "set", key)
+                savedKeys[key] := IniText.Read(oldPath, "set", key)
+        savedSections := Map()
+        for section in keepSections
+        {
+            block := this.ResetSectionText(oldText, section)
+            if block != ""
+                savedSections[section] := block
+        }
+        lastPass := ""
+        if IniText.Has(oldPath, "temp", "lastPass")
+            lastPass := IniText.Read(oldPath, "temp", "lastPass")
+        tempPath := A_Temp "\SmartZip-reset-" pid "-" A_TickCount ".ini"
+        if FileExist(tempPath)
+            try FileDelete(tempPath)
+        try
+        {
+            ini.Init(tempPath)
+            try IniCreate()
+            finally ini.Init(oldPath)
+            for key, value in savedKeys
+                IniText.Write(value, tempPath, "set", key)
+            if lastPass != ""
+                IniText.Write(lastPass, tempPath, "temp", "lastPass")
+            freshText := ReadTextFileAuto(tempPath)
+            for section in keepSections
+            {
+                if !savedSections.Has(section)
+                    continue
+                freshText := this.ResetRemoveSection(freshText, section)
+                freshText := RTrim(freshText, "`r`n") "`r`n`r`n" savedSections[section] "`r`n"
+            }
+            lines := StrSplit(freshText, "`n", "`r")
+            if lines.Length && lines[lines.Length] = ""
+                lines.Pop()
+            IniText.Save(tempPath, lines)
+            ini.WithWriteLock(() => FileMove(tempPath, oldPath, 1))
+            IniText.Invalidate(oldPath)
+        }
+        finally
+        {
+            ini.Init(oldPath)
+            if FileExist(tempPath)
+                try FileDelete(tempPath)
+        }
+        this.passwordGrant := 0
+        this.ApplyWatchSettings()
+        this.restartAfterClose := true
+        this.Send("settings-reset", backupName)
+    }
+
+    ResetSectionText(text, name)
+    {
+        out := "", active := false
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+            {
+                active := StrLower(Trim(m[1])) = StrLower(name)
+                if active
+                    out .= (out != "" ? "`r`n" : "") "[" Trim(m[1]) "]"
+                continue
+            }
+            if active
+                out .= "`r`n" line
+        }
+        return out
+    }
+
+    ResetRemoveSection(text, name)
+    {
+        lines := [], skipping := false
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if RegExMatch(line, "^\s*\[(.*?)\]\s*$", &m)
+                skipping := StrLower(Trim(m[1])) = StrLower(name)
+            if !skipping
+                lines.Push(line)
+        }
+        out := ""
+        for index, line in lines
+            out .= (index > 1 ? "`r`n" : "") line
+        return out
+    }
+
     SaveRuleSection(section, values)
     {
         if section = "watchDirs"
