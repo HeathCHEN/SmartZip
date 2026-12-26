@@ -169,15 +169,18 @@ namespace SmartZip.Settings
             var probeToggle = (CheckBox)Check("passProbe", "并发解密",
                 "同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。");
             var probeThreads = CreateNumber("passProbeThreads", 16);
+            int cores = Environment.ProcessorCount;
+            int autoThreads = cores <= 2 ? cores : cores - 1;
+            probeThreads.AutoDisplayValue = Math.Min(Math.Max(1, autoThreads), 8);
             probeThreads.VerticalAlignment = VerticalAlignment.Center;
             var probeThreadsRow = Row("并发数",
-                "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。", probeThreads);
+                "同时试几个密码。自动按 CPU 核数（最多 8）；关闭「并发解密」时此项无效。输入 0 可恢复自动。", probeThreads);
             var autoAddPassRow = (CheckBox)Check("autoAddPass", "自动保存解压成功的密码",
                 "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。");
             var dynamicPassSortRow = Check("dynamicPassSort", "优先尝试常用密码",
                 "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。");
             var autoRemoveRow = Number("autoRemovePass", "密码库自动保留条数", 3600,
-                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启「自动保存解压成功的密码」。");
+                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。自动保留全部（最多 2000 条）；需要开启「自动保存解压成功的密码」。输入 0 可恢复自动。", 2000);
             BindToggleToChildren(autoAddPassRow, autoRemoveRow);
             var protectionCard = RowCard(protection, passwordUnlockModeRow);
             var autoAddCard = CollapsibleSettingCard(autoAddPassRow, autoRemoveRow,

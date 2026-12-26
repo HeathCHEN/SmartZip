@@ -116,12 +116,12 @@ namespace SmartZip.Settings
 
         private void ValidateNumber(string key, SettingsNumberBox input)
         {
-            if (!settingsReady || input.Text == savedFields[key] || input.HasValidValue)
+            if (!settingsReady || input.GetStoredValue() == savedFields[key] || input.HasValidValue)
                 return;
             string value;
             if (pendingSave == null || !pendingSave.Fields.TryGetValue(key, out value))
                 value = savedFields[key];
-            input.Text = value;
+            input.SetStoredValue(value);
             SetStatus(string.Format("「{0}」请输入 {1} 到 {2} 之间的整数，已恢复有效值。",
                 AutomationProperties.GetName(input), input.Minimum, input.Maximum));
         }
@@ -149,7 +149,9 @@ namespace SmartZip.Settings
                 if (number != null && !number.HasValidValue)
                     continue;
                 string value;
-                if (check != null)
+                if (number != null)
+                    value = number.GetStoredValue();
+                else if (check != null)
                     value = check.IsChecked == true ? "1" : "0";
                 else if (combo != null)
                     value = combo.SelectedItem as string ?? "";

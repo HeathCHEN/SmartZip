@@ -1,6 +1,15 @@
-﻿SmartZip release notes
+SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.33
+==================================================
+[Pipeline display fix]
+- Fixed mismatch between the "Auto-fix likely mojibake filenames" toggle and the extraction pipeline: `mojibake-auto` / `mojibake-tool` are now registered only when the switch is on and belong to the "Finalize frame"; they show disabled when off and enabled when on, sharing the same registration predicate as real execution; the `finalize-mojibake` delayed-copy fallback remains always registered.
+[UI polish]
+- Numeric automatic settings no longer show the abstract value 0: when the raw value is 0, maximum parallel extractions, concurrency, thread count and password-library auto-retention display their effective value (such as 8, CPU thread count, or 2000) with an `auto` marker at the far right of the input; editing saves an explicit value, and entering 0 restores Auto (the ini still stores 0).
+[Verification]
+- Built 4.15.33 (build 148); quick regression.
 ==================================================
 SmartZip 4.15.32
 ==================================================

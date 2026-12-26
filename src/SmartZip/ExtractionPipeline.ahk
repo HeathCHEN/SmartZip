@@ -32,8 +32,8 @@
         p.Add("copy-delete-originals", 39, "", "PipeStep_CopyDeleteOriginalsUp", "PipeWhen_CopyDeleteAfter")
         p.Add("copy-watch-after", 38, "", "PipeStep_CopyWatchAfterUp", "PipeWhen_CopyWatch")
         p.Add("finalize-maintain", 100, "PipeStep_FinalizeMaintainDown", "", "PipeWhen_FinalizeMaintain")
-        p.Add("mojibake-auto", 104, "PipeStep_MojibakeAutoDown", "", "PipeWhen_FinalizeMojibake")
-        p.Add("mojibake-tool", 106, "PipeStep_MojibakeToolDown", "", "PipeWhen_FinalizeMojibake")
+        p.Add("mojibake-auto", 104, "PipeStep_MojibakeAutoDown", "", "PipeWhen_MojibakeFix")
+        p.Add("mojibake-tool", 106, "PipeStep_MojibakeToolDown", "", "PipeWhen_MojibakeFix")
         p.Add("finalize-mojibake", 110, "PipeStep_FinalizeMojibakeDown", "", "PipeWhen_FinalizeMojibake")
         p.Add("finalize-delete-sources", 120, "PipeStep_FinalizeDeleteDown", "", "PipeWhen_FinalizeDelete")
         return p
@@ -97,6 +97,7 @@
     PipeWhen_CopyWatch(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.watchNotifyItem && !this.worker) ? true : false
     PipeWhen_CopyDeleteAfter(frame) => (!frame.isFinalize && !frame.isNested && this.copyTo && this.delAfterCopy && !this.worker) ? true : false
     PipeWhen_FinalizeMaintain(frame) => (frame.isFinalize && (!this.worker || this.vaultProtected)) ? true : false
+    PipeWhen_MojibakeFix(frame) => (frame.isFinalize && !this.worker && this.mojibakeFix) ? true : false
     PipeWhen_FinalizeMojibake(frame) => (frame.isFinalize && !this.worker) ? true : false
     PipeWhen_FinalizeDelete(frame) => (frame.isFinalize && !this.worker && (this.delSource || this.delWhenHasPass)) ? true : false
 

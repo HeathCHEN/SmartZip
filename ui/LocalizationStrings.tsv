@@ -574,7 +574,7 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
-同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。	Number of passwords to test simultaneously. 0 means auto (CPU cores, up to 8). Ignored when Parallel decryption is off.
+同时试几个密码。自动按 CPU 核数（最多 8）；关闭「并发解密」时此项无效。输入 0 可恢复自动。	Number of passwords to test simultaneously. Auto uses the CPU core count (up to 8); ignored when Parallel decryption is off. Enter 0 to restore Auto.
 
 
 
@@ -662,7 +662,7 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
-解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启「自动保存解压成功的密码」。	After extraction, keep only the specified number of entries at the front of the password library; extra passwords are deleted. Set 0 to stop automatic cleanup. Requires "Auto-save passwords from successful extractions".
+解压后只保留密码库中排在前面的指定条数，超出的密码会删除。自动保留全部（最多 2000 条）；需要开启「自动保存解压成功的密码」。输入 0 可恢复自动。	After extraction, keep only the specified number of entries at the front of the password library; extra passwords are deleted. Auto keeps all entries (up to 2000); requires "Auto-save passwords from successful extractions". Enter 0 to restore Auto.
 
 
 
@@ -3006,7 +3006,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-0 表示由 7-Zip 自动决定；一般不需要修改。	0 lets 7-Zip decide automatically; usually no need to change.
+自动由 7-Zip 决定（按 CPU 线程数）；一般不需要修改。输入 0 可恢复自动。	Auto is decided by 7-Zip (CPU thread count); normally no change is needed. Enter 0 to restore Auto.
 
 
 
@@ -3286,7 +3286,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。	Limit concurrent extraction tasks for multiple archives. 1 extracts one by one; 0 starts all pending tasks at once.
+一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压；自动模式按 CPU 核数（最多 8）并行，输入 0 可恢复自动。	Limits how many extraction tasks run at the same time when processing multiple archives. Enter 1 to extract one by one; Auto runs in parallel up to the CPU core count (max 8), and entering 0 restores Auto.
 
 
 

@@ -323,7 +323,7 @@
 
     FlowStepAppliesToFrame(id, frameKey)
     {
-        isFinal := InStr(id, "finalize-") = 1
+        isFinal := InStr(id, "finalize-") = 1 || id = "mojibake-auto" || id = "mojibake-tool"
         isWatch := id = "watch-layer" || id = "copy-watch-before" || id = "copy-watch-after"
         isCopy := id = "copy-outputs" || id = "copy-delete-originals"
         isNestedOnly := id = "nested-mark" || id = "watch-layer"

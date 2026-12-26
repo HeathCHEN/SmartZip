@@ -307,7 +307,8 @@ namespace SmartZip.Settings
                     Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
                         "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
                     Number("parallel", "最大并行解压数", 64,
-                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
+                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压；自动模式按 CPU 核数（最多 8）并行，输入 0 可恢复自动。",
+                        autoValue: Math.Min(Math.Max(1, Environment.ProcessorCount), 8))),
                 SectionCards("后置处理",
                     RowCard(
                         Check("extractToSameNameFolder", "解压到“文件名”文件夹",
@@ -377,7 +378,8 @@ namespace SmartZip.Settings
                     Check("compressHeader", "加密文件名（仅 7z）", "开启后连包内文件名也加密，必须输入密码才能查看目录。"),
                     TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。"),
                     Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
-                    Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
+                    Number("compressThreads", "线程数", 64, "自动由 7-Zip 决定（按 CPU 线程数）；一般不需要修改。输入 0 可恢复自动。",
+                        autoValue: Math.Max(1, Environment.ProcessorCount)),
                     Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
                 RuleSection("压缩时排除",
                     RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。", collapseLongList: true)),
@@ -2031,9 +2033,10 @@ namespace SmartZip.Settings
                 pickers.Select(picker => Button(picker, () => BrowsePath(key, input, picker))).ToArray());
         }
 
-        private FrameworkElement Number(string key, string label, int max, string description)
+        private FrameworkElement Number(string key, string label, int max, string description, int autoValue = 0)
         {
             var input = CreateNumber(key, max);
+            input.AutoDisplayValue = autoValue;
             input.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(input, label);
             AutomationProperties.SetHelpText(input, description);
@@ -2306,7 +2309,11 @@ namespace SmartZip.Settings
                             string value = data[2] ?? "";
                             if (pathFields.Contains(data[1]))
                                 value = NormalizePathText(value);
-                            ((TextBox)control).Text = value;
+                            var number = control as SettingsNumberBox;
+                            if (number != null)
+                                number.SetStoredValue(value);
+                            else
+                                ((TextBox)control).Text = value;
                             savedFields[data[1]] = value;
                         }
                         // 外观和语言是窗口自身的状态，设置到达时立刻生效（不触发保存）。

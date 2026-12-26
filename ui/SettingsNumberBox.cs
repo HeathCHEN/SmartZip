@@ -12,6 +12,18 @@ namespace SmartZip.Settings
     {
         public static readonly DependencyProperty HasSpinButtonsProperty = DependencyProperty.RegisterAttached(
             "HasSpinButtons", typeof(bool), typeof(SettingsNumberBox), new FrameworkPropertyMetadata(false));
+        public static readonly DependencyProperty IsAutoProperty = DependencyProperty.Register(
+            "IsAuto", typeof(bool), typeof(SettingsNumberBox), new FrameworkPropertyMetadata(false));
+
+        public bool IsAuto
+        {
+            get { return (bool)GetValue(IsAutoProperty); }
+            private set { SetValue(IsAutoProperty, value); }
+        }
+
+        // 原始值 0 表示自动时，界面上显示一个具体的等效值并标注 auto；保存仍写回 0。
+        internal int AutoDisplayValue { get; set; }
+        private bool settingStoredValue;
 
         public static bool GetHasSpinButtons(DependencyObject target)
         {
@@ -55,9 +67,53 @@ namespace SmartZip.Settings
                 OpenSpinPopup();
         }
 
+        internal void SetStoredValue(string stored)
+        {
+            bool auto = AutoDisplayValue > 0 && stored == "0";
+            settingStoredValue = true;
+            try
+            {
+                Text = auto ? AutoDisplayValue.ToString(CultureInfo.InvariantCulture) : (stored ?? "");
+                IsAuto = auto;
+            }
+            finally
+            {
+                settingStoredValue = false;
+            }
+            UpdateSpinButtons();
+        }
+
+        internal string GetStoredValue()
+        {
+            if (IsAuto && AutoDisplayValue > 0)
+                return "0";
+            return Text;
+        }
+
         protected override void OnTextChanged(TextChangedEventArgs args)
         {
             base.OnTextChanged(args);
+            if (!settingStoredValue && AutoDisplayValue > 0)
+            {
+                if (Text.Trim() == "0")
+                {
+                    // 输入 0 视为切回自动模式，立即显示等效值与 auto 标记。
+                    settingStoredValue = true;
+                    try
+                    {
+                        Text = AutoDisplayValue.ToString(CultureInfo.InvariantCulture);
+                        IsAuto = true;
+                    }
+                    finally
+                    {
+                        settingStoredValue = false;
+                    }
+                }
+                else if (IsAuto)
+                {
+                    IsAuto = false;
+                }
+            }
             UpdateSpinButtons();
         }
 
