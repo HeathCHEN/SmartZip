@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.18
+==================================================
+[Nested frame level fix]
+- Extraction pipeline now follows actual frame levels: the outer archive itself is Nested Frame 1 (outer archive, full registered flow) containing the complete registered steps (exclude rules/embedded scan/listing/password/7-Zip/fallback/classify/output rules/layout/push nested frame etc.); the inner archive is shown inside it as Nested Frame 2 (inner archive rerunning the full registered flow); Copy results and Finalize remain outside all extraction frames.
+- Live trace uses the same "Nested frame N" labels, no longer showing the outer frame as an unrelated "outer extraction frame", so the single registered flow is not misread as split outside the nested frame.
+[Verification]
+- Built 4.15.18 (build 133); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.17
 ==================================================
 [Live watch pipeline state]

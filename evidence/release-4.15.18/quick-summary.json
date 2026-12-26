@@ -1,0 +1,167 @@
+﻿{
+    "timestamp":  "2026-12-26 19:27:40",
+    "package":  "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\Releases\\SmartZip_4.15.18",
+    "profile":  "quick",
+    "only":  "",
+    "sourceRoot":  "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative",
+    "totalSuites":  3,
+    "failedSuites":  0,
+    "pass":  81,
+    "fail":  0,
+    "skip":  0,
+    "suites":  [
+                   {
+                       "name":  "pipeline-unit",
+                       "file":  "test-pipeline-unit.ps1",
+                       "status":  "PASS",
+                       "exit":  0,
+                       "pass":  9,
+                       "fail":  0,
+                       "skip":  0,
+                       "sec":  1,
+                       "detail":  "",
+                       "log":  "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\cleanup-vm\\reg-41518-quick\\suites\\pipeline-unit\\suite.log"
+                   },
+                   {
+                       "name":  "settings-contract",
+                       "file":  "test-settings-contract.ps1",
+                       "status":  "PASS",
+                       "exit":  0,
+                       "pass":  31,
+                       "fail":  0,
+                       "skip":  0,
+                       "sec":  1,
+                       "detail":  "",
+                       "log":  "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\cleanup-vm\\reg-41518-quick\\suites\\settings-contract\\suite.log"
+                   },
+                   {
+                       "name":  "pipeline-matrix",
+                       "file":  "test-pipeline-matrix.ps1",
+                       "status":  "PASS",
+                       "exit":  0,
+                       "pass":  41,
+                       "fail":  0,
+                       "skip":  0,
+                       "sec":  34,
+                       "detail":  "",
+                       "log":  "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\cleanup-vm\\reg-41518-quick\\suites\\pipeline-matrix\\suite.log"
+                   }
+               ],
+    "covered":  [
+                    {
+                        "name":  "covered-vault-priority",
+                        "file":  "test-vault-priority.ps1",
+                        "coveredBy":  "selftest U20"
+                    },
+                    {
+                        "name":  "covered-watch-path-trim",
+                        "file":  "test-watch-path-trim.ps1",
+                        "coveredBy":  "selftest U21"
+                    },
+                    {
+                        "name":  "covered-empty-archive",
+                        "file":  "test-empty-archive.ps1",
+                        "coveredBy":  "selftest U24"
+                    },
+                    {
+                        "name":  "covered-item233",
+                        "file":  "test-item233-fixes.ps1",
+                        "coveredBy":  "selftest U27"
+                    },
+                    {
+                        "name":  "covered-item234",
+                        "file":  "test-item234-fixes.ps1",
+                        "coveredBy":  "selftest U28"
+                    },
+                    {
+                        "name":  "covered-item255",
+                        "file":  "test-item255-watch-multi.ps1",
+                        "coveredBy":  "selftest U30"
+                    },
+                    {
+                        "name":  "covered-item256",
+                        "file":  "test-item256-watch-passwords.ps1",
+                        "coveredBy":  "selftest U31"
+                    },
+                    {
+                        "name":  "covered-item258",
+                        "file":  "test-item258-watch-events.ps1",
+                        "coveredBy":  "selftest U32"
+                    },
+                    {
+                        "name":  "covered-item260",
+                        "file":  "test-item260-watch-records.ps1",
+                        "coveredBy":  "selftest U33"
+                    },
+                    {
+                        "name":  "covered-item264",
+                        "file":  "test-item264-watch-flow.ps1",
+                        "coveredBy":  "selftest U34"
+                    },
+                    {
+                        "name":  "covered-item266",
+                        "file":  "test-item266-watch-nested.ps1",
+                        "coveredBy":  "selftest U35"
+                    },
+                    {
+                        "name":  "covered-item269",
+                        "file":  "test-item269-watch-state-cleanup.ps1",
+                        "coveredBy":  "selftest U36"
+                    },
+                    {
+                        "name":  "covered-item271",
+                        "file":  "test-item271-watch-content.ps1",
+                        "coveredBy":  "selftest U37"
+                    },
+                    {
+                        "name":  "covered-item273",
+                        "file":  "test-item273-watch-guard.ps1",
+                        "coveredBy":  "selftest U38"
+                    },
+                    {
+                        "name":  "covered-item274",
+                        "file":  "test-item274-watch-independent-paths.ps1",
+                        "coveredBy":  "selftest U39"
+                    },
+                    {
+                        "name":  "covered-item275",
+                        "file":  "test-item275-watch-inprogress-suffix.ps1",
+                        "coveredBy":  "selftest U40"
+                    },
+                    {
+                        "name":  "covered-item280",
+                        "file":  "test-item280-watch-shell-notify.ps1",
+                        "coveredBy":  "selftest U41"
+                    },
+                    {
+                        "name":  "covered-item281",
+                        "file":  "test-item281-nested-volume.ps1",
+                        "coveredBy":  "selftest U42"
+                    },
+                    {
+                        "name":  "covered-item317",
+                        "file":  "test-item317-copy-watch.ps1",
+                        "coveredBy":  "selftest U43"
+                    },
+                    {
+                        "name":  "covered-item318",
+                        "file":  "test-item318-watch-chain.ps1",
+                        "coveredBy":  "selftest U44"
+                    },
+                    {
+                        "name":  "covered-item327",
+                        "file":  "test-item327-sfx.ps1",
+                        "coveredBy":  "selftest U45"
+                    },
+                    {
+                        "name":  "covered-watch-single",
+                        "file":  "test-watch-single-instance.ps1",
+                        "coveredBy":  "selftest U46"
+                    },
+                    {
+                        "name":  "covered-watch-collision",
+                        "file":  "test-watch-nested-collision.ps1",
+                        "coveredBy":  "selftest U47"
+                    }
+                ]
+}
