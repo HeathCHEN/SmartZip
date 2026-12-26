@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.11
+==================================================
+[Fixes]
+- The two flow views are now separate pages "Extraction flow" and "Preview flow" under the Task Log group instead of being nested inside the Task List page.
+- Flow views now always generate the complete pipeline chain from the current settings switches (not empty when idle): extraction flow reflects embeddedAuto/precheck/sameNameFolder/nesting/copyTo/mojibakeFix/delSource etc.; preview flow reflects previewAutoProbe/max*/embeddedAuto/nesting/previewCache/passwordBudget/pageSize/cacheNodes etc.; when a live trace exists, a "Latest run state" section shows actual step statuses below.
+[Verification]
+- Built 4.15.11 (build 126), validate passed; quick 76/76, settings-switches-ui 17/17, preview-auto 21/21 passed.
+==================================================
 SmartZip 4.15.10
 ==================================================
 [Features]

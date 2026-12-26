@@ -2,6 +2,14 @@
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.11
+==================================================
+【修正】
+- 任务日志的两个流程页改为「任务日志」分组下的独立页面「解压流程」「预览流程」（不再塞在「任务列表」页面里）。
+- 流程图现在始终按当前设置开关组合生成完整链路（无任务运行时也不为空）：解压流程按 embeddedAuto/precheck/sameNameFolder/nesting/copyTo/mojibakeFix/delSource 等生成步骤；预览流程按 previewAutoProbe/max*/embeddedAuto/nesting/previewCache/passwordBudget/pageSize/cacheNodes 等生成步骤；有实际运行轨迹时在下方显示「最近运行状态」并叠加实时步骤状态。
+【验证】
+- 构建 4.15.11（build 126），validate 通过；quick 76/76、settings-switches-ui 17/17、preview-auto 21/21 通过。
+==================================================
 SmartZip 4.15.10
 ==================================================
 【新增】

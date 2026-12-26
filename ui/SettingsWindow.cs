@@ -412,6 +412,8 @@ namespace SmartZip.Settings
                         "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。")),
                 WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
+            pages.Add(new SettingsPage("解压流程", "任务日志", "\uE7B8", Page("解压流程", BuildFlowPanel(true))));
+            pages.Add(new SettingsPage("预览流程", "任务日志", "\uE8A1", Page("预览流程", BuildFlowPanel(false))));
 
             AddPage("缓存结构", "任务日志", "\uE81C",
                 Section("压缩包结构缓存",
@@ -821,22 +823,7 @@ namespace SmartZip.Settings
             logPane.Children.Add(detailCard);
             ShowDetailMode(false);
             SelectLog();
-            return CreateTaskLogTabs();
-        }
-
-        private FrameworkElement CreateTaskLogTabs()
-        {
-            var tabs = new TabControl { Margin = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            var recordTab = new TabItem { Header = Localization.T("任务记录"), Content = logPane };
-            var extractTab = new TabItem { Header = Localization.T("解压流程"), Content = BuildFlowPanel(true) };
-            var previewTab = new TabItem { Header = Localization.T("预览流程"), Content = BuildFlowPanel(false) };
-            AutomationProperties.SetName(recordTab, "任务记录");
-            AutomationProperties.SetName(extractTab, "解压流程");
-            AutomationProperties.SetName(previewTab, "预览流程");
-            tabs.Items.Add(recordTab);
-            tabs.Items.Add(extractTab);
-            tabs.Items.Add(previewTab);
-            return tabs;
+            return logPane;
         }
 
         private static TextBlock FlowText(string text, double size)
@@ -867,23 +854,36 @@ namespace SmartZip.Settings
             return panel;
         }
 
-        private void UpdateFlowPanel(string kind, string text)
+        private void UpdateFlowPanel(string kind, string configText, string liveText)
         {
             bool extraction = kind == "extract";
             bool preview = kind == "preview";
             if (!extraction && !preview) return;
-            if (extraction) { if (extractFlowRaw == text) return; extractFlowRaw = text; }
-            else { if (previewFlowRaw == text) return; previewFlowRaw = text; }
+            string key = (configText ?? "") + "\n---LIVE---\n" + (liveText ?? "");
+            if (extraction) { if (extractFlowRaw == key) return; extractFlowRaw = key; }
+            else { if (previewFlowRaw == key) return; previewFlowRaw = key; }
             var list = extraction ? extractFlowList : previewFlowList;
             var summary = extraction ? extractFlowSummary : previewFlowSummary;
             list.Children.Clear();
-            if (String.IsNullOrWhiteSpace(text))
+            if (summary != null)
+                summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : Localization.T("按当前设置生成的预览流程链路");
+            AppendFlowSection(configText, list);
+            if (!String.IsNullOrWhiteSpace(liveText))
             {
-                if (summary != null) summary.Text = Localization.T("暂无进行中的流程");
-                return;
+                var liveHead = FlowText(Localization.T("最近运行状态"), 13);
+                liveHead.FontWeight = FontWeights.SemiBold;
+                liveHead.Margin = new Thickness(0, 12, 0, 2);
+                list.Children.Add(liveHead);
+                AppendFlowSection(liveText, list);
             }
+        }
+
+        private void AppendFlowSection(string text, StackPanel list)
+        {
+            if (String.IsNullOrWhiteSpace(text)) return;
             string title = "", meta = "", state = "", updated = "";
             var framePanels = new Dictionary<string, StackPanel>();
+            var parsed = new List<Action>();
             foreach (var rawLine in text.Replace("\r", "").Split('\n'))
             {
                 var line = rawLine.TrimEnd();
@@ -896,31 +896,61 @@ namespace SmartZip.Settings
                     var parts = line.Substring(6).Split('\t');
                     if (parts.Length < 4) continue;
                     int depth = 0; int.TryParse(parts[1], out depth);
-                    var head = FlowText(new string(' ', Math.Max(0, depth) * 2) + "▸ " + parts[2] + "　[" + parts[3] + "]", 13);
-                    head.FontWeight = FontWeights.SemiBold;
-                    head.Margin = new Thickness(0, 6, 0, 2);
-                    list.Children.Add(head);
-                    var stepsPanel = new StackPanel { Margin = new Thickness(20, 0, 0, 2) };
-                    framePanels[parts[0]] = stepsPanel;
-                    list.Children.Add(stepsPanel);
+                    var frameId = parts[0];
+                    var frameLabel = parts[2];
+                    var frameStatus = parts[3];
+                    parsed.Add(() =>
+                    {
+                        var head = FlowText(new string(' ', Math.Max(0, depth) * 2) + "▸ " + frameLabel + "　[" + LocalizeFlowStatus(frameStatus) + "]", 13);
+                        head.FontWeight = FontWeights.SemiBold;
+                        head.Margin = new Thickness(0, 6, 0, 2);
+                        list.Children.Add(head);
+                        var stepsPanel = new StackPanel { Margin = new Thickness(20, 0, 0, 2) };
+                        framePanels[frameId] = stepsPanel;
+                        list.Children.Add(stepsPanel);
+                    });
                     continue;
                 }
                 if (line.StartsWith("step="))
                 {
                     var parts = line.Substring(5).Split('\t');
                     if (parts.Length < 4) continue;
-                    StackPanel target;
-                    if (!framePanels.TryGetValue(parts[0], out target)) { target = list; }
-                    var stepText = FlowText("• " + parts[1] + ". " + parts[2] + " — " + parts[3], 12);
-                    stepText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-                    stepText.Margin = new Thickness(0, 1, 0, 1);
-                    target.Children.Add(stepText);
+                    var frameId = parts[0];
+                    var orderText = parts[1];
+                    var stepId = parts[2];
+                    var statusText = parts[3];
+                    parsed.Add(() =>
+                    {
+                        StackPanel target;
+                        if (!framePanels.TryGetValue(frameId, out target)) { target = list; }
+                        var stepText = FlowText("• " + orderText + ". " + stepId + " — " + LocalizeFlowStatus(statusText), 12);
+                        stepText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                        stepText.Margin = new Thickness(0, 1, 0, 1);
+                        target.Children.Add(stepText);
+                    });
                 }
             }
-            if (summary != null)
+            if (title != "" || meta != "")
             {
-                var stateText = state == "running" ? "运行中" : state == "done" ? "已完成" : state == "closed" ? "已关闭" : state == "cancelled" ? "已取消" : state;
-                summary.Text = (title != "" ? title : (extraction ? "解压流程" : "预览流程")) + " · " + stateText + (meta != "" ? " · " + meta : "") + (updated != "" ? " · " + updated : "");
+                var info = FlowText((title != "" ? title : "") + (state != "" ? " · " + LocalizeFlowStatus(state) : "") + (meta != "" ? " · " + meta : "") + (updated != "" ? " · " + updated : ""), 12);
+                info.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                info.Margin = new Thickness(0, 2, 0, 4);
+                list.Children.Add(info);
+            }
+            foreach (var render in parsed) render();
+        }
+
+        private static string LocalizeFlowStatus(string status)
+        {
+            switch (status)
+            {
+                case "configured": return Localization.IsEnglish ? "configured" : "按当前配置";
+                case "已配置": return Localization.IsEnglish ? "configured" : "已配置";
+                case "running": return Localization.IsEnglish ? "running" : "运行中";
+                case "done": return Localization.IsEnglish ? "done" : "已完成";
+                case "closed": return Localization.IsEnglish ? "closed" : "已关闭";
+                case "cancelled": return Localization.IsEnglish ? "cancelled" : "已取消";
+                default: return status;
             }
         }
 
@@ -1561,7 +1591,7 @@ namespace SmartZip.Settings
                     LoadTasks(data);
                     break;
                 case "flow-state":
-                    if (data.Length > 2) UpdateFlowPanel(data[1], data[2]);
+                    if (data.Length > 2) UpdateFlowPanel(data[1], data[2], data.Length > 3 ? data[3] : "");
                     break;
                 case "detail":
                     var row = logTable.SelectedItem as LogRow;

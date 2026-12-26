@@ -1,818 +1,821 @@
-请运行 SmartZip.exe 打开设置。	Please run SmartZip.exe to open Settings.
-设置连接的进程不匹配。	The settings connection process ID does not match.
-SmartZip 设置	SmartZip Settings
-太阳	Sun
-月亮	Moon
-太阳与月亮组合	Sun and moon combined
-始终使用白天外观	Always use light appearance
-始终使用黑夜外观	Always use dark appearance
-07:00 至 19:00 前使用白天外观，其余时间使用黑夜外观	Use light appearance from 07:00 to 19:00; dark appearance at other times
-外观模式	Appearance mode
-外观：	Appearance:
-矢量图标：	Vector icon:
-黑夜	Dark
-白天	Light
-，已选中	, selected
-；当前显示	; currently showing 
-最小化	Minimize
-最大化	Maximize
-还原	Restore
-关闭	Close
-保存	Save
-取消	Cancel
-当前版本	Current version
-设置页面	Settings pages
-解压设置	Extraction settings
-提供反馈	Send feedback
-选择文件	Choose files
-选择要解压的文件	Choose files to extract
-智能解压	Smart Extract
-拖入压缩包，或选择文件开始解压。	Drop archives here, or choose files to start extracting.
-密码库	Password library
-打开	Open
-快速访问	Quick access
-常用设置	Common settings
-显示处理结果和失败原因。	Show processing result and failure reason.
-打开解压或复制后的文件夹。	Open the extraction/copy output folder.
-把解压结果另存一份。	Save a copy of extracted results.
-自动继续解压内层或结果文件夹顶层的压缩包。	Continue extracting inner archives or top-level archives in the result folder.
-主页	Home
-尚未检查更新	Not checked for updates yet
-检查更新	Check for updates
-导入配置	Import settings
-导出配置	Export settings
-备份设置、规则和密码库。未启用保护的密码库以明文备份。	Back up settings, rules, and password library. An unprotected library is backed up in plain text.
-新增内容	What's new
-更新说明 版本历史	Release notes and version history
-搜索设置	Search settings
-设置搜索结果	Settings search results
-没有找到匹配的设置	No matching settings found
-正在读取密码库…	Loading password library…
-读取密码库失败	Failed to load password library
-全部	All
-未分类	Uncategorized
-密码分类筛选	Password category filter
-新增密码	Add password
-导入密码	Import passwords
-支持每行一个密码的字典文件、普通文本和旧版 SmartZip.ini。可在导入时选择首行是否为标题。导入的密码归到「未分类」。	Supports dictionary files with one password per line, plain text, and legacy SmartZip.ini. Choose whether the first line is a header during import. Imported passwords go to "Uncategorized".
-导出密码	Export passwords
-按字典格式导出全部密码：每行一个密码，没有标题行，可直接作为字典文件使用。	Export all passwords in dictionary format: one password per line, no header; ready to use as a dictionary file.
-密码列表	Password list
-分类	Categories
-新增分类	New category
-重命名	Rename
-删除分类	Delete category
-已保存的密码	Saved passwords
-并发解密	Parallel decryption
-同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。	Launch multiple 7-Zip processes simultaneously to test passwords; faster with many candidates, but uses more CPU and disk. Disable on very large archives or slow PCs to test one at a time.
-并发数	Concurrency
-同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。	Number of passwords to test simultaneously. 0 means auto (CPU cores, up to 8). Ignored when Parallel decryption is off.
-密码管理设置	Password management settings
-密码库文件位置	Password library file location
-留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。	Leave empty to store the library in SmartZip.ini. With a custom text file, passwords are stored one per line in plain text and reloaded on every open or extraction so other tools can append a line. Protection is unavailable with a custom location.
-自动保存解压成功的密码	Auto-save passwords that extracted successfully
-将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。	Add passwords used in successful extraction (if not already saved) for future automatic attempts.
-优先尝试常用密码	Try frequently used passwords first
-按成功使用次数调整密码库的顺序，用得越多的密码越靠前。	Sort the library by successful usage count; more-used passwords are tried first.
-字典文件	Dictionary file
-每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。	One password per line. Extraction tries the library first, then the dictionary in file order; supports UTF-8/ANSI/UTF-16, up to the first 2,000,000 entries. Leave empty to disable.
-密码库自动保留条数	Keep password library entries
-解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。	After extraction, keep only the first N entries in the library and delete the rest. 0 disables automatic pruning. Requires auto-save or try-frequently-used.
-解锁密码库	Unlock password library
-密码库已锁定	Password library locked
-解锁后即可查看和管理已保存的密码。	Unlock to view and manage saved passwords.
-密码库保护	Password library protection
-开启后，加密保存密码库。使用时需要输入解锁密码。	Encrypt the password library; requires an unlock password when used.
-每次使用时解锁	Unlock on every use
-重启前保持解锁	Keep unlocked until restart
-解锁方式	Unlock mode
-可以每次使用时解锁，也可以保持解锁至 Windows 重启或注销。	Unlock each time it is used, or keep it unlocked until Windows restarts or signs out.
-使用指定位置时，密码库以明文保存，不能开启保护。	A custom location stores passwords in plain text and cannot be protected.
-开启密码库保护	Enable password library protection
-关闭密码库保护	Disable password library protection
-请牢记解锁密码。忘记后，已加密的密码库无法恢复。	Remember the unlock password; an encrypted library cannot be recovered if forgotten.
-关闭后，密码库将以明文保存。请输入解锁密码确认。	The library will be stored in plain text. Enter the unlock password to confirm.
-开启保护	Enable protection
-关闭保护	Disable protection
-解锁	Unlock
-解锁密码	Unlock password
-确认解锁密码	Confirm unlock password
-请输入解锁密码。	Enter the unlock password.
-请设置至少 8 个字符的解锁密码。	Use at least 8 characters for the unlock password.
-两次输入的密码不一致。	The passwords do not match.
-{0} 条密码	{0} passwords
-还没有保存的密码	No saved passwords yet
-此分类没有密码	No passwords in this category
-只有空分类可以删除。	Only empty categories can be deleted.
-请选择自行创建的分类。	Select a category you created.
-密码库已达到 2000 条。请先删除一条再新增。	The password library has reached 2,000 entries. Delete one before adding more.
-密码	Password
-密码所属分类	Password category
-修改密码	Edit password
-请输入一行密码，长度为 1 到 256 个字符。	Enter one password, 1 to 256 characters.
-密码库里已经有这条密码。	This password is already in the library.
-分类名称	Category name
-重命名分类	Rename category
-请输入 1 到 40 个字符的分类名称。	Enter a category name of 1 to 40 characters.
-这个分类名称已被使用。	This category name is already in use.
-删除空分类「	Delete empty category "
-选择要导入的密码文件	Choose password file to import
-密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*	Password lists and dictionaries|*.txt;*.dic;*.lst;*.ini|All files|*.*
-导出密码字典表	Export password dictionary
-密码字典表|*.txt;*.dic;*.lst|所有文件|*.*	Password dictionaries|*.txt;*.dic;*.lst|All files|*.*
-SmartZip-密码字典.txt	SmartZip-Passwords.txt
-使用 	Used 
- 次	 times
-正在检测路径…	Checking path…
-的路径状态	 path status
-路径检查超时，网络位置可能不可达或响应太慢。	Path check timed out; the network location may be unreachable or slow.
-检测路径时出错。	Error checking path.
-路径不能带引号，请去掉两侧的引号。	Path cannot contain quotes; remove the surrounding quotes.
-无法识别环境变量 	Unrecognized environment variable 
-，请检查变量名或填写完整路径。	; check the variable name or enter a full path.
-路径中含有无效字符。	Path contains invalid characters.
-路径太长，Windows 无法识别。	Path is too long for Windows.
-路径格式不正确。	Invalid path format.
-文件夹可读取。	Folder is readable.
-这是文件，不是文件夹。	This is a file, not a folder.
-找不到这个文件夹。	Folder not found.
-文件夹存在，但没有读取权限。	Folder exists but cannot be read.
-文件夹可读取，解压结果会复制到这里。	Folder is readable; extracted results will be copied here.
-找不到这个网络文件夹，或网络位置不可达。	Network folder not found or unreachable.
-上级路径是文件，无法创建文件夹。	Parent path is a file; cannot create folder.
-上级文件夹不存在，无法创建这个文件夹。	Parent folder does not exist; cannot create this folder.
-上级文件夹没有读取权限。	Parent folder has no read permission.
-文件夹尚不存在，保存后会创建。	Folder does not exist yet; it will be created on save.
-这是文件，请选择 7-Zip 所在的文件夹。	This is a file; choose the folder containing 7-Zip.
-找不到 7-Zip 安装文件夹。	7-Zip installation folder not found.
-文件夹中的 	In folder: 
- 无法读取，请检查权限。	 cannot be read; check permissions.
-文件夹中缺少：	Missing in folder:
-已找到 7z.exe、7zG.exe、7zFM.exe。	Found 7z.exe, 7zG.exe, 7zFM.exe.
-文件夹中没有 tar.exe。	No tar.exe in folder.
-文件夹中的 tar.exe 可读取。	tar.exe in folder is readable.
-tar.exe 无法读取，请检查权限。	tar.exe cannot be read; check permissions.
-tar.exe 可读取。	tar.exe is readable.
-找不到这个文件或文件夹。	File or folder not found.
-文件夹中没有 WinRAR.exe 或 UnRAR.exe。	No WinRAR.exe or UnRAR.exe in the folder.
-WinRAR.exe 无法读取，请检查权限。	WinRAR.exe cannot be read; check permissions.
-UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check permissions.
-已找到 WinRAR.exe。	Found WinRAR.exe.
-已找到 UnRAR.exe。	Found UnRAR.exe.
-请选择 WinRAR.exe、UnRAR.exe，或它们所在的文件夹。	Choose WinRAR.exe, UnRAR.exe, or their folder.
- 可读取。	 is readable.
-日文乱码处理软件.exe	Mojibake fixer executable
-文件夹中没有「	No such file in folder: "
-日文乱码处理软件可读取。	Mojibake fixer is readable.
-日文乱码处理软件无法读取，请检查权限。	Mojibake fixer cannot be read; check permissions.
-修复程序可读取。	Fixer program is readable.
-修复程序无法读取，请检查权限。	Fixer program cannot be read; check permissions.
-请选择图标文件，不能是文件夹。	Choose an .ico file; folders are not allowed.
-找不到图标文件。	Icon file not found.
-图标只支持 .ico 或 .exe 文件。	Icons support only .ico or .exe files.
-图标文件可读取。	Icon file is readable.
-图标文件无法读取，请检查权限。	Icon file cannot be read; check permissions.
-密码库位置必须是文件，不能是文件夹。	Password library path must be a file, not a folder.
-密码库不能使用 SmartZip.ini 文件本身。	Password library cannot be SmartZip.ini itself.
-密码库文件无法写入，请检查权限或只读属性。	Password library file cannot be written; check permissions or read-only attribute.
-密码库文件正被其他程序占用。	Password library file is in use by another program.
-密码库文件可读写。	Password library file is readable and writable.
-密码库所在的文件夹不存在。	Folder containing the password library does not exist.
-文件尚未创建，保存后会在这个位置创建。	File does not exist yet; it will be created here on save.
-字典文件必须是文本文件，不能是文件夹。	Dictionary must be a text file, not a folder.
-找不到字典文件。	Dictionary file not found.
-字典文件可读取。	Dictionary file is readable.
-字典文件无法读取，请检查权限。	Dictionary file cannot be read; check permissions.
-SmartZip 配置文件|*.ini	SmartZip settings|*.ini
-导入 SmartZip 配置	Import SmartZip settings
-导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。	Importing replaces current settings and password library. SmartZip backs up current settings first and reopens Settings after import.
-导出 SmartZip 配置	Export SmartZip settings
-SmartZip-配置备份.ini	SmartZip-settings-backup.ini
-配置已导入。原配置已备份到程序目录中的「	Settings imported. The previous settings were backed up to "
-「{0}」请输入 {1} 到 {2} 之间的整数，已恢复有效值。	"{0}" must be an integer between {1} and {2}; restored a valid value.
-保存设置失败	Failed to save settings
-保存设置失败。 	Failed to save settings. 
-设置保存失败，是否关闭窗口？\n\n	Failed to save settings. Close the window anyway?\n\n
-^【(?<category>新增|修复|调整|其他)】$	^【(?<category>新增|修复|调整|其他)】$
-新增	New
-修复	Fixes
-调整	Changes
-其他	Other
-优化	Optimization
-修正	Correction
-解决	Resolution
-纠正	Correction
-修好	Fix
-避免	Avoid
-防止	Prevent
-增加	Add
-加入	Add
-添加	Add
-支持	Support
-允许	Allow
-提供	Provide
-补齐	Complete
-补充	Supplement
-扩展	Extend
-兼容	Compatible
-适配	Adapt
-引入	Introduce
-现在	Now
-改进	Improve
-改善	Improve
-改为	Change to
-改用	Switch to
-替换	Replace
-更换	Replace
-统一	Unify
-改名	Rename
-移除	Remove
-删除	Delete
-升级	Upgrade
-更新	Update
-重构	Refactor
-简化	Simplify
-完善	Improve
-整理	Organize
-明确	Clarify
-拆分	Split
-合并	Merge
-暂时无法读取更新说明。	Unable to read release notes.
-更新说明	Release notes
-版本历史	Version history
-收起	Collapse
-展开剩余 {0} 条	Show {0} more
-暂无规则	No rules yet
-查找内容	Find
-规则内容	Rule content
-替换内容	Replace with
-留空会移除匹配内容。	Leave empty to remove matched text.
-原始规则使用 <---> 分隔查找内容和替换内容。	Raw rules use <---> to separate find and replacement text.
-修改	Edit
-请输入查找内容。	Enter find text.
-请输入规则内容。	Enter rule content.
-查找内容和替换内容不能包含规则分隔符 <--->。	Find and replacement text cannot contain the rule separator <--->.
-请输入一行规则。	Enter one rule per line.
-这条规则已经存在。	This rule already exists.
-移除匹配内容	Remove matched text
-修改规则 	Edit rule 
-删除规则 	Delete rule 
-自动	Auto
-要监视的文件夹	Folders to watch
-选文件夹	Choose folder
-选择一个文件夹并添加到监视列表。	Choose a folder and add it to the watch list.
- · 选文件夹	 · Choose folder
-添加一条空路径，可手动输入或粘贴文件夹路径。	Add an empty path to type or paste a folder path manually.
- · 添加	 · Add
-从监视列表移除这个文件夹。	Remove this folder from the watch list.
-删除监视文件夹	Remove watched folder
-选择要监视的文件夹	Choose folders to watch
-任务列表	Tasks
-用 7-Zip 打开	Open with 7-Zip
-在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Open the archive in 7-Zip. Plain files or folders are archived first.
-按 SmartZip 当前设置解压选中的压缩包。	Extract selected archives with current SmartZip settings.
-创建压缩包	Create archive
-把选中的文件或文件夹打包成压缩包。	Pack the selected files or folders into an archive.
-指定文件名编码解压	Extract with filename code page
-先选择文件名编码再解压，适合解压后文件名出现乱码的压缩包。	Choose a filename code page before extracting; useful for garbled filenames.
-打开 SmartZip 设置	Open SmartZip Settings
-打开此窗口，查看或修改 SmartZip 的设置。	Open this window to view or change SmartZip settings.
-解压前预览	Preview before extraction
-查看文件数、解压后大小、加密状态和目录结构。	View file count, extracted size, encryption status, and folder structure.
-检查压缩包	Check archive
-检查压缩包是否完整、分卷有没有缺卷，并直接指出缺失的分卷文件名。	Check integrity and split volumes, listing missing volume names.
-解压到…	Extract to…
-先选择目标文件夹，再按当前设置把选中的压缩包解压到那里。	Choose a destination folder, then extract selected archives there with current settings.
-解压到当前位置	Extract here
-直接解压到压缩包所在文件夹，不再新建同名子文件夹。	Extract into the archive's folder without creating a subfolder.
-正在读取监视状态…	Reading watch status…
-操作状态	Status
-窗口置顶	Keep window on top
-简洁模式	Compact mode
-收起设置项下方的说明。把鼠标停在名称上可查看说明。	Hide descriptions under settings; hover over a name to see its description.
-常规	General
-解压行为	Extraction behavior
-解压到“文件名”文件夹	Extract to a “filename” folder
-例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。	For example, "data.zip" extracts into a new "data" folder, including files from extracted inner archives; if it exists, "data_1", "data_2" are used in turn.
-自动解压嵌套压缩包	Auto-extract nested archives
-解出的单个文件是压缩包时继续解压；解出结果是文件夹时，继续解压该文件夹顶层的压缩包（子文件夹里的压缩包保留）。成功后会把已解开的内层单卷压缩包移入回收站。关闭后只解外层压缩包。	Continue extracting when the only extracted item is an archive, and extract top-level archives when the result is a folder (archives in subfolders are kept). Extracted inner single-volume archives are moved to the Recycle Bin on success. When off, only the outer archive is extracted.
-解压成功后删除源压缩包	Delete source archives after successful extraction
-整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。	After extraction and enabled follow-up steps succeed, move successfully extracted original single-volume archives to the Recycle Bin. Originals are kept if the task fails, skips, or is cancelled.
-使用密码解压成功后删除源压缩包	Delete source archives after successful extraction with a password
-可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。	Independent option. After full success, move only originals extracted with a password to the Recycle Bin. If the previous option is on, originals without passwords are also removed.
-任务结束后显示解压摘要	Show extraction summary after tasks finish
-任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。	Show extraction status, generated files, copy locations, and failure reasons (shared by manual/context-menu extraction and watch display-flow mode). Watch system notifications are controlled separately by "Notify when extraction completes" on the File watch page. Failures and all-skipped tasks still show a prompt when this is off.
-解压成功后打开结果文件夹	Open result folder after successful extraction
-至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。	Open the folder when at least one archive extracted successfully. If copying succeeded, open the copy location; otherwise the extraction location.
-解压前检查可用空间	Check available space before extraction
-对 20 MB 以上的压缩包，解压前读取包内总大小，比较目标盘和临时盘的剩余空间；不足时先提示。同名项会提示将自动编号。	For archives over 20 MB, read total content size before extracting and compare free space on target and temp drives; prompt if insufficient. Existing same-name items are auto-numbered.
-自动识别压缩包格式（忽略扩展名）	Auto-detect archive formats (ignore extension)
-开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。	When on, context-menu Smart Extract, drag-and-drop, and command-line x identify ZIP, RAR, 7z by content regardless of extension; MP4, PDF, custom, or no extension can be extracted. When off, content scanning stops and ordinary files (no or any extension) are not auto-extracted; known archive extensions, split volumes, and CLI --as-ext still work.
-保存位置与解压工具	Save location and extraction tools
-解压结果保存位置	Extraction output location
-请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。	Choose an existing folder for extraction results. If empty or missing, results are saved next to the source archive.
-7-Zip 安装文件夹	7-Zip installation folder
-填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。	Folder containing 7-Zip. Defaults to SmartZip's bundled 7-Zip. %SmartZipDir% refers to SmartZip's folder.
-复制结果	Copy results
-复制解压结果	Copy extraction results
-自动复制解压结果	Auto-copy extraction results
-将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。	Copy extracted files and folders to the copy target folder set below.
-复制目标文件夹	Copy target folder
-目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。	SmartZip tries to create the target folder if missing. %SmartZipDir% refers to SmartZip's folder.
-复制成功后删除原解压结果，只保留复制副本	Delete original extraction results after copying, keep only the copy
-复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。	After copying succeeds, delete the files and folders generated this time in the original extraction location (the original extraction result) and keep only the copy in the target folder. Original archives still follow the deletion options on General. Off by default. Extraction results are kept if copying fails, is cancelled, or is skipped because results are still archives.
-取消时删除本次已复制的文件	Delete files copied this time on cancel
-中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。	When cancelling mid-copy, remove files written to the target and newly created folders this time. Old files overwritten during copying cannot be restored.
-排除与重命名	Exclude and rename
-文件处理	File processing
-排除与删除	Exclude and delete
-按扩展名跳过解压	Skip extraction by extension
-让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。	Make 7-Zip skip files with specified extensions inside archives. E.g. "tmp" skips .tmp files at any depth. Omit the leading dot.
-按名称关键词跳过解压	Skip extraction by name keyword
-让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。	Make 7-Zip skip items whose names contain specified text. E.g. "ads" skips "ads.txt".
-按名称规则删除解压结果	Delete extraction results by name rule
-在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。	Before renaming, match extracted file/folder names with a regular expression; matches go to the Recycle Bin. E.g. ^ads\\.txt$ matches only "ads.txt".
-替换文件扩展名	Replace file extension
-填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。	Omit the leading dot, e.g. "mp+3" or "MOV.bz2". Longest suffix wins when multiple match; content is verified before changing to an archive extension.
-替换名称中的指定文字	Replace text in names
-查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。	Find and replace text in extracted file/folder names, including extensions. Empty replacement removes matched text.
-用正则表达式重命名	Rename with regular expressions
-在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。	After plain-text replacement, match names with a regular expression. E.g. find ^old- and replace with "new-" to batch-rename prefixes.
-备用工具	Fallback tools
-备用解压工具	Fallback extraction tools
-用 bsdtar 重试解压	Retry extraction with bsdtar
-7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。	When 7-Zip fails, try bsdtar for supported archives. Skipped for encrypted RAR.
-bsdtar 程序位置	bsdtar program location
-可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。	Full path to tar.exe or its folder; supports %SmartZipDir% and %SystemRoot% environment variables. If empty or not found, SmartZip's bundled tar.exe is tried first, then Windows tar.exe.
-用 WinRAR 或 UnRAR 重试解压	Retry extraction with WinRAR or UnRAR
-7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。	When 7-Zip fails and bsdtar fails or is disabled, try local WinRAR or UnRAR, e.g. for encrypted RAR.
-WinRAR 安装位置	WinRAR installation location
-可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。	Path to WinRAR.exe or its folder. If empty, SmartZip searches common installation locations for WinRAR and UnRAR.
-乱码处理	Mojibake handling
-文件名疑似乱码时自动修复	Auto-fix filenames that look garbled
-解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。	When extracted names look garbled, SmartZip first restores them by encoding; if verified, renames directly. Otherwise it opens the Japanese mojibake fixer tool and skips automatic copying for this task.
-文件名乱码修复工具位置	Filename mojibake fixer location
-可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。	Choose the fixer program or a folder containing the Japanese mojibake fixer executable. Empty uses SmartZip's bundled tool.
-压缩设置	Archive settings
-默认压缩设置	Default archive settings
-压缩格式	Archive format
-右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。	Format used by context-menu Create archive and CLI a. zip is most compatible, 7z compresses better, tar only packs.
-压缩级别（0-9）	Compression level (0-9)
-0 只打包不压缩，9 压缩率最高但更慢。	0 stores without compression; 9 is smallest but slowest.
-压缩方法（仅 7z）	Compression method (7z only)
-7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。	Algorithm for 7z. zstd, brotli, lz4 are provided by bundled 7-Zip ZS and are usually faster than lzma2.
-默认密码	Default password
-留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。	Empty means no encryption. Password is stored in plain text in SmartZip.ini; zip uses AES-256, 7z can also encrypt filenames.
-加密文件名（仅 7z）	Encrypt filenames (7z only)
-开启后连包内文件名也加密，必须输入密码才能查看目录。	Encrypt filenames inside the archive; password is required to view contents.
-分卷大小	Split volume size
-例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。	E.g. 100m, 1g; empty means no split. Output names look like data.zip.001.
-固实压缩（仅 7z）	Solid compression (7z only)
-把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。	Compress multiple files as one continuous block; usually smaller, but editing one file requires recompressing the archive.
-线程数	Threads
-0 表示由 7-Zip 自动决定；一般不需要修改。	0 lets 7-Zip decide automatically; usually no need to change.
-压缩成功后删除源文件	Delete source files after successful compression
-使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。	Uses 7-Zip -sdel; deleted files do not go to the Recycle Bin. Enable with care.
-压缩时排除	Compression exclusions
-排除通配符	Exclude wildcards
-每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。	One per line, e.g. *.tmp, Thumbs.db, node_modules. Matching files or folders are skipped when archiving.
-这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。	These settings apply to context-menu Create archive and CLI a; command options (--password, --volume, etc.) can override them for one run.
-常用压缩文件扩展名	Common archive extensions
-将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。	Treat these extensions as archives for opening or extraction. E.g. enter "zip" for ZIP without the leading dot.
-用正则表达式识别扩展名	Identify extensions with regular expressions
-用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。	One rule can match multiple extensions. Matches the part after the last dot, e.g. ^\\d+$ matches "001" and "002".
-补充可用 7-Zip 打开的扩展名	Additional extensions openable with 7-Zip
-让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。	Let Open with 7-Zip open these formats directly, e.g. "iso" or "apk". Only affects opening.
-缓存结构	Structure cache
-压缩包结构缓存	Archive structure cache
-记住压缩包结构	Remember archive structure
-再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。	Reuse directory and background-expanded inner/embedded structure when previewing the same file again, without re-extracting, slicing, or scanning embedded signatures. Invalidated when source changes or rename/exclude/nesting/same-name-folder/auto-detect settings change.
-缓存占用上限（MB）	Cache size limit (MB)
-超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。	Old cache entries are pruned by last use when over the limit. 0 means unlimited.
-缓存保留天数	Cache retention days
-超过天数的缓存会被清理。填 0 表示不限制。	Cache entries older than this are removed. 0 means unlimited.
-最多缓存多少个压缩包	Maximum cached archives
-超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。	Old cache entries are pruned by last use when over the count. 0 means unlimited.
-缓存维护	Cache maintenance
-打开缓存文件夹	Open cache folder
-清理预览缓存	Clear preview cache
-任务日志	Task logs
-任务运行	Task execution
-仅解压分卷首卷	Extract only the first split volume
-自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。	Auto-skip recognized second and later volumes, e.g. "data.part2.rar". Keep all volumes in the same folder and start from the first.
-容忍解压不完整的最小比例（%）	Minimum ratio for incomplete extraction (%)
-7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。	When 7-Zip returns a non-zero exit code and the task isn't cancelled, the result can still count as success if extracted total size exceeds this percentage of the original. Equal or larger size also counts as success.
-小于此大小时隐藏解压窗口（MB）	Hide extraction window below this size (MB)
-源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。	Archives smaller than this extract in the background; larger ones show the progress window. 0 shows progress for all archives.
-最大并行解压数	Maximum parallel extractions
-一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。	Limit concurrent extraction tasks for multiple archives. 1 extracts one by one; 0 starts all pending tasks at once.
-监听文件	File watch
-监听文件设置	File watch settings
-监视下载文件夹	Watch folders
-启用下载目录监视	Enable download watch
-开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。	When enabled and saved, the watcher starts in the background immediately and on Windows sign-in. Disabling stops it immediately.
-可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。	Add any number of existing folders. Local folders are monitored in real time via directory change notifications; UNC/network paths automatically fall back to polling. Completed downloads and extracted results appear in the folder; empty entries are ignored and duplicate paths are saved once.
-自动解压新下载的压缩包	Auto-extract newly downloaded archives
-关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。	When off, only a "ready to extract" prompt appears and you decide. When on, the full Smart Extract flow runs: auto-rename to avoid conflicts, try password library/dictionary, handle nesting and split volumes per General settings, and record results and reasons.
-系统通知	System notifications
-下载监视启动时通知	Notify when download watch starts
-开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。	When on, a system notification "Download watch started" appears when the watcher starts in the background. Turning it off hides the startup notification only; extraction start/done notifications are unaffected.
-开始解压时通知	Notify when extraction starts
-开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。	When on, each automatic extraction shows a system notification "Extraction started: filename". Controlled only by this switch; even with silent extraction enabled it still appears.
-解压完成时通知	Notify when extraction completes
-开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。	When on, each automatic extraction completion shows a system notification "Extraction completed: filename" with a success/failure summary and failure reason; if the extraction results also need to be auto-copied, a separate "Copy completed: filename" notification is shown after copying with an honest success/failure/cancelled/skipped summary (two separate notifications, not merged). Controlled only by this switch and independent of "Show extraction summary after tasks finish" on General: summary dialogs for manual/context-menu extraction and display-flow mode still follow that option.
-显示嵌套解压链路与进度	Show nested extraction chain and progress
-开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。	When on, nested auto-extraction in the download watcher shows the current extraction layer and chain in the watch status line, tray tooltip, watch record details, and completion notification summary (for example a.rar → b.rar → c.rar), without a separate notification for each intermediate layer. When off, no extra chain/progress information is shown and existing notifications and behavior stay unchanged. Off by default.
-静默与扫描	Silent and scanning
-静默解压（不显示进度/结果窗口）	Silent extraction (no progress/result windows)
-只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。	Controls only interactive extraction windows: when on, no 7-Zip progress window, password prompt, vault unlock/manual password input, or result dialog appears; extraction still runs and records results in the background; encrypted archives try the password library/dictionary automatically and only record failure reasons on failure. System notifications (watch start, extraction start, extraction done) are controlled separately by the three switches under System notifications and are not suppressed. When off, context-menu Smart Extract uses the normal progress, password prompts, and result UI, and still follows Show extraction summary, Hide extraction window below this size, and Open result folder.
-同时检查子文件夹	Watch subfolders
-递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。	Recursively find new archives in all watched folders for both real-time watching and fallback polling. SmartZip's own extraction output folders are excluded so completed results are not extracted again.
-兜底扫描周期（秒）	Fallback scan cycle (seconds)
-本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。	Local folders use Windows directory change notifications for real-time watching; create/rename/write events trigger checks immediately. This interval is used for low-frequency full fallback scans and polling for UNC/network paths or when notifications are unavailable. 3 to 3600, default 15 seconds.
-文件稳定性等待时间（秒）	File stability wait time (seconds)
-文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。	Process a file only after its size and modification time stay unchanged for this duration, avoiding extraction while downloading. 3 to 3600, default 15 seconds. Applies to all watched folders.
-关联	Integration
-资源管理器	Explorer
-右键菜单	Context menu
-选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。	Choose commands to show in the Explorer SmartZip submenu, then click the button below to apply. Turn an item off and apply to remove it from the submenu.
-发送到菜单	Send To menu
-选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。	Choose commands to show in the Explorer "Send to" submenu, then click the button below to apply. Turn an item off and apply to remove the shortcut.
-自定义	Customize
-图标和参数	Icon and arguments
-右键菜单图标	Context menu icon
-选择 .ico 文件或带图标的程序，应用右键菜单设置后生效。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。	Choose an .ico file or a program with an icon; applies after applying context menu settings. %SmartZipDir% refers to SmartZip's folder.
-用 7-Zip 打开普通文件时的打包参数	Arguments for opening plain files with 7-Zip
-使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。	When Open with 7-Zip handles a plain file or folder, it archives them with these arguments first. Starts with the new archive extension; keep the double quote right after it.
-菜单名称	Menu names
-已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。	To rename a registered menu item, first turn off its switch on the Integration page and apply, then rename it; turn it back on and apply.
-「用 7-Zip 打开」的菜单名称	Menu name for "Open with 7-Zip"
-用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Used to open archives in 7-Zip. Plain files or folders are archived first.
-「智能解压」的菜单名称	Menu name for "Smart Extract"
-用于按 SmartZip 当前设置解压选中的压缩包。	Extract selected archives using current SmartZip settings.
-「解压到…」的菜单名称	Menu name for "Extract to…"
-用于先选择目标文件夹，再把选中的压缩包解压到那里。	Choose a destination folder, then extract selected archives there.
-「解压到当前位置」的菜单名称	Menu name for "Extract here"
-用于直接解压到压缩包所在文件夹，不再新建同名子文件夹。	Extract directly into the archive's folder without creating a subfolder.
-「检查压缩包」的菜单名称	Menu name for "Check archive"
-用于检查压缩包的完整性和分卷，缺卷时在结果里列出缺失的文件名。	Check archive integrity and split volumes, listing missing volume names.
-「创建压缩包」的菜单名称	Menu name for "Create archive"
-用于把选中的文件或文件夹打包。	Pack the selected files or folders into an archive.
-「指定文件名编码解压」的菜单名称	Menu name for "Extract with filename code page"
-用于先选择文件名编码再解压。	Choose a filename code page before extracting.
-「打开 SmartZip 设置」的菜单名称	Menu name for "Open SmartZip Settings"
-用于打开此设置窗口。	Open this settings window.
-「解压前预览」的菜单名称	Menu name for "Preview before extraction"
-用于查看包内目录和预计解压结构。	View archive directory and planned extraction structure.
-GitHub 项目	GitHub project
-回滚到上一版本	Roll back to previous version
-把程序文件恢复到最近一次自动更新前的备份并重新启动。更新失败或新版本有问题时使用；没有备份时会提示。	Restore program files from the backup made before the last automatic update and restart. Use when an update fails or a new version has issues; prompts if there is no backup.
-关于	About
-版本	Version
-打开设置时自动检查更新	Automatically check for updates when opening Settings
-打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。	Check GitHub for the latest version when opening SmartZip Settings. If an update is available, you can choose to install it on Home.
-沿用当前设置解压	Extract with current settings
-无头解压并写结果 JSON	Headless extraction with JSON result
-继续解压内层压缩包	Continue extracting inner archives
-临时按 ZIP 后缀解压	Extract temporarily as ZIP extension
-恢复内层压缩包后缀并继续解压	Restore inner archive extension and continue
-指定目标目录和文件名编码	Set target directory and filename code page
-只采用本次排除规则	Use only this run's exclusion rules
-x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"	x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"
-在原包旁边解压到同名文件夹	Extract next to archive into a same-name folder
-解压到原包旁边（xhere，无头直解）	Extract next to archive (xhere, headless direct)
-用原文件全名（含后缀）建文件夹	Create a folder named after the full filename (with extension)
-指定结果文件夹名称	Set result folder name
-x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"
-直接放进目标目录	Extract directly into target directory
-指定复制去向并保留解压结果	Set copy destination and keep extraction results
-查询版本与环境信息（info，无头）	Query version and environment info (info, headless)
-查询版本与环境信息并写入 JSON	Query version and environment info and write JSON
-查看分卷归一计划（plan，不压缩/不解压）	View split volume grouping plan (plan, no pack/extract)
-列出压缩包目录（list，只读、可限制条数）	List archive contents (list, read-only, limit entries)
-用本次密码读取加密包目录	Read encrypted archive listing with this password
-list "--password=示例密码" "C:\\资料\\加密.7z"	list "--password=示例密码" "C:\\资料\\加密.7z"
-检查完整性和分卷（结果含 checks）	Check integrity and split volumes (includes checks)
-t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"	t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"
-用本次密码静默解压加密包	Silently extract encrypted archive with this password
-x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"	x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"
-检测分卷是否齐全、是否含隐藏压缩包（detect）	Check split volumes and hidden archives (detect)
-detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"	detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"
-检测并做完整性校验（--verify）	Detect and verify integrity (--verify)
-detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"	detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"
-检测编码/乱码与嵌套压缩包（--encoding --deep）	Detect encoding/mojibake and nested archives (--encoding --deep)
-detect --encoding=on --deep=on "C:\\资料\\外层.zip"	detect --encoding=on --deep=on "C:\\资料\\外层.zip"
-解压空间与同名项预检（--precheck）	Extraction space and name conflict precheck (--precheck)
-用本次密码只读检测加密包（不保存密码）	Read-only encrypted archive check with this password (not saved)
-detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7z"	detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7z"
-独立复制文件或文件夹	Copy files or folders independently
-指定压缩包名称和保存目录	Set archive name and destination folder
-选择压缩格式和等级	Choose archive format and level
-用 7-Zip 打开（桌面交互）	Open with 7-Zip (desktop interaction)
-o "C:\\资料\\待解压.zip"	o "C:\\资料\\待解压.zip"
-指定文件名编码解压（桌面交互）	Extract with filename code page (desktop interaction)
-xc "C:\\资料\\待解压.zip"	xc "C:\\资料\\待解压.zip"
-解压到指定文件夹（桌面交互；无头请用 x --output）	Extract to folder (desktop interaction; use x --output for headless)
-xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
-复制调用指南	Copy call guide
-命令行参考	Command line reference
-展开命令行参考	Show command line reference
-收起命令行参考	Hide command line reference
-完整命令行参数、示例和供 AI Agent 使用的调用指南，点击下方按钮展开。	Full command line options, examples and the AI Agent call guide; click the button below to expand.
-在关于页展开或收起完整命令行参数、示例与 AI Agent 调用指南	Expand or collapse the full command line options, examples and AI Agent call guide on the About page
-AI Agent 集成	AI Agent integration
-供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。	For AI agents calling SmartZip via local PowerShell. The guide includes program path, command options, headless-safe usage, result JSON details, detect usage, and the latest SmartZip-Agent.md.
-只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。	Prefer info / detect / plan / list / t for read-only queries and checks. For extraction and compression, add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off to disable UI.
-输出位置与命名	Output location and naming
-解压	Extract
-只读查询与检查（无头）	Read-only queries and checks (headless)
-info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result 同时写文件；t 只校验完整性与分卷、不解压，--result 的 tasks[].checks 逐项给出 path/name/ok/reason/warning/volumes/size。	info / plan / list are always headless and print JSON to stdout; add --result to also write a file. t only checks integrity and split volumes without extracting; --result tasks[].checks lists path/name/ok/reason/warning/volumes/size per item.
-检测与探测（无头）	Detection and probing (headless)
-detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否齐全/缺失卷/期望卷数、内嵌或隐藏压缩包偏移；可选 --verify=on 完整性校验、--encoding=on 编码/乱码探测、--precheck=on 解压空间预检、--deep=on 列出名称像压缩包的嵌套条目。始终输出 JSON 到 stdout，可加 --result 写文件；不弹窗、不写任务日志、不保存密码。	detect reports per input path: real format, extension mismatch, split group completeness/missing volumes/expected count, embedded or hidden archive offsets. Optional --verify=on integrity check, --encoding=on encoding/mojibake detection, --precheck=on extraction space precheck, --deep=on nested archive-like entry list. Always prints JSON to stdout, optional --result file; no dialogs, no task logs, no password saving.
-复制、压缩与打开	Copy, compress, and open
-无头安全与结果 JSON	Headless safety and result JSON
---result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。	--result supports x, a, copy, t, list, detect, plan, info. --result runs silently: no progress/password/vault-unlock/result dialogs; --notify=on does not override it. If the result is still an archive it is recorded as skipped copy; a protected locked password library reuses remembered credentials or fails with "Password library is locked; no password available".
-结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries；detect 顶层 items[] 每项含 split / embedded，按需附 verify / encoding / nested / precheck，status 可为 ok/partial/failed。退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败。	Result JSON is UTF-8, version=1; top-level and tasks[] status are ok/partial/failed/skipped/cancelled; outputs in tasks[].outputs / localOutputs / copies; errors/skips in tasks[].errors / skips; t has tasks[].checks, list has tasks[].listing.entries; detect top-level items[] each contain split / embedded and optional verify / encoding / nested / precheck; status may be ok/partial/failed. Exit codes: 0 all succeeded, 1 task failed/skipped/cancelled or detect partial/failed, 2 argument/input error, 3 result write failed.
---password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。	--password=<this run> works with x / xhere / xc / t / list / detect, takes priority over vault candidates, and is not saved to task arguments or result JSON (detect writes no task log and does not update last password). Prefer the password library for sensitive passwords. o, preview, xto, and xc without --code-page require desktop interaction; do not use headless.
-串联命令	Chaining commands
-给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。	Add --result=<result.json> to extraction, copying, compression, or checks. The next command can read actual output paths from tasks[].outputs in JSON; on failure inspect status and tasks[].errors / skips; t also has checks and detect has items[].status / split / embedded and errors. Replace example paths C:\\docs, D:\\Output, D:\\Backup, D:\\Archive with real existing folders.
-在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。	Use SmartZip from local Windows PowerShell. Replace example paths with real paths and keep double quotes around paths.
-命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。	Command options apply to this task only; omitted options use current settings. For unattended use add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off; info / plan / list / detect are always headless.
-解压/检查/列目录/检测可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON；detect 不写任务日志/不保存密码）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。	--password=<this run> is available to x / t / list / detect (tried first for this run only; not saved to task arguments or result JSON; detect writes no task log and does not save passwords). o, preview, xto, and xc without --code-page require desktop interaction; do not use unattended.
-exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。	exit code: 0 success; 1 task failed/skipped/cancelled (or detect partial/failed); 2 argument/input error; 3 result file write failed. See SmartZip-Agent.md below for --result JSON.
-===== SmartZip-Agent.md（完整 AI 命令行参考）=====	===== SmartZip-Agent.md (full AI CLI reference) =====
-===== 完整 AI 命令行参考（内置摘要；未找到 SmartZip-Agent.md）=====	===== Full AI CLI reference (built-in summary; SmartZip-Agent.md not found) =====
-公共无头只读命令：info（环境/版本元数据）、plan（分卷归一计划）、list（列目录，支持 --password/--code-page/--limit）。	Public read-only headless commands: info (environment/version metadata), plan (split volume grouping plan), list (archive listing, supports --password/--code-page/--limit), detect (format/split/embedded detection with --verify/--encoding/--precheck/--deep).
-解压/检查/列目录可用 --password=本次密码；t --result 的 tasks[].checks 给出逐项检查结果；list 含 tasks[].listing.entries。	--password=<this run> works with x / t / list / detect; t --result tasks[].checks gives per-item check results; list has tasks[].listing.entries.
-无头安全：加 --result=尚不存在的 .json 绝对路径（父目录须存在），或 --notify=off --open-folder=off --mojibake=off；不要用 o/preview/xto/未带 --code-page 的 xc。	Headless safety: add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off; avoid o / preview / xto / xc without --code-page.
-已复制 SmartZip 调用指南。	SmartZip call guide copied.
-剪贴板暂时被占用，请重试。	Clipboard is temporarily busy; try again.
-读取 SmartZip 调用指南失败。	Failed to read the SmartZip call guide.
-搜索任务	Search tasks
-按路径、操作、状态或时间搜索。多个关键词以空格分隔。	Search by path, action, status, or time. Separate multiple keywords with spaces.
-任务历史保留条数	Task history limit
-最多保留多少条已结束任务。超过上限时移除最早的记录。	Maximum number of finished tasks to keep. Oldest entries are removed when exceeded.
-清除筛选	Clear filter
-清空历史	Clear history
-打开日志文件	Open log file
-搜索	Search
-时间	Time
-输入	Input
-操作	Action
-状态	Status
-最近任务	Recent tasks
-暂无任务	No tasks yet
-任务文字详情	Task text details
-任务耗时瀑布图	Task timeline
-显示密码	Show password
-输入密码库解锁密码后显示此任务使用的密码	Enter the password-library unlock password to show the password used by this task
-重试	Retry
-使用当前设置重新运行此任务	Re-run this task with current settings
-暂停	Pause
-暂停或继续这个正在运行的任务	Pause or resume this running task
-取消任务	Cancel task
-结束这个正在运行的任务；已写出的文件会保留	Stop this running task; files already written are kept
-打开产物	Open output
-打开文件夹，或用默认应用打开文件	Open folder, or open file with default app
-复制路径	Copy path
-有产物时复制产物路径，否则复制源路径	Copy output path if available, otherwise source path
-任务明细视图	Task detail view
-瀑布图	Timeline
-文字详情	Text details
-显示	Show
-按真实时间轴显示各步骤的耗时位置、长度和状态	Show each step's position, duration, and status on a real timeline
-查看原有的任务文字明细和完整步骤	View the original task text details and all steps
-监视记录	Watch records
-记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视、重试未完成项或清理失效标记；旧版只有 watch.log 时也会兼容显示。	Records are stored in watch-records.txt in the data folder and refresh automatically. Select to view details, copy paths, open folders/outputs, search, clear, restart watch, retry unfinished items, or clean stale markers; legacy watch.log is also supported.
-监视记录区	Watch records area
-设置	Settings
-应用	Apply
-使用 Windows 11 经典右键菜单（全局）	Use Windows 11 classic context menu (global)
-把整个资源管理器的右键菜单切换为 Windows 10 经典样式。	Switch the entire Explorer context menu to Windows 10 classic style.
-应用并重启资源管理器	Apply and restart Explorer
-Windows 11 经典菜单	Windows 11 classic menu
-Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的 SmartZip 子菜单默认在「显示更多选项」里。开启此项会把整个系统切回经典菜单，SmartZip 子菜单即可直接出现在一级菜单。\n\n这是系统级改动，影响所有程序和文件；Windows 更新后可能被重置，可随时在这里关闭恢复。	Windows 11's new context menu only accepts packaged extensions; the registry SmartZip submenu is under "Show more options" by default. Enabling this switches the whole system to the classic menu so the SmartZip submenu appears directly in the top-level menu.\n\nThis is a system-wide change affecting all apps and files; Windows updates may reset it. Disable it here anytime to restore.
-将把整个资源管理器的右键菜单切换为 Windows 10 经典样式，并重启资源管理器。\n\n此改动影响所有程序；Windows 更新后可能需要重新设置。\n\n继续吗？	This switches the entire Explorer context menu to Windows 10 classic style and restarts Explorer.\n\nThis affects all apps; Windows updates may require setting it again.\n\nContinue?
-将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？	This restores the default Windows 11 context menu and restarts Explorer.\n\nContinue?
-经典右键菜单	Classic context menu
-选程序	Choose program
-选图标	Choose icon
-选字典	Choose dictionary
-选密码库	Choose vault
-选择密码库文件	Choose password library file
-密码库文件|*.txt;*.dic;*.lst|所有文件|*.*	Password library|*.txt;*.dic;*.lst|All files|*.*
-SmartZip-密码库.txt	SmartZip-Passwords.txt
-选择文件夹	Choose folder
-图标或程序|*.ico;*.exe	Icon or program|*.ico;*.exe
-密码字典|*.txt;*.dic;*.lst|所有文件|*.*	Password dictionary|*.txt;*.dic;*.lst|All files|*.*
-程序|*.exe	Program|*.exe
- 菜单名称设为「	 menu name set to "
-当前版本 	Current version 
-修改时间 	Modified 
-此任务使用的密码：\n\n	Password used by this task:\n\n
-任务密码	Task password
-文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n	The first line is a SmartZip export header that will be skipped on import:\n\n
-\n\n是否继续导入？	\n\nContinue importing?
-文件第一行是：\n\n	The first line is:\n\n
-\n\n如果这是标题行，选择「是」跳过它。\n	\n\nIf this is a header line, choose Yes to skip it.\n
-如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。	If it is also a password (e.g. a dictionary file), choose No to import it.\n\nChoose Cancel to abort import.
-导入配置失败	Import settings failed
-运行中	Running
-未启用	Disabled
-已启用，但还没有添加	Enabled, but no folders added
-监视文件夹不存在	Watch folder does not exist
-请先选择要监视的文件夹	Choose folders to watch first
-正在检查更新…	Checking for updates…
-已是最新版本	Up to date
-可更新至 	Update available: 
-正在启动更新…	Starting update…
-检查更新失败	Update check failed
-立即更新	Update now
- 等 	 and 
- 项	 items
-无分步计时数据（旧任务）；已显示原文字详情	No step timing data (legacy task); showing text details
-无分步计时数据（旧任务）	No step timing data (legacy task)
-总耗时 未测量	Total time not measured
-总耗时 ≥ 	Total time ≥ 
-总耗时 	Total time 
-没有匹配的任务	No matching tasks
-继续	Resume
-正在继续任务…	Resuming task…
-正在暂停任务…	Pausing task…
-取消会结束这个任务，已经写出的文件会保留。继续吗？	Cancelling will stop this task; files already written are kept. Continue?
-SmartZip - 取消任务	SmartZip - Cancel task
-正在取消任务…	Cancelling task…
-显示任务密码	Show task password
-请输入密码库解锁密码以显示此任务使用的密码。	Enter the password-library unlock password to show the password used by this task.
-成功	Success
-最耗时	Slowest
-失败	Failed
-排队	Queued
-等待输入	Waiting for input
-进行中	Running
-未测量	Not measured
-步骤	Step
-时间轴起点	Timeline start
-0 毫秒	0 ms
-正在读取任务步骤…	Loading task steps…
-这条任务没有可显示的步骤。	This task has no steps to show.
-未记录计时起点与总耗时	No timing start or total duration recorded
-另有 	 and 
- 项未显示，可切到「文字详情」查看	 more items not shown; switch to Text details to view
-折叠或展开子步骤	Collapse or expand sub-steps
-折叠或展开 	Collapse or expand 
-，未测量	, not measured
-，最耗时	, slowest
-旧日志没有计时字段	Legacy log has no timing fields
-开始 +	Start +
- 毫秒，持续 	 ms, duration 
- 毫秒	 ms
-旧日志没有耗时字段，只显示已有信息	Legacy log has no duration fields; showing available info
-已取消	Cancelled
- 秒	 s
- 分 	 min 
-不支持此窗口。	 This window is not supported.
-确定	OK
-请选择或输入你需要的代码页	Choose or enter the code page you need
-简体中文（GBK）	Simplified Chinese (GBK)
-繁体中文（大五码）	Traditional Chinese (Big5)
-日文（Shift_JIS）	Japanese (Shift_JIS)
-韩文（EUC-KR）	Korean (EUC-KR)
-常用代码页	Common code pages
-代码页编号	Code page number
-请输入有效的代码页编号，例如 936。	Enter a valid code page number, e.g. 936.
-其他代码页	Other code pages
-按名称搜索已加载的条目	Search loaded entries by name
-SmartZip - 解压前预览	SmartZip - Preview before extraction
-压缩包	Archive
-输入密码	Enter password
-取消尝试	Cancel attempts
-正在取消密码库尝试…	Cancelling password library attempts…
-预计解压结构	Planned extraction structure
-包内目录	Archive contents
-上次实际结果	Last actual result
-目录视图	Directory view
-目标路径	Target path
-搜索条目	Search entries
-全选	Select all
-清除选择	Clear selection
-解压选中	Extract selected
-解压勾选的条目；没有勾选时解压当前选中的条目	Extract checked entries; if none checked, extract the current selection
-输入密码预览	Enter password to preview
-SmartZip - 输入密码	SmartZip - Enter password
-请输入压缩包密码以查看目录；输入后会重新探测内藏压缩包。	Enter the archive password to view contents; embedded archives are re-probed after entry.
-解压此文件	Extract this file
-预览内层	Preview inner archive
-直接打开	Open directly
-单击文件后可单独解压或直接打开	Select a file to extract it alone or open it directly
-压缩包目录	Archive contents
-正在读取压缩包目录…	Reading archive contents…
-正在准备识别内藏压缩包…	Preparing to detect embedded archives…
-正在读取压缩包目录	Reading archive contents
-解压选中 (	Extract selected (
-正在解压选中项…	Extracting selected items…
-已选择：	Selected: 
-（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）	 (preview inner archive, use Extract selected or Extract this file, or open directly)
-（可用「解压选中」或「解压此文件」解压，也可直接打开）	 (use Extract selected or Extract this file, or open directly)
-已选择文件夹：	Folder selected: 
-（可解压其中的文件，展开或勾选可指定范围）	 (extract files inside; expand or check to choose a range)
-正在打开…	Opening…
-正在解压…	Extracting…
-正在读取内层压缩包…	Reading inner archive…
- 字节	 bytes
-…（进行中）	… (in progress)
-选择 	Select 
-双击预览内层	Double-click to preview inner archive
-双击直接打开	Double-click to open directly
-^自动解压完成:\\s*(.+)$	^自动解压完成:\s*(.+)$
-已解压	Extracted
-^跳过加密压缩包(?:（自动尝试密码失败）)?:\\s*(.+)$	^跳过加密压缩包(?:（自动尝试密码失败）)?:\s*(.+)$
-加密压缩包	Encrypted archive
-跳过	Skipped
-^自动解压失败:\\s*(.+?)\\s+/\\s*(.+)$	^自动解压失败:\s*(.+?)\s+/\s*(.+)$
-^无法读取压缩包:\\s*(.+)$	^无法读取压缩包:\s*(.+)$
-无法读取压缩包	Cannot read archive
-^分卷还没到齐:\\s*(.+)$	^分卷还没到齐:\s*(.+)$
-分卷还没到齐	Split volumes not complete
-等待	Waiting
-^解压时发现分卷未到齐，等待后重试:\\s*(.+?)\\s+/\\s*(.+)$	^解压时发现分卷未到齐，等待后重试:\s*(.+?)\s+/\s*(.+)$
-^开始自动解压:\\s*(.+)$	^开始自动解压:\s*(.+)$
-处理中	Processing
-记录文件暂时无法访问，请稍后重试。	Record file is temporarily unavailable; try again later.
-按文件名、路径、来源目录、结果或原因搜索。多个关键词以空格分隔。	Search by filename, path, source folder, result, or reason. Separate multiple keywords with spaces.
-搜索监视记录	Search watch records
-清空记录	Clear records
-清空监视记录历史；已处理文件状态保留，不会重复解压。	Clear watch record history; processed-file state is kept and files will not be extracted again.
-打开数据目录	Open data folder
-打开保存监视记录和原始日志的文件夹	Open the folder containing watch records and raw logs
-重启监视	Restart watch
-重启后台下载监视进程，让设置立即生效	Restart the background download watcher to apply settings immediately
-重试未完成项	Retry unfinished items
-清空失败、跳过或已提示的记录，下次扫描会重新检查这些文件	Clear failed, skipped, or prompted records so the next scan rechecks those files
-清理失效标记	Clean stale markers
-移除源压缩包或产物已不存在的处理标记（含旧版跳过状态）；仍存在的产物不会重复解压	Remove markers whose source archive or output no longer exists (including legacy skip state); existing outputs are not extracted again
-文件名	Filename
-来源目录	Source folder
-方式	Mode
-结果	Result
-原因	Reason
-暂无监视记录	No watch records yet
-复制这条记录的完整文件路径	Copy full file path of this record
-打开所在目录	Open containing folder
-在资源管理器中打开文件所在目录	Open the file's folder in Explorer
-打开解压产物或其所在目录	Open extracted output or its folder
-记录详情	Record details
-选择一条记录查看详情。	Select a record to view details.
-共 	Total 
- 条记录	 records
- 条记录（筛选出 	 records (filtered 
- 条）	)
-没有匹配的监视记录	No matching watch records
-时间：	Time:
-文件：	File:
-来源目录：	Source folder:
-方式：	Mode:
-结果：	Result:
-原因：	Reason:
-产物：	Output:
-已清空监视记录	Watch records cleared
-清空失败：	Clear failed:
-已复制路径	Path copied
-复制失败：	Copy failed:
-找不到文件所在目录	File folder not found
-打开目录失败：	Open folder failed:
-产物已不存在	Output no longer exists
-打开产物失败：	Open output failed:
-打开 GitHub 项目主页	Open the GitHub project home page
-Star 收藏	Star
-在 GitHub 上 Star 收藏 SmartZip	Star SmartZip on GitHub
-链路：	Chain: 
-预览设置	Preview settings
-预览时后台自动展开嵌套/内藏压缩包	Auto-expand nested/embedded archives in the background while previewing
-开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。	When enabled, preview gradually expands nested and embedded archives in the background using the current nesting/auto-detect settings; when disabled, only the current listing is shown and you can still click "Preview inner" manually.
-最多自动展开压缩包数	Maximum archives to auto-expand in preview
-限制单次预览最多自动解出多少个内层/内藏压缩包，防止超大嵌套包拖慢预览。	Limits how many nested/embedded archives are auto-extracted during one preview session.
-单轮最多检查候选数	Maximum candidates to inspect per pass
-单轮探测最多检查多少个候选文件/条目，避免超大目录长时间扫描。	Limits how many candidate files/entries are inspected per probing pass.
-最多内藏探测数	Maximum embedded probes
-限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。	Limits how many embedded-archive signature probes run in one preview; 0 means unlimited.
-单候选探测体积上限（MB）	Maximum candidate probe size (MB)
-单个候选超过此体积（MB）时不再自动解出/切片探测。	Candidates larger than this size (MB) are not auto-extracted or sliced for probing.
-内层密码自动尝试总时长（秒）	Automatic inner password budget (seconds)
-内层压缩包自动尝试密码库候选的总时间上限；超时后停止自动尝试并保留手动输入入口。	Total time budget for trying password-library candidates on inner archives; after timeout automatic attempts stop and manual input remains available.
-预览每次加载条目数	Preview page size
-预览目录每次分页加载显示的条目数。	Number of entries loaded per page in the preview directory tree.
-预览树缓存最大节点数	Maximum nodes in preview tree cache
-预览展开树超过此节点数时不再写入树缓存，避免超大目录占用过多缓存文件体积。	Trees larger than this node count are not written to the preview tree cache.
-任务记录	Task records
-解压流程	Extraction flow
-预览流程	Preview flow
-解压流程视图	Extraction flow view
-预览流程视图	Preview flow view
-暂无流程数据	No flow data yet
-暂无进行中的流程	No active flow
-正在读取目录	Reading directory
-自动探测已关闭	Auto-probing disabled
-正在读取压缩包目录…	Reading archive directory...
-预览窗口已关闭	Preview window closed
-探测完成 · 候选 	Probe complete · candidates 
+请运行 SmartZip.exe 打开设置。	Please run SmartZip.exe to open Settings.
+设置连接的进程不匹配。	The settings connection process ID does not match.
+SmartZip 设置	SmartZip Settings
+太阳	Sun
+月亮	Moon
+太阳与月亮组合	Sun and moon combined
+始终使用白天外观	Always use light appearance
+始终使用黑夜外观	Always use dark appearance
+07:00 至 19:00 前使用白天外观，其余时间使用黑夜外观	Use light appearance from 07:00 to 19:00; dark appearance at other times
+外观模式	Appearance mode
+外观：	Appearance:
+矢量图标：	Vector icon:
+黑夜	Dark
+白天	Light
+，已选中	, selected
+；当前显示	; currently showing 
+最小化	Minimize
+最大化	Maximize
+还原	Restore
+关闭	Close
+保存	Save
+取消	Cancel
+当前版本	Current version
+设置页面	Settings pages
+解压设置	Extraction settings
+提供反馈	Send feedback
+选择文件	Choose files
+选择要解压的文件	Choose files to extract
+智能解压	Smart Extract
+拖入压缩包，或选择文件开始解压。	Drop archives here, or choose files to start extracting.
+密码库	Password library
+打开	Open
+快速访问	Quick access
+常用设置	Common settings
+显示处理结果和失败原因。	Show processing result and failure reason.
+打开解压或复制后的文件夹。	Open the extraction/copy output folder.
+把解压结果另存一份。	Save a copy of extracted results.
+自动继续解压内层或结果文件夹顶层的压缩包。	Continue extracting inner archives or top-level archives in the result folder.
+主页	Home
+尚未检查更新	Not checked for updates yet
+检查更新	Check for updates
+导入配置	Import settings
+导出配置	Export settings
+备份设置、规则和密码库。未启用保护的密码库以明文备份。	Back up settings, rules, and password library. An unprotected library is backed up in plain text.
+新增内容	What's new
+更新说明 版本历史	Release notes and version history
+搜索设置	Search settings
+设置搜索结果	Settings search results
+没有找到匹配的设置	No matching settings found
+正在读取密码库…	Loading password library…
+读取密码库失败	Failed to load password library
+全部	All
+未分类	Uncategorized
+密码分类筛选	Password category filter
+新增密码	Add password
+导入密码	Import passwords
+支持每行一个密码的字典文件、普通文本和旧版 SmartZip.ini。可在导入时选择首行是否为标题。导入的密码归到「未分类」。	Supports dictionary files with one password per line, plain text, and legacy SmartZip.ini. Choose whether the first line is a header during import. Imported passwords go to "Uncategorized".
+导出密码	Export passwords
+按字典格式导出全部密码：每行一个密码，没有标题行，可直接作为字典文件使用。	Export all passwords in dictionary format: one password per line, no header; ready to use as a dictionary file.
+密码列表	Password list
+分类	Categories
+新增分类	New category
+重命名	Rename
+删除分类	Delete category
+已保存的密码	Saved passwords
+并发解密	Parallel decryption
+同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。	Launch multiple 7-Zip processes simultaneously to test passwords; faster with many candidates, but uses more CPU and disk. Disable on very large archives or slow PCs to test one at a time.
+并发数	Concurrency
+同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。	Number of passwords to test simultaneously. 0 means auto (CPU cores, up to 8). Ignored when Parallel decryption is off.
+密码管理设置	Password management settings
+密码库文件位置	Password library file location
+留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。	Leave empty to store the library in SmartZip.ini. With a custom text file, passwords are stored one per line in plain text and reloaded on every open or extraction so other tools can append a line. Protection is unavailable with a custom location.
+自动保存解压成功的密码	Auto-save passwords that extracted successfully
+将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。	Add passwords used in successful extraction (if not already saved) for future automatic attempts.
+优先尝试常用密码	Try frequently used passwords first
+按成功使用次数调整密码库的顺序，用得越多的密码越靠前。	Sort the library by successful usage count; more-used passwords are tried first.
+字典文件	Dictionary file
+每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。	One password per line. Extraction tries the library first, then the dictionary in file order; supports UTF-8/ANSI/UTF-16, up to the first 2,000,000 entries. Leave empty to disable.
+密码库自动保留条数	Keep password library entries
+解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。	After extraction, keep only the first N entries in the library and delete the rest. 0 disables automatic pruning. Requires auto-save or try-frequently-used.
+解锁密码库	Unlock password library
+密码库已锁定	Password library locked
+解锁后即可查看和管理已保存的密码。	Unlock to view and manage saved passwords.
+密码库保护	Password library protection
+开启后，加密保存密码库。使用时需要输入解锁密码。	Encrypt the password library; requires an unlock password when used.
+每次使用时解锁	Unlock on every use
+重启前保持解锁	Keep unlocked until restart
+解锁方式	Unlock mode
+可以每次使用时解锁，也可以保持解锁至 Windows 重启或注销。	Unlock each time it is used, or keep it unlocked until Windows restarts or signs out.
+使用指定位置时，密码库以明文保存，不能开启保护。	A custom location stores passwords in plain text and cannot be protected.
+开启密码库保护	Enable password library protection
+关闭密码库保护	Disable password library protection
+请牢记解锁密码。忘记后，已加密的密码库无法恢复。	Remember the unlock password; an encrypted library cannot be recovered if forgotten.
+关闭后，密码库将以明文保存。请输入解锁密码确认。	The library will be stored in plain text. Enter the unlock password to confirm.
+开启保护	Enable protection
+关闭保护	Disable protection
+解锁	Unlock
+解锁密码	Unlock password
+确认解锁密码	Confirm unlock password
+请输入解锁密码。	Enter the unlock password.
+请设置至少 8 个字符的解锁密码。	Use at least 8 characters for the unlock password.
+两次输入的密码不一致。	The passwords do not match.
+{0} 条密码	{0} passwords
+还没有保存的密码	No saved passwords yet
+此分类没有密码	No passwords in this category
+只有空分类可以删除。	Only empty categories can be deleted.
+请选择自行创建的分类。	Select a category you created.
+密码库已达到 2000 条。请先删除一条再新增。	The password library has reached 2,000 entries. Delete one before adding more.
+密码	Password
+密码所属分类	Password category
+修改密码	Edit password
+请输入一行密码，长度为 1 到 256 个字符。	Enter one password, 1 to 256 characters.
+密码库里已经有这条密码。	This password is already in the library.
+分类名称	Category name
+重命名分类	Rename category
+请输入 1 到 40 个字符的分类名称。	Enter a category name of 1 to 40 characters.
+这个分类名称已被使用。	This category name is already in use.
+删除空分类「	Delete empty category "
+选择要导入的密码文件	Choose password file to import
+密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*	Password lists and dictionaries|*.txt;*.dic;*.lst;*.ini|All files|*.*
+导出密码字典表	Export password dictionary
+密码字典表|*.txt;*.dic;*.lst|所有文件|*.*	Password dictionaries|*.txt;*.dic;*.lst|All files|*.*
+SmartZip-密码字典.txt	SmartZip-Passwords.txt
+使用 	Used 
+ 次	 times
+正在检测路径…	Checking path…
+的路径状态	 path status
+路径检查超时，网络位置可能不可达或响应太慢。	Path check timed out; the network location may be unreachable or slow.
+检测路径时出错。	Error checking path.
+路径不能带引号，请去掉两侧的引号。	Path cannot contain quotes; remove the surrounding quotes.
+无法识别环境变量 	Unrecognized environment variable 
+，请检查变量名或填写完整路径。	; check the variable name or enter a full path.
+路径中含有无效字符。	Path contains invalid characters.
+路径太长，Windows 无法识别。	Path is too long for Windows.
+路径格式不正确。	Invalid path format.
+文件夹可读取。	Folder is readable.
+这是文件，不是文件夹。	This is a file, not a folder.
+找不到这个文件夹。	Folder not found.
+文件夹存在，但没有读取权限。	Folder exists but cannot be read.
+文件夹可读取，解压结果会复制到这里。	Folder is readable; extracted results will be copied here.
+找不到这个网络文件夹，或网络位置不可达。	Network folder not found or unreachable.
+上级路径是文件，无法创建文件夹。	Parent path is a file; cannot create folder.
+上级文件夹不存在，无法创建这个文件夹。	Parent folder does not exist; cannot create this folder.
+上级文件夹没有读取权限。	Parent folder has no read permission.
+文件夹尚不存在，保存后会创建。	Folder does not exist yet; it will be created on save.
+这是文件，请选择 7-Zip 所在的文件夹。	This is a file; choose the folder containing 7-Zip.
+找不到 7-Zip 安装文件夹。	7-Zip installation folder not found.
+文件夹中的 	In folder: 
+ 无法读取，请检查权限。	 cannot be read; check permissions.
+文件夹中缺少：	Missing in folder:
+已找到 7z.exe、7zG.exe、7zFM.exe。	Found 7z.exe, 7zG.exe, 7zFM.exe.
+文件夹中没有 tar.exe。	No tar.exe in folder.
+文件夹中的 tar.exe 可读取。	tar.exe in folder is readable.
+tar.exe 无法读取，请检查权限。	tar.exe cannot be read; check permissions.
+tar.exe 可读取。	tar.exe is readable.
+找不到这个文件或文件夹。	File or folder not found.
+文件夹中没有 WinRAR.exe 或 UnRAR.exe。	No WinRAR.exe or UnRAR.exe in the folder.
+WinRAR.exe 无法读取，请检查权限。	WinRAR.exe cannot be read; check permissions.
+UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check permissions.
+已找到 WinRAR.exe。	Found WinRAR.exe.
+已找到 UnRAR.exe。	Found UnRAR.exe.
+请选择 WinRAR.exe、UnRAR.exe，或它们所在的文件夹。	Choose WinRAR.exe, UnRAR.exe, or their folder.
+ 可读取。	 is readable.
+日文乱码处理软件.exe	Mojibake fixer executable
+文件夹中没有「	No such file in folder: "
+日文乱码处理软件可读取。	Mojibake fixer is readable.
+日文乱码处理软件无法读取，请检查权限。	Mojibake fixer cannot be read; check permissions.
+修复程序可读取。	Fixer program is readable.
+修复程序无法读取，请检查权限。	Fixer program cannot be read; check permissions.
+请选择图标文件，不能是文件夹。	Choose an .ico file; folders are not allowed.
+找不到图标文件。	Icon file not found.
+图标只支持 .ico 或 .exe 文件。	Icons support only .ico or .exe files.
+图标文件可读取。	Icon file is readable.
+图标文件无法读取，请检查权限。	Icon file cannot be read; check permissions.
+密码库位置必须是文件，不能是文件夹。	Password library path must be a file, not a folder.
+密码库不能使用 SmartZip.ini 文件本身。	Password library cannot be SmartZip.ini itself.
+密码库文件无法写入，请检查权限或只读属性。	Password library file cannot be written; check permissions or read-only attribute.
+密码库文件正被其他程序占用。	Password library file is in use by another program.
+密码库文件可读写。	Password library file is readable and writable.
+密码库所在的文件夹不存在。	Folder containing the password library does not exist.
+文件尚未创建，保存后会在这个位置创建。	File does not exist yet; it will be created here on save.
+字典文件必须是文本文件，不能是文件夹。	Dictionary must be a text file, not a folder.
+找不到字典文件。	Dictionary file not found.
+字典文件可读取。	Dictionary file is readable.
+字典文件无法读取，请检查权限。	Dictionary file cannot be read; check permissions.
+SmartZip 配置文件|*.ini	SmartZip settings|*.ini
+导入 SmartZip 配置	Import SmartZip settings
+导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。	Importing replaces current settings and password library. SmartZip backs up current settings first and reopens Settings after import.
+导出 SmartZip 配置	Export SmartZip settings
+SmartZip-配置备份.ini	SmartZip-settings-backup.ini
+配置已导入。原配置已备份到程序目录中的「	Settings imported. The previous settings were backed up to "
+「{0}」请输入 {1} 到 {2} 之间的整数，已恢复有效值。	"{0}" must be an integer between {1} and {2}; restored a valid value.
+保存设置失败	Failed to save settings
+保存设置失败。 	Failed to save settings. 
+设置保存失败，是否关闭窗口？\n\n	Failed to save settings. Close the window anyway?\n\n
+^【(?<category>新增|修复|调整|其他)】$	^【(?<category>新增|修复|调整|其他)】$
+新增	New
+修复	Fixes
+调整	Changes
+其他	Other
+优化	Optimization
+修正	Correction
+解决	Resolution
+纠正	Correction
+修好	Fix
+避免	Avoid
+防止	Prevent
+增加	Add
+加入	Add
+添加	Add
+支持	Support
+允许	Allow
+提供	Provide
+补齐	Complete
+补充	Supplement
+扩展	Extend
+兼容	Compatible
+适配	Adapt
+引入	Introduce
+现在	Now
+改进	Improve
+改善	Improve
+改为	Change to
+改用	Switch to
+替换	Replace
+更换	Replace
+统一	Unify
+改名	Rename
+移除	Remove
+删除	Delete
+升级	Upgrade
+更新	Update
+重构	Refactor
+简化	Simplify
+完善	Improve
+整理	Organize
+明确	Clarify
+拆分	Split
+合并	Merge
+暂时无法读取更新说明。	Unable to read release notes.
+更新说明	Release notes
+版本历史	Version history
+收起	Collapse
+展开剩余 {0} 条	Show {0} more
+暂无规则	No rules yet
+查找内容	Find
+规则内容	Rule content
+替换内容	Replace with
+留空会移除匹配内容。	Leave empty to remove matched text.
+原始规则使用 <---> 分隔查找内容和替换内容。	Raw rules use <---> to separate find and replacement text.
+修改	Edit
+请输入查找内容。	Enter find text.
+请输入规则内容。	Enter rule content.
+查找内容和替换内容不能包含规则分隔符 <--->。	Find and replacement text cannot contain the rule separator <--->.
+请输入一行规则。	Enter one rule per line.
+这条规则已经存在。	This rule already exists.
+移除匹配内容	Remove matched text
+修改规则 	Edit rule 
+删除规则 	Delete rule 
+自动	Auto
+要监视的文件夹	Folders to watch
+选文件夹	Choose folder
+选择一个文件夹并添加到监视列表。	Choose a folder and add it to the watch list.
+ · 选文件夹	 · Choose folder
+添加一条空路径，可手动输入或粘贴文件夹路径。	Add an empty path to type or paste a folder path manually.
+ · 添加	 · Add
+从监视列表移除这个文件夹。	Remove this folder from the watch list.
+删除监视文件夹	Remove watched folder
+选择要监视的文件夹	Choose folders to watch
+任务列表	Tasks
+用 7-Zip 打开	Open with 7-Zip
+在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Open the archive in 7-Zip. Plain files or folders are archived first.
+按 SmartZip 当前设置解压选中的压缩包。	Extract selected archives with current SmartZip settings.
+创建压缩包	Create archive
+把选中的文件或文件夹打包成压缩包。	Pack the selected files or folders into an archive.
+指定文件名编码解压	Extract with filename code page
+先选择文件名编码再解压，适合解压后文件名出现乱码的压缩包。	Choose a filename code page before extracting; useful for garbled filenames.
+打开 SmartZip 设置	Open SmartZip Settings
+打开此窗口，查看或修改 SmartZip 的设置。	Open this window to view or change SmartZip settings.
+解压前预览	Preview before extraction
+查看文件数、解压后大小、加密状态和目录结构。	View file count, extracted size, encryption status, and folder structure.
+检查压缩包	Check archive
+检查压缩包是否完整、分卷有没有缺卷，并直接指出缺失的分卷文件名。	Check integrity and split volumes, listing missing volume names.
+解压到…	Extract to…
+先选择目标文件夹，再按当前设置把选中的压缩包解压到那里。	Choose a destination folder, then extract selected archives there with current settings.
+解压到当前位置	Extract here
+直接解压到压缩包所在文件夹，不再新建同名子文件夹。	Extract into the archive's folder without creating a subfolder.
+正在读取监视状态…	Reading watch status…
+操作状态	Status
+窗口置顶	Keep window on top
+简洁模式	Compact mode
+收起设置项下方的说明。把鼠标停在名称上可查看说明。	Hide descriptions under settings; hover over a name to see its description.
+常规	General
+解压行为	Extraction behavior
+解压到“文件名”文件夹	Extract to a “filename” folder
+例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。	For example, "data.zip" extracts into a new "data" folder, including files from extracted inner archives; if it exists, "data_1", "data_2" are used in turn.
+自动解压嵌套压缩包	Auto-extract nested archives
+解出的单个文件是压缩包时继续解压；解出结果是文件夹时，继续解压该文件夹顶层的压缩包（子文件夹里的压缩包保留）。成功后会把已解开的内层单卷压缩包移入回收站。关闭后只解外层压缩包。	Continue extracting when the only extracted item is an archive, and extract top-level archives when the result is a folder (archives in subfolders are kept). Extracted inner single-volume archives are moved to the Recycle Bin on success. When off, only the outer archive is extracted.
+解压成功后删除源压缩包	Delete source archives after successful extraction
+整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。	After extraction and enabled follow-up steps succeed, move successfully extracted original single-volume archives to the Recycle Bin. Originals are kept if the task fails, skips, or is cancelled.
+使用密码解压成功后删除源压缩包	Delete source archives after successful extraction with a password
+可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。	Independent option. After full success, move only originals extracted with a password to the Recycle Bin. If the previous option is on, originals without passwords are also removed.
+任务结束后显示解压摘要	Show extraction summary after tasks finish
+任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。	Show extraction status, generated files, copy locations, and failure reasons (shared by manual/context-menu extraction and watch display-flow mode). Watch system notifications are controlled separately by "Notify when extraction completes" on the File watch page. Failures and all-skipped tasks still show a prompt when this is off.
+解压成功后打开结果文件夹	Open result folder after successful extraction
+至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。	Open the folder when at least one archive extracted successfully. If copying succeeded, open the copy location; otherwise the extraction location.
+解压前检查可用空间	Check available space before extraction
+对 20 MB 以上的压缩包，解压前读取包内总大小，比较目标盘和临时盘的剩余空间；不足时先提示。同名项会提示将自动编号。	For archives over 20 MB, read total content size before extracting and compare free space on target and temp drives; prompt if insufficient. Existing same-name items are auto-numbered.
+自动识别压缩包格式（忽略扩展名）	Auto-detect archive formats (ignore extension)
+开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。	When on, context-menu Smart Extract, drag-and-drop, and command-line x identify ZIP, RAR, 7z by content regardless of extension; MP4, PDF, custom, or no extension can be extracted. When off, content scanning stops and ordinary files (no or any extension) are not auto-extracted; known archive extensions, split volumes, and CLI --as-ext still work.
+保存位置与解压工具	Save location and extraction tools
+解压结果保存位置	Extraction output location
+请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。	Choose an existing folder for extraction results. If empty or missing, results are saved next to the source archive.
+7-Zip 安装文件夹	7-Zip installation folder
+填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。	Folder containing 7-Zip. Defaults to SmartZip's bundled 7-Zip. %SmartZipDir% refers to SmartZip's folder.
+复制结果	Copy results
+复制解压结果	Copy extraction results
+自动复制解压结果	Auto-copy extraction results
+将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。	Copy extracted files and folders to the copy target folder set below.
+复制目标文件夹	Copy target folder
+目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。	SmartZip tries to create the target folder if missing. %SmartZipDir% refers to SmartZip's folder.
+复制成功后删除原解压结果，只保留复制副本	Delete original extraction results after copying, keep only the copy
+复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。	After copying succeeds, delete the files and folders generated this time in the original extraction location (the original extraction result) and keep only the copy in the target folder. Original archives still follow the deletion options on General. Off by default. Extraction results are kept if copying fails, is cancelled, or is skipped because results are still archives.
+取消时删除本次已复制的文件	Delete files copied this time on cancel
+中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。	When cancelling mid-copy, remove files written to the target and newly created folders this time. Old files overwritten during copying cannot be restored.
+排除与重命名	Exclude and rename
+文件处理	File processing
+排除与删除	Exclude and delete
+按扩展名跳过解压	Skip extraction by extension
+让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。	Make 7-Zip skip files with specified extensions inside archives. E.g. "tmp" skips .tmp files at any depth. Omit the leading dot.
+按名称关键词跳过解压	Skip extraction by name keyword
+让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。	Make 7-Zip skip items whose names contain specified text. E.g. "ads" skips "ads.txt".
+按名称规则删除解压结果	Delete extraction results by name rule
+在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。	Before renaming, match extracted file/folder names with a regular expression; matches go to the Recycle Bin. E.g. ^ads\\.txt$ matches only "ads.txt".
+替换文件扩展名	Replace file extension
+填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。	Omit the leading dot, e.g. "mp+3" or "MOV.bz2". Longest suffix wins when multiple match; content is verified before changing to an archive extension.
+替换名称中的指定文字	Replace text in names
+查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。	Find and replace text in extracted file/folder names, including extensions. Empty replacement removes matched text.
+用正则表达式重命名	Rename with regular expressions
+在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。	After plain-text replacement, match names with a regular expression. E.g. find ^old- and replace with "new-" to batch-rename prefixes.
+备用工具	Fallback tools
+备用解压工具	Fallback extraction tools
+用 bsdtar 重试解压	Retry extraction with bsdtar
+7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。	When 7-Zip fails, try bsdtar for supported archives. Skipped for encrypted RAR.
+bsdtar 程序位置	bsdtar program location
+可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。	Full path to tar.exe or its folder; supports %SmartZipDir% and %SystemRoot% environment variables. If empty or not found, SmartZip's bundled tar.exe is tried first, then Windows tar.exe.
+用 WinRAR 或 UnRAR 重试解压	Retry extraction with WinRAR or UnRAR
+7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。	When 7-Zip fails and bsdtar fails or is disabled, try local WinRAR or UnRAR, e.g. for encrypted RAR.
+WinRAR 安装位置	WinRAR installation location
+可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。	Path to WinRAR.exe or its folder. If empty, SmartZip searches common installation locations for WinRAR and UnRAR.
+乱码处理	Mojibake handling
+文件名疑似乱码时自动修复	Auto-fix filenames that look garbled
+解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。	When extracted names look garbled, SmartZip first restores them by encoding; if verified, renames directly. Otherwise it opens the Japanese mojibake fixer tool and skips automatic copying for this task.
+文件名乱码修复工具位置	Filename mojibake fixer location
+可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。	Choose the fixer program or a folder containing the Japanese mojibake fixer executable. Empty uses SmartZip's bundled tool.
+压缩设置	Archive settings
+默认压缩设置	Default archive settings
+压缩格式	Archive format
+右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。	Format used by context-menu Create archive and CLI a. zip is most compatible, 7z compresses better, tar only packs.
+压缩级别（0-9）	Compression level (0-9)
+0 只打包不压缩，9 压缩率最高但更慢。	0 stores without compression; 9 is smallest but slowest.
+压缩方法（仅 7z）	Compression method (7z only)
+7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。	Algorithm for 7z. zstd, brotli, lz4 are provided by bundled 7-Zip ZS and are usually faster than lzma2.
+默认密码	Default password
+留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。	Empty means no encryption. Password is stored in plain text in SmartZip.ini; zip uses AES-256, 7z can also encrypt filenames.
+加密文件名（仅 7z）	Encrypt filenames (7z only)
+开启后连包内文件名也加密，必须输入密码才能查看目录。	Encrypt filenames inside the archive; password is required to view contents.
+分卷大小	Split volume size
+例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。	E.g. 100m, 1g; empty means no split. Output names look like data.zip.001.
+固实压缩（仅 7z）	Solid compression (7z only)
+把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。	Compress multiple files as one continuous block; usually smaller, but editing one file requires recompressing the archive.
+线程数	Threads
+0 表示由 7-Zip 自动决定；一般不需要修改。	0 lets 7-Zip decide automatically; usually no need to change.
+压缩成功后删除源文件	Delete source files after successful compression
+使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。	Uses 7-Zip -sdel; deleted files do not go to the Recycle Bin. Enable with care.
+压缩时排除	Compression exclusions
+排除通配符	Exclude wildcards
+每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。	One per line, e.g. *.tmp, Thumbs.db, node_modules. Matching files or folders are skipped when archiving.
+这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。	These settings apply to context-menu Create archive and CLI a; command options (--password, --volume, etc.) can override them for one run.
+常用压缩文件扩展名	Common archive extensions
+将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。	Treat these extensions as archives for opening or extraction. E.g. enter "zip" for ZIP without the leading dot.
+用正则表达式识别扩展名	Identify extensions with regular expressions
+用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。	One rule can match multiple extensions. Matches the part after the last dot, e.g. ^\\d+$ matches "001" and "002".
+补充可用 7-Zip 打开的扩展名	Additional extensions openable with 7-Zip
+让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。	Let Open with 7-Zip open these formats directly, e.g. "iso" or "apk". Only affects opening.
+缓存结构	Structure cache
+压缩包结构缓存	Archive structure cache
+记住压缩包结构	Remember archive structure
+再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。	Reuse directory and background-expanded inner/embedded structure when previewing the same file again, without re-extracting, slicing, or scanning embedded signatures. Invalidated when source changes or rename/exclude/nesting/same-name-folder/auto-detect settings change.
+缓存占用上限（MB）	Cache size limit (MB)
+超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。	Old cache entries are pruned by last use when over the limit. 0 means unlimited.
+缓存保留天数	Cache retention days
+超过天数的缓存会被清理。填 0 表示不限制。	Cache entries older than this are removed. 0 means unlimited.
+最多缓存多少个压缩包	Maximum cached archives
+超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。	Old cache entries are pruned by last use when over the count. 0 means unlimited.
+缓存维护	Cache maintenance
+打开缓存文件夹	Open cache folder
+清理预览缓存	Clear preview cache
+任务日志	Task logs
+任务运行	Task execution
+仅解压分卷首卷	Extract only the first split volume
+自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。	Auto-skip recognized second and later volumes, e.g. "data.part2.rar". Keep all volumes in the same folder and start from the first.
+容忍解压不完整的最小比例（%）	Minimum ratio for incomplete extraction (%)
+7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。	When 7-Zip returns a non-zero exit code and the task isn't cancelled, the result can still count as success if extracted total size exceeds this percentage of the original. Equal or larger size also counts as success.
+小于此大小时隐藏解压窗口（MB）	Hide extraction window below this size (MB)
+源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。	Archives smaller than this extract in the background; larger ones show the progress window. 0 shows progress for all archives.
+最大并行解压数	Maximum parallel extractions
+一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。	Limit concurrent extraction tasks for multiple archives. 1 extracts one by one; 0 starts all pending tasks at once.
+监听文件	File watch
+监听文件设置	File watch settings
+监视下载文件夹	Watch folders
+启用下载目录监视	Enable download watch
+开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。	When enabled and saved, the watcher starts in the background immediately and on Windows sign-in. Disabling stops it immediately.
+可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。	Add any number of existing folders. Local folders are monitored in real time via directory change notifications; UNC/network paths automatically fall back to polling. Completed downloads and extracted results appear in the folder; empty entries are ignored and duplicate paths are saved once.
+自动解压新下载的压缩包	Auto-extract newly downloaded archives
+关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。	When off, only a "ready to extract" prompt appears and you decide. When on, the full Smart Extract flow runs: auto-rename to avoid conflicts, try password library/dictionary, handle nesting and split volumes per General settings, and record results and reasons.
+系统通知	System notifications
+下载监视启动时通知	Notify when download watch starts
+开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。	When on, a system notification "Download watch started" appears when the watcher starts in the background. Turning it off hides the startup notification only; extraction start/done notifications are unaffected.
+开始解压时通知	Notify when extraction starts
+开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。	When on, each automatic extraction shows a system notification "Extraction started: filename". Controlled only by this switch; even with silent extraction enabled it still appears.
+解压完成时通知	Notify when extraction completes
+开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。	When on, each automatic extraction completion shows a system notification "Extraction completed: filename" with a success/failure summary and failure reason; if the extraction results also need to be auto-copied, a separate "Copy completed: filename" notification is shown after copying with an honest success/failure/cancelled/skipped summary (two separate notifications, not merged). Controlled only by this switch and independent of "Show extraction summary after tasks finish" on General: summary dialogs for manual/context-menu extraction and display-flow mode still follow that option.
+显示嵌套解压链路与进度	Show nested extraction chain and progress
+开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。	When on, nested auto-extraction in the download watcher shows the current extraction layer and chain in the watch status line, tray tooltip, watch record details, and completion notification summary (for example a.rar → b.rar → c.rar), without a separate notification for each intermediate layer. When off, no extra chain/progress information is shown and existing notifications and behavior stay unchanged. Off by default.
+静默与扫描	Silent and scanning
+静默解压（不显示进度/结果窗口）	Silent extraction (no progress/result windows)
+只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。	Controls only interactive extraction windows: when on, no 7-Zip progress window, password prompt, vault unlock/manual password input, or result dialog appears; extraction still runs and records results in the background; encrypted archives try the password library/dictionary automatically and only record failure reasons on failure. System notifications (watch start, extraction start, extraction done) are controlled separately by the three switches under System notifications and are not suppressed. When off, context-menu Smart Extract uses the normal progress, password prompts, and result UI, and still follows Show extraction summary, Hide extraction window below this size, and Open result folder.
+同时检查子文件夹	Watch subfolders
+递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。	Recursively find new archives in all watched folders for both real-time watching and fallback polling. SmartZip's own extraction output folders are excluded so completed results are not extracted again.
+兜底扫描周期（秒）	Fallback scan cycle (seconds)
+本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。	Local folders use Windows directory change notifications for real-time watching; create/rename/write events trigger checks immediately. This interval is used for low-frequency full fallback scans and polling for UNC/network paths or when notifications are unavailable. 3 to 3600, default 15 seconds.
+文件稳定性等待时间（秒）	File stability wait time (seconds)
+文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。	Process a file only after its size and modification time stay unchanged for this duration, avoiding extraction while downloading. 3 to 3600, default 15 seconds. Applies to all watched folders.
+关联	Integration
+资源管理器	Explorer
+右键菜单	Context menu
+选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。	Choose commands to show in the Explorer SmartZip submenu, then click the button below to apply. Turn an item off and apply to remove it from the submenu.
+发送到菜单	Send To menu
+选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。	Choose commands to show in the Explorer "Send to" submenu, then click the button below to apply. Turn an item off and apply to remove the shortcut.
+自定义	Customize
+图标和参数	Icon and arguments
+右键菜单图标	Context menu icon
+选择 .ico 文件或带图标的程序，应用右键菜单设置后生效。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。	Choose an .ico file or a program with an icon; applies after applying context menu settings. %SmartZipDir% refers to SmartZip's folder.
+用 7-Zip 打开普通文件时的打包参数	Arguments for opening plain files with 7-Zip
+使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。	When Open with 7-Zip handles a plain file or folder, it archives them with these arguments first. Starts with the new archive extension; keep the double quote right after it.
+菜单名称	Menu names
+已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。	To rename a registered menu item, first turn off its switch on the Integration page and apply, then rename it; turn it back on and apply.
+「用 7-Zip 打开」的菜单名称	Menu name for "Open with 7-Zip"
+用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Used to open archives in 7-Zip. Plain files or folders are archived first.
+「智能解压」的菜单名称	Menu name for "Smart Extract"
+用于按 SmartZip 当前设置解压选中的压缩包。	Extract selected archives using current SmartZip settings.
+「解压到…」的菜单名称	Menu name for "Extract to…"
+用于先选择目标文件夹，再把选中的压缩包解压到那里。	Choose a destination folder, then extract selected archives there.
+「解压到当前位置」的菜单名称	Menu name for "Extract here"
+用于直接解压到压缩包所在文件夹，不再新建同名子文件夹。	Extract directly into the archive's folder without creating a subfolder.
+「检查压缩包」的菜单名称	Menu name for "Check archive"
+用于检查压缩包的完整性和分卷，缺卷时在结果里列出缺失的文件名。	Check archive integrity and split volumes, listing missing volume names.
+「创建压缩包」的菜单名称	Menu name for "Create archive"
+用于把选中的文件或文件夹打包。	Pack the selected files or folders into an archive.
+「指定文件名编码解压」的菜单名称	Menu name for "Extract with filename code page"
+用于先选择文件名编码再解压。	Choose a filename code page before extracting.
+「打开 SmartZip 设置」的菜单名称	Menu name for "Open SmartZip Settings"
+用于打开此设置窗口。	Open this settings window.
+「解压前预览」的菜单名称	Menu name for "Preview before extraction"
+用于查看包内目录和预计解压结构。	View archive directory and planned extraction structure.
+GitHub 项目	GitHub project
+回滚到上一版本	Roll back to previous version
+把程序文件恢复到最近一次自动更新前的备份并重新启动。更新失败或新版本有问题时使用；没有备份时会提示。	Restore program files from the backup made before the last automatic update and restart. Use when an update fails or a new version has issues; prompts if there is no backup.
+关于	About
+版本	Version
+打开设置时自动检查更新	Automatically check for updates when opening Settings
+打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。	Check GitHub for the latest version when opening SmartZip Settings. If an update is available, you can choose to install it on Home.
+沿用当前设置解压	Extract with current settings
+无头解压并写结果 JSON	Headless extraction with JSON result
+继续解压内层压缩包	Continue extracting inner archives
+临时按 ZIP 后缀解压	Extract temporarily as ZIP extension
+恢复内层压缩包后缀并继续解压	Restore inner archive extension and continue
+指定目标目录和文件名编码	Set target directory and filename code page
+只采用本次排除规则	Use only this run's exclusion rules
+x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"	x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"
+在原包旁边解压到同名文件夹	Extract next to archive into a same-name folder
+解压到原包旁边（xhere，无头直解）	Extract next to archive (xhere, headless direct)
+用原文件全名（含后缀）建文件夹	Create a folder named after the full filename (with extension)
+指定结果文件夹名称	Set result folder name
+x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"
+直接放进目标目录	Extract directly into target directory
+指定复制去向并保留解压结果	Set copy destination and keep extraction results
+查询版本与环境信息（info，无头）	Query version and environment info (info, headless)
+查询版本与环境信息并写入 JSON	Query version and environment info and write JSON
+查看分卷归一计划（plan，不压缩/不解压）	View split volume grouping plan (plan, no pack/extract)
+列出压缩包目录（list，只读、可限制条数）	List archive contents (list, read-only, limit entries)
+用本次密码读取加密包目录	Read encrypted archive listing with this password
+list "--password=示例密码" "C:\\资料\\加密.7z"	list "--password=示例密码" "C:\\资料\\加密.7z"
+检查完整性和分卷（结果含 checks）	Check integrity and split volumes (includes checks)
+t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"	t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"
+用本次密码静默解压加密包	Silently extract encrypted archive with this password
+x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"	x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"
+检测分卷是否齐全、是否含隐藏压缩包（detect）	Check split volumes and hidden archives (detect)
+detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"	detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"
+检测并做完整性校验（--verify）	Detect and verify integrity (--verify)
+detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"	detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"
+检测编码/乱码与嵌套压缩包（--encoding --deep）	Detect encoding/mojibake and nested archives (--encoding --deep)
+detect --encoding=on --deep=on "C:\\资料\\外层.zip"	detect --encoding=on --deep=on "C:\\资料\\外层.zip"
+解压空间与同名项预检（--precheck）	Extraction space and name conflict precheck (--precheck)
+用本次密码只读检测加密包（不保存密码）	Read-only encrypted archive check with this password (not saved)
+detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7z"	detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7z"
+独立复制文件或文件夹	Copy files or folders independently
+指定压缩包名称和保存目录	Set archive name and destination folder
+选择压缩格式和等级	Choose archive format and level
+用 7-Zip 打开（桌面交互）	Open with 7-Zip (desktop interaction)
+o "C:\\资料\\待解压.zip"	o "C:\\资料\\待解压.zip"
+指定文件名编码解压（桌面交互）	Extract with filename code page (desktop interaction)
+xc "C:\\资料\\待解压.zip"	xc "C:\\资料\\待解压.zip"
+解压到指定文件夹（桌面交互；无头请用 x --output）	Extract to folder (desktop interaction; use x --output for headless)
+xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
+复制调用指南	Copy call guide
+命令行参考	Command line reference
+展开命令行参考	Show command line reference
+收起命令行参考	Hide command line reference
+完整命令行参数、示例和供 AI Agent 使用的调用指南，点击下方按钮展开。	Full command line options, examples and the AI Agent call guide; click the button below to expand.
+在关于页展开或收起完整命令行参数、示例与 AI Agent 调用指南	Expand or collapse the full command line options, examples and AI Agent call guide on the About page
+AI Agent 集成	AI Agent integration
+供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。	For AI agents calling SmartZip via local PowerShell. The guide includes program path, command options, headless-safe usage, result JSON details, detect usage, and the latest SmartZip-Agent.md.
+只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。	Prefer info / detect / plan / list / t for read-only queries and checks. For extraction and compression, add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off to disable UI.
+输出位置与命名	Output location and naming
+解压	Extract
+只读查询与检查（无头）	Read-only queries and checks (headless)
+info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result 同时写文件；t 只校验完整性与分卷、不解压，--result 的 tasks[].checks 逐项给出 path/name/ok/reason/warning/volumes/size。	info / plan / list are always headless and print JSON to stdout; add --result to also write a file. t only checks integrity and split volumes without extracting; --result tasks[].checks lists path/name/ok/reason/warning/volumes/size per item.
+检测与探测（无头）	Detection and probing (headless)
+detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否齐全/缺失卷/期望卷数、内嵌或隐藏压缩包偏移；可选 --verify=on 完整性校验、--encoding=on 编码/乱码探测、--precheck=on 解压空间预检、--deep=on 列出名称像压缩包的嵌套条目。始终输出 JSON 到 stdout，可加 --result 写文件；不弹窗、不写任务日志、不保存密码。	detect reports per input path: real format, extension mismatch, split group completeness/missing volumes/expected count, embedded or hidden archive offsets. Optional --verify=on integrity check, --encoding=on encoding/mojibake detection, --precheck=on extraction space precheck, --deep=on nested archive-like entry list. Always prints JSON to stdout, optional --result file; no dialogs, no task logs, no password saving.
+复制、压缩与打开	Copy, compress, and open
+无头安全与结果 JSON	Headless safety and result JSON
+--result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。	--result supports x, a, copy, t, list, detect, plan, info. --result runs silently: no progress/password/vault-unlock/result dialogs; --notify=on does not override it. If the result is still an archive it is recorded as skipped copy; a protected locked password library reuses remembered credentials or fails with "Password library is locked; no password available".
+结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries；detect 顶层 items[] 每项含 split / embedded，按需附 verify / encoding / nested / precheck，status 可为 ok/partial/failed。退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败。	Result JSON is UTF-8, version=1; top-level and tasks[] status are ok/partial/failed/skipped/cancelled; outputs in tasks[].outputs / localOutputs / copies; errors/skips in tasks[].errors / skips; t has tasks[].checks, list has tasks[].listing.entries; detect top-level items[] each contain split / embedded and optional verify / encoding / nested / precheck; status may be ok/partial/failed. Exit codes: 0 all succeeded, 1 task failed/skipped/cancelled or detect partial/failed, 2 argument/input error, 3 result write failed.
+--password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。	--password=<this run> works with x / xhere / xc / t / list / detect, takes priority over vault candidates, and is not saved to task arguments or result JSON (detect writes no task log and does not update last password). Prefer the password library for sensitive passwords. o, preview, xto, and xc without --code-page require desktop interaction; do not use headless.
+串联命令	Chaining commands
+给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。	Add --result=<result.json> to extraction, copying, compression, or checks. The next command can read actual output paths from tasks[].outputs in JSON; on failure inspect status and tasks[].errors / skips; t also has checks and detect has items[].status / split / embedded and errors. Replace example paths C:\\docs, D:\\Output, D:\\Backup, D:\\Archive with real existing folders.
+在本机 Windows PowerShell 使用 SmartZip。请将示例文件路径替换为实际路径，并保留路径两侧的双引号。	Use SmartZip from local Windows PowerShell. Replace example paths with real paths and keep double quotes around paths.
+命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。	Command options apply to this task only; omitted options use current settings. For unattended use add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off; info / plan / list / detect are always headless.
+解压/检查/列目录/检测可用 --password=本次密码（仅本次优先尝试，不写入任务参数与结果 JSON；detect 不写任务日志/不保存密码）；o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。	--password=<this run> is available to x / t / list / detect (tried first for this run only; not saved to task arguments or result JSON; detect writes no task log and does not save passwords). o, preview, xto, and xc without --code-page require desktop interaction; do not use unattended.
+exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。	exit code: 0 success; 1 task failed/skipped/cancelled (or detect partial/failed); 2 argument/input error; 3 result file write failed. See SmartZip-Agent.md below for --result JSON.
+===== SmartZip-Agent.md（完整 AI 命令行参考）=====	===== SmartZip-Agent.md (full AI CLI reference) =====
+===== 完整 AI 命令行参考（内置摘要；未找到 SmartZip-Agent.md）=====	===== Full AI CLI reference (built-in summary; SmartZip-Agent.md not found) =====
+公共无头只读命令：info（环境/版本元数据）、plan（分卷归一计划）、list（列目录，支持 --password/--code-page/--limit）。	Public read-only headless commands: info (environment/version metadata), plan (split volume grouping plan), list (archive listing, supports --password/--code-page/--limit), detect (format/split/embedded detection with --verify/--encoding/--precheck/--deep).
+解压/检查/列目录可用 --password=本次密码；t --result 的 tasks[].checks 给出逐项检查结果；list 含 tasks[].listing.entries。	--password=<this run> works with x / t / list / detect; t --result tasks[].checks gives per-item check results; list has tasks[].listing.entries.
+无头安全：加 --result=尚不存在的 .json 绝对路径（父目录须存在），或 --notify=off --open-folder=off --mojibake=off；不要用 o/preview/xto/未带 --code-page 的 xc。	Headless safety: add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off; avoid o / preview / xto / xc without --code-page.
+已复制 SmartZip 调用指南。	SmartZip call guide copied.
+剪贴板暂时被占用，请重试。	Clipboard is temporarily busy; try again.
+读取 SmartZip 调用指南失败。	Failed to read the SmartZip call guide.
+搜索任务	Search tasks
+按路径、操作、状态或时间搜索。多个关键词以空格分隔。	Search by path, action, status, or time. Separate multiple keywords with spaces.
+任务历史保留条数	Task history limit
+最多保留多少条已结束任务。超过上限时移除最早的记录。	Maximum number of finished tasks to keep. Oldest entries are removed when exceeded.
+清除筛选	Clear filter
+清空历史	Clear history
+打开日志文件	Open log file
+搜索	Search
+时间	Time
+输入	Input
+操作	Action
+状态	Status
+最近任务	Recent tasks
+暂无任务	No tasks yet
+任务文字详情	Task text details
+任务耗时瀑布图	Task timeline
+显示密码	Show password
+输入密码库解锁密码后显示此任务使用的密码	Enter the password-library unlock password to show the password used by this task
+重试	Retry
+使用当前设置重新运行此任务	Re-run this task with current settings
+暂停	Pause
+暂停或继续这个正在运行的任务	Pause or resume this running task
+取消任务	Cancel task
+结束这个正在运行的任务；已写出的文件会保留	Stop this running task; files already written are kept
+打开产物	Open output
+打开文件夹，或用默认应用打开文件	Open folder, or open file with default app
+复制路径	Copy path
+有产物时复制产物路径，否则复制源路径	Copy output path if available, otherwise source path
+任务明细视图	Task detail view
+瀑布图	Timeline
+文字详情	Text details
+显示	Show
+按真实时间轴显示各步骤的耗时位置、长度和状态	Show each step's position, duration, and status on a real timeline
+查看原有的任务文字明细和完整步骤	View the original task text details and all steps
+监视记录	Watch records
+记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视、重试未完成项或清理失效标记；旧版只有 watch.log 时也会兼容显示。	Records are stored in watch-records.txt in the data folder and refresh automatically. Select to view details, copy paths, open folders/outputs, search, clear, restart watch, retry unfinished items, or clean stale markers; legacy watch.log is also supported.
+监视记录区	Watch records area
+设置	Settings
+应用	Apply
+使用 Windows 11 经典右键菜单（全局）	Use Windows 11 classic context menu (global)
+把整个资源管理器的右键菜单切换为 Windows 10 经典样式。	Switch the entire Explorer context menu to Windows 10 classic style.
+应用并重启资源管理器	Apply and restart Explorer
+Windows 11 经典菜单	Windows 11 classic menu
+Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的 SmartZip 子菜单默认在「显示更多选项」里。开启此项会把整个系统切回经典菜单，SmartZip 子菜单即可直接出现在一级菜单。\n\n这是系统级改动，影响所有程序和文件；Windows 更新后可能被重置，可随时在这里关闭恢复。	Windows 11's new context menu only accepts packaged extensions; the registry SmartZip submenu is under "Show more options" by default. Enabling this switches the whole system to the classic menu so the SmartZip submenu appears directly in the top-level menu.\n\nThis is a system-wide change affecting all apps and files; Windows updates may reset it. Disable it here anytime to restore.
+将把整个资源管理器的右键菜单切换为 Windows 10 经典样式，并重启资源管理器。\n\n此改动影响所有程序；Windows 更新后可能需要重新设置。\n\n继续吗？	This switches the entire Explorer context menu to Windows 10 classic style and restarts Explorer.\n\nThis affects all apps; Windows updates may require setting it again.\n\nContinue?
+将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？	This restores the default Windows 11 context menu and restarts Explorer.\n\nContinue?
+经典右键菜单	Classic context menu
+选程序	Choose program
+选图标	Choose icon
+选字典	Choose dictionary
+选密码库	Choose vault
+选择密码库文件	Choose password library file
+密码库文件|*.txt;*.dic;*.lst|所有文件|*.*	Password library|*.txt;*.dic;*.lst|All files|*.*
+SmartZip-密码库.txt	SmartZip-Passwords.txt
+选择文件夹	Choose folder
+图标或程序|*.ico;*.exe	Icon or program|*.ico;*.exe
+密码字典|*.txt;*.dic;*.lst|所有文件|*.*	Password dictionary|*.txt;*.dic;*.lst|All files|*.*
+程序|*.exe	Program|*.exe
+ 菜单名称设为「	 menu name set to "
+当前版本 	Current version 
+修改时间 	Modified 
+此任务使用的密码：\n\n	Password used by this task:\n\n
+任务密码	Task password
+文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n	The first line is a SmartZip export header that will be skipped on import:\n\n
+\n\n是否继续导入？	\n\nContinue importing?
+文件第一行是：\n\n	The first line is:\n\n
+\n\n如果这是标题行，选择「是」跳过它。\n	\n\nIf this is a header line, choose Yes to skip it.\n
+如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。	If it is also a password (e.g. a dictionary file), choose No to import it.\n\nChoose Cancel to abort import.
+导入配置失败	Import settings failed
+运行中	Running
+未启用	Disabled
+已启用，但还没有添加	Enabled, but no folders added
+监视文件夹不存在	Watch folder does not exist
+请先选择要监视的文件夹	Choose folders to watch first
+正在检查更新…	Checking for updates…
+已是最新版本	Up to date
+可更新至 	Update available: 
+正在启动更新…	Starting update…
+检查更新失败	Update check failed
+立即更新	Update now
+ 等 	 and 
+ 项	 items
+无分步计时数据（旧任务）；已显示原文字详情	No step timing data (legacy task); showing text details
+无分步计时数据（旧任务）	No step timing data (legacy task)
+总耗时 未测量	Total time not measured
+总耗时 ≥ 	Total time ≥ 
+总耗时 	Total time 
+没有匹配的任务	No matching tasks
+继续	Resume
+正在继续任务…	Resuming task…
+正在暂停任务…	Pausing task…
+取消会结束这个任务，已经写出的文件会保留。继续吗？	Cancelling will stop this task; files already written are kept. Continue?
+SmartZip - 取消任务	SmartZip - Cancel task
+正在取消任务…	Cancelling task…
+显示任务密码	Show task password
+请输入密码库解锁密码以显示此任务使用的密码。	Enter the password-library unlock password to show the password used by this task.
+成功	Success
+最耗时	Slowest
+失败	Failed
+排队	Queued
+等待输入	Waiting for input
+进行中	Running
+未测量	Not measured
+步骤	Step
+时间轴起点	Timeline start
+0 毫秒	0 ms
+正在读取任务步骤…	Loading task steps…
+这条任务没有可显示的步骤。	This task has no steps to show.
+未记录计时起点与总耗时	No timing start or total duration recorded
+另有 	 and 
+ 项未显示，可切到「文字详情」查看	 more items not shown; switch to Text details to view
+折叠或展开子步骤	Collapse or expand sub-steps
+折叠或展开 	Collapse or expand 
+，未测量	, not measured
+，最耗时	, slowest
+旧日志没有计时字段	Legacy log has no timing fields
+开始 +	Start +
+ 毫秒，持续 	 ms, duration 
+ 毫秒	 ms
+旧日志没有耗时字段，只显示已有信息	Legacy log has no duration fields; showing available info
+已取消	Cancelled
+ 秒	 s
+ 分 	 min 
+不支持此窗口。	 This window is not supported.
+确定	OK
+请选择或输入你需要的代码页	Choose or enter the code page you need
+简体中文（GBK）	Simplified Chinese (GBK)
+繁体中文（大五码）	Traditional Chinese (Big5)
+日文（Shift_JIS）	Japanese (Shift_JIS)
+韩文（EUC-KR）	Korean (EUC-KR)
+常用代码页	Common code pages
+代码页编号	Code page number
+请输入有效的代码页编号，例如 936。	Enter a valid code page number, e.g. 936.
+其他代码页	Other code pages
+按名称搜索已加载的条目	Search loaded entries by name
+SmartZip - 解压前预览	SmartZip - Preview before extraction
+压缩包	Archive
+输入密码	Enter password
+取消尝试	Cancel attempts
+正在取消密码库尝试…	Cancelling password library attempts…
+预计解压结构	Planned extraction structure
+包内目录	Archive contents
+上次实际结果	Last actual result
+目录视图	Directory view
+目标路径	Target path
+搜索条目	Search entries
+全选	Select all
+清除选择	Clear selection
+解压选中	Extract selected
+解压勾选的条目；没有勾选时解压当前选中的条目	Extract checked entries; if none checked, extract the current selection
+输入密码预览	Enter password to preview
+SmartZip - 输入密码	SmartZip - Enter password
+请输入压缩包密码以查看目录；输入后会重新探测内藏压缩包。	Enter the archive password to view contents; embedded archives are re-probed after entry.
+解压此文件	Extract this file
+预览内层	Preview inner archive
+直接打开	Open directly
+单击文件后可单独解压或直接打开	Select a file to extract it alone or open it directly
+压缩包目录	Archive contents
+正在读取压缩包目录…	Reading archive contents…
+正在准备识别内藏压缩包…	Preparing to detect embedded archives…
+正在读取压缩包目录	Reading archive contents
+解压选中 (	Extract selected (
+正在解压选中项…	Extracting selected items…
+已选择：	Selected: 
+（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）	 (preview inner archive, use Extract selected or Extract this file, or open directly)
+（可用「解压选中」或「解压此文件」解压，也可直接打开）	 (use Extract selected or Extract this file, or open directly)
+已选择文件夹：	Folder selected: 
+（可解压其中的文件，展开或勾选可指定范围）	 (extract files inside; expand or check to choose a range)
+正在打开…	Opening…
+正在解压…	Extracting…
+正在读取内层压缩包…	Reading inner archive…
+ 字节	 bytes
+…（进行中）	… (in progress)
+选择 	Select 
+双击预览内层	Double-click to preview inner archive
+双击直接打开	Double-click to open directly
+^自动解压完成:\\s*(.+)$	^自动解压完成:\s*(.+)$
+已解压	Extracted
+^跳过加密压缩包(?:（自动尝试密码失败）)?:\\s*(.+)$	^跳过加密压缩包(?:（自动尝试密码失败）)?:\s*(.+)$
+加密压缩包	Encrypted archive
+跳过	Skipped
+^自动解压失败:\\s*(.+?)\\s+/\\s*(.+)$	^自动解压失败:\s*(.+?)\s+/\s*(.+)$
+^无法读取压缩包:\\s*(.+)$	^无法读取压缩包:\s*(.+)$
+无法读取压缩包	Cannot read archive
+^分卷还没到齐:\\s*(.+)$	^分卷还没到齐:\s*(.+)$
+分卷还没到齐	Split volumes not complete
+等待	Waiting
+^解压时发现分卷未到齐，等待后重试:\\s*(.+?)\\s+/\\s*(.+)$	^解压时发现分卷未到齐，等待后重试:\s*(.+?)\s+/\s*(.+)$
+^开始自动解压:\\s*(.+)$	^开始自动解压:\s*(.+)$
+处理中	Processing
+记录文件暂时无法访问，请稍后重试。	Record file is temporarily unavailable; try again later.
+按文件名、路径、来源目录、结果或原因搜索。多个关键词以空格分隔。	Search by filename, path, source folder, result, or reason. Separate multiple keywords with spaces.
+搜索监视记录	Search watch records
+清空记录	Clear records
+清空监视记录历史；已处理文件状态保留，不会重复解压。	Clear watch record history; processed-file state is kept and files will not be extracted again.
+打开数据目录	Open data folder
+打开保存监视记录和原始日志的文件夹	Open the folder containing watch records and raw logs
+重启监视	Restart watch
+重启后台下载监视进程，让设置立即生效	Restart the background download watcher to apply settings immediately
+重试未完成项	Retry unfinished items
+清空失败、跳过或已提示的记录，下次扫描会重新检查这些文件	Clear failed, skipped, or prompted records so the next scan rechecks those files
+清理失效标记	Clean stale markers
+移除源压缩包或产物已不存在的处理标记（含旧版跳过状态）；仍存在的产物不会重复解压	Remove markers whose source archive or output no longer exists (including legacy skip state); existing outputs are not extracted again
+文件名	Filename
+来源目录	Source folder
+方式	Mode
+结果	Result
+原因	Reason
+暂无监视记录	No watch records yet
+复制这条记录的完整文件路径	Copy full file path of this record
+打开所在目录	Open containing folder
+在资源管理器中打开文件所在目录	Open the file's folder in Explorer
+打开解压产物或其所在目录	Open extracted output or its folder
+记录详情	Record details
+选择一条记录查看详情。	Select a record to view details.
+共 	Total 
+ 条记录	 records
+ 条记录（筛选出 	 records (filtered 
+ 条）	)
+没有匹配的监视记录	No matching watch records
+时间：	Time:
+文件：	File:
+来源目录：	Source folder:
+方式：	Mode:
+结果：	Result:
+原因：	Reason:
+产物：	Output:
+已清空监视记录	Watch records cleared
+清空失败：	Clear failed:
+已复制路径	Path copied
+复制失败：	Copy failed:
+找不到文件所在目录	File folder not found
+打开目录失败：	Open folder failed:
+产物已不存在	Output no longer exists
+打开产物失败：	Open output failed:
+打开 GitHub 项目主页	Open the GitHub project home page
+Star 收藏	Star
+在 GitHub 上 Star 收藏 SmartZip	Star SmartZip on GitHub
+链路：	Chain: 
+预览设置	Preview settings
+预览时后台自动展开嵌套/内藏压缩包	Auto-expand nested/embedded archives in the background while previewing
+开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。	When enabled, preview gradually expands nested and embedded archives in the background using the current nesting/auto-detect settings; when disabled, only the current listing is shown and you can still click "Preview inner" manually.
+最多自动展开压缩包数	Maximum archives to auto-expand in preview
+限制单次预览最多自动解出多少个内层/内藏压缩包，防止超大嵌套包拖慢预览。	Limits how many nested/embedded archives are auto-extracted during one preview session.
+单轮最多检查候选数	Maximum candidates to inspect per pass
+单轮探测最多检查多少个候选文件/条目，避免超大目录长时间扫描。	Limits how many candidate files/entries are inspected per probing pass.
+最多内藏探测数	Maximum embedded probes
+限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。	Limits how many embedded-archive signature probes run in one preview; 0 means unlimited.
+单候选探测体积上限（MB）	Maximum candidate probe size (MB)
+单个候选超过此体积（MB）时不再自动解出/切片探测。	Candidates larger than this size (MB) are not auto-extracted or sliced for probing.
+内层密码自动尝试总时长（秒）	Automatic inner password budget (seconds)
+内层压缩包自动尝试密码库候选的总时间上限；超时后停止自动尝试并保留手动输入入口。	Total time budget for trying password-library candidates on inner archives; after timeout automatic attempts stop and manual input remains available.
+预览每次加载条目数	Preview page size
+预览目录每次分页加载显示的条目数。	Number of entries loaded per page in the preview directory tree.
+预览树缓存最大节点数	Maximum nodes in preview tree cache
+预览展开树超过此节点数时不再写入树缓存，避免超大目录占用过多缓存文件体积。	Trees larger than this node count are not written to the preview tree cache.
+任务记录	Task records
+解压流程	Extraction flow
+预览流程	Preview flow
+解压流程视图	Extraction flow view
+预览流程视图	Preview flow view
+暂无流程数据	No flow data yet
+暂无进行中的流程	No active flow
+正在读取目录	Reading directory
+自动探测已关闭	Auto-probing disabled
+正在读取压缩包目录…	Reading archive directory...
+预览窗口已关闭	Preview window closed
+探测完成 · 候选 	Probe complete · candidates 
+最近运行状态	Latest run state
+按当前设置生成的解压流程链路	Extraction flow chain generated from current settings
+按当前设置生成的预览流程链路	Preview flow chain generated from current settings

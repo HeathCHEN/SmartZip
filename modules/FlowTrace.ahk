@@ -20,18 +20,26 @@ FlowTraceSafe(value)
     return StrReplace(StrReplace(StrReplace(String(value), "`t", " "), "`r", " "), "`n", " ")
 }
 
-FlowTraceWrite(kind, title, meta, state, frames)
+FlowTraceFormat(title, meta, state, frames, stamp := "")
 {
+    if stamp = ""
+        stamp := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
     text := "title=" FlowTraceSafe(title) "`n"
         . "meta=" FlowTraceSafe(meta) "`n"
         . "state=" FlowTraceSafe(state) "`n"
-        . "updated=" FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss") "`n"
+        . "updated=" FlowTraceSafe(stamp) "`n"
     for frame in frames
     {
         text .= "frame=" frame.id "`t" frame.depth "`t" FlowTraceSafe(frame.label) "`t" FlowTraceSafe(frame.status) "`n"
         for step in frame.steps
             text .= "step=" frame.id "`t" step.order "`t" step.id "`t" FlowTraceSafe(step.status) "`n"
     }
+    return text
+}
+
+FlowTraceWrite(kind, title, meta, state, frames)
+{
+    text := FlowTraceFormat(title, meta, state, frames)
     path := FlowTracePath(kind)
     tmp := path ".tmp"
     try
