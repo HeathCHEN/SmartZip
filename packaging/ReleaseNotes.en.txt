@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.47
+==================================================
+[Fix versionless configs losing explicitly written rename rules]
+- Clearing old built-in rename defaults now requires a non-empty old version key (version <157); configs without a version key (initial/external/hand-written) are no longer mistaken for old configs and keep their renameExt/renameName/renameExp rules.
+- Verified a versionless config keeps its 666666<---> renameName rule and extracts/copies as foo.txt; legacy version=156 configs with exact old defaults are still cleared.
+[Verification]
+- Built 4.15.47 (build 162); quick, versionless rename preservation, old-default migration and deploy.
+==================================================
 SmartZip 4.15.46
 ==================================================
 [Two edge-case fixes]

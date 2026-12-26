@@ -669,8 +669,10 @@ IniCreate()
             ini.setWrite("mojibakeExe", mi2)
     }
 
-    ; 4.15.42 起默认不再预置改名规则；旧配置仅当仍精确等于旧默认集合时清空，保留用户自定义规则。
-    if Integer(version || 0) < 157
+    ; 4.15.42 起默认不再预置改名规则；旧配置仅当带有旧版本号且仍精确等于旧默认集合时清空，保留用户自定义规则。
+    ; 没有 version 的初始/外部配置文件不执行清理，避免误删用户手写的同名规则。
+    versionRaw := ini.Read("version", "", "temp")
+    if versionRaw != "" && Integer(versionRaw) < 157
     {
         if OldRenameSectionIsDefault("renameExt", ["mp+3<--->mp3", "MOV.bz2<--->zip", "MOV<--->zip", "pdf<--->rar",
             "7zz<--->7z", "jpg<--->rar", "png<--->rar", "r32<--->rar", "txt<--->rar", "gif<--->rar", "mp4<--->zip"])
