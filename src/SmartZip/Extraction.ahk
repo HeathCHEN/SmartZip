@@ -399,7 +399,7 @@
 
         if !this.needPass || !this.error	;密码正确或无需密码
         {
-            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
+            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) " " this.ExtractionFormatArg(path) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => IsSuccess(), A_LineNumber)
 
             if IsSuccess()
             {
@@ -433,7 +433,7 @@
             if this.autoAddPass || (this.resultNotify && !this.worker)
                 SetTimer(TrackPass, 50)
             this.manualPasswordPending := true
-            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
+            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) " " this.ExtractionFormatArg(path) this.excludeArgs this.codePage, , () => IsSuccess(), A_LineNumber)
             finally
             {
                 SetTimer(TrackPass, 0), ToolTip()
@@ -718,6 +718,24 @@
                 this.AddStep("内嵌压缩包扫描: 结构损坏或截断（可疑候选 " result.format " 偏移 " result.offset "，0 起算）")
         }
         return result
+    }
+
+    ; RAR5/RAR4 使用了容易触发 7-Zip 旧 RAR 猜测警告的扩展名（例如单卷 .r32）时，
+    ; 显式指定真实格式，避免 7zG 弹出「无法作为 [Rar] 打开 / 以 [Rar5] 打开」警告窗。
+    ExtractionFormatArg(path)
+    {
+        if !this.HasOwnProp("detectedArchiveFormat") || this.detectedArchiveFormat = ""
+            return ""
+        display := this.HasOwnProp("DisplayArchivePath") ? this.DisplayArchivePath(path) : path
+        SplitPath(display, , , &ext)
+        ext := StrLower(ext)
+        if ext = "" || ext = "rar" || ext = "exe"
+            return ""
+        if this.detectedArchiveFormat = "RAR5"
+            return "-tRar5"
+        if this.detectedArchiveFormat ~= "^RAR"
+            return "-tRar"
+        return ""
     }
 
     ; 首选后端失败、按内容识别确认过 RAR 时返回 "RAR4"/"RAR5"，否则返回 ""。

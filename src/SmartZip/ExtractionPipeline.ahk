@@ -607,7 +607,7 @@
             return
         if !frame.extractNeedPass || !frame.extractError
         {
-            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
+            this.Run7z(hideBool, 'x', path, '-aou -o' QuoteArg(tmpDir) " " this.ExtractionFormatArg(path) pass this.excludeArgs this.codePage, hideBool || this.guiShow, () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
             if this.ExtractIsSuccess(tmpDir)
             {
                 this.extractSucceeded := true
@@ -643,7 +643,7 @@
             if this.autoAddPass || (this.resultNotify && !this.worker)
                 SetTimer(TrackPass, 50)
             this.manualPasswordPending := true
-            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) pass this.excludeArgs this.codePage, , () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
+            try this.Run7z(false, 'x', path, '-aou -o' QuoteArg(tmpDir) " " this.ExtractionFormatArg(path) pass this.excludeArgs this.codePage, , () => this.ExtractIsSuccess(tmpDir), A_LineNumber)
             finally
             {
                 SetTimer(TrackPass, 0), ToolTip()

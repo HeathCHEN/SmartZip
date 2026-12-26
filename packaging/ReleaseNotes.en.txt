@@ -2,6 +2,15 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.44
+==================================================
+[Fix extraction stuck on 7-Zip warning for .r32-renamed RAR5]
+- Extraction commands now always pass -y to auto-confirm 7-Zip warnings/completion prompts, so 7zG no longer stays open at 100% showing "Errors: 1 / Close"; password prompts are still shown normally.
+- 7-Zip's harmless warning from trying the legacy RAR handler on .r32 files ("Cannot open as [Rar] archive / opened as [Rar5] format") is avoided by explicitly passing -tRar5/-tRar when the detected format is RAR5/RAR4 and the extension is not .rar/.exe.
+- Covers native, nested and manual-password paths.
+[Verification]
+- Built 4.15.44 (build 159); quick, real .r32 RAR5 extraction with 7zG UI auto-completes, preview-auto and deploy.
+==================================================
 SmartZip 4.15.43
 ==================================================
 [New: Mark in-progress files with suffix switch]

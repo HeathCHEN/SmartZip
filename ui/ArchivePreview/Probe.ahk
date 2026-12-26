@@ -503,21 +503,78 @@
 
     CollectProbeCandidates(items, depth, out)
     {
+        if !items.Length || out.Length >= this.maxProbeCandidates
+            return
+        files := [], folders := []
         for node in items
+        {
+            if node.folder
+                folders.Push(node)
+            else if node.HasOwnProp("path") && node.path != ""
+                files.Push(node)
+        }
+        ; 嵌套/内藏探测只针对「单一顶层文件」：或包内只有一层包装文件夹、其中仅有一个文件。
+        ; 普通文件夹里的大量实际产物文件不再逐个扫描；分卷组仍按一个压缩包处理。
+        if files.Length = 1 && folders.Length = 0
+        {
+            this.nodeDepth[files[1]] := depth
+            out.Push(files[1])
+            return
+        }
+        if files.Length = 0 && folders.Length = 1 && depth < 3
+        {
+            folder := folders[1]
+            if folder.items.Length = 1
+                this.CollectProbeCandidates(folder.items, depth + 1, out)
+            return
+        }
+        for node in this.VolumeGroupCandidates(files)
         {
             if out.Length >= this.maxProbeCandidates
                 return
-            if node.folder
-            {
-                if depth < 3
-                    this.CollectProbeCandidates(node.items, depth + 1, out)
-            }
-            else if node.HasOwnProp("path") && node.path != ""
-            {
-                this.nodeDepth[node] := depth
-                out.Push(node)
-            }
+            this.nodeDepth[node] := depth
+            out.Push(node)
         }
+    }
+
+    ; 分卷文件名归组：partN.rar / 名称.zip.001 / 名称.z01+名称.zip / 旧式 rar .r00+.rar。
+
+    VolumeGroupKey(name)
+    {
+        if RegExMatch(name, "i)^(.*)\.part(\d+)\.rar$", &m)
+            return "rar-part|" StrLower(m[1])
+        if RegExMatch(name, "i)^(.*)\.(0\d{2,})$", &m)
+            return "numeric|" StrLower(m[1])
+        if RegExMatch(name, "i)^(.*)\.z(\d+)$", &m)
+            return "zip-split|" StrLower(m[1]) ".zip"
+        if RegExMatch(name, "i)^(.*)\.zip$")
+            return "zip-split|" StrLower(name)
+        if RegExMatch(name, "i)^(.*)\.([r-z])(\d\d)$", &m)
+            return "rar-old|" StrLower(m[1]) ".rar"
+        if RegExMatch(name, "i)^(.*)\.rar$")
+            return "rar-old|" StrLower(name)
+        return ""
+    }
+
+    VolumeGroupCandidates(files)
+    {
+        groups := Map()
+        for node in files
+        {
+            name := node.HasOwnProp("name") ? node.name : node.path
+            key := this.VolumeGroupKey(name)
+            if key = ""
+                continue
+            if !groups.Has(key)
+                groups[key] := []
+            groups[key].Push(node)
+        }
+        result := []
+        for key, nodes in groups
+            if nodes.Length >= 2
+                for node in nodes
+                    result.Push(node)
+        return result
     }
 
     ; 后缀规则来自 [renameExt]；只接受目标是压缩包格式的规则，且只用于预览尝试。
