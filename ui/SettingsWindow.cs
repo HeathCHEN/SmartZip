@@ -903,35 +903,35 @@ namespace SmartZip.Settings
                 case "volume-preflight": return "分卷预检与归一";
                 case "content-gate": return "内容识别门禁";
                 case "precheck": return "解压前预检";
-                case "exclude-rules": return "排除规则（7-Zip 过滤）";
-                case "archive-scan": return "格式识别 / 内嵌扫描 / 切片";
-                case "extract-list": return "列目录与加密检测";
-                case "password-probe": return "密码探测（自动 / 手动）";
-                case "embedded-extract": return "7-Zip 解压命令";
-                case "fallback-engines": return "回退引擎重试（bsdtar / WinRAR）";
-                case "extract-classify": return "解压结果判定与失败归类";
-                case "output-rules": return "输出规则（删除 / 重命名）";
-                case "nested-mark": return "嵌套帧标记 / 中间包回收";
+                case "exclude-rules": return "排除规则";
+                case "archive-scan": return "内嵌扫描 / 切片";
+                case "extract-list": return "列目录 / 加密检测";
+                case "password-probe": return "密码探测";
+                case "embedded-extract": return "7-Zip 解压";
+                case "fallback-engines": return "回退引擎";
+                case "extract-classify": return "结果判定";
+                case "output-rules": return "删除 / 重命名规则";
+                case "nested-mark": return "嵌套帧回溯清理";
                 case "watch-layer": return "下载监视层标记";
                 case "layout-folder": return "同名文件夹布局";
                 case "layout-smart": return "智能布局";
-                case "nested-expand": return "嵌套解压";
+                case "nested-expand": return "压入嵌套帧";
                 case "nested-cleanup": return "嵌套中间包回收";
-                case "copy-watch-before": return "下载监视 · 复制前通知";
-                case "copy-outputs": return "复制到目标文件夹";
-                case "copy-delete-originals": return "复制后删除解压产物";
-                case "copy-watch-after": return "下载监视 · 复制后通知";
+                case "copy-watch-before": return "监视复制前通知";
+                case "copy-outputs": return "复制到目标目录";
+                case "copy-delete-originals": return "复制后删除原产物";
+                case "copy-watch-after": return "监视复制后通知";
                 case "finalize-maintain": return "维护密码记录";
-                case "mojibake-auto": return "乱码检测与自动还原";
-                case "mojibake-tool": return "日文乱码处理软件兜底";
-                case "finalize-mojibake": return "收尾复制兜底";
+                case "mojibake-auto": return "乱码检测 / 自动还原";
+                case "mojibake-tool": return "乱码工具兜底";
+                case "finalize-mojibake": return "延迟复制兜底";
                 case "finalize-delete-sources": return "删除源文件";
-                case "preview-connect": return "建立连接与初始化";
-                case "preview-load": return "读取目录 / 编码 / 规则 / 渲染";
-                case "preview-probe-plan": return "探测计划（缓存 / 密码门 / 候选）";
-                case "preview-password": return "密码阶段（外层 / 内层）";
-                case "preview-node-probe": return "逐节点探测编排";
-                case "preview-close": return "关闭与临时目录清理";
+                case "preview-connect": return "连接与初始化";
+                case "preview-load": return "读取目录 / 规则投影";
+                case "preview-probe-plan": return "探测计划";
+                case "preview-password": return "密码阶段";
+                case "preview-node-probe": return "逐层探测";
+                case "preview-close": return "关闭与清理";
                 case "load": return "读取目录与编码";
                 case "preview-cache": return "预览缓存";
                 case "password-stage": return "密码处理";
@@ -1126,7 +1126,7 @@ namespace SmartZip.Settings
         {
             var color = FlowStatusColor(step.Status);
             bool disabled = step.Status == "未启用";
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 7), Opacity = disabled ? 0.68 : 1.0 };
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 4), Opacity = disabled ? 0.68 : 1.0 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var rail = new Grid();
@@ -1143,10 +1143,10 @@ namespace SmartZip.Settings
             };
             rail.Children.Add(dot);
             row.Children.Add(rail);
-            var detailText = step.Detail != "" ? step.Detail : FlowStepDetailFallback(step.Id);
+            var detailText = step.Detail;
             var card = new Border {
                 CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
-                Padding = new Thickness(10, 7, 10, 7)
+                Padding = new Thickness(9, 5, 9, 5)
             };
             card.SetResourceReference(Border.BackgroundProperty, "ControlFill");
             card.SetResourceReference(Border.BorderBrushProperty, "Line");

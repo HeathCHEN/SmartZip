@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.15
+==================================================
+[UI simplification]
+- Simplified Extraction flow / Preview flow text: each step now shows a short title + status badge + one short line; removed long explanations and duplicate fallback text; tightened card spacing.
+- Shortened frame titles to "Outer extraction frame", "Nested extraction frame", "Finalize frame", "Preview session (outer)", "Preview probe - outer", "Nested preview 1/2", "Preview finalize frame"; header summary keeps only enabled step count and key switches while preserving recursive nested frame containers.
+[Verification]
+- Built 4.15.15 (build 130); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.14
 ==================================================
 [UI / Nested flow]
