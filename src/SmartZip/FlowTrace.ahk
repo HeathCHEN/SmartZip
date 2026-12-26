@@ -92,7 +92,7 @@
         this.flowTraceNext++
         depth := frame.HasOwnProp("nestingDepth") ? frame.nestingDepth : 0
         if frame.HasOwnProp("isFinalize") && frame.isFinalize
-            label := "任务收尾（复制/乱码/删源）"
+            label := "任务收尾"
         else
             label := "嵌套解压帧: " this.BaseName(frame.HasOwnProp("archive") ? frame.archive : "")
         entry := { id: this.flowTraceNext, depth: depth, label: label, status: "等待", steps: [] }
@@ -186,7 +186,7 @@
                 enabledCount++
             steps.Push({ order: st.order, id: st.id, status: status, detail: this.WatchFlowDetail(st.id) })
         }
-        frames := [{ id: 1, depth: 0, label: "下载监视主循环（来自 Pipeline('watch') 注册表）", status: enabled ? "已启用" : "未启用", steps: steps }]
+        frames := [{ id: 1, depth: 0, label: "下载监视主循环", status: enabled ? "已启用" : "未启用", steps: steps }]
         ; 下载监视相关的解压钩子步骤从解压流水线移到这里展示（仍来自解压 Pipeline 注册表）。
         hookSteps := []
         extractPipeline := this.BuildExtractionPipeline()
@@ -201,7 +201,7 @@
             hookSteps.Push({ order: st.order, id: st.id, status: hookOn ? "已启用" : "未启用", detail: this.ExtractionFlowDetail(st.id, "root") })
         }
         if hookSteps.Length
-            frames.Push({ id: frames.Length + 1, depth: 0, label: "监视触发的解压钩子（watch-layer / 监视复制通知）", status: enabled ? "已启用" : "未启用", steps: hookSteps })
+            frames.Push({ id: frames.Length + 1, depth: 0, label: "监视触发的解压钩子", status: enabled ? "已启用" : "未启用", steps: hookSteps })
         meta := "监视 " (enabled ? "开" : "关") " · 自动解压 " (auto ? "开" : "关") " · 通知 " (notifyOn ? "开" : "关")
             . " · 启用 " enabledCount " / " p.steps.Length " 步"
         return FlowTraceFormat("SmartZip 监听流水线", meta, "configured", frames, "实时配置")
@@ -341,8 +341,8 @@
         nestedEnabled := this.nesting || this.nestingMuilt
         specs := [
             { key: "root", depth: 0, label: "嵌套解压帧", active: rootActive },
-            { key: "copy", depth: 0, label: "复制结果（所有解压帧回溯完成后统一执行）", active: rootActive },
-            { key: "final", depth: 0, label: "任务收尾帧（全部解压/复制完成后）", active: finalActive }
+            { key: "copy", depth: 0, label: "复制结果", active: rootActive },
+            { key: "final", depth: 0, label: "任务收尾帧", active: finalActive }
         ]
         frames := []
         enabledCount := 0
@@ -407,12 +407,12 @@
             enabled := autoOn || st.id = "preview-connect" || st.id = "preview-load" || st.id = "preview-probe-plan" || st.id = "preview-password"
             sessionSteps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.PreviewFlowDetail(st.id) })
         }
-        frames.Push({ id: 1, depth: 0, label: "预览会话（外层）", status: "Pipeline 注册", steps: sessionSteps })
+        frames.Push({ id: 1, depth: 0, label: "预览会话", status: "Pipeline 注册", steps: sessionSteps })
         probe := PreviewProbePipelineSpec()
         layerLabels := [
             "预览探测 · 外层",
-            "嵌套预览 1（内层包重跑同一流程）",
-            "嵌套预览 2（递归模板）"
+            "嵌套预览 1",
+            "嵌套预览 2"
         ]
         for layer in [1, 2, 3]
         {

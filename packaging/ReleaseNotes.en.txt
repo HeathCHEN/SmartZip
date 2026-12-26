@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.23
+==================================================
+[UI wording]
+- Removed parenthetical explanations from flow frame titles: Copy results, Finalize frame, Preview session, Nested preview 1/2, Watch main loop, Watch-triggered extraction hooks now use short names only; live trace finalize label also simplified.
+[Verification]
+- Built 4.15.23 (build 138); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.22
 ==================================================
 [UI wording]
