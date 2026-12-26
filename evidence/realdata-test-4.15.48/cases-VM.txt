@@ -1,0 +1,12 @@
+SmartZip 4.15.48 (build 163) real-data test - VM (SmartZipTest11) anonymous observations
+VM: Hyper-V SmartZipTest11, Windows 11 Build 26300, 4 vCPU / 8GB RAM, isolated workspace ini + LOCALAPPDATA; only the 308MB real SFX sample (S02) was transferred (308MB transfer took 22.6s); 3-4GB samples were not transferred to VM due disk/time budget.
+
+Area C - preview (GUI, VM only; screenshot stays VM local at C:\SmartZipTest\out\preview-S02.png, not copied to evidence/host)
+CASE|preview_S02_open_time|PASS|winMs=3.95; firstItemsMs=4.75; closeOk=True
+CASE|preview_S02_content_flags|PASS|treeItems=2(UIA tree items); enabledBtns=16; flags enc=加密,密码; fmt=ZIP; no error/hang; peakMB=82.1
+CASE|preview_S02_responsive_close|PASS|window closed via WindowPattern within 1.2s; no leftover SmartZip/SmartZip.Settings processes
+Note: preview showed encryption/password indication and no error dialog; UIA treeItems counts only UIA-exposed TreeItem elements (preview displays more via its own controls); no real names/screenshots copied.
+
+Area D - download watcher (VM isolated watch dir = fixtures, isolated LOCALAPPDATA, delSource=0, watchEnabled=1, watchAuto=1, watchSilent=1, watchNotify*=0, watchInProgressMark=1)
+CASE|watch_S02_content_recognized_failed_clean|PASS|stateStatus=failed; recordResult=failed; reasonCat=encrypted_no_password; sourceKept=True; recordOutputExists=False; stateOutputFiles=0; inProgressLeft=0; watchPid=7180; waitSec=6.1; stateLines=1; recordCount=1
+Note: watcher recognized the renamed/real sample by content, attempted extraction, failed cleanly because encrypted/no password, kept source (delSource=0), left no `.解压中` residue, wrote state + record. No real filenames copied.

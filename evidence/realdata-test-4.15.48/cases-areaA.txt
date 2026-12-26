@@ -1,0 +1,38 @@
+INFO|code=0|sec=0.12|version=4.15.48|build=163|iniExists=True|7zExists=True|7zVer=26.05 ZS v1.5.7 R1|bundled=26.05 ZS v1.5.7 R1
+DETECT|S15|code=0|sec=43.7|peakMB=25|status=ok|isArchive=True|format=RAR5|sfx=False|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=RAR5|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 RAR5）；发现内嵌/隐藏压缩包 RAR5（偏移 0，结束位置未确认）
+DETECT|S17|code=0|sec=43.74|peakMB=25.1|status=ok|isArchive=True|format=RAR5|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=RAR5|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 RAR5）；发现内嵌/隐藏压缩包 RAR5（偏移 0，结束位置未确认）；后缀 .r32 与内容不符
+DETECT|S18|code=0|sec=43.12|peakMB=25|status=ok|isArchive=True|format=RAR5|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=RAR5|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 RAR5）；发现内嵌/隐藏压缩包 RAR5（偏移 0，结束位置未确认）；后缀 .r32 与内容不符
+DETECT|S04|code=0|sec=31.61|peakMB=25|status=ok|isArchive=True|format=ZIP|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=ZIP|embOffset=321904|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 ZIP）；发现内嵌/隐藏压缩包 ZIP（偏移 321904，结束 3138768116）；后缀 .jpg 与内容不符
+DETECT|S12|code=0|sec=42.13|peakMB=25.1|status=ok|isArchive=True|format=ZIP|sfx=False|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=ZIP|embOffset=10074319|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 ZIP）；发现内嵌/隐藏压缩包 ZIP（偏移 10074319，结束 4184675755）
+DETECT|S06|code=0|sec=0.09|peakMB=0|status=ok|isArchive=True|format=ZIP|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=False|embFmt=ZIP|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 ZIP）；后缀 .zkiqp 与真实格式不一致
+DETECT|S05|code=0|sec=0.08|peakMB=0|status=ok|isArchive=True|format=ZIP|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=False|embFmt=ZIP|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 ZIP）；后缀 .解压中 与真实格式不一致
+DETECT|S08|code=0|sec=0.09|peakMB=0|status=ok|isArchive=True|format=ZIP|sfx=False|renamed=True|mismatch=True|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=False|embFmt=ZIP|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 ZIP）；后缀 .解压中 与真实格式不一致
+DETECT|T15z|code=1|sec=0.46|peakMB=25|status=partial|isArchive=True|format=ZIP|sfx=False|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=False|embFmt=ZIP|embOffset=0|embFailure=damaged|embDamaged=1|errN=1|reason=发现疑似内嵌压缩包头但结构损坏或截断（ZIP 偏移 0）
+DETECT|T20r|code=0|sec=0.3|peakMB=25|status=ok|isArchive=True|format=RAR5|sfx=False|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=RAR5|embOffset=0|embFailure=none|embDamaged=0|errN=0|reason=压缩包（格式 RAR5）；发现内嵌/隐藏压缩包 RAR5（偏移 0，结束位置未确认）
+DETECT|S02|code=0|sec=0.09|peakMB=0|status=ok|isArchive=True|format=RAR5|sfx=True|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=True|embFmt=RAR5|embOffset=483840|embFailure=none|embDamaged=0|errN=0|reason=自解压压缩包（WinRAR SFX，内嵌 RAR5，偏移 483840，结束 323135316）
+DETECT|S01|code=0|sec=0.08|peakMB=0|status=ok|isArchive=False|format=|sfx=False|renamed=False|mismatch=False|fakeExt=False|splitVol=False|splitComplete=|kind=single|expectedVol=|presentVol=1|missingN=0|embFound=False|embFmt=|embOffset=0|embFailure=no-candidate|embDamaged=0|errN=0|reason=未识别为压缩包，未发现内嵌压缩包
+DETECT-SPLIT|full#0|status=ok|format=ZIP|isVol=False|complete=|kind=single|expectedVol=|presentVol=1|missingN=0|zeroN=0|embFailure=none|sec=0.11
+DETECT-SPLIT|full#1|status=partial|format=|isVol=True|complete=False|kind=zip-split|expectedVol=2|presentVol=1|missingN=1|zeroN=0|embFailure=skipped-volume|sec=0.11
+DETECT-SPLIT|mainOnly|code=0|status=ok|format=ZIP|isVol=False|complete=|kind=single|expectedVol=|presentVol=1|missingN=0|zeroN=0|firstExists=True|errN=0|sec=0.09
+DETECT-SPLIT|z01Only|code=1|status=partial|format=|isVol=True|complete=False|kind=zip-split|expectedVol=2|presentVol=1|missingN=1|zeroN=0|firstExists=False|errN=1|sec=0.1
+PLAN|full|code=0|sel=2|groups=2|expected=1|blocked=1|kind=single|firstExists=True|isFirstSel=True|selCount=1|volCount=1|missingN=0|sec=0.08
+PLAN|mainOnly|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|firstExists=True|isFirstSel=True|selCount=1|volCount=1|missingN=0|sec=0.07
+PLAN|z01Only|code=0|sel=1|groups=1|expected=0|blocked=1|kind=zip-split|firstExists=False|isFirstSel=False|selCount=1|volCount=1|missingN=1|sec=0.08
+PLAN|rar|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|firstExists=True|isFirstSel=True|selCount=1|volCount=1|missingN=0|sec=0.09
+PLAN|r32|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|firstExists=True|isFirstSel=True|selCount=1|volCount=1|missingN=0|sec=0.09
+LIST|list-rar|code=1|status=failed|readable=|encrypted=|locked=|incomplete=|files=|folders=|bytes=|total=|errcount=1|err=压缩包已加密，需要密码（可用 --password=... 或密码库）|sec=0.2
+LIST|list-r32|code=1|status=failed|readable=|encrypted=|locked=|incomplete=|files=|folders=|bytes=|total=|errcount=1|err=压缩包已加密，需要密码（可用 --password=... 或密码库）|sec=0.2
+LIST|list-zk|code=0|status=ok|readable=True|encrypted=True|locked=False|incomplete=False|files=1|folders=0|bytes=3193051726|total=1|errcount=0|err=|sec=0.14
+LIST|list-resid|code=0|status=ok|readable=True|encrypted=True|locked=False|incomplete=False|files=431|folders=29|bytes=3505723690|total=460|errcount=0|err=|sec=0.11
+LIST|list-trunc|code=1|status=partial|readable=True|encrypted=True|locked=False|incomplete=True|files=1|folders=0|bytes=0|total=1|errcount=1|err=压缩包不完整，以下目录可能缺项|sec=0.12
+LIST|list-png|code=0|status=ok|readable=True|encrypted=True|locked=False|incomplete=False|files=1|folders=0|bytes=3137959921|total=1|errcount=0|err=|sec=0.11
+LIST|list-mp4zip|code=1|status=failed|readable=|encrypted=|locked=|incomplete=|files=|folders=|bytes=|total=|errcount=1|err=无法读取压缩包目录（不是压缩包、格式不支持或文件已损坏）|sec=0.16
+LIST|splitFull|code=1|status=ok|readable=True|files=1|bytes=4185772652|total=1|err=|sec=0.11
+LIST|splitMainOnly|code=0|status=ok|errcount=0|err=|sec=0.11
+Cannot index into a null array.
+At E:\sz-realdata-test\areaA.ps1:104 char:5
++     $it = $r.J.items[0]
++     ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : NullArray
+ 

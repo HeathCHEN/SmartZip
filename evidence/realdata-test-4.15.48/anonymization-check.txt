@@ -1,0 +1,7 @@
+CLEAN|cases-areaA-extra.txt
+CLEAN|cases-areaA.txt
+CLEAN|cases-areaB-timing.txt
+CLEAN|cases-areaB.txt
+CLEAN|cases-VM.txt
+CLEAN|quick-regression-rerun.json
+CLEAN|report.md

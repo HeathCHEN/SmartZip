@@ -1,0 +1,32 @@
+SmartZip 4.15.48 real-data Area A follow-up observations (neutral IDs)
+# aligned split copies: main renamed to aligned.zip, z01 renamed to aligned.z01 (same bytes as S14/S10)
+DET|aligned-both#0|code=0|status=ok|fmt=ZIP|isVol=True|complete=True|kind=zip-split|expVol=2|presVol=2|miss=0|err=0
+DET|aligned-both#1|code=0|status=ok|fmt=|isVol=True|complete=True|kind=zip-split|expVol=2|presVol=2|miss=0|err=0
+DET|aligned-main#0|code=0|status=ok|fmt=ZIP|isVol=False|complete=|kind=single|expVol=|presVol=1|miss=0|err=0
+DET|aligned-z01#0|code=1|status=partial|fmt=|isVol=True|complete=False|kind=zip-split|expVol=2|presVol=1|miss=1|err=1|errMsg=分卷不齐全，停止解压：找不到第一卷（aligned.zip）
+PLAN|plan-aligned-both|code=0|sel=2|groups=1|expected=1|blocked=0|kind=zip-split|firstExists=True|isFirstSel=True|volCount=2|miss=0
+PLAN|plan-aligned-main|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|firstExists=True|isFirstSel=True|volCount=1|miss=0
+LIST|aligned-both|code=0|status=ok|tasks=1
+LIST|aligned-both#0|status=ok|readable=True|enc=True|locked=False|files=1|folders=0|bytes=4185772652|total=1|errs=0
+# original names (main has (01) suffix per browser rename; z01 has base name) - mismatch case
+DETECT-SPLIT|full#0|status=ok|format=ZIP|isVol=False|complete=|kind=single|expectedVol=|presentVol=1|missingN=0|zeroN=0
+DETECT-SPLIT|full#1|status=partial|format=|isVol=True|complete=False|kind=zip-split|expectedVol=2|presentVol=1|missingN=1|zeroN=0
+PLAN|full|code=0|sel=2|groups=2|expected=1|blocked=1|kind=single|firstExists=True|isFirstSel=True|selCount=1|volCount=1|missingN=0
+LIST|splitFull|code=1|status=partial|task0=ok(enc=True,1 file,4185772652B);task1=failed(缺少分卷：<split-base>.zip)
+DETECT-SPLIT|mainOnly|code=0|status=ok|format=ZIP|isVol=False|complete=|kind=single|expectedVol=|presentVol=1|missingN=0
+DETECT-SPLIT|z01Only|code=1|status=partial|format=|isVol=True|complete=False|kind=zip-split|expectedVol=2|presentVol=1|missingN=1
+PLAN|z01Only|code=0|sel=1|groups=1|expected=0|blocked=1|kind=zip-split|firstExists=False|isFirstSel=False|selCount=1|volCount=1|missingN=1
+
+# directory detect (documented to return failed item; actual stderr crash)
+DET-DIR|S21|code=1|outLen=0|err=SmartZip: This value of type "Integer" has no property named "isVolume".
+DET-DIR|S23|code=1|outLen=0|err=SmartZip: This value of type "Integer" has no property named "isVolume".
+
+# verify cases (encrypted real packages; no password attempted)
+VERIFY|trunc20m.rar|code=1|status=partial|ok=False|enc=True|corrupt=False|incomplete=False|errN=1|err=压缩包已加密，密码库中没有可用密码
+VERIFY|S15.rar|code=1|status=partial|ok=False|enc=True|corrupt=False|incomplete=False|errN=1|err=压缩包已加密，密码库中没有可用密码
+
+# technical note: S12 (MP4 + appended ZIP64) tail EOCD parsed:
+# eocdAbs=4184675532, e64Abs=4184675456; eocd entriesTotal=1, cdSize=75, cdOffset=4174601062, commentLen=201
+# e64 size=44, entriesTotal=1, cdSize=75, cdOffset=4174601062; detect embedded ZIP offset=10074319 end=4184675755; list failed; x default ok outputs 1 file 4173332480B.
+# S04 (.jpg) tail has EOCD/zip64 at tail (EOCD rel 131050..), PNG header; detect embedded ZIP offset=321904 end=3138768116; list ok 1 entry 3137959921B enc=True; x default failed encrypted, --as-ext=zip failed unsupported.
+# S15/S17/S18 RAR5 4.21GB encrypted; S02.exe MZ is WinRAR SFX RAR5 offset=483840 end=323135316, list 34 files/8 dirs/539031808B enc=True.

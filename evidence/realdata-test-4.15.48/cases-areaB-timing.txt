@@ -1,0 +1,5 @@
+M|S12-mp4zip-default|code=0|sec=48.93|peakMB=25.3|status=ok|taskStatus=ok|outputs=1|tree=1/4173332480|err=
+M|roundtrip-zip|code=0|sec=2.7|peakMB=24.4|status=ok|taskStatus=ok|outputs=1|tree=34/539031808|err=
+M|S15-rar-enc|code=1|sec=0.6|peakMB=24.4|status=failed|taskStatus=failed|outputs=0|tree=0/0|err=密码错误或压缩包已加密
+M|S17-r32-enc|code=1|sec=44.48|peakMB=25.2|status=failed|taskStatus=failed|outputs=0|tree=0/0|err=内嵌压缩包已加密，但没有可用密码
+M|S04-jpg-default|code=1|sec=34.26|peakMB=25.1|status=failed|taskStatus=failed|outputs=0|tree=0/0|err=内嵌压缩包已加密，但没有可用密码

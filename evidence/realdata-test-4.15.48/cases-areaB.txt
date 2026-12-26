@@ -1,0 +1,23 @@
+Area B extraction result summary (neutral IDs; raw result JSON stayed in temp)
+X|case|status|tasks|outputs|errN|error
+X|roundtrip-zip-18|ok|1|1|0|
+X|S01-lnk-16|failed|1|0|1|未发现可用的内嵌压缩包（无候选）
+X|S02-sfx-15|failed|1|0|1|内嵌压缩包已加密，但没有可用密码
+X|S04-png-jpg-asext-12|failed|1|0|1|无法读取压缩包（不是压缩包、格式不支持或文件已损坏）
+X|S04-png-jpg-default-11|failed|1|0|1|内嵌压缩包已加密，但没有可用密码
+X|S05-resid-zip-10|failed|1|0|1|内嵌压缩包已加密，但没有可用密码
+X|S06-renamed-zip-9|failed|1|0|1|内嵌压缩包已加密，但没有可用密码
+X|S12-mp4zip-asext-14|failed|1|0|1|这是 MP4 视频，不是压缩包（文件后缀可能被改错）
+X|S12-mp4zip-default-13|ok|1|1|0|
+X|S15-rar-enc-2|failed|1|0|1|密码错误或压缩包已加密
+X|S17-r32-enc-3|failed|1|0|1|内嵌压缩包已加密，但没有可用密码
+X|split-aligned-full-4|failed|1|0|1|密码错误或压缩包已加密
+X|split-aligned-mainonly-5|failed|1|0|1|密码错误或压缩包已加密
+X|split-orig-both-main-7|failed|1|0|1|密码错误或压缩包已加密
+X|split-orig-mainonly-6|failed|1|0|1|密码错误或压缩包已加密
+X|split-z01-only-8|failed|1|0|1|分卷不齐全，停止解压：找不到第一卷（aligned.z01 是后续分卷）：E:\sz-realdata-test\aligned-z01-only\aligned.zip 缺少分卷：aligned.zip
+
+Layout/conflict:
+LAYOUT|direct|status=ok|outs=1|isDir=True|stats=34/539031808
+LAYOUT|archive-file-name|status=ok|outs=1|isDir=True|leafIsZipName=True|stats=34/539031808
+X|rt-conflict|code=0|status=ok|outputs=1|leaf=rt_1

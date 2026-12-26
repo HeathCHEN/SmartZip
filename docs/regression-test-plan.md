@@ -21,7 +21,10 @@
 | L2 交互界面 | `ui` | `selftest-ui.ps1`、`test-preview-auto.ps1`、`test-preview-layout.ps1`、`test-i18n-ui.ps1`、`test-theme-icons.ps1`、`test-about-links-ui.ps1`、`test-cli-reference-ui.ps1`、`test-settings-switches-ui.ps1`、各历史下载监视 UI 页面测试、`test-item280-explorer-refresh.ps1` | 是（桌面会话/STA） | 设置窗口全部页面、开关持久化与真实行为联动、预览（自动内层/内藏、密码标签、点击复制）、主题/图标/语言/任务列表/监视记录/资源管理器刷新 |
 | L3 通知 | `notify` | `test-item317-watch-copy-notify.ps1`、`test-item318-watch-chain-ui.ps1`、`test-item301-watch-notify.ps1`、`test-item301-watch-notify-ui.ps1` | 是（允许通知） | 下载监视分阶段 toast、完成/复制通知、链路摘要、通知开关，不能静音掩盖 |
 | L4 全量 | `full` | `headless` + `ui` + `notify` | 是（VM 桌面） | 发布前/大重构后的完整回归 |
+| 真实素材层（独立） | 无（独立受控人工执行） | 按 `docs/realdata-testing.md` 的 checklist 抽测回收站等真实素材（主机无头 CLI + VM `SmartZipTest11` 预览/监视） | 预览/监视用例在 VM 桌面 | 真实形态/真实失败路径抽测与匿名证据沉淀；不并入日常 profile，不参与自动发布门禁 |
 
+> **真实素材层（独立）**：入口、流程与规范见 `docs/realdata-testing.md`，不触发日常 `quick`/`headless`/`ui`/`notify`/`full`，也不参与自动发布门禁。本次 4.15.48（build 163）真实素材定向测试结果与证据见 `evidence/realdata-test-4.15.48/report.md`（摘要见 `docs/realdata-testing.md` §4）。
+>
 > `tools/test-settings-contract.ps1` 的 manifest 中 `covered-*` 项表示该脚本已作为 U20–U47 等用例被
 > `selftest.ps1` 聚合执行，不重复跑；它们仍登记在 runner manifest 中并出现在 JSON 的 `covered` 列表。
 
@@ -128,9 +131,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
 - 明确前置依赖：`test-rar-fallback.ps1` 需要 WinRAR `Rar.exe`，缺失时 runner 记 `SKIPPED_PREREQ`；
   其他跳过必须来自脚本内的真实环境条件（如固定 RAR5 夹具无需 WinRAR）；
 - 禁止“catch 后 exit 0”掩盖失败：runner 独立解析日志计数；后续脚本统一输出 `CASE|name|PASS/FAIL|detail`。
+- 测试删源不得污染真实回收站：`delSource`/删源类用例只在隔离目录/VM 或合成小夹具上运行，测试负责只清理自己产生的回收站项，不得清空回收站；发现回收站被污染记为流程问题。
+- 真实素材测试使用隔离副本与匿名证据：只复制代表样本到隔离目录、原件只读，报告/证据只含中性编号与计数/大小/哈希/耗时等元数据，流程见 `docs/realdata-testing.md`；大素材不重复拷贝/解压。
 
 ## 6. 已知验证基线
 - 4.15.7（build 122）首次注册式步骤/帧栈重构的基线回归：selftest 223 PASS / 0 FAIL / 13 SKIP，
   UI 26/26、preview-auto 21/21、定向测试全过。
 - 4.15.8 完成后，重新按本设计执行 `quick`/`headless`/`ui`/`notify`（或 `full`）；结果写入
   `evidence/release-4.15.8/` 和 `docs/cleanup-conservative.md`。具体 pass/fail 以该次 JSON 汇总为准。
+- 4.15.48（build 163）真实素材定向测试基线（匿名报告与证据见 `evidence/realdata-test-4.15.48/report.md`，流程见 `docs/realdata-testing.md`）：
+  - 同包 `quick` 重跑 81/81 PASS（pipeline-unit 9、settings-contract 31、pipeline-matrix 41），与既有 `quick-summary.json` 一致；
+  - 真实文件夹（34 文件/539,031,808B）zip 往返全文件树哈希一致，冲突自动编号与 `direct`/`archive-file-name` 布局通过；
+  - 真实 SFX（308MB）在 VM 预览（约 4s 打开、显示加密/密码标识、可正常关闭无残留）与隔离下载监视（按内容识别、加密无密码干净失败、源保留、无 `.解压中` 残留、写入 state/record）通过；
+  - 发现产品问题 P1–P5 与流程问题 P6（P1 detect 目录入参报错、P2 MP4+ZIP64 复合 list 失败、P3 浏览器 `(01)` 分卷命名/仅主卷缺卷提示、P4 原生 RAR5 `embedded` 误报与大文件内嵌扫描耗时、P5 `--as-ext` 与默认行为不一致、P6 历史 `delSource` 回归污染真实回收站 311 项），详见 evidence 报告；
+  - 缺口用例（后续修复时应补进 `headless` 合成夹具）：`detect` 目录入参、MP4+ZIP64 复合 `list`（及预览）、浏览器 `(01)` 分卷命名与仅主卷缺 `.z01` 提示、原生 RAR5 `embedded=false`、`--as-ext` 与默认行为一致性；另 >4GB 新建 zip64、3–4GB 大包 VM 预览/watcher、以及加密/RAR5/分卷真实成功解压仍为空缺，继续由合成夹具与后续专项覆盖。
