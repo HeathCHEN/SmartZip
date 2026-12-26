@@ -2,12 +2,19 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.26
+==================================================
+[UI detail]
+- The recursive preview is now part of the timeline row of the "Push nested frame / Embedded archive probe" step, so the left timeline rail extends from the step dot all the way to the bottom of the recursive preview instead of stopping halfway.
+[Verification]
+- Built 4.15.26 (build 141); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.25
 ==================================================
 [Preview pipeline alignment]
 - Preview pipeline no longer duplicates Nested Preview 1 / 2 steps: now Preview Session + one Nested Preview Frame + Preview Finalize Frame, with the same compact recursive nested preview under the "embedded archive probe" step inside the nested preview frame (nested preview frames wrap the same flow, bounded by previewMaxNested etc.).
 [UI polish]
-- Password-library setting cards and fallback-tool bsdtar/WinRAR/mojibake-fixer collapsible cards are now independent cards with spacing (PowerToys style); expanding/collapsing uses a smooth bottom-down height animation instead of popping instantly.
+- Password-library setting cards and fallback-tool bsdtar/WinRAR/mojibake-fixer collapsible cards are now independent cards with spacing (PowerToys style); expanding/collapsing uses a smooth bottom-down height animation instead of popping instantly. Clicking the whole title/description area expands or collapses the sub-settings, while the switch on the right only toggles the setting itself; the up/down arrow on the far right is a non-clickable state indicator with no hover effect.
 [Verification]
 - Built 4.15.25 (build 140); quick, settings-switches-ui and preview-auto regression.
 ==================================================

@@ -1223,7 +1223,7 @@ namespace SmartZip.Settings
             };
         }
 
-        private FrameworkElement BuildFlowStepCard(FlowStepInfo step)
+        private FrameworkElement BuildFlowStepCard(FlowStepInfo step, FrameworkElement extra = null)
         {
             var color = FlowStatusColor(step.Status);
             bool disabled = step.Status == "未启用";
@@ -1233,8 +1233,9 @@ namespace SmartZip.Settings
             var rail = new Grid();
             var line = new Border {
                 Width = 2, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Stretch,
                 Background = FlowResourceBrush("Line", Brushes.LightGray),
-                Margin = new Thickness(0, 14, 0, -8)
+                Margin = new Thickness(0, 14, 0, 0)
             };
             rail.Children.Add(line);
             var dot = new Ellipse {
@@ -1282,8 +1283,16 @@ namespace SmartZip.Settings
                 content.Children.Add(detail);
             }
             card.Child = content;
-            Grid.SetColumn(card, 1);
-            row.Children.Add(card);
+            FrameworkElement right = card;
+            if (extra != null)
+            {
+                var rightStack = new StackPanel();
+                rightStack.Children.Add(card);
+                rightStack.Children.Add(extra);
+                right = rightStack;
+            }
+            Grid.SetColumn(right, 1);
+            row.Children.Add(right);
             AutomationProperties.SetName(row, "流程步骤 " + FlowStepTitle(step.Id));
             return row;
         }
@@ -1392,7 +1401,7 @@ namespace SmartZip.Settings
             string label = isExtract ? "嵌套解压帧" : "嵌套预览帧";
             if (titles.Count == 0)
                 titles.Add(label);
-            var wrap = new StackPanel { Margin = new Thickness(26, 0, 0, 4) };
+            var wrap = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
             var caption = FlowText("↻ " + label + " · 递归复用同一套流程", 10.5);
             caption.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             caption.Margin = new Thickness(0, 0, 0, 3);
@@ -1511,11 +1520,12 @@ namespace SmartZip.Settings
                     body.Children.Add(phaseText);
                     lastPhase = phase;
                 }
-                body.Children.Add(BuildFlowStepCard(step));
+                FrameworkElement extra = null;
                 if (recursionKind == "extract" && step.Id == "nested-expand")
-                    body.Children.Add(BuildNestedRecursionPreview(frame, true));
+                    extra = BuildNestedRecursionPreview(frame, true);
                 else if (recursionKind == "preview" && step.Id == "embedded-expand")
-                    body.Children.Add(BuildNestedRecursionPreview(frame, false));
+                    extra = BuildNestedRecursionPreview(frame, false);
+                body.Children.Add(BuildFlowStepCard(step, extra));
             }
             box.Child = body;
             AutomationProperties.SetName(box, nested ? "嵌套解压帧" : "流程帧");
@@ -1759,24 +1769,42 @@ namespace SmartZip.Settings
             return check;
         }
 
-        // PowerToys 风格的主开关卡片：主开关 + 收纳箭头在上方，子设置向下平滑展开/收起；
-        // 每张卡片之间保留间距，避免多个大设置挤在同一块里。
+        // PowerToys 风格的主开关卡片：整块标题/说明区域点击展开或收起子设置，右侧开关只负责切换设置本身，
+        // 最右侧上下箭头仅作状态指示（不参与点击、无悬停效果）；卡片之间保留间距。
         private FrameworkElement CollapsibleSettingCard(CheckBox toggle, FrameworkElement subRow, string automationName, string tip)
         {
             var cardContent = new StackPanel();
-            var chevron = new ToggleButton {
-                Style = (Style)Application.Current.FindResource("SettingExpandChevron"),
-                IsChecked = false, IsTabStop = true,
-                ToolTip = tip
+            var header = new ToggleButton {
+                Style = (Style)Application.Current.FindResource("SettingExpandHeader"),
+                IsChecked = false,
+                ToolTip = tip,
+                Content = toggle.Content
             };
-            AutomationProperties.SetName(chevron, automationName);
-            AutomationProperties.SetHelpText(chevron, tip);
+            toggle.Content = null;
+            toggle.VerticalAlignment = VerticalAlignment.Center;
+            toggle.HorizontalAlignment = HorizontalAlignment.Right;
+            AutomationProperties.SetName(header, automationName);
+            AutomationProperties.SetHelpText(header, tip);
+            var arrow = new Path {
+                Data = Geometry.Parse("M 0,0 L 5,5 L 10,0"),
+                Width = 10, Height = 6, Stretch = Stretch.Fill,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(14, 0, 2, 0),
+                IsHitTestVisible = false, Focusable = false
+            };
+            arrow.SetResourceReference(Shape.StrokeProperty, "Muted");
+            arrow.StrokeThickness = 1.4;
+            arrow.StrokeStartLineCap = PenLineCap.Round;
+            arrow.StrokeEndLineCap = PenLineCap.Round;
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(header);
+            Grid.SetColumn(toggle, 1);
             line.Children.Add(toggle);
-            Grid.SetColumn(chevron, 1);
-            line.Children.Add(chevron);
+            Grid.SetColumn(arrow, 2);
+            line.Children.Add(arrow);
             var mainBorder = new Border { Padding = new Thickness(13, 6, 13, 6), Child = line };
             cardContent.Children.Add(mainBorder);
             var subHost = new Grid { ClipToBounds = true, Height = 0, Visibility = Visibility.Collapsed };
@@ -1785,8 +1813,16 @@ namespace SmartZip.Settings
             subHost.Children.Add(divider);
             cardContent.Children.Add(subHost);
             var card = Card(cardContent);
-            chevron.Checked += (sender, args) => AnimateSubRow(card, subHost, true);
-            chevron.Unchecked += (sender, args) => AnimateSubRow(card, subHost, false);
+            header.Checked += (sender, args) =>
+            {
+                arrow.Data = Geometry.Parse("M 0,5 L 5,0 L 10,5");
+                AnimateSubRow(card, subHost, true);
+            };
+            header.Unchecked += (sender, args) =>
+            {
+                arrow.Data = Geometry.Parse("M 0,0 L 5,5 L 10,0");
+                AnimateSubRow(card, subHost, false);
+            };
             return card;
         }
 
