@@ -140,7 +140,7 @@
         if this.watchActiveLayer
             this.WatchLayerRestoreActive()
         ; 分卷成员不改名（改名会破坏 7-Zip 的分卷序号识别）；只在单卷时标记。
-        if part = -1 && FileExist(original) && !DirExist(original)
+        if WatchInProgressMark() && part = -1 && FileExist(original) && !DirExist(original)
         {
             marked := original WatchInProgressSuffix()
             if !FileExist(marked) && !DirExist(marked)

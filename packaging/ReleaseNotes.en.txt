@@ -2,6 +2,15 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.43
+==================================================
+[New: Mark in-progress files with suffix switch]
+- Added "Mark in-progress files with suffix" (watchInProgressMark, default on) to Extraction settings -> Extraction process, controlling whether download-watch auto extraction temporarily renames the currently extracting source archive / nested layer to "name.解压中"; when off, filenames are never changed during extraction (and are not renamed on finish/failure/cancel either).
+- Old configs missing the key migrate to 1 to preserve existing behavior; takes effect immediately without restarting the watcher; leftover .解压中 files are still recovered to their original names; right-click and CLI extraction never add the suffix anyway.
+- Updated Chinese/English copy, ini.md, README and settings descriptions.
+[Verification]
+- Built 4.15.43 (build 158); quick, watcher extraction with switch on/off, preview-auto and deploy.
+==================================================
 SmartZip 4.15.42
 ==================================================
 [Clear default rename rules]

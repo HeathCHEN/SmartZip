@@ -232,19 +232,19 @@
         switch item.kind
         {
             case "size":
-                return "超过 " this.zip.SizeText(this.ProbeByteLimit()) " 探测上限，未检查"
+                return "超过 " this.zip.SizeText(this.ProbeByteLimit()) " 体积上限，未检查"
             case "encrypted":
                 return "已加密，未检查"
             case "locked":
                 return "内藏包需要密码，未检查"
             case "budget":
-                return "超出本次检查预算（最多 " this.maxEmbeddedProbes " 个），未检查"
+                return "超过单次检查数量上限（" this.maxEmbeddedProbes " 个），未检查"
             case "limit":
-                return "达到嵌套上限（" this.maxNested " 个），未检查"
+                return "超过嵌套展开上限（" this.maxNested " 个），未检查"
             case "damaged":
-                return "结构损坏，未确认是否含内藏"
+                return "结构损坏，无法确认是否含内藏压缩包"
             case "unreadable":
-                return "无法解出或读取，未能确认"
+                return "无法读取，无法确认是否含内藏压缩包"
             case "disk":
                 return item.detail != "" ? item.detail : "临时盘空间不足，未检查"
         }
@@ -253,6 +253,22 @@
 
     ; 状态栏的「原因 + 对象」文字：最多列 3 个具体候选，其余只给数量，避免状态栏无限变长。
 
+    EmbeddedSkipBriefReason(item)
+    {
+        switch item.kind
+        {
+            case "size": return "超过体积上限"
+            case "encrypted": return "已加密"
+            case "locked": return "需要密码"
+            case "budget": return "超过单次检查数量上限"
+            case "limit": return "超过嵌套上限"
+            case "damaged": return "结构损坏"
+            case "unreadable": return "无法读取"
+            case "disk": return item.detail != "" ? item.detail : "临时盘空间不足"
+        }
+        return item.detail != "" ? item.detail : "未检查"
+    }
+
     EmbeddedSkipText()
     {
         text := ""
@@ -260,11 +276,11 @@
         {
             if index > 3
             {
-                text .= "；另有 " (this.embeddedSkipDetails.Length - 3) " 个候选未检查"
+                text .= "；其余 " (this.embeddedSkipDetails.Length - 3) " 个候选未完成检查"
                 break
             }
             size := item.size > 0 ? " " this.zip.SizeText(item.size) : ""
-            text .= (text ? "；" : "") item.name size "，" this.EmbeddedSkipReason(item)
+            text .= (text ? "；" : "") item.name size "，" this.EmbeddedSkipBriefReason(item)
         }
         return text
     }
@@ -318,12 +334,12 @@
         if this.probeEmbeddedLimitSkipped
         {
             skipTotal += this.probeEmbeddedLimitSkipped
-            skipParts.Push("超深度 " this.probeEmbeddedLimitSkipped)
+            skipParts.Push("超过嵌套上限 " this.probeEmbeddedLimitSkipped)
         }
         if this.probeEmbeddedBudgetSkipped
         {
             skipTotal += this.probeEmbeddedBudgetSkipped
-            skipParts.Push("超候选数 " this.probeEmbeddedBudgetSkipped)
+            skipParts.Push("超过单次检查上限 " this.probeEmbeddedBudgetSkipped)
         }
         if this.probeEmbeddedDamagedSkipped
         {
@@ -360,7 +376,7 @@
             for i, part in skipParts
                 detail .= (i > 1 ? "、" : "") part
             if skipTotal > 0
-                text .= "；未检查或未确认 " skipTotal " 个（" detail "）"
+                text .= "；另有 " skipTotal " 个候选未完成检查（" detail "）"
             else
                 text .= "；" detail
         }

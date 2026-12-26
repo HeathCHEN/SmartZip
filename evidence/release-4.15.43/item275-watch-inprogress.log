@@ -1,0 +1,5 @@
+CASE|in_progress_suffix_visible_then_restored_no_duplicate|PASS|sawMarked=True origAbsentWhileMarked=True done=True restored=True noResidual=True outputOk=True recordOk=True stateOk=True records=1 startCount=1 suffixState=0
+CASE|output_folder_and_conflict_numbering_ignore_suffix|PASS|done=True outOk=True oldUntouched=True noSuffixOutput=True restored=True out=C:\Users\Administrator\AppData\Local\Temp\sz-item275-1faa622207f34a29aeed1a01761e439c\output-naming\downloads\named_1
+CASE|del_source_deletes_marked_source_without_residue|PASS|done=True sourceGone=True noResidual=True outputOk=True recordOk=True records=1
+CASE|failure_restores_name_and_does_not_repeat|PASS|failedSeen=True restored=True noResidual=True stateOk=True noLoop=True records=1 startCount=1 outputAbsent=True reason=压缩包已加密，密码库中没有可用密码（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默解压」后重试）
+CASE|leftover_inprogress_recovered_and_processed|PASS|recovered=True recoverLogged=True stateOk=True recordOk=True noResidual=True originalPresent=True records=1 out=C:\Users\Administrator\AppData\Local\Temp\sz-item275-1faa622207f34a29aeed1a01761e439c\leftover-recover\downloads\legacyout

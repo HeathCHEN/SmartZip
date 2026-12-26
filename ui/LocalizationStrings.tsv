@@ -6618,3 +6618,5 @@ deleteExp 移入回收站并清理空目录；改名规则已移至最终产物�
 最终产物改名（全部嵌套完成后）	Rename final outputs (after all nesting completes)
 最终产物	Final outputs
 密码文件	Password files
+后缀标记解压中文件	Mark in-progress files with suffix
+开启后，下载监视自动解压时把当前正在解压的源文件或嵌套层临时改名为「原名.解压中」，结束后恢复原名；分卷成员不改名。关闭后解压过程不修改文件名（右键「智能解压」和命令行解压本来就不会添加此后缀）。默认开启。	When enabled, download-watch auto extraction temporarily renames the archive currently being extracted (or the current nested layer) to "name.解压中" and restores the original name when finished; split-volume members are not renamed. When disabled, filenames are not changed during extraction (right-click and command-line extraction never add this suffix). Enabled by default.

@@ -1041,6 +1041,16 @@ WatchShowChain()
     return Integer(value) ? 1 : 0
 }
 
+; 解压期间是否给当前源文件/嵌套层加 .解压中 后缀（默认 1，保持旧行为）；关闭后不改名。
+WatchInProgressMark()
+{
+    try IniText.Invalidate(ini.path)
+    value := ini.Read("watchInProgressMark", 1, "set")
+    if value = ""
+        return 1
+    return Integer(value) ? 1 : 0
+}
+
 WatchProgressEncode(text)
 {
     return StrReplace(CacheEncode(String(text)), "|", "%7C")

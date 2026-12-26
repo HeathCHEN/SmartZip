@@ -40,6 +40,7 @@ namespace SmartZip.Settings
         private Border detailCard;
         private readonly TextBox detailText = new TextBox();
         private ScrollViewer pageScroll;
+        private bool wheelHandoffAttached;
         private bool adaptiveQueued;
         private Button copyPath;
         private Button openLocation;
@@ -93,6 +94,12 @@ namespace SmartZip.Settings
             }
             if (pageScroll == null)
                 return;
+            if (!wheelHandoffAttached)
+            {
+                wheelHandoffAttached = true;
+                SettingsWheelHandoff.Attach(table, pageScroll);
+                SettingsWheelHandoff.Attach(detailText, pageScroll);
+            }
             pageScroll.SizeChanged += OnPageScrollSizeChanged;
             QueueAdaptiveHeights();
         }

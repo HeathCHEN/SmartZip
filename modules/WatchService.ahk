@@ -2163,6 +2163,8 @@ class WatchService
     ; 7-Zip 的分卷序号识别）；改名失败时保持原名继续解压，不影响正常流程。
     static BeginInProgress(item)
     {
+        if !WatchInProgressMark()
+            return 0
         if !item || !item.path
             return 0
         src := WatchNormalizePath(item.path)
