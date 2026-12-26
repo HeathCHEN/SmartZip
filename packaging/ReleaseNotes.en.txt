@@ -1,6 +1,14 @@
-﻿SmartZip release notes
+SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.24
+==================================================
+[UI polish]
+- Added a compact recursive preview under the "Push nested frame" step in the extraction pipeline: nested mini cards with step chips show the nested extraction frame wrapping the same flow again (level 1, nested again, continue recursion, max 8 levels then unwind).
+- Added the same PowerToys-style collapse/expand chevron to the "Fallback tools" page rows "Retry with bsdtar", "Retry with WinRAR or UnRAR", and "Auto-repair suspected mojibake filenames": the bsdtar program location, WinRAR installation location, and mojibake fixer location rows are nested as sub-settings that are collapsed by default and expand/collapse via the arrow; switch and path configuration are unchanged.
+[Verification]
+- Built 4.15.24 (build 139); quick and settings-switches-ui regression.
 ==================================================
 SmartZip 4.15.23
 ==================================================
@@ -117,6 +125,7 @@ SmartZip 4.15.10
 - Renamed "Create a same-name folder for each archive" to "Extract to a “filename” folder" and updated its description; the `extractToSameNameFolder` key and extraction behavior are unchanged.
 - Standardized several setting names (setting keys and behavior unchanged): "Auto-detect archives with disguised extensions" -> "Auto-detect archive formats (ignore extension)"; "Delete original archives after full success" -> "Delete source archives after successful extraction"; "Delete password-protected originals after success" -> "Delete source archives after successful extraction with a password"; "Check disk space before extraction" -> "Check available space before extraction"; "Extract split archives from the first volume only" -> "Extract only the first split volume"; "Accept result size percentage when 7-Zip reports an error (%)" -> "Minimum ratio for incomplete extraction (%)"; "Simultaneous extractions" -> "Maximum parallel extractions"; "Silent background extraction (no progress/result windows)" -> "Silent extraction (no progress/result windows)"; "Fallback scan interval (seconds)" -> "Fallback scan cycle (seconds)"; "File stability time (seconds)" -> "File stability wait time (seconds)".
 - Moved the "Archive settings" sidebar category directly below "Extraction settings" (before "File processing"); pages and behavior are unchanged.
+- Added a PowerToys-style collapse/expand chevron to the password-library "Parallel decryption" row: "Concurrency" is nested as a sub-setting that is collapsed by default and expands/collapses via the arrow; the switch state, `passProbe` / `passProbeThreads` writes and defaults are unchanged.
 [Verification]
 - Built 4.15.10 (build 125), AHK validate passed; `test-preview-auto.ps1` VM regression passed.
 ==================================================

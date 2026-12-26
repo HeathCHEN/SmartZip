@@ -369,21 +369,27 @@ namespace SmartZip.Settings
                         "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。"),
                     Check("copyCancelCleanup", "取消时删除本次已复制的文件",
                         "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。")));
+            var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "用 bsdtar 重试解压",
+                "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。");
+            var bsdtarRow = PathField("bsdtarExe", "bsdtar 程序位置",
+                "可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable);
+            var winrarToggle = (CheckBox)Check("winrarFallback", "用 WinRAR 或 UnRAR 重试解压",
+                "7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。");
+            var winrarRow = PathField("winrarDir", "WinRAR 安装位置",
+                "可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。", Executable, Folder);
+            var mojibakeToggle = (CheckBox)Check("mojibakeFix", "文件名疑似乱码时自动修复",
+                "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。");
+            var mojibakeRow = PathField("mojibakeExe", "文件名乱码修复工具位置",
+                "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder);
             AddPage("备用工具", "解压设置", "\uE90F",
                 Section("备用解压工具",
-                    Check("bsdtarFallback", "用 bsdtar 重试解压",
-                        "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。"),
-                    PathField("bsdtarExe", "bsdtar 程序位置",
-                        "可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable),
-                    Check("winrarFallback", "用 WinRAR 或 UnRAR 重试解压",
-                        "7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。"),
-                    PathField("winrarDir", "WinRAR 安装位置",
-                        "可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。", Executable, Folder)),
+                    ExpandableSettingRow(bsdtarToggle, bsdtarRow, "bsdtar 程序位置设置", "展开或收起 bsdtar 程序位置"),
+                    bsdtarRow,
+                    ExpandableSettingRow(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置"),
+                    winrarRow),
                 Section("乱码处理",
-                    Check("mojibakeFix", "文件名疑似乱码时自动修复",
-                        "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
-                    PathField("mojibakeExe", "文件名乱码修复工具位置",
-                        "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
+                    ExpandableSettingRow(mojibakeToggle, mojibakeRow, "文件名乱码修复工具位置设置", "展开或收起文件名乱码修复工具位置"),
+                    mojibakeRow));
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
                 "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
@@ -964,14 +970,14 @@ namespace SmartZip.Settings
             list.Children.Clear();
             if (summary != null)
                 summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : preview ? Localization.T("按当前设置生成的预览流程链路") : Localization.T("按当前设置生成的监听流水线");
-            AppendFlowSection(configText, list, extraction);
+            AppendFlowSection(configText, list, extraction, extraction);
             if (!String.IsNullOrWhiteSpace(liveText))
             {
                 var liveHead = FlowText(Localization.T("最近运行状态"), 13);
                 liveHead.FontWeight = FontWeights.SemiBold;
                 liveHead.Margin = new Thickness(0, 12, 0, 2);
                 list.Children.Add(liveHead);
-                AppendFlowSection(liveText, list, extraction);
+                AppendFlowSection(liveText, list, extraction, false);
             }
         }
 
@@ -1284,7 +1290,7 @@ namespace SmartZip.Settings
             return row;
         }
 
-        private void AppendFlowSection(string text, StackPanel list, bool hideWatchSteps = false)
+        private void AppendFlowSection(string text, StackPanel list, bool hideWatchSteps = false, bool recursionPreview = false)
         {
             if (String.IsNullOrWhiteSpace(text)) return;
             string title = "", meta = "", state = "", updated = "";
@@ -1373,10 +1379,81 @@ namespace SmartZip.Settings
                 while (frameTargets.Count > 0 && frameTargets.Peek().Item1 >= frame.Depth)
                     frameTargets.Pop();
                 var target = frameTargets.Count > 0 ? frameTargets.Peek().Item2 : list;
-                var frameBox = BuildFlowFrameBox(frame);
+                var frameBox = BuildFlowFrameBox(frame, recursionPreview);
                 target.Children.Add(frameBox.Box);
                 frameTargets.Push(Tuple.Create(frame.Depth, frameBox.Body));
             }
+        }
+
+        private FrameworkElement BuildNestedRecursionPreview(FlowFrameInfo frame)
+        {
+            var titles = frame.Steps
+                .Where(s => s.Status != "未启用")
+                .Select(s => FlowStepTitle(s.Id))
+                .ToList();
+            if (titles.Count == 0)
+                titles.Add("嵌套解压帧");
+            var wrap = new StackPanel { Margin = new Thickness(26, 0, 0, 4) };
+            var caption = FlowText("↻ 嵌套解压帧 · 递归复用同一套流程", 10.5);
+            caption.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            caption.Margin = new Thickness(0, 0, 0, 3);
+            wrap.Children.Add(caption);
+            wrap.Children.Add(BuildMiniNestedBox(titles, 1));
+            return wrap;
+        }
+
+        private FrameworkElement BuildMiniNestedBox(List<string> titles, int depth)
+        {
+            var box = new Border {
+                CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
+                Padding = new Thickness(depth == 1 ? 6 : 5),
+                Margin = depth == 1 ? new Thickness(0, 0, 0, 2) : new Thickness(10, 4, 0, 0),
+                Opacity = depth == 1 ? 1.0 : 0.94
+            };
+            box.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+            box.SetResourceReference(Border.BorderBrushProperty, depth == 1 ? "Line" : "Accent");
+            var content = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 3) };
+            var loop = FlowText("↻", 10.5);
+            loop.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            loop.Margin = new Thickness(0, 0, 4, 0);
+            head.Children.Add(loop);
+            var label = FlowText(depth == 1 ? "嵌套解压帧" : depth == 2 ? "嵌套解压帧 · 再套一层" : "嵌套解压帧 · 继续递归", depth == 1 ? 10.5 : 10);
+            label.FontWeight = depth == 1 ? FontWeights.Medium : FontWeights.Normal;
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            head.Children.Add(label);
+            content.Children.Add(head);
+            if (depth <= 2)
+            {
+                var chips = new WrapPanel();
+                foreach (var title in titles)
+                {
+                    var chip = new Border {
+                        CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1),
+                        Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 0, 3, 3),
+                        Background = FlowResourceBrush("Line", Brushes.LightGray)
+                    };
+                    chip.Opacity = 0.72;
+                    var text = FlowText(title, depth == 1 ? 9.5 : 9.0);
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                    text.Margin = new Thickness(0);
+                    chip.Child = text;
+                    chips.Children.Add(chip);
+                }
+                content.Children.Add(chips);
+                if (depth == 1)
+                    content.Children.Add(BuildMiniNestedBox(titles, 2));
+                else
+                    content.Children.Add(BuildMiniNestedBox(titles, 3));
+            }
+            else
+            {
+                var tail = FlowText("↻ 再套一层…（最多 8 层后回溯）", 9.5);
+                tail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                content.Children.Add(tail);
+            }
+            box.Child = content;
+            return box;
         }
 
         private sealed class FlowFrameUI
@@ -1385,7 +1462,7 @@ namespace SmartZip.Settings
             public StackPanel Body;
         }
 
-        private FlowFrameUI BuildFlowFrameBox(FlowFrameInfo frame)
+        private FlowFrameUI BuildFlowFrameBox(FlowFrameInfo frame, bool recursionPreview = false)
         {
             bool nested = frame.Depth > 0;
             var box = new Border {
@@ -1438,6 +1515,8 @@ namespace SmartZip.Settings
                     lastPhase = phase;
                 }
                 body.Children.Add(BuildFlowStepCard(step));
+                if (recursionPreview && step.Id == "nested-expand")
+                    body.Children.Add(BuildNestedRecursionPreview(frame));
             }
             box.Child = body;
             AutomationProperties.SetName(box, nested ? "嵌套解压帧" : "流程帧");
@@ -1679,6 +1758,28 @@ namespace SmartZip.Settings
             var check = CreateToggle(label, description);
             fields.Add(key, check);
             return check;
+        }
+
+        // PowerToys 风格的主开关 + 收纳箭头：子设置行默认折叠，点箭头展开/收起。
+        private FrameworkElement ExpandableSettingRow(CheckBox toggle, FrameworkElement subRow, string automationName, string tip)
+        {
+            var chevron = new ToggleButton {
+                Style = (Style)Application.Current.FindResource("SettingExpandChevron"),
+                IsChecked = false, IsTabStop = true,
+                ToolTip = tip
+            };
+            AutomationProperties.SetName(chevron, automationName);
+            AutomationProperties.SetHelpText(chevron, tip);
+            subRow.Visibility = Visibility.Collapsed;
+            chevron.Checked += (sender, args) => subRow.Visibility = Visibility.Visible;
+            chevron.Unchecked += (sender, args) => subRow.Visibility = Visibility.Collapsed;
+            var line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(toggle);
+            Grid.SetColumn(chevron, 1);
+            line.Children.Add(chevron);
+            return line;
         }
 
         private CheckBox CreateToggle(string label, string description)
