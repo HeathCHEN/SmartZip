@@ -188,8 +188,14 @@ if ($hasSource) {
     $missingPreview = @($expectedPreview | Where-Object { $previewPipeline -notmatch ('p\.Add\(\s*"' + [regex]::Escape($_) + '"') })
     Report 'preview_pipeline_registers_all_steps' ($missingPreview.Count -eq 0) (($missingPreview -join ', '))
     $flowUsesRegistry = ($flowTrace -match 'BuildExtractionPipeline\(\)' -and $flowTrace -match 'PreviewSessionPipelineSpec\(\)' -and $flowTrace -match 'PreviewProbePipelineSpec\(\)' -and $flowTrace -match 'ActiveSteps\(' -and $flowTrace -notmatch 'add\(\{\s*order\s*:')
+    $watchPipeline = Read-Text (Join-Path $sourcePath 'modules\WatchPipeline.ahk')
+    $expectedWatch = @('watch-startup','watch-settings','watch-wait','watch-notify-flush','watch-prune','watch-scan','watch-recover','watch-pending-volumes','watch-stable','watch-prompt','watch-dispatch','watch-notify-chain','watch-record','watch-cleanup')
+    $missingWatch = @($expectedWatch | Where-Object { $watchPipeline -notmatch ('p\.Add\(\s*"' + [regex]::Escape($_) + '"') })
+    Report 'watch_pipeline_registers_all_steps' ($missingWatch.Count -eq 0) (($missingWatch -join ', '))
+    $flowUsesRegistry = ($flowUsesRegistry -and $flowTrace -match 'WatchPipelineSpec\(\)')
     Report 'flow_chain_derives_from_registered_steps' $flowUsesRegistry ''
     Report 'pipeline_step_audit_doc_exists' (Test-Path -LiteralPath (Join-Path $sourcePath 'docs\pipeline-step-audit.md')) ''
+
 }
 
 $pass = if ($script:failed -eq 0) { 'PASS' } else { 'FAIL' }

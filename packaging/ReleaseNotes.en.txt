@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.16
+==================================================
+[Flow structure fix]
+- Extraction flow now moves "Copy results" and "Finalize" outside the nested frame: nested frame only contains the full inner extraction pipeline (no dimmed copy/finalize steps); after outer/nested frames, a separate "Copy results (after all extraction frames unwind)" frame renders, followed by "Finalize frame (after extraction/copy)" matching actual execution order.
+- Merged Task Log's "Extraction flow" and "Preview flow" into one "Pipeline" page with three inner tabs: Extraction pipeline / Preview pipeline / Watch pipeline. Watch pipeline is derived from the Pipeline('watch') registry (startup/config/wait/event flush/prune/scan/recover/pending volumes/stability/auto-or-prompt/dispatch/notify chain/record/cleanup) and shows enabled state per current watch/auto/notify switches.
+[Verification]
+- Built 4.15.16 (build 131); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.15
 ==================================================
 [UI simplification]

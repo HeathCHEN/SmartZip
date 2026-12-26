@@ -114,7 +114,7 @@
             return
         if !this.HasOwnProp("flowStateCache")
             this.flowStateCache := Map()
-        for kind in ["extract", "preview"]
+        for kind in ["extract", "preview", "watch"]
         {
             configText := this.BuildConfiguredFlow(kind)
             path := FlowTracePath(kind)
@@ -135,7 +135,63 @@
     {
         if kind = "extract"
             return this.BuildConfiguredExtractFlow()
-        return this.BuildConfiguredPreviewFlow()
+        if kind = "preview"
+            return this.BuildConfiguredPreviewFlow()
+        return this.BuildConfiguredWatchFlow()
+    }
+
+    WatchFlowDetail(id)
+    {
+        switch id
+        {
+            case "watch-startup": return "单实例锁 / 所有权 / 状态载入"
+            case "watch-settings": return "监视目录 / 自动解压 / 间隔 / 稳定期"
+            case "watch-wait": return "目录事件或轮询等待"
+            case "watch-notify-flush": return "目录事件 / 溢出对账"
+            case "watch-prune": return "清理失效处理标记"
+            case "watch-scan": return "扫描监视目录（递归可选）"
+            case "watch-recover": return "恢复遗留 .解压中 文件"
+            case "watch-pending-volumes": return "分卷暂存 / 补齐后继续"
+            case "watch-stable": return "稳定性检查 / 占用重试"
+            case "watch-prompt": return "自动处理或弹窗询问"
+            case "watch-dispatch": return "调用解压流水线（含 watch-layer 钩子）"
+            case "watch-notify-chain": return "开始 / 完成 / 复制阶段通知"
+            case "watch-record": return "写监视记录 / 状态 / 链路"
+            case "watch-cleanup": return "关闭句柄 / 释放锁 / 清理"
+        }
+        return ""
+    }
+
+    BuildConfiguredWatchFlow()
+    {
+        p := WatchPipelineSpec()
+        enabled := IniIntDefault("watchEnabled", 0) != 0
+        auto := IniIntDefault("watchAuto", 0) != 0
+        notifyOn := IniIntDefault("watchNotifyStartup", 1) != 0 || IniIntDefault("watchNotifyExtractStart", 1) != 0 || IniIntDefault("watchNotifyExtractDone", 1) != 0 || IniIntDefault("watchShowChain", 0) != 0
+        steps := []
+        enabledCount := 0
+        for st in p.steps
+        {
+            active := enabled
+            if st.id = "watch-startup" || st.id = "watch-settings" || st.id = "watch-cleanup"
+                active := true
+            status := "已启用"
+            if !active
+                status := "未启用"
+            else if st.id = "watch-prompt" && auto
+            {
+                status := "已跳过"
+            }
+            else if st.id = "watch-notify-chain" && !notifyOn
+                status := "未启用"
+            if status = "已启用"
+                enabledCount++
+            steps.Push({ order: st.order, id: st.id, status: status, detail: this.WatchFlowDetail(st.id) })
+        }
+        frame := { id: 1, depth: 0, label: "下载监视主循环（来自 Pipeline('watch') 注册表）", status: enabled ? "已启用" : "未启用", steps: steps }
+        meta := "监视 " (enabled ? "开" : "关") " · 自动解压 " (auto ? "开" : "关") " · 通知 " (notifyOn ? "开" : "关")
+            . " · 启用 " enabledCount " / " p.steps.Length " 步"
+        return FlowTraceFormat("SmartZip 监听流水线", meta, "configured", [frame], "实时配置")
     }
 
     FlowRuleItems(section, maxItems := 8)
@@ -241,13 +297,18 @@
     FlowStepAppliesToFrame(id, frameKey)
     {
         isFinal := InStr(id, "finalize-") = 1
+        isCopy := id = "copy-watch-before" || id = "copy-outputs" || id = "copy-delete-originals" || id = "copy-watch-after"
         isNestedOnly := id = "nested-mark" || id = "watch-layer"
+        if frameKey = "copy"
+            return isCopy
         if frameKey = "final"
             return isFinal
-        if isFinal
+        if isFinal || isCopy
             return false
+        if frameKey = "nested"
+            return true
         if isNestedOnly
-            return frameKey = "nested"
+            return false
         return true
     }
 
@@ -265,7 +326,8 @@
         specs := [
             { key: "root", depth: 0, label: "外层解压帧", active: rootActive },
             { key: "nested", depth: 1, label: "嵌套解压帧（内层包重跑完整流程）", active: nestedActive },
-            { key: "final", depth: 0, label: "任务收尾帧", active: finalActive }
+            { key: "copy", depth: 0, label: "复制结果（所有解压帧回溯完成后统一执行）", active: rootActive },
+            { key: "final", depth: 0, label: "任务收尾帧（全部解压/复制完成后）", active: finalActive }
         ]
         frames := []
         enabledCount := 0

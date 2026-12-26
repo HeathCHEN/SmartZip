@@ -86,10 +86,13 @@ namespace SmartZip.Settings
         private readonly Grid logPane = new Grid();
         private readonly StackPanel extractFlowList = new StackPanel();
         private readonly StackPanel previewFlowList = new StackPanel();
+        private readonly StackPanel watchFlowList = new StackPanel();
         private TextBlock extractFlowSummary;
         private TextBlock previewFlowSummary;
+        private TextBlock watchFlowSummary;
         private string extractFlowRaw = "";
         private string previewFlowRaw = "";
+        private string watchFlowRaw = "";
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
         private TextBlock taskEmpty;
@@ -412,8 +415,7 @@ namespace SmartZip.Settings
                         "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。")),
                 WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
-            pages.Add(new SettingsPage("解压流程", "任务日志", "\uE7B8", Page("解压流程", BuildFlowPanel(true))));
-            pages.Add(new SettingsPage("预览流程", "任务日志", "\uE8A1", Page("预览流程", BuildFlowPanel(false))));
+            pages.Add(new SettingsPage("流水线", "任务日志", "\uE7B8", Page("流水线", BuildPipelineTabs())));
 
             AddPage("缓存结构", "任务日志", "\uE81C",
                 Section("压缩包结构缓存",
@@ -833,14 +835,31 @@ namespace SmartZip.Settings
             return block;
         }
 
-        private FrameworkElement BuildFlowPanel(bool extraction)
+        private FrameworkElement BuildPipelineTabs()
+        {
+            var tabs = new TabControl { Margin = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+            var extractTab = new TabItem { Header = Localization.T("解压流水线"), Content = BuildFlowPanel("extract") };
+            var previewTab = new TabItem { Header = Localization.T("预览流水线"), Content = BuildFlowPanel("preview") };
+            var watchTab = new TabItem { Header = Localization.T("监听流水线"), Content = BuildFlowPanel("watch") };
+            AutomationProperties.SetName(extractTab, "解压流水线");
+            AutomationProperties.SetName(previewTab, "预览流水线");
+            AutomationProperties.SetName(watchTab, "监听流水线");
+            tabs.Items.Add(extractTab);
+            tabs.Items.Add(previewTab);
+            tabs.Items.Add(watchTab);
+            return tabs;
+        }
+
+        private FrameworkElement BuildFlowPanel(string kind)
         {
             var summary = FlowText("暂无流程数据", 12);
             summary.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             summary.TextWrapping = TextWrapping.Wrap;
             summary.Margin = new Thickness(2, 4, 2, 8);
-            var list = extraction ? extractFlowList : previewFlowList;
-            if (extraction) extractFlowSummary = summary; else previewFlowSummary = summary;
+            StackPanel list;
+            if (kind == "extract") { list = extractFlowList; extractFlowSummary = summary; }
+            else if (kind == "preview") { list = previewFlowList; previewFlowSummary = summary; }
+            else { list = watchFlowList; watchFlowSummary = summary; }
             var scroll = new ScrollViewer {
                 Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -850,7 +869,7 @@ namespace SmartZip.Settings
             DockPanel.SetDock(summary, Dock.Top);
             panel.Children.Add(summary);
             panel.Children.Add(scroll);
-            AutomationProperties.SetName(panel, extraction ? "解压流程视图" : "预览流程视图");
+            AutomationProperties.SetName(panel, kind == "extract" ? "解压流水线视图" : kind == "preview" ? "预览流水线视图" : "监听流水线视图");
             return panel;
         }
 
@@ -858,15 +877,17 @@ namespace SmartZip.Settings
         {
             bool extraction = kind == "extract";
             bool preview = kind == "preview";
-            if (!extraction && !preview) return;
+            bool watch = kind == "watch";
+            if (!extraction && !preview && !watch) return;
             string key = (configText ?? "") + "\n---LIVE---\n" + (liveText ?? "");
             if (extraction) { if (extractFlowRaw == key) return; extractFlowRaw = key; }
-            else { if (previewFlowRaw == key) return; previewFlowRaw = key; }
-            var list = extraction ? extractFlowList : previewFlowList;
-            var summary = extraction ? extractFlowSummary : previewFlowSummary;
+            else if (preview) { if (previewFlowRaw == key) return; previewFlowRaw = key; }
+            else { if (watchFlowRaw == key) return; watchFlowRaw = key; }
+            var list = extraction ? extractFlowList : preview ? previewFlowList : watchFlowList;
+            var summary = extraction ? extractFlowSummary : preview ? previewFlowSummary : watchFlowSummary;
             list.Children.Clear();
             if (summary != null)
-                summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : Localization.T("按当前设置生成的预览流程链路");
+                summary.Text = extraction ? Localization.T("按当前设置生成的解压流程链路") : preview ? Localization.T("按当前设置生成的预览流程链路") : Localization.T("按当前设置生成的监听流水线");
             AppendFlowSection(configText, list);
             if (!String.IsNullOrWhiteSpace(liveText))
             {

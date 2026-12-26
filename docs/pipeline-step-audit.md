@@ -60,6 +60,24 @@
 - `preview-probe-plan` 内部：缓存命中分支、外层密码阶段入口、历史证据、候选收集/阶段划分。
 - 逐节点 `suffix-expand/direct-expand/embedded-expand` 内部：具体 7-Zip listing/temp slice/password verify 由 ArchivePreview 子方法执行。
 
+## 监听流水线（Pipeline("watch")，WatchPipeline.ahk）
+| 注册步骤 | 作用 |
+| --- | --- |
+| watch-startup | 单实例锁/所有权/状态载入 |
+| watch-settings | 读取监视目录/自动解压/间隔/稳定期配置 |
+| watch-wait | 等待目录事件通知或轮询 |
+| watch-notify-flush | 应用目录事件队列/溢出全量对账 |
+| watch-prune | 清理失效处理标记 |
+| watch-scan | 扫描监视目录（递归可选） |
+| watch-recover | 恢复遗留 .解压中 文件 |
+| watch-pending-volumes | 分卷暂存/补齐后继续 |
+| watch-stable | 稳定性检查/占用重试 |
+| watch-prompt | 自动处理或弹窗询问 |
+| watch-dispatch | 调用解压流水线（含 watch-layer 钩子） |
+| watch-notify-chain | 开始/完成/复制阶段通知 |
+| watch-record | 写监视记录/状态/链路 |
+| watch-cleanup | 关闭句柄/释放锁/清理 |
+
 ## 任务外壳（不属于 Unzip Pipeline，由 EntryAndCli/Tasks 负责）
 - 配置读取（LoadUnzipSettings）、并行任务调度（parallel）、结果通知（resultNotify）、打开结果文件夹（openFolderAfter）、结果 JSON/日志写入。它们不是压缩包帧步骤，因此不注册进解压帧 Pipeline。
 
