@@ -1,0 +1,4 @@
+BEFORE:
+  PID 3700 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+closing watcher PID 3700 hwnd=12520994
+AFTER remaining=0

@@ -2,6 +2,16 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.14
+==================================================
+[UI / Nested flow]
+- The extraction flow page now shows nested extraction as an outer frame containing a nested frame: the outer frame lists full steps, then an indented accent-bordered "Nested frame 1" lists the complete inner pipeline (exclusions, rename rules, format/embedded scan/slicing, listing, password probe, 7-Zip/fallback extraction, classify, output rules, layout, nested expansion, etc.) and notes child frames unwind back; up to 8 levels.
+- Nested frame is always shown (dimmed/disabled when nesting switches are off) instead of only a single nested-expand step; nested-expand details explain it pushes a nested frame that reruns the full pipeline; nested copy step notes copying is handled once by the outermost frame.
+- Live trace nested frames use the same indented container by depth.
+- The preview flow page now shows nested preview recursively: each inner/embedded archive expansion enters the next nested preview frame and repeats the same preview-probe flow (sharing nesting/nestingMuilt/embeddedAuto and rules/layout projection with extraction nested frames, bounded by previewMaxNested etc.; preview only projects, never extracts/copies/deletes); preview-close unwinds after all nested layers.
+[Verification]
+- Built 4.15.14 (build 129); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.13
 ==================================================
 [Pipeline registration audit]

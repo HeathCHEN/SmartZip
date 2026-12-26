@@ -53,6 +53,8 @@
 | embedded-expand | 内藏压缩包切片/内容探测 |
 | probe-cleanup | up 回溯清理探测临时切片/别名目录 |
 
+嵌套预览关系：`suffix-expand` / `direct-expand` / `embedded-expand` 每展开一层内层或内藏包，就把该层写入树/缓存并进入下一嵌套预览帧（`depth` 递增，重复同一 `preview-probe` 注册流程）；这与解压流程的嵌套解压帧一一对应，共用 `nesting`/`nestingMuilt`/`embeddedAuto` 与排除/重命名/删除规则投影，受 `previewMaxNested`、`previewMaxProbeCandidates`、`previewMaxEmbeddedProbes`、`previewMaxProbeMB` 限制；预览只投影结构，不实际解压/复制/删除。
+
 仍属于复合步骤内部的动作：
 - `preview-load` 内部：目录解析（7-Zip/复合 ZIP 尾部）、编码探测重试、缓存读写、规则投影、分页 tree 渲染。
 - `preview-probe-plan` 内部：缓存命中分支、外层密码阶段入口、历史证据、候选收集/阶段划分。

@@ -1267,40 +1267,82 @@ namespace SmartZip.Settings
                 hero.Child = heroStack;
                 list.Children.Add(hero);
             }
+            var frameTargets = new Stack<Tuple<int, StackPanel>>();
+            frameTargets.Push(Tuple.Create(-1, list));
             foreach (var frame in frames)
             {
-                if (frames.Count > 1 || frame.Depth > 0 || frame.Label != "")
-                {
-                    var frameHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 5) };
-                    var frameTitle = FlowText(frame.Label != "" ? frame.Label : "流程帧", 12.5);
-                    frameTitle.FontWeight = FontWeights.SemiBold;
-                    frameTitle.VerticalAlignment = VerticalAlignment.Center;
-                    if (frame.Depth > 0) frameTitle.Margin = new Thickness(frame.Depth * 14, 0, 0, 0);
-                    frameHead.Children.Add(frameTitle);
-                    if (frame.Status != "")
-                    {
-                        var fbadge = FlowBadge(frame.Status, FlowStatusColor(frame.Status));
-                        fbadge.Margin = new Thickness(8, 0, 0, 0);
-                        frameHead.Children.Add(fbadge);
-                    }
-                    list.Children.Add(frameHead);
-                }
-                string lastPhase = "";
-                foreach (var step in frame.Steps)
-                {
-                    var phase = FlowPhase(step.Id);
-                    if (phase != "" && phase != lastPhase)
-                    {
-                        var phaseText = FlowText(phase, 11);
-                        phaseText.FontWeight = FontWeights.Medium;
-                        phaseText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                        phaseText.Margin = new Thickness(0, 7, 0, 4);
-                        list.Children.Add(phaseText);
-                        lastPhase = phase;
-                    }
-                    list.Children.Add(BuildFlowStepCard(step));
-                }
+                while (frameTargets.Count > 0 && frameTargets.Peek().Item1 >= frame.Depth)
+                    frameTargets.Pop();
+                var target = frameTargets.Count > 0 ? frameTargets.Peek().Item2 : list;
+                var frameBox = BuildFlowFrameBox(frame);
+                target.Children.Add(frameBox.Box);
+                frameTargets.Push(Tuple.Create(frame.Depth, frameBox.Body));
             }
+        }
+
+        private sealed class FlowFrameUI
+        {
+            public Border Box;
+            public StackPanel Body;
+        }
+
+        private FlowFrameUI BuildFlowFrameBox(FlowFrameInfo frame)
+        {
+            bool nested = frame.Depth > 0;
+            var box = new Border {
+                CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(nested ? 2 : 1),
+                Padding = new Thickness(nested ? 10 : 10, 8, 10, 8),
+                Margin = nested ? new Thickness(16, 5, 0, 2) : new Thickness(0, 2, 0, 6)
+            };
+            box.SetResourceReference(Border.BackgroundProperty, "ControlFill");
+            if (nested)
+                box.SetResourceReference(Border.BorderBrushProperty, "Accent");
+            else
+                box.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var body = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
+            if (nested)
+            {
+                var depthBadge = new Border {
+                    CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1, 7, 1),
+                    Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center
+                };
+                depthBadge.SetResourceReference(Border.BackgroundProperty, "Accent");
+                depthBadge.Child = new TextBlock {
+                    Text = "嵌套帧 " + frame.Depth, FontSize = 10.5,
+                    Foreground = Brushes.White, FontWeight = FontWeights.Medium
+                };
+                head.Children.Add(depthBadge);
+            }
+            var frameTitle = FlowText(frame.Label != "" ? frame.Label : "流程帧", 12.5);
+            frameTitle.FontWeight = FontWeights.SemiBold;
+            frameTitle.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(frameTitle);
+            if (frame.Status != "")
+            {
+                var fbadge = FlowBadge(frame.Status, FlowStatusColor(frame.Status));
+                fbadge.Margin = new Thickness(8, 0, 0, 0);
+                head.Children.Add(fbadge);
+            }
+            body.Children.Add(head);
+            string lastPhase = "";
+            foreach (var step in frame.Steps)
+            {
+                var phase = FlowPhase(step.Id);
+                if (phase != "" && phase != lastPhase)
+                {
+                    var phaseText = FlowText(phase, 11);
+                    phaseText.FontWeight = FontWeights.Medium;
+                    phaseText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                    phaseText.Margin = new Thickness(0, 7, 0, 4);
+                    body.Children.Add(phaseText);
+                    lastPhase = phase;
+                }
+                body.Children.Add(BuildFlowStepCard(step));
+            }
+            box.Child = body;
+            AutomationProperties.SetName(box, nested ? "嵌套解压帧" : "流程帧");
+            return new FlowFrameUI { Box = box, Body = body };
         }
 
         private static string LocalizeFlowStatus(string status)
