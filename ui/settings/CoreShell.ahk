@@ -71,7 +71,8 @@
                 {
                     entry := this.logRows[args[3]]
                     protected := this.zip.IsVaultProtectedNow()
-                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), (protected && entry.password) ? "1" : "0"]
+                    hasPassword := (entry.password != "") || (entry.HasProp("passwords") && entry.passwords.Length)
+                    message := ["detail", args[2], args[3], this.zip.FormatLogDetail(entry), (protected && hasPassword) ? "1" : "0"]
                     message.Push(entry.outputs*)
                     this.Send(message*)
                     this.SendTimeline(args[2], args[3], entry)

@@ -152,7 +152,7 @@ try {
         @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'previewCache'; Label = '缓存压缩包结构'; Page = '缓存结构'; Group = '任务日志' },
+        @{ Key = 'previewCache'; Label = '缓存压缩包结构'; Page = '预览与缓存'; Group = '解压设置' },
         @{ Key = 'partSkip'; Label = '仅解压分卷首卷'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'watchShowChain'; Label = '显示嵌套解压链路与进度'; Page = '监听文件'; Group = '文件处理' }
     )

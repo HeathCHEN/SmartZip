@@ -1001,13 +1001,15 @@
     {
         id := String(++this.nodeSerial)
         expandable := node.folder && node.items.Length
+        nestedArchive := expandable && node.HasOwnProp("nestedArchive") && node.nestedArchive
         isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
-        type := expandable ? "folder" : isArchive ? "archive" : "leaf"
+        type := expandable ? (nestedArchive ? "nested" : "folder") : isArchive ? "archive" : "leaf"
         entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
         archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
         size := node.HasOwnProp("bytes") ? node.bytes : 0
         time := node.HasOwnProp("time") ? node.time : ""
-        fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath, size, time)
+        nestedPassword := nestedArchive && node.HasOwnProp("nestedPassword") ? node.nestedPassword : ""
+        fields.Push(id, type, node.folder && !nestedArchive ? node.name "\" : node.name, entryPath, archivePath, size, time, nestedPassword)
         this.nodeIds[node] := id
         this.nodeParents[node] := parentId
         if expandable

@@ -419,7 +419,7 @@ try {
     $homeZhLight = Test-HomeNoLanguageCard $window 'zh' 'light'
     Report 'home_no_language_floating_card_zh_light' $homeZhLight.Ok $homeZhLight.Detail
 
-    # 复制结果已并入「常规」页「后置行为」，不再有独立页面/标签
+    # 复制结果已并入「常规」页「后置处理」，不再有独立页面/标签
     $groupExtraction = Find-ByName $window '解压设置' ([Windows.Automation.ControlType]::Expander)
     try { $groupExtraction.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 200 } catch { }
     $copyInExtraction = Find-ByName $window '复制结果' ([Windows.Automation.ControlType]::Button)
@@ -494,9 +494,9 @@ try {
     # ================= 2) 常规页下拉切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
     $generalZh = @(Collect-Texts $window) -join ' '
-    $zhGeneralOk = $generalZh.Contains('前置行为') -and $generalZh.Contains('中间行为') -and $generalZh.Contains('后置行为') -and $generalZh.Contains('界面语言')
+    $zhGeneralOk = $generalZh.Contains('前置处理') -and $generalZh.Contains('解压过程') -and $generalZh.Contains('后置处理') -and $generalZh.Contains('界面语言')
     # 参考同设置页现有压缩格式下拉框（zip/7z/tar 同一个隐式 ComboBox 样式）的高度。
-    Select-Page $window '压缩设置' '压缩设置'
+    Select-Page $window '压缩' '压缩设置'
     $formatCombo = Find-ByName $window '压缩格式' ([Windows.Automation.ControlType]::ComboBox)
     $formatRect = Get-Rect $formatCombo
     $formatHeight = if ($formatRect) { $formatRect.Height } else { 0 }
@@ -511,8 +511,8 @@ try {
     $window = Select-Language $window 'English' 'SmartZip Settings'
     Start-Sleep -Milliseconds 600
     $generalEn = @(Collect-Texts $window) -join ' '
-    $enStayOk = $generalEn.Contains('Extraction behavior') -and $generalEn.Contains('Interface language') -and
-        [bool](Find-ByName $window 'Extraction behavior' ([Windows.Automation.ControlType]::Text))
+    $enStayOk = $generalEn.Contains('Pre-processing') -and $generalEn.Contains('Extraction process') -and $generalEn.Contains('Post-processing') -and $generalEn.Contains('Interface language') -and
+        [bool](Find-ByName $window 'Pre-processing' ([Windows.Automation.ControlType]::Text))
     $leftGeneral = @(Chinese-Leftover $window)
     $dropdownEn = Test-LanguageDropdown $window 'en' 'English' $formatHeight 'en-general-dropdown-open.png'
     $rightEn = Test-LanguageRightAligned $window 'en'
@@ -524,14 +524,14 @@ try {
     $window = Select-Language $window '简体中文' 'SmartZip 设置'
     Start-Sleep -Milliseconds 400
     $generalZh2 = @(Collect-Texts $window) -join ' '
-    $stayZhOk = $generalZh2.Contains('前置行为') -and $generalZh2.Contains('中间行为') -and $generalZh2.Contains('后置行为') -and $generalZh2.Contains('界面语言') -and
+    $stayZhOk = $generalZh2.Contains('前置处理') -and $generalZh2.Contains('解压过程') -and $generalZh2.Contains('后置处理') -and $generalZh2.Contains('界面语言') -and
         ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
     $window = Select-Language $window 'English' 'SmartZip Settings'
     Start-Sleep -Milliseconds 600
     Report 'language_dropdown_switch_instant_same_page_general' ([bool]($zhGeneralOk -and $enStayOk -and $stayZhOk -and $leftGeneral.Count -eq 0)) (
         "zhGeneral=$zhGeneralOk enStay=$enStayOk backStay=$stayZhOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
 
-    # 英文模式下自动复制位于「Extraction settings → General」的后置行为，不再有独立 Copy results 页面
+    # 英文模式下自动复制位于「Extraction settings → General」的后置处理，不再有独立 Copy results 页面
     $groupExtractionEn = Find-ByName $window 'Extraction settings' ([Windows.Automation.ControlType]::Expander)
     try { $groupExtractionEn.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 150 } catch { }
     $copyInExtractionEn = Find-ByName $window 'Copy results' ([Windows.Automation.ControlType]::Button)
@@ -558,7 +558,7 @@ try {
     Select-Page $window '' 'Home'
     $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
     Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
-    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
+    $pages = @('|Home','Extraction settings|General','Extraction settings|Preview and cache','Extraction settings|Password library','Extraction settings|Extraction tools','File processing|Exclude and rename','File processing|File watch','Compression|Archive settings','Task logs|Tasks','Explorer|Integration','Explorer|Customize','|What''s new','|About')
     $shotPages = @('Home', 'General', 'Tasks', 'File watch')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
     Report 'english_all_pages_no_residual_chinese_light' ($scan.TotalLeft -eq 0) (
@@ -733,7 +733,7 @@ try {
     $window = Select-Language $window '简体中文' 'SmartZip 设置'
     Start-Sleep -Milliseconds 500
     $zhDarkTexts = @(Collect-Texts $window) -join ' '
-    $zhStayOk = $zhDarkTexts.Contains('前置行为') -and $zhDarkTexts.Contains('中间行为') -and $zhDarkTexts.Contains('后置行为') -and $zhDarkTexts.Contains('界面语言') -and
+    $zhStayOk = $zhDarkTexts.Contains('前置处理') -and $zhDarkTexts.Contains('解压过程') -and $zhDarkTexts.Contains('后置处理') -and $zhDarkTexts.Contains('界面语言') -and
         ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
     $savedZh = Wait-IniValue 'language' 'zh-CN' 4
     $iniDarkZh = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)

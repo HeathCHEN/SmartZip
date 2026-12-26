@@ -51,7 +51,7 @@ namespace SmartZip.Settings
                     TextBlock groupIcon;
                     var expander = new Expander {
                         Header = NavigationLabel(group.Key, group.First().Glyph, out groupIcon),
-                        Content = children, IsExpanded = group.Key == "解压设置" || group.Key == "压缩设置"
+                        Content = children, IsExpanded = group.Key == "解压设置" || group.Key == "压缩"
                     };
                     expander.Style = (Style)Application.Current.FindResource("NavigationGroup");
                     AutomationProperties.SetName(expander, group.Key);

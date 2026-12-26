@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.15.31（build 146）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.15.32（build 147）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -44,7 +44,7 @@ SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供�
 - Windows 10 / 11（64 位）。
 - 设置窗口、预览和弹窗使用系统自带的 .NET Framework 4.7.2 或更高版本（Windows 10 1809 / LTSC 2019 等旧系统也能打开）；如系统未启用该版本，请先安装 .NET Framework 4.7.2+，不需要额外运行时。
 - 发布包已内置 **7-Zip ZS 26.05**（官方 7-Zip + zstd/brotli/lz4/lz5/lizard），可直接解压 `.zst`、`.br`、`.lz4` 以及用这些算法压缩的 `.7z`。如果「解压设置 → 常规」指向了不带这些编解码器的官方 7-Zip，解压新格式时会自动改用内置 ZS 并在日志里注明。
-- WinRAR / UnRAR 是可选备用工具，发布包因许可证原因不包含；需要时可安装 WinRAR，或在「解压设置 → 备用工具」填写路径。
+- WinRAR / UnRAR 是可选备用工具，发布包因许可证原因不包含；需要时可安装 WinRAR，或在「解压设置 → 解压工具」填写路径。
 - 支持本地磁盘、移动硬盘、映射网络盘和 UNC 路径（例如 `\\NAS\Download`）。
 - 右键菜单和「发送到」写入当前用户注册表，一般不需要管理员权限；可选的 Windows 11 一级右键菜单 MSIX 包需要管理员权限。
 
@@ -159,7 +159,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
 - **展示流程（默认）**：右键/拖入/直接运行和下载监视关闭「静默解压」时，按正常流程显示进度窗口、密码库解锁/手动密码输入、结果通知和复制确认等界面。
 - **静默/自动化模式**：`--notify=off`、`--result`、后台 worker 和下载监视静默模式统一不显示进度窗、密码框、解锁框和结果弹窗（交互模式仍可正常弹窗）。结果仍是压缩包时按跳过复制记录；受保护且未解锁的密码库会先复用已记住的凭据，否则以「密码库已锁定，无可用密码」失败。
 - **兜底顺序**：7-Zip 失败后，可按设置尝试 bsdtar/libarchive，再尝试 WinRAR/UnRAR；RAR 加密包会跳过 bsdtar 直接使用 UnRAR/WinRAR。
-- bsdtar 默认使用随包 `tar.exe`，找不到时回退 Windows 自带 `tar.exe`；路径可在「解压设置 → 备用工具」填写。
+- bsdtar 默认使用随包 `tar.exe`，找不到时回退 Windows 自带 `tar.exe`；路径可在「解压设置 → 解压工具」填写。
 - WinRAR 路径可填文件夹或 `WinRAR.exe`，留空自动检测注册表/常见安装位置；本机没有 WinRAR 时会在结果里明确写出原因。
 - 加密 RAR5 头（`-hp`）不会停在交互式密码询问；有候选密码会直接验证解压，无密码时明确报需要密码。
 
@@ -359,10 +359,10 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 设置窗口分组如下：
 
 - **主页**：版本/更新状态、快速访问、配置导入导出和常用设置。
-- **解压设置**：常规、密码库、备用工具。
-- **压缩设置**：压缩设置（默认压缩格式、参数、密码、排除规则与压缩格式识别）。
-- **文件处理**：排除与重命名、复制结果、监听文件。
-- **任务日志**：任务列表、缓存结构。
+- **解压设置**：常规、预览与缓存、密码库、解压工具。
+- **压缩**：压缩设置（默认压缩格式、参数、密码、排除规则与压缩格式识别）。
+- **文件处理**：排除与重命名、监听文件。
+- **任务日志**：任务列表、流水线。
 - **资源管理器**：关联、自定义。
 - **新增内容**、**关于**：查看随程序打包的更新说明、版本、检查更新、回滚和 GitHub 链接；「关于」页还提供「展开命令行参考」按钮，可展开/收起完整命令行参数、示例与 AI Agent 调用指南（含「复制调用指南」）。
 
@@ -392,8 +392,8 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 | 通知/打开 | `resultNotify` / `openFolderAfter` | `1` / `0` | 解压摘要弹窗 / 成功后打开结果文件夹 |
 | 复制 | `copyTo` / `copyToDir` | `0` / 空 | 自动复制解压结果及复制目标文件夹 |
 | 复制 | `delAfterCopy` / `copyCancelCleanup` | `0` / `1` | 复制成功后删除原解压结果只保留复制副本 / 取消时清理本次已复制文件 |
-| 备用工具 | `bsdtarFallback` / `bsdtarExe` | `1` / `%SmartZipDir%\tar.exe` | bsdtar 兜底及程序位置 |
-| 备用工具 | `winrarFallback` / `winrarDir` | `1` / 空 | WinRAR/UnRAR 兜底及安装位置（留空自动检测） |
+| 解压工具 | `bsdtarFallback` / `bsdtarExe` | `1` / `%SmartZipDir%\tar.exe` | bsdtar 兜底及程序位置 |
+| 解压工具 | `winrarFallback` / `winrarDir` | `1` / 空 | WinRAR/UnRAR 兜底及安装位置（留空自动检测） |
 | 密码 | `passProbe` / `passProbeThreads` | `1` / `0` | 并发解密 / 并发数（0 自动，最多 8） |
 | 密码 | `passDictFile` / `vaultPath` | 空 / 空 | 字典文件 / 外部密码库文件（不能与密码库保护同时用） |
 | 密码 | `autoAddPass` / `dynamicPassSort` | `0` / `1` | 自动保存成功密码 / 优先尝试常用密码 |
@@ -641,7 +641,7 @@ A：不会。「清空记录」只清空可见历史和原始 `watch.log`，处�
 A：仓库还没有发布对应的 Release，或者当前已经是最新版本。自动更新只读取 GitHub Releases；仅编译版 `SmartZip.exe` 支持，直接运行 `.ahk` 源码不会更新。
 
 **Q：WinRAR 兜底不可用？**<br>
-A：发布包不包含 WinRAR，需要本机安装 WinRAR，或在「解压设置 → 备用工具」填写 WinRAR 路径；保存后路径框的绿色 √ 表示程序可读取。
+A：发布包不包含 WinRAR，需要本机安装 WinRAR，或在「解压设置 → 解压工具」填写 WinRAR 路径；保存后路径框的绿色 √ 表示程序可读取。
 
 **Q：SmartZip.ini 可以分享吗？**<br>
 A：配置可能包含密码和个人路径。分享前请移除密码和本地路径，或先使用密码库保护/外部密码库并清理路径；仓库不提交 `SmartZip.ini`。

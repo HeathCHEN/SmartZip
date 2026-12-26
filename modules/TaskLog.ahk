@@ -102,7 +102,7 @@ class TaskLog
             codePage: "", owner: 0, token: 0, order: 0, files: 0, size: 0, options: [], sources: [], outputs: [], steps: [],
             controllable: false, start: 0, totalMs: 0, stages: [],
             submitted: 0, started: 0, finished: 0, batch: "", timing: false, pauseNote: false, endUnknown: false,
-            passwordUsed: false, password: "", passwordMode: "" }
+            passwordUsed: false, password: "", passwordMode: "", passwords: [] }
         if RegExMatch(lines[1], "^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*(.*)$", &m)
         {
             entry.time := m[1], entry.file := m[2]
@@ -161,6 +161,18 @@ class TaskLog
                     entry.password := field[1]
                 else if entry.id && RegExMatch(line, "^  密码模式: (ask|restart)$", &field)
                     entry.passwordMode := field[1]
+                else if entry.id && RegExMatch(line, "^  密码条目: (.*)$", &field)
+                {
+                    parts := StrSplit(field[1], Chr(9))
+                    if parts.Length >= 5
+                    {
+                        mode := parts.Length >= 6 ? parts[6] : ""
+                        if mode = "-"
+                            mode := ""
+                        entry.passwords.Push({ archive: "", name: CacheDecode(parts[2]), depth: Integer(parts[3]),
+                            nested: parts[4] = "1", password: CacheDecode(parts[5]), mode: mode })
+                    }
+                }
                 else if Trim(line)
                     entry.steps.Push(Trim(line))
             }
@@ -348,6 +360,15 @@ class TaskLog
                 text .= "  密码: " entry.password "`n"
             if entry.passwordMode
                 text .= "  密码模式: " entry.passwordMode "`n"
+            if entry.HasProp("passwords")
+            {
+                for index, rec in entry.passwords
+                    text .= "  密码条目: " index "`t" CacheEncode(rec.HasProp("name") ? rec.name : "")
+                        . "`t" (rec.HasProp("depth") ? rec.depth : 0)
+                        . "`t" ((rec.HasProp("nested") && rec.nested) ? 1 : 0)
+                        . "`t" CacheEncode(rec.password)
+                        . "`t" ((rec.HasProp("mode") && rec.mode) ? rec.mode : "-") "`n"
+            }
             for option in entry.options
                 if !(option ~= "i)^--password=")
                     text .= "  参数: " option "`n"
@@ -392,6 +413,21 @@ class TaskLog
         }
         else if entry.passwordUsed
             s .= "`n密码: ***"
+        if entry.HasProp("passwords") && entry.passwords.Length
+        {
+            protectedNow := zip.IsVaultProtectedNow()
+            for index, rec in entry.passwords
+            {
+                name := rec.HasProp("name") ? rec.name : ""
+                label := (rec.HasProp("nested") && rec.nested) ? "嵌套第 " (rec.HasProp("depth") ? rec.depth : 0) " 层" : "外层"
+                if name != ""
+                    label .= " " name
+                value := "***"
+                if !protectedNow && !(rec.HasProp("mode") && rec.mode) && rec.password != ""
+                    value := rec.password
+                s .= "`n密码: " label " = " value
+            }
+        }
         for option in entry.options
             if !(option ~= "i)^--password=")
                 s .= "`n参数: " option

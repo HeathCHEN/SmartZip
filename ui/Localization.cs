@@ -433,6 +433,9 @@ namespace SmartZip.Settings
             if (line.StartsWith("批次: ", StringComparison.Ordinal)) return "Batch: " + line.Substring(4);
             if (line.StartsWith("计时说明: ", StringComparison.Ordinal)) return "Timing note: pause time is not excluded; stage durations include pauses";
             if (line.StartsWith("结束时间未知: ", StringComparison.Ordinal)) return "End time unknown: the process was force-ended; stage end times use the last recorded event";
+            if (line.StartsWith("密码: 外层 ", StringComparison.Ordinal)) return "Password: outer " + line.Substring("密码: 外层 ".Length);
+            Match passwordEntry = Regex.Match(line, @"^密码: 嵌套第 (\d+) 层 (.*)$");
+            if (passwordEntry.Success) return "Password: nested level " + passwordEntry.Groups[1].Value + " " + passwordEntry.Groups[2].Value;
             if (line.StartsWith("密码: ", StringComparison.Ordinal)) return "Password: " + line.Substring(4);
             if (line.StartsWith("参数: ", StringComparison.Ordinal)) return "Options: " + line.Substring(4);
             if (line.StartsWith("输入: ", StringComparison.Ordinal)) return "Input: " + line.Substring(4);

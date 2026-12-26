@@ -19,6 +19,38 @@ namespace SmartZip.Settings
             return input;
         }
 
+        private bool ShowConfirmDialog(string title, string message, string confirmLabel, string cancelLabel = "取消")
+        {
+            var titleText = Localization.T(title);
+            var dialog = new Window {
+                Owner = this, Title = titleText,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, SizeToContent = SizeToContent.Height,
+                Width = 440, FontFamily = FontFamily, FontSize = FontSize
+            };
+            SettingsTheme.Attach(dialog);
+            var frame = SettingsBackdrop.Configure(dialog, titleText, false, false);
+            var content = new StackPanel();
+            var messageText = Text(Localization.T(message), 13);
+            messageText.TextWrapping = TextWrapping.Wrap;
+            content.Children.Add(messageText);
+            var cancel = new Button { Content = Localization.T(cancelLabel), IsCancel = true, Margin = new Thickness(6, 0, 0, 0) };
+            AutomationProperties.SetName(cancel, Localization.T(cancelLabel));
+            var confirm = Button(Localization.T(confirmLabel), () => { dialog.DialogResult = true; });
+            AutomationProperties.SetName(confirm, Localization.T(confirmLabel));
+            confirm.IsDefault = true;
+            confirm.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 14, 0, 0) };
+            actions.Children.Add(cancel);
+            actions.Children.Add(confirm);
+            content.Children.Add(actions);
+            content.Margin = new Thickness(18, 16, 18, 14);
+            frame.Body.Content = content;
+            dialog.Loaded += (sender, args) => cancel.Focus();
+            return dialog.ShowDialog() == true;
+        }
+
         private bool ShowEntryEditor(string title, StackPanel content, Control first, Func<string> validate, string confirmLabel = "保存")
         {
             var dialog = new Window {

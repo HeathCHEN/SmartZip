@@ -29,6 +29,20 @@ namespace SmartZip.Settings
         private readonly StackPanel passwordFileRows = new StackPanel();
         private readonly List<PasswordFileRow> passwordFileEntries = new List<PasswordFileRow>();
         private string[] savedPasswordFiles = new string[0];
+        private void ClearPasswordFilesForInternalVault()
+        {
+            foreach (var row in passwordFileEntries.ToArray())
+            {
+                foreach (var state in pathChecks.FindAll(state => state.Input == row.Input))
+                    state.Timer.Stop();
+                pathChecks.RemoveAll(state => state.Input == row.Input);
+                passwordFileRows.Children.Remove(row.View);
+            }
+            passwordFileEntries.Clear();
+            AddPasswordFileRow("");
+            UpdatePasswordFileDividers();
+            UpdatePasswordProtectionControls();
+        }
 
         private sealed class PasswordFileRow
         {
@@ -158,32 +172,56 @@ namespace SmartZip.Settings
             probeThreads.VerticalAlignment = VerticalAlignment.Center;
             var probeThreadsRow = Row("并发数",
                 "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。", probeThreads);
-            BindToggleToChildren(probeToggle, probeThreadsRow);
-            // 并发数作为并发解密的子设置收纳起来：默认折叠，点右侧箭头展开/收起（PowerToys 风格）。
-            // 每个大设置独立成卡片并保留间距，和 PowerToys 设置页一致。
-            var autoAddPassRow = Check("autoAddPass", "自动保存解压成功的密码",
+            var autoAddPassRow = (CheckBox)Check("autoAddPass", "自动保存解压成功的密码",
                 "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。");
             var dynamicPassSortRow = Check("dynamicPassSort", "优先尝试常用密码",
                 "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。");
             var autoRemoveRow = Number("autoRemovePass", "密码库自动保留条数", 3600,
-                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。");
-            var libraryCard = Card(SettingRows(protection, passwordUnlockModeRow, autoAddPassRow, dynamicPassSortRow, autoRemoveRow));
-            libraryCard.Margin = new Thickness(0, 0, 0, 8);
+                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启「自动保存解压成功的密码」。");
+            BindToggleToChildren(autoAddPassRow, autoRemoveRow);
+            var protectionCard = RowCard(protection, passwordUnlockModeRow);
+            var autoAddCard = CollapsibleSettingCard(autoAddPassRow, autoRemoveRow,
+                "自动保存密码设置", "展开或收起自动保存密码设置");
 
             var passwordFilesRow = PasswordFilesField(
                 "可添加多个密码文件或字典表（每行一个密码）。第一个非空文件作为密码库主文件（密码列表读写/保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。");
             var passProbeMaster = (CheckBox)Check("passProbeEnabled", "密码探测",
-                "总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表。");
-            BindToggleToChildren(passProbeMaster, passwordFilesRow);
-            var probeMasterCard = PasswordProbeMasterCard(passProbeMaster, new FrameworkElement[] { passwordFilesRow }, "密码探测设置", "展开或收起密码探测设置");
-            probeMasterCard.Margin = new Thickness(0, 0, 0, 8);
-            var concurrencyCard = CollapsibleSettingCard(probeToggle, probeThreadsRow, "并发数设置", "展开或收起并发数设置");
-            concurrencyCard.Margin = new Thickness(0, 0, 0, 16);
-            var optionsPanel = new StackPanel();
-            optionsPanel.Children.Add(libraryCard);
-            optionsPanel.Children.Add(probeMasterCard);
-            optionsPanel.Children.Add(concurrencyCard);
-            passwordOptions = optionsPanel;
+                "总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表，并设置常用密码排序与并发解密。");
+            Func<FrameworkElement, Border> subRow = content =>
+            {
+                var border = new Border { Padding = new Thickness(13, 6, 13, 6), BorderThickness = new Thickness(0, 1, 0, 0), Child = content };
+                border.SetResourceReference(Border.BorderBrushProperty, "Line");
+                return border;
+            };
+            var dynamicSortRow = subRow(dynamicPassSortRow);
+            var probeToggleRow = subRow(probeToggle);
+            var probeThreadsSubRow = subRow(probeThreadsRow);
+            var probeMasterCard = PasswordProbeMasterCard(passProbeMaster,
+                new FrameworkElement[] { passwordFilesRow, dynamicSortRow, probeToggleRow, probeThreadsSubRow },
+                "密码探测设置", "展开或收起密码探测设置");
+            Action syncProbeState = () =>
+            {
+                bool master = passProbeMaster.IsChecked == true;
+                bool concurrency = master && probeToggle.IsChecked == true;
+                passwordFilesRow.IsEnabled = master;
+                passwordFilesRow.Opacity = master ? 1.0 : 0.45;
+                foreach (var row in new FrameworkElement[] { dynamicSortRow, probeToggleRow })
+                {
+                    row.IsEnabled = master;
+                    row.Opacity = master ? 1.0 : 0.45;
+                }
+                probeThreadsSubRow.IsEnabled = concurrency;
+                probeThreadsSubRow.Opacity = concurrency ? 1.0 : 0.45;
+            };
+            passProbeMaster.Checked += (sender, args) => syncProbeState();
+            passProbeMaster.Unchecked += (sender, args) => syncProbeState();
+            probeToggle.Checked += (sender, args) => syncProbeState();
+            probeToggle.Unchecked += (sender, args) => syncProbeState();
+            syncProbeState();
+            passwordOptions = SectionCards("密码管理设置",
+                probeMasterCard,
+                protectionCard,
+                autoAddCard);
 
             var page = new StackPanel { Height = PasswordPageMinimumContentHeight };
             passwordPageBody = page;
@@ -266,10 +304,12 @@ namespace SmartZip.Settings
             bool externalVault = PasswordLibraryUsesExternalFile();
             bool locked = !passwordViewUnlocked;
             passwordProtectionToggle.IsChecked = protectedLibrary;
-            passwordProtectionToggle.IsEnabled = available && !externalVault;
+            passwordProtectionToggle.IsEnabled = available;
             SetToggleLabel(passwordProtectionToggle, "密码库保护",
-                externalVault ? "使用指定位置时，密码库以明文保存，不能开启保护。"
+                externalVault ? "当前使用外部密码/字典文件（明文保存）。开启保护时会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。"
                     : "开启后，加密保存密码库。使用时需要输入解锁密码。");
+            ToolTipService.SetToolTip(passwordProtectionToggle,
+                externalVault ? "当前使用外部密码/字典文件（明文保存）。点击开启保护可把密码迁入内置加密密码库，并清空文件列表（外部文件本身不会被删除）。" : null);
             passwordUnlockModeRow.Visibility = protectedLibrary ? Visibility.Visible : Visibility.Collapsed;
             passwordUnlockMode.SelectedIndex = passwordProtectionMode == "restart" ? 1 : 0;
             passwordUnlockMode.IsEnabled = available && passwordViewUnlocked;
@@ -354,6 +394,13 @@ namespace SmartZip.Settings
             if (!passwordViewReady || passwordWritePending || (passwordProtectionToggle.IsChecked == true) != enabling)
                 return;
             passwordProtectionToggle.IsChecked = !enabling;
+            if (enabling && PasswordLibraryUsesExternalFile())
+            {
+                if (!ShowConfirmDialog("开启密码库保护",
+                    "当前使用外部密码/字典文件（明文保存）。开启密码库保护会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。继续吗？",
+                    "迁移并开启"))
+                    return;
+            }
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!IsPasswordLibraryOpen || passwordWritePending)
@@ -361,8 +408,19 @@ namespace SmartZip.Settings
                 string password = PromptForVaultPassword(enabling ? "开启密码库保护" : "关闭密码库保护",
                     enabling ? "请牢记解锁密码。忘记后，已加密的密码库无法恢复。" : "关闭后，密码库将以明文保存。请输入解锁密码确认。",
                     enabling ? "开启保护" : "关闭保护", enabling);
-                if (password != null)
-                    StartPasswordWrite("password-protection", enabling ? "ask" : "", password);
+                if (password == null)
+                    return;
+                if (enabling && PasswordLibraryUsesExternalFile())
+                {
+                    ClearPasswordFilesForInternalVault();
+                    passwordWritePending = true;
+                    passwordReloadAfterWrite = true;
+                    UpdatePasswordProtectionControls();
+                    actionsAfterSave.Enqueue(new[] { "password-protection", "ask", password });
+                    SaveChanges();
+                    return;
+                }
+                StartPasswordWrite("password-protection", enabling ? "ask" : "", password);
             }));
         }
 
@@ -742,21 +800,29 @@ namespace SmartZip.Settings
         private FrameworkElement PasswordFilesField(string description)
         {
             var panel = new StackPanel();
+            var header = new Grid { Margin = new Thickness(13, 9, 13, 3) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var label = Text("密码文件：", 14, FontWeights.Medium);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(label, "密码文件：");
+            header.Children.Add(label);
+            var pick = Button("选文件", AddPasswordFileFromPicker, "选择一个密码文件或字典表并添加到列表。");
+            pick.Margin = new Thickness(6, 0, 0, 0);
+            AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选文件");
+            Grid.SetColumn(pick, 1);
+            header.Children.Add(pick);
+            var add = Button("添加", AddEmptyPasswordFile, "添加一条空路径，可手动输入或粘贴文件路径。");
+            add.Margin = new Thickness(6, 0, 0, 0);
+            AutomationProperties.SetName(add, PasswordFilesLabel + " · 添加");
+            Grid.SetColumn(add, 2);
+            header.Children.Add(add);
+            panel.Children.Add(header);
             var hint = SettingDescription(description);
-            hint.Margin = new Thickness(13, 8, 13, 4);
+            hint.Margin = new Thickness(13, 0, 13, 6);
             panel.Children.Add(hint);
             panel.Children.Add(passwordFileRows);
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(13, 6, 13, 8) };
-            var pick = Button("选文件", AddPasswordFileFromPicker, "选择一个密码文件或字典表并添加到列表。");
-            pick.Margin = new Thickness(0, 0, 6, 0);
-            AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选文件");
-            var add = Button("添加", AddEmptyPasswordFile, "添加一条空路径，可手动输入或粘贴文件路径。");
-            AutomationProperties.SetName(add, PasswordFilesLabel + " · 添加");
-            actions.Children.Add(pick);
-            actions.Children.Add(add);
-            var actionBorder = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
-            actionBorder.SetResourceReference(Border.BorderBrushProperty, "Line");
-            panel.Children.Add(actionBorder);
             AddPasswordFileRow("");
             return panel;
         }
@@ -770,6 +836,8 @@ namespace SmartZip.Settings
             var remove = Button("删除", () => RemovePasswordFileRow(row), "从列表移除这个文件。");
             remove.Margin = new Thickness(6, 0, 0, 0);
             AutomationProperties.SetName(remove, "删除密码文件");
+            Action syncRemove = () => remove.Visibility = NormalizePathText(input.Text).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            syncRemove();
             DockPanel.SetDock(remove, Dock.Right);
             view.Children.Add(remove);
             var status = PathStatus(PasswordFilesKey, PasswordFilesLabel, input);
@@ -782,7 +850,7 @@ namespace SmartZip.Settings
             passwordFileEntries.Add(row);
             passwordFileRows.Children.Add(border);
             UpdatePasswordFileDividers();
-            input.TextChanged += (sender, args) => { UpdatePasswordProtectionControls(); ScheduleSave(); };
+            input.TextChanged += (sender, args) => { syncRemove(); UpdatePasswordProtectionControls(); ScheduleSave(); };
             return row;
         }
 
@@ -809,7 +877,7 @@ namespace SmartZip.Settings
                 var border = row.View as Border;
                 if (border == null)
                     continue;
-                border.BorderThickness = new Thickness(0, row == passwordFileEntries[0] ? 0 : 1, 0, 0);
+                border.BorderThickness = new Thickness(0, 1, 0, 0);
             }
         }
 
@@ -885,7 +953,9 @@ namespace SmartZip.Settings
                 saved.Add(value);
                 AddPasswordFileRow(value);
             }
-            AddPasswordFileRow("");
+            if (passwordFileEntries.Count == 0)
+                AddPasswordFileRow("");
+            UpdatePasswordFileDividers();
             savedPasswordFiles = saved.ToArray();
             UpdatePasswordProtectionControls();
         }

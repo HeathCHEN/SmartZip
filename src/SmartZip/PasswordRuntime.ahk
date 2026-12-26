@@ -509,21 +509,68 @@
             return false
     }
 
+    RecordTaskPasswordUse(password, archivePath := "", depth := 0, nested := false)
+    {
+        if password = ""
+            return
+        this.taskPassword := password
+        if !this.HasOwnProp("taskPasswords")
+            this.taskPasswords := []
+        name := archivePath != "" ? this.BaseName(archivePath) : ""
+        key := StrLower(archivePath)
+        for rec in this.taskPasswords
+        {
+            if StrLower(rec.archive) = key && rec.password = password
+                return
+        }
+        this.taskPasswords.Push({ archive: archivePath, name: name, depth: depth, nested: nested ? true : false, password: password })
+    }
+
+    TaskPasswordLabel(rec)
+    {
+        if !rec.HasProp("name") && !rec.HasProp("depth") && !rec.HasProp("nested")
+            return ""
+        name := rec.HasProp("name") ? rec.name : ""
+        if !name && rec.HasProp("archive") && rec.archive != "" && StrLower(rec.archive) = StrLower(this.path)
+            name := this.BaseName(this.path)
+        layer := rec.nested ? "嵌套第 " rec.depth " 层" : "外层"
+        return name != "" ? layer " " name : layer
+    }
+
     RecordTaskPassword(entry)
     {
-        password := this.taskPassword
-        if !password
-            for value in this.resultPasswords
+        entries := []
+        if this.HasOwnProp("taskPasswords")
+        {
+            for rec in this.taskPasswords
             {
-                password := value
-                break
+                if rec.password != ""
+                    entries.Push({ archive: rec.archive, name: rec.name, depth: rec.depth,
+                        nested: rec.nested, password: rec.password, mode: "" })
             }
-        if !password
+        }
+        if !entries.Length
+        {
+            password := this.taskPassword
+            if !password
+                for value in this.resultPasswords
+                {
+                    password := value
+                    break
+                }
+            if password != ""
+                entries.Push({ archive: "", name: "", depth: 0, nested: false, password: password, mode: "" })
+        }
+        if !entries.Length
             return
         entry.passwordUsed := true
         if !this.vaultProtected
         {
             ; 未开启密码库保护：任务记录直接保存明文，任务详情直接显示且不出现「显示密码」按钮。
+            entry.passwords := entries
+            password := this.taskPassword
+            if !password
+                password := entries[1].password
             if !InStr(password, "`r") && !InStr(password, "`n")
                 entry.password := password
             return
@@ -532,12 +579,28 @@
             return
         try
         {
-            sealed := this.SealTaskPassword(password)
-            if sealed && sealed.data
+            sealedCache := Map()
+            saved := []
+            for rec in entries
             {
-                entry.password := sealed.data
-                entry.passwordMode := sealed.mode
+                if !sealedCache.Has(rec.password)
+                    sealedCache[rec.password] := this.SealTaskPassword(rec.password)
+                sealed := sealedCache[rec.password]
+                if !sealed || !sealed.data
+                    continue
+                item := { archive: rec.archive, name: rec.name, depth: rec.depth, nested: rec.nested,
+                    password: sealed.data, mode: sealed.mode }
+                saved.Push(item)
             }
+            if saved.Length
+            {
+                entry.passwords := saved
+                entry.password := saved[1].password
+                entry.passwordMode := saved[1].mode
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -554,24 +617,48 @@
 
     RevealTaskPassword(entry, masterPassword)
     {
-        if !entry.password
-            throw Error("此任务没有记录可显示的解压密码。")
-        if entry.passwordMode
+        entries := []
+        if entry.HasProp("passwords") && entry.passwords.Length
         {
-            block := "[passwordVault]" Chr(13) Chr(10) "version=1" Chr(13) Chr(10) "mode=" entry.passwordMode Chr(13) Chr(10) "data1=" entry.password Chr(13) Chr(10)
-            vault := PasswordVault.Parse(block)
-            credential := PasswordVault.Unlock(vault, masterPassword)
-            return PasswordVault.Open(vault, credential)
+            for rec in entry.passwords
+                entries.Push(rec)
         }
-        ; 未开保护时任务记录保存的是明文；若之后开启了保护，仍需验证当前密码库解锁密码。
-        if this.IsVaultProtectedNow()
+        else if entry.password
+            entries.Push({ archive: "", name: "", depth: 0, nested: false, password: entry.password, mode: entry.passwordMode })
+        if !entries.Length
+            throw Error("此任务没有记录可显示的解压密码。")
+        protectedNow := this.IsVaultProtectedNow()
+        currentCredential := 0
+        if protectedNow
         {
+            ; 开启密码库保护后，必须用当前密码库解锁密码验证本人才可查看具体密码。
             vault := PasswordVault.Read()
             if !vault
                 throw Error("请先解锁密码库。")
-            PasswordVault.Unlock(vault, masterPassword)
+            currentCredential := PasswordVault.Unlock(vault, masterPassword)
         }
-        return entry.password
+        lines := []
+        for rec in entries
+        {
+            value := rec.password
+            if rec.HasProp("mode") && rec.mode
+            {
+                block := "[passwordVault]" Chr(13) Chr(10) "version=1" Chr(13) Chr(10) "mode=" rec.mode Chr(13) Chr(10) "data1=" rec.password Chr(13) Chr(10)
+                vault := PasswordVault.Parse(block)
+                credential := 0
+                if currentCredential && PasswordVault.Matches(vault, currentCredential)
+                    credential := currentCredential
+                else
+                    credential := PasswordVault.Unlock(vault, masterPassword)
+                value := PasswordVault.Open(vault, credential)
+            }
+            label := this.TaskPasswordLabel(rec)
+            lines.Push(label != "" ? label "：" value : value)
+        }
+        out := ""
+        for line in lines
+            out .= (out != "" ? "`n" : "") line
+        return out
     }
 
     ; 手动密码框：7zG 弹出密码框时暂停“解压”计时，改记“等待输入密码”

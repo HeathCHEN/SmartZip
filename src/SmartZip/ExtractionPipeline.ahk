@@ -474,7 +474,7 @@
                             {
                                 this.error := 0
                                 matchedPassword := this.AddPass(n, frame.loopPath != "")
-                                this.taskPassword := matchedPassword
+                                this.RecordTaskPasswordUse(matchedPassword, frame.archive, frame.nestingDepth, frame.isNested)
                                 pass := " " QuoteArg("-p" matchedPassword)
                                 this.AddStep("密码匹配: 第 " idx " / " total " 个（7-Zip）")
                                 this.PassGuiClose()
@@ -576,7 +576,7 @@
         if probe.password
         {
             matchedPassword := this.AddPass(probe.password, frame.loopPath != "")
-            this.taskPassword := matchedPassword
+            this.RecordTaskPasswordUse(matchedPassword, frame.archive, frame.nestingDepth, frame.isNested)
             frame.extractMatchedPassword := matchedPassword
             frame.extractPass := " " QuoteArg("-p" matchedPassword)
             this.AddStep("密码匹配: 7-Zip")
@@ -663,7 +663,7 @@
                 frame.extractExtractedPassword := extractedPassword
                 frame.extractMatchedPassword := matchedPassword
                 if matchedPassword != ""
-                    this.taskPassword := matchedPassword
+                    this.RecordTaskPasswordUse(matchedPassword, frame.archive, frame.nestingDepth, frame.isNested)
             }
             if success && part = -1
             {
@@ -716,7 +716,7 @@
                 extractedPassword := ""
             frame.extractExtractedPassword := extractedPassword
             if extractedPassword != ""
-                this.taskPassword := extractedPassword
+                this.RecordTaskPasswordUse(extractedPassword, frame.archive, frame.nestingDepth, frame.isNested)
             if part != -1
                 return
             if loopPath
@@ -821,7 +821,7 @@
         this.AddStep("移动: " outFile)
         this.AddOutput(archiveFolder ? archiveFolder : outFile)
         if frame.extractedPassword != ""
-            this.taskPassword := frame.extractedPassword
+            this.RecordTaskPasswordUse(frame.extractedPassword, frame.archive, frame.nestingDepth, frame.isNested)
         if this.resultNotify && !this.worker && !this.vaultProtected && frame.extractedPassword != ""
             this.resultPasswords[frame.extractedPassword] := true
         if !frame.isNested

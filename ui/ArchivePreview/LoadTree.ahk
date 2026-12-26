@@ -348,13 +348,15 @@
             node := items[start + A_Index - 1]
             id := String(++this.nodeSerial)
             expandable := node.folder && node.items.Length
+            nestedArchive := expandable && node.HasOwnProp("nestedArchive") && node.nestedArchive
             isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
-            type := expandable ? "folder" : isArchive ? "archive" : "leaf"
+            type := expandable ? (nestedArchive ? "nested" : "folder") : isArchive ? "archive" : "leaf"
             entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
             archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
             size := node.HasOwnProp("bytes") ? node.bytes : 0
             time := node.HasOwnProp("time") ? node.time : ""
-            fields.Push(id, type, node.folder ? node.name "\" : node.name, entryPath, archivePath, size, time)
+            nestedPassword := nestedArchive && node.HasOwnProp("nestedPassword") ? node.nestedPassword : ""
+            fields.Push(id, type, node.folder && !nestedArchive ? node.name "\" : node.name, entryPath, archivePath, size, time, nestedPassword)
             this.nodeRefs[id] := { items: items, index: start + A_Index - 1, node: node }
             this.nodeIds[node] := id
             this.nodeParents[node] := parent
@@ -365,8 +367,8 @@
         {
             id := String(++this.nodeSerial)
             this.more[id] := [items, parent, start + count]
-            ;条目字段固定为 7 项（id、类型、显示名、条目路径、所在压缩包、大小、时间），分页条也要补齐。
-            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "", "", "")
+            ;条目字段固定为 8 项（id、类型、显示名、条目路径、所在压缩包、大小、时间、嵌套密码），分页条也要补齐。
+            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "", "", "", "")
         }
         this.connection.Send(fields*)
     }

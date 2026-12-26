@@ -292,25 +292,23 @@ namespace SmartZip.Settings
                 "自动复制设置", "展开或收起自动复制设置");
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
-                    Hint(LanguageDescription),
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
-                Section("前置行为",
+                Section("前置处理",
                     Check("partSkip", "仅解压分卷首卷",
                         "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
                     Check("extractPrecheck", "解压前检查可用空间",
                         "对 20 MB 以上的压缩包，解压前读取当前包内总大小，粗略比较目标盘和临时盘的剩余空间；嵌套压缩包后续层还会继续占用空间，无法仅靠此检查预估。不足时先提示。同名项会提示将自动编号。")),
-                Section("中间行为",
+                Section("解压过程",
                     nestedAutoCheck,
                     Check("embeddedAuto", "自动识别压缩包格式（忽略扩展名）",
                         "开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。"),
-                    Hint("自动解密（密码库、密码文件/字典表与并发解密）相关设置位于「密码库」页。"),
                     Number("successPercent", "容忍解压不完整的最小比例（%）", 100,
                         "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
                     Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
                         "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
                     Number("parallel", "最大并行解压数", 64,
                         "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
-                SectionCards("后置行为",
+                SectionCards("后置处理",
                     RowCard(
                         Check("extractToSameNameFolder", "解压到“文件名”文件夹",
                             "例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
@@ -324,10 +322,7 @@ namespace SmartZip.Settings
                             "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
                         Check("openFolderAfter", "解压成功后打开结果文件夹",
                             "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
-                    copyCard),
-                Section("解压工具",
-                    PathField("zipDir", "7-Zip 安装文件夹",
-                        "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)));
+                    copyCard));
             var previewAutoToggle = (CheckBox)Check("previewAutoProbe", "预览时后台自动展开嵌套/内藏压缩包",
                 "开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
             var previewMaxNestedRow = Number("previewMaxNested", "最多自动展开压缩包数", 9999,
@@ -351,11 +346,29 @@ namespace SmartZip.Settings
                     previewMaxProbeMBRow, previewPasswordBudgetRow, previewPageSizeRow, previewMaxTreeCacheRow },
                 "预览自动探测设置", "展开或收起预览自动探测设置");
             previewCard.Margin = new Thickness(0, 0, 0, 13);
-            AddPage("预览设置", "解压设置", "\uE8A1", previewCard);
+            var previewCacheToggle = (CheckBox)Check("previewCache", "缓存压缩包结构",
+                "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。关闭时下面这些缓存上限设置将置灰不可用；点击本行可展开或收起。");
+            var previewCacheMaxMBRow = Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
+                "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。");
+            var previewCacheMaxDaysRow = Number("previewCacheMaxDays", "缓存保留天数", 3650,
+                "超过天数的缓存会被清理。填 0 表示不限制。");
+            var previewCacheMaxFilesRow = Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
+                "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。");
+            BindToggleToChildren(previewCacheToggle, previewCacheMaxMBRow, previewCacheMaxDaysRow, previewCacheMaxFilesRow);
+            var previewCacheCard = CollapsibleSettingCard(previewCacheToggle,
+                new FrameworkElement[] { previewCacheMaxMBRow, previewCacheMaxDaysRow, previewCacheMaxFilesRow },
+                "压缩包结构缓存设置", "展开或收起压缩包结构缓存设置");
+            previewCacheCard.Margin = new Thickness(0, 0, 0, 13);
+            AddPage("预览与缓存", "解压设置", "\uE8A1",
+                SectionCards("后台自动探测", previewCard),
+                SectionCards("压缩包结构缓存", previewCacheCard),
+                Section("缓存维护",
+                    ButtonRow(Button("打开缓存文件夹", () => Send("open-cache")),
+                        Button("清理预览缓存", () => SendAfterSaving("clear-cache")))));
 
             passwordPage = Page("密码库", BuildPasswordLibrary());
             pages.Add(new SettingsPage("密码库", "解压设置", "\uE72E", passwordPage));
-            AddPage("压缩设置", "压缩设置", "\uE7B8",
+            AddPage("压缩设置", "压缩", "\uE7B8",
                 Section("默认压缩设置",
                     Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
                     Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
@@ -367,7 +380,7 @@ namespace SmartZip.Settings
                     Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
                     Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
                 RuleSection("压缩时排除",
-                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
+                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。", collapseLongList: true)),
                 Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
                 RuleSection("压缩格式",
                     RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
@@ -376,13 +389,13 @@ namespace SmartZip.Settings
 
             AddPage("排除与重命名", "文件处理", "\uE8B7",
                 RuleSection("排除与删除",
-                    RuleList("excludeExt", "按扩展名跳过解压", "让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。"),
-                    RuleList("excludeName", "按名称关键词跳过解压", "让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。"),
-                    RuleList("deleteExp", "按名称规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。")),
+                    RuleList("excludeExt", "按扩展名跳过解压", "让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。", collapseLongList: true),
+                    RuleList("excludeName", "按名称关键词跳过解压", "让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。", collapseLongList: true),
+                    RuleList("deleteExp", "按名称规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。", collapseLongList: true)),
                 RuleSection("重命名",
-                    RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。", true),
-                    RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true),
-                    RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true)));
+                    RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。", true, true),
+                    RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true, true),
+                    RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true, true)));
             var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "用 bsdtar 重试解压",
                 "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。");
             var bsdtarRow = PathField("bsdtarExe", "bsdtar 程序位置",
@@ -398,7 +411,10 @@ namespace SmartZip.Settings
             BindToggleToChildren(bsdtarToggle, bsdtarRow);
             BindToggleToChildren(winrarToggle, winrarRow);
             BindToggleToChildren(mojibakeToggle, mojibakeRow);
-            AddPage("备用工具", "解压设置", "\uE90F",
+            AddPage("解压工具", "解压设置", "\uE90F",
+                Section("主程序",
+                    PathField("zipDir", "7-Zip 安装文件夹",
+                        "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)),
                 SectionCards("备用解压工具",
                     CollapsibleSettingCard(bsdtarToggle, bsdtarRow, "bsdtar 程序位置设置", "展开或收起 bsdtar 程序位置"),
                     CollapsibleSettingCard(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置")),
@@ -472,25 +488,6 @@ namespace SmartZip.Settings
                 WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
             pages.Add(new SettingsPage("流水线", "任务日志", "\uE7B8", Page("流水线", BuildPipelineTabs())));
-
-            var previewCacheToggle = (CheckBox)Check("previewCache", "缓存压缩包结构",
-                "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。关闭时下面这些缓存上限设置将置灰不可用；点击本行可展开或收起。");
-            var previewCacheMaxMBRow = Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
-                "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。");
-            var previewCacheMaxDaysRow = Number("previewCacheMaxDays", "缓存保留天数", 3650,
-                "超过天数的缓存会被清理。填 0 表示不限制。");
-            var previewCacheMaxFilesRow = Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
-                "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。");
-            BindToggleToChildren(previewCacheToggle, previewCacheMaxMBRow, previewCacheMaxDaysRow, previewCacheMaxFilesRow);
-            var previewCacheCard = CollapsibleSettingCard(previewCacheToggle,
-                new FrameworkElement[] { previewCacheMaxMBRow, previewCacheMaxDaysRow, previewCacheMaxFilesRow },
-                "压缩包结构缓存设置", "展开或收起压缩包结构缓存设置");
-            previewCacheCard.Margin = new Thickness(0, 0, 0, 13);
-            AddPage("缓存结构", "任务日志", "\uE81C",
-                previewCacheCard,
-                Section("缓存维护",
-                    ButtonRow(Button("打开缓存文件夹", () => Send("open-cache")),
-                        Button("清理预览缓存", () => SendAfterSaving("clear-cache")))));
 
             AddPage("关联", "资源管理器", "\uE71B",
                 MenuSection("context", "右键菜单", "选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。"),

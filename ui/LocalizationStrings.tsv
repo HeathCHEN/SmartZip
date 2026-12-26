@@ -662,7 +662,7 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
-解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。	After extraction, keep only the first N entries in the library and delete the rest. 0 disables automatic pruning. Requires auto-save or try-frequently-used.
+解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启「自动保存解压成功的密码」。	After extraction, keep only the specified number of entries at the front of the password library; extra passwords are deleted. Set 0 to stop automatic cleanup. Requires "Auto-save passwords from successful extractions".
 
 
 
@@ -6528,7 +6528,7 @@ Star 收藏	Star
 
 密码探测	Password probing
 
-总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表。	Master switch: when off, the password library, password files and dictionary tables are not used for automatic password attempts (manual input still works). Expand to add multiple password files or dictionary tables.
+总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表，并设置常用密码排序与并发解密。	Master switch: when off, the password library, password files, and dictionary tables are not used for automatic password attempts; manual password input remains available. Expand to add password files/dictionary tables and configure common-password sorting and parallel decryption.
 
 密码 / 字典文件	Password / dictionary files
 
@@ -6550,14 +6550,26 @@ Star 收藏	Star
 
 自动解密（密码库、密码文件/字典表与并发解密）相关设置位于「密码库」页。	Automatic decryption (password library, password files/dictionaries, and parallel decryption) is configured on the Password library page.
 
-后置行为	After extraction
+后置处理	Post-processing
 
 解压工具	Extraction tools
 
-中间行为	During extraction
+解压过程	Extraction process
 
-前置行为	Before extraction
+前置处理	Pre-processing
 
 自动复制设置	Auto-copy settings
 展开或收起自动复制设置	Expand or collapse auto-copy settings
 选文件	Choose file
+压缩	Compression
+预览与缓存	Preview and cache
+当前使用外部密码/字典文件，密码库以明文保存，不能开启密码库保护。请先从「密码 / 字典文件」列表移除外部文件后再开启保护。	The password library is currently stored in plain text in an external password/dictionary file, so password library protection cannot be enabled. Remove the external file from the "Password / dictionary files" list first, then enable protection.
+当前使用外部密码/字典文件，密码库以明文保存，不能开启密码库保护。请先从「密码 / 字典文件」列表移除外部文件后再开启。	The password library is currently stored in plain text in an external password/dictionary file, so password library protection cannot be enabled. Remove the external file from the "Password / dictionary files" list first, then enable protection.
+当前使用外部密码/字典文件（明文保存）。点击开启保护可把密码迁入内置加密密码库，并清空文件列表（外部文件本身不会被删除）。	The password library is currently stored in plain text in an external password/dictionary file. Click to enable protection to migrate the passwords into the built-in encrypted password library and clear the file list (the external files themselves are not deleted).
+当前使用外部密码/字典文件（明文保存）。开启保护时会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。	The password library is currently stored in plain text in an external password/dictionary file. Enabling protection migrates the passwords into the built-in encrypted password library and clears the "Password / dictionary files" list (the external files themselves are not deleted).
+当前使用外部密码/字典文件（明文保存）。开启密码库保护会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。继续吗？	The password library is currently stored in plain text in an external password/dictionary file. Enabling password library protection migrates the passwords into the built-in encrypted password library and clears the "Password / dictionary files" list; the external files themselves are not deleted. Continue?
+迁移并开启	Migrate and enable
+把输入的路径添加为一条密码文件；列表按顺序尝试，第一个非空文件作为密码库主文件。	Add the entered path as a password file; files are tried in order and the first non-empty file is used as the primary password library file.
+密码文件：	Password files:
+展开或收起自动保存密码设置	Show or hide auto-save password settings
+自动保存密码设置	Auto-save password settings

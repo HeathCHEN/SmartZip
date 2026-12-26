@@ -1,14 +1,31 @@
-SmartZip release notes
+﻿SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.32
+==================================================
+[Preview nested hierarchy]
+- When preview expands nested/embedded archives, it no longer replaces the archive node with a single inner item; it keeps the expanded archive name as an expandable nested container node (e.g. 2.gif -> 2.PSD) and auto-expands it to show the inner entries, clearly displaying nesting origin and levels.
+- Preview tree cache now preserves the nested-container marker so reopening preview keeps the hierarchy; manual inner preview and embedded expansion also retain the source layer.
+- Each nested archive node displays the password used to extract that layer (click to copy); one nested chain can use multiple different passwords.
+[Multi-password task log]
+- Task logs and task details record every password actually used by each nested extraction, listed per outer/nested level and archive name instead of keeping only one password; a single password stays concise and multiple passwords are listed individually.
+- With password-vault protection enabled, clicking "Show password" requires entering and verifying the actual password-vault unlock password before any task password is revealed; a wrong password reveals nothing.
+[UI polish]
+- Rule lists on the Exclude and rename page (exclusion/deletion/rename rules) and the Compression settings -> Exclude while compressing list now use the same long-list folding: when more than 3 entries exist, the first 3 are shown with an "Show remaining N entries" button, which expands to show all and can be collapsed again.
+[Verification]
+- Built 4.15.32 (build 147); quick and full preview-auto regression.
 ==================================================
 SmartZip 4.15.31
 ==================================================
 [Password page cleanup]
 - Password / dictionary files now render as a clean row list inside a card (one path per row with path status and delete, choose/add at the bottom), matching preview settings list styling.
-- Protection, auto-save, common-password sorting and retention are merged into one simple list card; "Password probing" now only manages the password/dictionary file list; "Concurrent probing" is a separate card instead of nested inside password probing.
+- Restored the "Password management settings" section heading on the Password library page: protection and "Auto-save passwords from successful extractions" each have their own spaced card; the auto-save card expands to hold "Automatic password-library retention count", which is disabled and greyed out when the master switch is off; "Password probing" is a master-switch card that, when expanded, contains: a "Password files:" list ("Choose file" and "Add" sit on the same row as the heading, and each file path is an editable/deletable list row), "Try common passwords first", "Concurrent probing", and "Concurrency"; when the master switch is off these sub-settings are disabled and greyed out together.
+- When external password/dictionary files are configured, "Password library protection" is no longer a dead control: clicking it opens an app-styled confirmation dialog (instead of the native system message box) asking whether to migrate the passwords into the built-in encrypted password library and clear the "Password / dictionary files" list (the external files themselves are not deleted); after confirming and setting an unlock password, protection is enabled.
 [UI polish]
 - The right-side arrow area of every collapsible settings card is now also clickable to expand/collapse (it remains a plain indicator arrow with no hover background), matching clicking the title/description area; clicking the switch itself still only toggles the setting.
+- The extraction settings groups on General now use process-stage naming: Pre-processing, Extraction process, and Post-processing.
+- Settings information architecture cleanup: merged Preview settings and Task logs -> Structure cache into Extraction settings -> Preview and cache; renamed Fallback tools to Extraction tools and moved the 7-Zip install folder there; renamed the Compression settings sidebar group to Compression (page name remains Archive settings); Task logs now contains only Tasks and Pipeline.
 [Verification]
 - Built 4.15.31 (build 146); quick, settings-switches-ui and selftest-ui password cases.
 ==================================================
@@ -17,7 +34,7 @@ SmartZip 4.15.30
 [Auto-dismissing notifications]
 - Settings window top status notices (such as "Configuration exported" or "Saved") now auto-hide after about 4 seconds instead of remaining on screen; a new notice resets the timer.
 [UI polish]
-- Regrouped extraction settings on General into pre/during/post action categories: Before extraction (first split volume only, check available space before extraction); During extraction (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); After extraction (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success, plus the auto-copy extraction results card); a separate Extraction tools section holds the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
+- Regrouped extraction settings on General into process-stage categories: Pre-processing (first split volume only, check available space before extraction); Extraction process (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); Post-processing (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success, plus the auto-copy extraction results card); a separate Extraction tools section holds the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
 [Verification]
 - Built 4.15.30 (build 145); quick and settings-switches-ui regression.
 ==================================================
@@ -48,7 +65,7 @@ SmartZip 4.15.27
 - "Cache archive structure" on the Structure cache page is now a collapsible master card; expanding reveals cache size limit, retention days, and maximum cached archives; when off, all three sub-settings are disabled and greyed out.
 - "Auto-copy extraction results" on the Copy results page is now a collapsible master card; expanding reveals the copy destination folder, delete original extraction results after copy, and delete copied files on cancel; when off, the sub-settings are disabled and greyed out.
 - Existing collapsible cards for bsdtar/WinRAR/mojibake fixer and password-library parallel decryption now also disable and grey out their sub-settings when their master switch is off, keeping the saved values.
-- Regrouped extraction settings on General into pre/during/post action categories: Before extraction (first split volume only, check available space before extraction); During extraction (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); After extraction (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success); and a separate Extraction tools section for the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
+- Regrouped extraction settings on General into process-stage categories: Pre-processing (first split volume only, check available space before extraction); Extraction process (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); Post-processing (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success); and a separate Extraction tools section for the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
 [Verification]
 - Built 4.15.27 (build 142); quick, settings-switches-ui and watcher regressions (copy-watch, watch-volume-pending, watch-multi) passed.
 ==================================================

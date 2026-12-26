@@ -102,9 +102,11 @@
             name := CacheDecode(parts[3])
             if name = ""
                 return ""
-            if kind = "D"
+            if kind = "D" || kind = "N"
             {
                 node := { name: name, folder: true, items: [] }
+                if kind = "N"
+                    node.nestedArchive := true
                 parent := active[depth]
                 parent.Push(node)
                 active[depth + 1] := node.items
@@ -212,7 +214,8 @@
         {
             if node.folder
             {
-                lines.Push("D" tab depth tab CacheEncode(node.name))
+                kind := node.HasOwnProp("nestedArchive") && node.nestedArchive ? "N" : "D"
+                lines.Push(kind tab depth tab CacheEncode(node.name))
                 this.SerializeTreeCache(node.items, depth + 1, lines)
             }
             else

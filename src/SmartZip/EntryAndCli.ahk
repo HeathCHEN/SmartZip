@@ -499,6 +499,7 @@
         this.passwordCountsDirty := false
         this.resultPasswords := Map()
         this.taskPassword := ""
+        this.taskPasswords := []
         this.copied := Map()
         this.copiedTo := Map()
         this.copySkipped := Map()

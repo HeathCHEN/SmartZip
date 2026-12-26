@@ -351,19 +351,10 @@
             inner := this.ProjectChildren(filtered.root)
             if !inner.items.Length
                 return ""
-            folderName := node.name
-            ; 用条目真实后缀去掉扩展名再按现有归档命名规则取文件夹名。
-            if node.HasOwnProp("path") && node.path != ""
-            {
-                SplitPath(node.path, , , &entryExt)
-                suffix := entryExt != "" ? "." entryExt : ""
-                if suffix != "" && SubStr(folderName, -StrLen(suffix)) = suffix
-                    folderName := SubStr(folderName, 1, -StrLen(suffix))
-            }
-            if folderName = ""
-                folderName := node.name
-            expanded := inner.items.Length = 1 ? inner.items[1]
-                : { name: this.zip.ArchiveOutputFolderName(folderName, "smart"), folder: true, items: inner.items }
+            ; 保留被展开的嵌套压缩包名称作为树容器，让预览树能看出条目是由哪个压缩包解出的。
+            expanded := { name: node.name, folder: true, items: inner.items, nestedArchive: true }
+            if pw != ""
+                expanded.nestedPassword := pw
             this.AttachArchiveContext([expanded], archivePath)
             return expanded
         }
@@ -446,21 +437,16 @@
                 this.planConditional := true
                 return ""
             }
-            if inner.items.Length = 1
-                expanded := inner.items[1]
-            else
-                expanded := { name: this.zip.ArchiveOutputFolderName(node.name, "smart"), folder: true, items: inner.items }
+            expanded := { name: node.name, folder: true, items: inner.items, nestedArchive: true }
+            if innerPw != ""
+                expanded.nestedPassword := innerPw
             this.AttachArchiveContext([expanded], innerArchive)
-            if expanded.folder
+            if force || this.nestingMuilt || this.nesting
             {
-                if force || this.nestingMuilt
-                    this.ExpandFolderTop(expanded.items, depth + 1, force)
-            }
-            else if force || this.nesting
-            {
-                deeper := this.ExpandFileNode(expanded, depth + 1, force)
-                if deeper
-                    expanded := deeper
+                this.ExpandFolderTop(expanded.items, depth + 1, force)
+                for child in expanded.items
+                    if child.folder && (force || this.nestingMuilt)
+                        this.ExpandFolderTop(child.items, depth + 1, force)
             }
             return expanded
         }

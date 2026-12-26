@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -267,9 +267,11 @@ namespace SmartZip.Settings
             internal string DisplayName;
             internal string ArchivePath = "";
             internal bool IsFolder;
+            internal bool IsNested;
             internal bool IsArchive;
             internal long Size;
             internal string Time = "";
+            internal string Password = "";
             internal CheckBox Check;
         }
 
@@ -324,6 +326,7 @@ namespace SmartZip.Settings
                 ToolTip = "按名称搜索已加载的条目"
             };
             private readonly HashSet<PreviewNode> checkedNodes = new HashSet<PreviewNode>();
+            private readonly Dictionary<Button, string> inlinePasswordTags = new Dictionary<Button, string>();
             private Button extractChecked;
             private Button selectAll;
             private Button clearChecked;
@@ -549,6 +552,72 @@ namespace SmartZip.Settings
                 return Localization.IsEnglish ? english : chinese;
             }
 
+            private FrameworkElement BuildNestedHeader(string header, string password)
+            {
+                var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                panel.Children.Add(TreeText(header));
+                var badge = CreateInlinePasswordTag(password);
+                badge.Margin = new Thickness(8, 0, 0, 0);
+                panel.Children.Add(badge);
+                return panel;
+            }
+
+            private Button CreateInlinePasswordTag(string password)
+            {
+                var badge = new Button {
+                    Style = (Style)Application.Current.FindResource("IconButton"),
+                    Height = 22, MinHeight = 22, Padding = new Thickness(8, 0, 8, 0), FontSize = 12,
+                    Content = Tr("密码：", "Password: ") + password,
+                    ToolTip = Tr("点击复制密码", "Click to copy password")
+                };
+                AutomationProperties.SetName(badge, Tr("密码：", "Password: ") + password + Tr("，点击复制", ", click to copy"));
+                badge.Click += (sender, args) => CopyInlinePassword(badge, password);
+                inlinePasswordTags[badge] = password;
+                if (foundPasswordScope != "outer" && password == foundPassword)
+                    AutomationProperties.SetAutomationId(badge, "PreviewFoundPassword");
+                return badge;
+            }
+
+            private void CopyInlinePassword(Button badge, string password)
+            {
+                bool ok = false;
+                for (int i = 0; i < 5 && !ok; i++)
+                {
+                    try { Clipboard.SetText(password); ok = true; }
+                    catch { System.Threading.Thread.Sleep(15); }
+                }
+                if (!ok)
+                {
+                    badge.Content = Tr("复制失败", "Copy failed");
+                    AutomationProperties.SetName(badge, Tr("复制失败：", "Copy failed: ") + password);
+                    return;
+                }
+                string prefix = Tr("已复制：", "Copied: ");
+                badge.Content = prefix + password + "  ✓";
+                AutomationProperties.SetName(badge, prefix + password + Tr("，点击可再次复制", ", click to copy again"));
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+                timer.Tick += (sender, args) =>
+                {
+                    timer.Stop();
+                    string current = badge.Content as string ?? "";
+                    if (current.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        badge.Content = Tr("密码：", "Password: ") + password;
+                        AutomationProperties.SetName(badge, Tr("密码：", "Password: ") + password + Tr("，点击复制", ", click to copy"));
+                    }
+                };
+                timer.Start();
+            }
+
+            private void UpdateInlinePasswordTagIds()
+            {
+                foreach (var pair in inlinePasswordTags)
+                {
+                    bool matched = foundPasswordScope != "outer" && pair.Value == foundPassword;
+                    AutomationProperties.SetAutomationId(pair.Key, matched ? "PreviewFoundPassword" : "");
+                }
+            }
+
             private void ClearFoundPasswordTag()
             {
                 foundPassword = foundPasswordSource = foundPasswordScope = "";
@@ -556,7 +625,9 @@ namespace SmartZip.Settings
                 passwordTag.Content = "";
                 passwordTag.ToolTip = null;
                 passwordTag.Visibility = Visibility.Collapsed;
+                AutomationProperties.SetAutomationId(passwordTag, "");
                 AutomationProperties.SetName(passwordTag, "");
+                UpdateInlinePasswordTagIds();
             }
 
             private void ShowFoundPassword(string password, string source, string scope)
@@ -570,10 +641,23 @@ namespace SmartZip.Settings
                 foundPasswordSource = source ?? "";
                 foundPasswordScope = scope ?? "";
                 passwordTagTimer.Stop();
-                RenderFoundPassword(false);
-                passwordTag.Visibility = Visibility.Visible;
-                PositionPasswordTag();
-                tree.Dispatcher.BeginInvoke(new Action(PositionPasswordTag), DispatcherPriority.Loaded);
+                if (foundPasswordScope == "outer")
+                {
+                    RenderFoundPassword(false);
+                    AutomationProperties.SetAutomationId(passwordTag, "PreviewFoundPassword");
+                    passwordTag.Visibility = Visibility.Visible;
+                    PositionPasswordTag();
+                    tree.Dispatcher.BeginInvoke(new Action(PositionPasswordTag), DispatcherPriority.Loaded);
+                }
+                else
+                {
+                    passwordTag.Content = "";
+                    passwordTag.ToolTip = null;
+                    passwordTag.Visibility = Visibility.Collapsed;
+                    AutomationProperties.SetAutomationId(passwordTag, "");
+                    AutomationProperties.SetName(passwordTag, "");
+                }
+                UpdateInlinePasswordTagIds();
             }
 
             private string FoundPasswordDetail()
@@ -662,6 +746,7 @@ namespace SmartZip.Settings
 
             private void ClearTree()
             {
+                inlinePasswordTags.Clear();
                 tree.Items.Clear();
                 nodes.Clear();
                 checkedNodes.Clear();
@@ -1035,20 +1120,23 @@ namespace SmartZip.Settings
                 TreeViewItem first = null;
                 PreviewNode transferredCheck = null;
                 CheckBox transferredCheckBox = null;
-                for (int i = 3; i + 6 < fields.Length; i += 7)
+                for (int i = 3; i + 7 < fields.Length; i += 8)
                 {
                     string id = fields[i], type = fields[i + 1], header = fields[i + 2], entryPath = fields[i + 3], archivePath = fields[i + 4];
                     long size;
                     long.TryParse(fields[i + 5], out size);
+                    bool isNested = type == "nested";
                     var node = new PreviewNode {
                         Id = id,
                         EntryPath = entryPath,
                         DisplayName = type == "folder" ? header.TrimEnd('\\') : header,
                         ArchivePath = archivePath,
-                        IsFolder = type == "folder",
+                        IsFolder = type == "folder" || isNested,
+                        IsNested = isNested,
                         IsArchive = type == "archive",
                         Size = size,
-                        Time = fields[i + 6]
+                        Time = fields[i + 6],
+                        Password = fields[i + 7] ?? ""
                     };
                     FrameworkElement headerContent;
                     if ((type == "leaf" || type == "archive") && entryPath.Length > 0)
@@ -1076,7 +1164,10 @@ namespace SmartZip.Settings
                         headerContent = panel;
                     }
                     else
-                        headerContent = TreeText(header);
+                    {
+                        headerContent = type == "nested" && node.Password.Length > 0
+                            ? BuildNestedHeader(header, node.Password) : TreeText(header);
+                    }
                     var item = new TreeViewItem { Header = headerContent, Tag = node };
                     KeyboardNavigation.SetTabNavigation(item, KeyboardNavigationMode.Continue);
                     AutomationProperties.SetName(item, header);
@@ -1087,7 +1178,7 @@ namespace SmartZip.Settings
                         items.Add(item);
                     if (first == null)
                         first = item;
-                    if (type == "folder")
+                    if (type == "folder" || type == "nested")
                     {
                         item.Items.Add(new TreeViewItem());
                         item.Expanded += (sender, args) =>
@@ -1095,6 +1186,11 @@ namespace SmartZip.Settings
                             if (args.OriginalSource == item && item.Items.Count == 1 && ((TreeViewItem)item.Items[0]).Header == null)
                                 send(new[] { "expand", id });
                         };
+                        if (type == "nested")
+                        {
+                            item.IsExpanded = true;
+                            send(new[] { "expand", id });
+                        }
                     }
                     if ((type == "leaf" || type == "archive") && entryPath.Length > 0)
                     {
@@ -1138,6 +1234,7 @@ namespace SmartZip.Settings
                         };
                     }
                 }
+                UpdateInlinePasswordTagIds();
                 if (transferredCheck != null)
                 {
                     checkedNodes.Add(transferredCheck);
