@@ -567,10 +567,10 @@ IniCreate()
         ini.Write("wim", 3)
         ini.Write("exe", 4)
 
-        ini.Write("666666<--->", 1, "renameName")
-
-        ini.Write("^[ 	]+<--->", 1, "renameExp")
-        ini.Write("[ 	]+$<--->", 2)
+        ; 默认不预置任何改名规则（最终产物改名完全由用户配置）。
+        ini.Write(, 1, "renameExt")
+        ini.Write(, 1, "renameName")
+        ini.Write(, 1, "renameExp")
 
         ini.Write(, 1, "excludeExt")
 
@@ -666,10 +666,56 @@ IniCreate()
             ini.setWrite("mojibakeExe", mi2)
     }
 
+    ; 4.15.42 起默认不再预置改名规则；旧配置仅当仍精确等于旧默认集合时清空，保留用户自定义规则。
+    if Integer(version || 0) < 157
+    {
+        if OldRenameSectionIsDefault("renameExt", ["mp+3<--->mp3", "MOV.bz2<--->zip", "MOV<--->zip", "pdf<--->rar",
+            "7zz<--->7z", "jpg<--->rar", "png<--->rar", "r32<--->rar", "txt<--->rar", "gif<--->rar", "mp4<--->zip"])
+            ClearRenameSection("renameExt")
+        if OldRenameSectionIsDefault("renameName", ["666666<--->"])
+            ClearRenameSection("renameName")
+        if OldRenameSectionIsDefault("renameExp", ["^[ 	]+<--->", "[ 	]+$<--->"])
+            ClearRenameSection("renameExp")
+    }
+
     EnsureIniCoreDefaults()
 
     if !iniExist || version != buildVersion
         ini.setWrite("version", buildVersion)
+}
+
+OldRenameSectionIsDefault(section, expected)
+{
+    actual := []
+    loop 64
+    {
+        if !IniText.Has(ini.path, section, A_Index)
+            break
+        actual.Push(StrLower(Trim(ini.Read(A_Index, , section))))
+    }
+    if actual.Length != expected.Length
+        return false
+    expectedSet := Map()
+    for value in expected
+        expectedSet[StrLower(value)] := true
+    for value in actual
+    {
+        if !expectedSet.Has(value)
+            return false
+        expectedSet.Delete(value)
+    }
+    return expectedSet.Count = 0
+}
+
+ClearRenameSection(section)
+{
+    keys := []
+    loop 64
+        if IniText.Has(ini.path, section, A_Index)
+            keys.Push(A_Index)
+    for key in keys
+        ini.Delete(section, key)
+    ini.Write(, 1, section)
 }
 
 EnsureIniCoreDefaults()
@@ -677,9 +723,7 @@ EnsureIniCoreDefaults()
     ; 旧版或下载版 ini 可能只有 [set]，为缺失的列表填入默认规则。
     for section, defaults in Map("ext", ["zip", "rar", "7z", "001", "cab", "bz2", "gz", "gzip", "tar"],
         "extExp", ["^\d+$", "zi", "7", "z"], "extForOpen", ["iso", "apk", "wim", "exe"],
-        "excludeName", [".DS_Store", "__MACOSX", "Thumbs.db"],
-        "renameExt", ["mp+3<--->mp3", "MOV.bz2<--->zip", "MOV<--->zip", "pdf<--->rar", "7zz<--->7z",
-            "jpg<--->rar", "png<--->rar", "r32<--->rar", "txt<--->rar", "gif<--->rar", "mp4<--->zip"])
+        "excludeName", [".DS_Store", "__MACOSX", "Thumbs.db"])
     {
         ; A blank first entry is kept when a user explicitly clears the list.
         if !IniText.Has(ini.path, section, 1)
@@ -688,6 +732,9 @@ EnsureIniCoreDefaults()
                 ini.Write(value, i, section)
         }
     }
+    for section in ["renameExt", "renameName", "renameExp"]
+        if !IniText.Has(ini.path, section, 1)
+            ini.Write(, 1, section)
     if ini.Read(1, , "unZipCheckError") = ""
     {
         for i, e in ["Wrong password<--->1", "Cannot open encrypted archive<--->1", "No files to process<--->1", "ERROR:<--->10"]

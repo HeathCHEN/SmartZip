@@ -685,7 +685,7 @@ try {
         [IO.File]::WriteAllText($appIni, $config, $enc)
         $d = New-Case $case
         $r = Invoke-Sz @('x', '--layout=direct', '--nested=off', ('--output="' + $d + '"'), $defaultArchive) $d
-        $expected = if ($applyDefaults) { @('plain.pdf', 'track.mp3', 'wrapped.zip') }
+        $expected = if ($applyDefaults) { @('plain.pdf', 'track.mp+3', 'wrapped.mOv.BZ2') }
             else { @('.DS_Store', '__MACOSX', 'plain.pdf', 'Thumbs.db', 'track.mp+3', 'wrapped.mOv.BZ2') }
         $actual = @(Get-ChildItem -LiteralPath $d -Force | ForEach-Object Name)
         $equal = $actual.Count -eq $expected.Count -and !(Compare-Object -ReferenceObject $expected -DifferenceObject $actual)

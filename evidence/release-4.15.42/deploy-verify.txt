@@ -1,0 +1,58 @@
+Deploy verification (4.15.42)
+time=2026-12-27T01:50:40.2651045+08:00
+package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.42
+package_zip_sha256=1C9AC8A6D19108E736758A450800DFA4A8C262E993B322051475FA16344173B1
+deployed_dir=F:\系统软件\SmartZip
+backup=F:\系统软件\SmartZip\backup_before_4.15.42_20261227_015031
+backup_ini_sha256=AEE4713517B4B06EDB85D52193F9F22B58BA43641C0C6ADA0E4B5D50D3AD9420
+ini_migrate_exit=2
+deployed|SmartZip.exe|F39A047D7F05CF1525741E94162004BC96490C1ACCA0A83FF6448E9FE281DF2A|package_match=True
+deployed|SmartZip.Settings.exe|97CDA712BADA48EE3E94E9B51953320B0609E47F6F86F2D78A4A81F7AA29FB88|package_match=True
+deployed|Contextmenu.exe|B0AA467084A206BA0063E55677FE8ECB00D237B4CB1B38AD719230F7B8C54736|package_match=True
+deployed|SmartZip-Agent.md|D9030A367BCD2689B917C992A4A07D5E06628082214E8B7FB2679B2DB142959F|package_match=True
+deployed|README.md|38BE3FE659CB11DC96A91D4E0FA54E885A81064BF210D9B02DD743C5C0FB18F4|package_match=True
+deployed|ini.md|31707545449CF5E5AACAD0C8892A10BC7B82F5361E5D540DFF5F919A95E0452B|package_match=True
+deployed|功能说明.md|58572D4F593065D3B774A786528819DE2175C79C161D38085AE331ABC513E340|package_match=True
+deployed_version|SmartZip.exe|FileVersion=4.15.42.0|ProductVersion=4.15.42
+deployed_version|Contextmenu.exe|FileVersion=3.5.0.0|ProductVersion=4.15.0
+owner_ini_changed_keys=renameExt|1,renameExt|2,renameExt|3,renameExt|4,renameExt|5,renameExt|6,renameExt|7,renameExt|8,renameExt|9,renameExt|10,renameExt|11,renameName|1,renameExp|1,renameExp|2,temp|version
+owner_ini_missing_old_keys=renameExt|2,renameExt|3,renameExt|4,renameExt|5,renameExt|6,renameExt|7,renameExt|8,renameExt|9,renameExt|10,renameExt|11,renameExp|2
+owner_ini_added_keys=
+owner_ini_key_count_after=128
+owner_ini_temp_version_after=157
+owner_ini_sha256_after=152486E51C8FA658CA998B229C32204029B76190F18EDC914C5A0F17832161E6
+watch-state_sha256_before=E3AEC1F7F7775CD0DCE32A476F1D87C22A589E93ADDC44905D131A01D7744605
+watch-state_sha256_after=E3AEC1F7F7775CD0DCE32A476F1D87C22A589E93ADDC44905D131A01D7744605
+watch-records_sha256_before=941EAD9FE3E1589BA962749AE5021702D3F2E54D12B4D18E8D3C905819FF5B88
+watch-records_sha256_after=941EAD9FE3E1589BA962749AE5021702D3F2E54D12B4D18E8D3C905819FF5B88
+watch_state_guard_dir=E:\Downloads\C6576
+watch_state_guard_added=False
+watcher_was_running_before=True
+watcher_pid=53952
+watcher_alive=True
+watch-mode=version=1 mode=realtime realtime=2 polling=0 degraded=
+post_start_bad_c6576_extract_lines=0
+exe_marker|watchShowChain|count=5
+exe_marker|NotifyWatchCopyStage|count=5
+exe_marker|NotifyCopyDone|count=3
+exe_marker|WatchLayerEnter|count=2
+exe_marker|WatchProgressPath|count=4
+exe_marker|WatchOwner|count=8
+exe_marker|WatchClaimOwnership|count=2
+exe_marker|WatchIntermediateTrack|count=5
+exe_marker|WatchTrayTip|count=11
+exe_marker|VolumeMeta|count=4
+exe_marker|HasFileMagic|count=3
+exe_marker|sfxStub|count=9
+exe_marker|VerifyPasswordFor|count=4
+exe_marker|Run7zStreamProbe|count=2
+exe_marker|StreamConfirmsMatch|count=2
+exe_marker|RunBoundedEntryTest|count=3
+settings_exe_marker|watchShowChain|count=5
+settings_exe_marker|ShowChainVisible|count=1
+settings_exe_marker|SmartZip 4.15.42|count=2
+deployed_info_exit=0
+deployed_info={"version":"4.15.42","build":157,"buildTime":"2026/12/27 14:30:00","app":"SmartZip","executable":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptPath":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptDir":"F:\\系统软件\\SmartZip","iniPath":"F:\\系统软件\\SmartZip\\SmartZip.ini","iniExists":true,"sevenZipDir":"C:\\Program Files\\7-Zip\\","sevenZipExe":"C:\\Program Files\\7-Zip\\\\7z.exe","sevenZipExists":true,"sevenZipVersion":"19.00","bundledSevenZipVersion":"26.05 ZS v1.5.7 R1","vaultProtected":false,"resultVersion":1,"commands":["x","a","copy","t","list","plan","info","detect","xhere","preview","xc","xto","o"],"headlessCommands":["x","a","copy","t","list","plan","info","detect","xhere"]}
+deployed_process_count=1
+visible_deployed_windows=0
+deployed_proc pid=53952 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch

@@ -2,6 +2,15 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.42
+==================================================
+[Clear default rename rules]
+- New configs no longer preseed renaming defaults: renameExt (11 rules such as mp+3/MOV/pdf/r32/mp4), renameName (666666) and renameExp (leading/trailing whitespace) now start empty; only user-defined rules remain.
+- On upgrade, an old list is cleared to a blank placeholder only when it still exactly matches the old built-in defaults; user-modified lists are preserved. Migration runs once, tracked by version/build.
+- Updated the default-rule self-test expectation; renaming still works normally in the final-output stage, only the preseeded defaults are gone.
+[Verification]
+- Built 4.15.42 (build 157); quick, empty default config, old-default migration, custom-rule preservation, preview-auto and deploy.
+==================================================
 SmartZip 4.15.41
 ==================================================
 [Move rename rules to final outputs]

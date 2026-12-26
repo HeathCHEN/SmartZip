@@ -289,8 +289,17 @@ namespace SmartZip.Settings
                 if (pageScroll.ScrollableHeight == 0)
                     return;
                 var scroll = PasswordScroll;
-                if (scroll != null && (args.Delta > 0 ? scroll.VerticalOffset > 0 : scroll.VerticalOffset < scroll.ScrollableHeight))
-                    return;
+                if (scroll != null)
+                {
+                    // Pixel scrolling with fractional DPI can leave VerticalOffset a fraction
+                    // below ScrollableHeight; use a small tolerance so reaching the bottom
+                    // reliably forwards further wheel-down to the outer page scroll.
+                    const double edge = 1.0;
+                    bool atTop = scroll.VerticalOffset <= edge;
+                    bool atBottom = scroll.VerticalOffset >= scroll.ScrollableHeight - edge;
+                    if ((args.Delta > 0 && !atTop) || (args.Delta < 0 && !atBottom))
+                        return;
+                }
                 args.Handled = true;
                 pageScroll.RaiseEvent(new MouseWheelEventArgs(args.MouseDevice, args.Timestamp, args.Delta) {
                     RoutedEvent = Mouse.MouseWheelEvent
