@@ -1,0 +1,6 @@
+BEFORE:
+closing watcher PID 45316 hwnd=152047710
+AFTER remaining=3
+  STILL RUNNING PID 39144 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  STILL RUNNING PID 44916 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  STILL RUNNING PID 30876 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.44916.76787614 44916 settings light zh-CN

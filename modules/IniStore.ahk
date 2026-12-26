@@ -327,6 +327,8 @@ class ini
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             watchEnabled: [0, "set"],
             watchAuto: [0, "set"],
+            ; 下载监视系统通知总开关（1 开启，0 关闭全部通知）；默认开启，与 watchSilent 解耦，关闭时保留三个子开关配置。
+            watchNotifyEnabled: [1, "set"],
             ; 下载监视系统通知独立开关（1 开启，0 关闭）；默认开启，均与 watchSilent 解耦。
             watchNotifyStartup: [1, "set"],
             watchNotifyExtractStart: [1, "set"],
@@ -509,6 +511,7 @@ IniCreate()
         ini.Write("", "watchDir", "set")
         ini.Write(, 1, "watchDirs")
         ini.setWrite("watchAuto", 0)
+        ini.setWrite("watchNotifyEnabled", 1)
         ini.setWrite("watchNotifyStartup", 1)
         ini.setWrite("watchNotifyExtractStart", 1)
         ini.setWrite("watchNotifyExtractDone", 1)
@@ -618,7 +621,7 @@ IniCreate()
         if ini.Read("watchDir", , "set") = ""
             ini.Write("", "watchDir", "set")
         ; 新增下载监视系统通知独立开关默认开启；链路显示开关保守默认 0；静默选项保持原有的后台静默行为。
-        for key in ["watchAuto", "watchNotifyStartup", "watchNotifyExtractStart", "watchNotifyExtractDone",
+        for key in ["watchAuto", "watchNotifyEnabled", "watchNotifyStartup", "watchNotifyExtractStart", "watchNotifyExtractDone",
             "watchShowChain", "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
             if ini.Read(key, , "set") = ""
                 ini.setWrite(key, ini.map.%key%[1])

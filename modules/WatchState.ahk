@@ -1015,11 +1015,15 @@ WatchTrayTip(text, title := "SmartZip 下载监视")
     TrayTip(text, title, 1)
 }
 
-; 下载监视系统通知独立开关：只由各自 ini 键决定，不受 watchSilent/resultNotify 影响。
+; 下载监视系统通知开关：先看总开关 watchNotifyEnabled，再按各自 ini 键控制颗粒度；
+; 不受 watchSilent/resultNotify 影响。总开关关闭时保留三个子开关配置但一律不弹通知。
 ; 读写前清掉跨进程缓存，避免同一秒内等长开关切换后监视进程仍读到旧值。
 WatchNotifyEnabled(key)
 {
     try IniText.Invalidate(ini.path)
+    master := ini.Read("watchNotifyEnabled", 1, "set")
+    if master != "" && !Integer(master)
+        return 0
     value := ini.Read(key, 1, "set")
     if value = ""
         return 1

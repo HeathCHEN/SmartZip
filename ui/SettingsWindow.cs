@@ -343,7 +343,7 @@ namespace SmartZip.Settings
                     Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
                     Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
                     Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
-                Section("压缩时排除",
+                RuleSection("压缩时排除",
                     RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
                 Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
                 RuleSection("压缩格式",
@@ -388,35 +388,71 @@ namespace SmartZip.Settings
                     CollapsibleSettingCard(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置")),
                 SectionCards("乱码处理",
                     CollapsibleSettingCard(mojibakeToggle, mojibakeRow, "文件名乱码修复工具位置设置", "展开或收起文件名乱码修复工具位置")));
+            var watchEnabledToggle = (CheckBox)Check("watchEnabled", "启用下载目录监视",
+                "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止，下面这些设置将置灰不可用。");
+            var watchFoldersControl = WatchFoldersField("可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。");
+            var watchAutoToggle = (CheckBox)Check("watchAuto", "自动解压新下载的压缩包",
+                "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。");
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
                 "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             watchShowChainCheck.Unchecked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
+            var watchSilentToggle = (CheckBox)Check("watchSilent", "静默解压（不显示进度/结果窗口）",
+                "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。");
+            var watchRecursiveToggle = (CheckBox)Check("watchRecursive", "同时检查子文件夹",
+                "递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。");
+            var watchIntervalRow = Number("watchInterval", "兜底扫描周期（秒）", 3600,
+                "本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。");
+            var watchStableRow = Number("watchStable", "文件稳定性等待时间（秒）", 3600,
+                "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。");
+            var notifyMaster = (CheckBox)Check("watchNotifyEnabled", "系统通知",
+                "下载监视系统通知总开关。关闭后不发送任何下载监视系统通知；开启后可展开下方开关，分别控制启动、开始解压和解压完成通知。");
+            var notifyStartup = (CheckBox)Check("watchNotifyStartup", "下载监视启动时通知",
+                "开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。");
+            var notifyStart = (CheckBox)Check("watchNotifyExtractStart", "开始解压时通知",
+                "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。");
+            var notifyDone = (CheckBox)Check("watchNotifyExtractDone", "解压完成时通知",
+                "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。");
+            var notifyCard = CollapsibleSettingCard(notifyMaster,
+                new FrameworkElement[] { notifyStartup, notifyStart, notifyDone },
+                "系统通知设置", "展开或收起系统通知设置");
+            notifyCard.Margin = new Thickness(0, 0, 0, 13);
+            Action syncWatchDependent = () =>
+            {
+                bool watchOn = watchEnabledToggle.IsChecked == true;
+                foreach (var el in new FrameworkElement[] { watchFoldersControl, watchAutoToggle, watchShowChainCheck, watchSilentToggle, watchRecursiveToggle, watchIntervalRow, watchStableRow })
+                {
+                    el.IsEnabled = watchOn;
+                    el.Opacity = watchOn ? 1.0 : 0.45;
+                }
+                notifyCard.IsEnabled = watchOn;
+                notifyCard.Opacity = watchOn ? 1.0 : 0.45;
+                notifyMaster.IsEnabled = watchOn;
+                bool enabled = watchOn && notifyMaster.IsChecked == true;
+                foreach (var sub in new[] { notifyStartup, notifyStart, notifyDone })
+                {
+                    sub.IsEnabled = enabled;
+                    sub.Opacity = (watchOn && !enabled) ? 0.45 : 1.0;
+                }
+            };
+            watchEnabledToggle.Checked += (sender, args) => syncWatchDependent();
+            watchEnabledToggle.Unchecked += (sender, args) => syncWatchDependent();
+            notifyMaster.Checked += (sender, args) => syncWatchDependent();
+            notifyMaster.Unchecked += (sender, args) => syncWatchDependent();
+            syncWatchDependent();
             AddPage("监听文件", "文件处理", "\uE896",
                 Section("监视下载文件夹",
-                    Check("watchEnabled", "启用下载目录监视",
-                        "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止。"),
-                    WatchFoldersField("可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。"),
-                    Check("watchAuto", "自动解压新下载的压缩包",
-                        "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。"),
+                    watchEnabledToggle,
+                    watchFoldersControl,
+                    watchAutoToggle,
                     watchShowChainCheck,
                     watchStatus),
-                Section("系统通知",
-                    Check("watchNotifyStartup", "下载监视启动时通知",
-                        "开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。"),
-                    Check("watchNotifyExtractStart", "开始解压时通知",
-                        "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。"),
-                    Check("watchNotifyExtractDone", "解压完成时通知",
-                        "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。")),
+                notifyCard,
                 Section("静默与扫描",
-                    Check("watchSilent", "静默解压（不显示进度/结果窗口）",
-                        "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。"),
-                    Check("watchRecursive", "同时检查子文件夹",
-                        "递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。"),
-                    Number("watchInterval", "兜底扫描周期（秒）", 3600,
-                        "本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。"),
-                    Number("watchStable", "文件稳定性等待时间（秒）", 3600,
-                        "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。")),
+                    watchSilentToggle,
+                    watchRecursiveToggle,
+                    watchIntervalRow,
+                    watchStableRow),
                 WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
             pages.Add(new SettingsPage("流水线", "任务日志", "\uE7B8", Page("流水线", BuildPipelineTabs())));
@@ -1483,7 +1519,7 @@ namespace SmartZip.Settings
                 box.SetResourceReference(Border.BorderBrushProperty, "Line");
             var body = new StackPanel();
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
-            if (nested && !frame.Label.StartsWith("嵌套") && !frame.Label.StartsWith("解压帧"))
+            if (nested && recursionKind == "" && !frame.Label.StartsWith("嵌套") && !frame.Label.StartsWith("解压帧"))
             {
                 var depthBadge = new Border {
                     CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1, 7, 1),
@@ -1521,7 +1557,7 @@ namespace SmartZip.Settings
                     lastPhase = phase;
                 }
                 FrameworkElement extra = null;
-                if (recursionKind == "extract" && step.Id == "nested-expand")
+                if ((recursionKind == "extract" || recursionKind == "watch") && step.Id == "nested-expand")
                     extra = BuildNestedRecursionPreview(frame, true);
                 else if (recursionKind == "preview" && step.Id == "embedded-expand")
                     extra = BuildNestedRecursionPreview(frame, false);
@@ -1773,6 +1809,11 @@ namespace SmartZip.Settings
         // 最右侧上下箭头仅作状态指示（不参与点击、无悬停效果）；卡片之间保留间距。
         private FrameworkElement CollapsibleSettingCard(CheckBox toggle, FrameworkElement subRow, string automationName, string tip)
         {
+            return CollapsibleSettingCard(toggle, new[] { subRow }, automationName, tip);
+        }
+
+        private FrameworkElement CollapsibleSettingCard(CheckBox toggle, FrameworkElement[] subRows, string automationName, string tip)
+        {
             var cardContent = new StackPanel();
             var header = new ToggleButton {
                 Style = (Style)Application.Current.FindResource("SettingExpandHeader"),
@@ -1808,7 +1849,7 @@ namespace SmartZip.Settings
             var mainBorder = new Border { Padding = new Thickness(13, 6, 13, 6), Child = line };
             cardContent.Children.Add(mainBorder);
             var subHost = new Grid { ClipToBounds = true, Height = 0, Visibility = Visibility.Collapsed };
-            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(13, 6, 13, 6), Child = subRow };
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = SettingRows(subRows) };
             divider.SetResourceReference(Border.BorderBrushProperty, "Line");
             subHost.Children.Add(divider);
             cardContent.Children.Add(subHost);

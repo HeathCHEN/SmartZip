@@ -1,0 +1,13 @@
+[1/7] Graceful stop...
+BEFORE:
+closing watcher PID 45316 hwnd=152047710
+AFTER remaining=3
+  STILL RUNNING PID 39144 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  STILL RUNNING PID 44916 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  STILL RUNNING PID 30876 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.44916.76787614 44916 settings light zh-CN
+
+Exception: C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\cleanup-vm\deploy-4.15.27.ps1:78
+Line |
+  78 |  … f ($stopExit -ne 0) { throw "Graceful stop failed (exit $stopExit)" }
+     |                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Graceful stop failed (exit 1)

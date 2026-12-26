@@ -143,54 +143,67 @@
         switch id
         {
             case "watch-startup": return "单实例锁 / 所有权 / 状态载入"
-            case "watch-settings": return "监视目录 / 自动解压 / 间隔 / 稳定期"
-            case "watch-wait": return "目录事件或轮询等待"
-            case "watch-notify-flush": return "目录事件 / 溢出对账"
+            case "watch-settings": return "读取监视/自动/通知配置"
+            case "watch-loop": return "循环调度扫描周期"
+            case "watch-cleanup": return "回溯：关闭句柄 / 释放锁 / 清理"
+            case "watch-notify-sync": return "同步目录事件通知句柄"
+            case "watch-notify-flush": return "应用目录事件 / 溢出对账"
             case "watch-prune": return "清理失效处理标记"
-            case "watch-scan": return "扫描监视目录（递归可选）"
-            case "watch-recover": return "恢复遗留 .解压中 文件"
+            case "watch-scan": return "扫描监视目录"
+            case "watch-recover": return "恢复 .解压中 遗留 / 清理失效项"
             case "watch-pending-volumes": return "分卷暂存 / 补齐后继续"
             case "watch-stable": return "稳定性检查 / 占用重试"
             case "watch-prompt": return "自动处理或弹窗询问"
-            case "watch-dispatch": return "调用解压流水线（含 watch-layer 钩子）"
-            case "watch-notify-chain": return "开始 / 完成 / 复制阶段通知"
-            case "watch-record": return "写监视记录 / 状态 / 链路"
-            case "watch-cleanup": return "关闭句柄 / 释放锁 / 清理"
+            case "watch-dispatch": return "调用解压流水线（被监视文件）"
+            case "watch-after": return "回溯：复查分卷 / 等待下一次扫描"
+            case "watch-wait": return "等待目录事件 / 间隔 / 稳定期"
+            case "watch-cycle-cleanup": return "回溯：清理本轮临时扫描状态"
         }
         return ""
     }
 
     BuildConfiguredWatchFlow()
     {
-        p := WatchPipelineSpec()
         enabled := IniIntDefault("watchEnabled", 0) != 0
         auto := IniIntDefault("watchAuto", 0) != 0
-        notifyOn := IniIntDefault("watchNotifyStartup", 1) != 0 || IniIntDefault("watchNotifyExtractStart", 1) != 0 || IniIntDefault("watchNotifyExtractDone", 1) != 0 || IniIntDefault("watchShowChain", 0) != 0
-        steps := []
+        notifyOn := IniIntDefault("watchNotifyEnabled", 1) != 0 && (IniIntDefault("watchNotifyStartup", 1) != 0 || IniIntDefault("watchNotifyExtractStart", 1) != 0 || IniIntDefault("watchNotifyExtractDone", 1) != 0) || IniIntDefault("watchShowChain", 0) != 0
+        copyOn := Integer(ini.copyTo || 0) != 0
+        frames := []
         enabledCount := 0
-        for st in p.steps
+        session := WatchSessionPipelineSpec()
+        sessionSteps := []
+        for st in session.steps
+        {
+            active := (st.id = "watch-loop") ? enabled : true
+            if active
+                enabledCount++
+            sessionSteps.Push({ order: st.order, id: st.id, status: active ? "已启用" : "未启用", detail: this.WatchFlowDetail(st.id) })
+        }
+        frames.Push({ id: 1, depth: 0, label: "监听会话", status: enabled ? "已启用" : "未启用", steps: sessionSteps })
+        cycle := WatchCyclePipelineSpec()
+        cycleSteps := []
+        for st in cycle.steps
         {
             active := enabled
-            if st.id = "watch-startup" || st.id = "watch-settings" || st.id = "watch-cleanup"
-                active := true
-            status := "已启用"
-            if !active
-                status := "未启用"
-            else if st.id = "watch-prompt" && auto
-            {
+            status := active ? "已启用" : "未启用"
+            if active && st.id = "watch-prompt" && auto
                 status := "已跳过"
-            }
-            else if st.id = "watch-notify-chain" && !notifyOn
+            if active && st.id = "watch-notify-chain" && !notifyOn
                 status := "未启用"
             if status = "已启用"
                 enabledCount++
-            steps.Push({ order: st.order, id: st.id, status: status, detail: this.WatchFlowDetail(st.id) })
+            cycleSteps.Push({ order: st.order, id: st.id, status: status, detail: this.WatchFlowDetail(st.id) })
         }
-        frames := [{ id: 1, depth: 0, label: "下载监视主循环", status: enabled ? "已启用" : "未启用", steps: steps }]
-        ; 下载监视相关的解压钩子步骤从解压流水线移到这里展示（仍来自解压 Pipeline 注册表）。
+        frames.Push({ id: 2, depth: 1, label: "监听扫描周期", status: enabled ? "已启用" : "未启用", steps: cycleSteps })
+        ; 监听到文件后实际调用的解压流水线（同一套注册流程）与监视钩子。
+        parts := this.BuildExtractionFlowParts()
+        for fr in parts.frames
+        {
+            fr.depth := 2
+            frames.Push(fr)
+        }
         hookSteps := []
         extractPipeline := this.BuildExtractionPipeline()
-        copyOn := Integer(ini.copyTo || 0) != 0
         for st in extractPipeline.steps
         {
             if st.id != "watch-layer" && st.id != "copy-watch-before" && st.id != "copy-watch-after"
@@ -201,11 +214,12 @@
             hookSteps.Push({ order: st.order, id: st.id, status: hookOn ? "已启用" : "未启用", detail: this.ExtractionFlowDetail(st.id, "root") })
         }
         if hookSteps.Length
-            frames.Push({ id: frames.Length + 1, depth: 0, label: "监视触发的解压钩子", status: enabled ? "已启用" : "未启用", steps: hookSteps })
+            frames.Push({ id: frames.Length + 1, depth: 2, label: "监视触发的解压钩子", status: enabled ? "已启用" : "未启用", steps: hookSteps })
         meta := "监视 " (enabled ? "开" : "关") " · 自动解压 " (auto ? "开" : "关") " · 通知 " (notifyOn ? "开" : "关")
-            . " · 启用 " enabledCount " / " p.steps.Length " 步"
+            . " · 启用 " enabledCount " 步"
         return FlowTraceFormat("SmartZip 监听流水线", meta, "configured", frames, "实时配置")
     }
+
 
     FlowRuleItems(section, maxItems := 8)
     {
@@ -328,8 +342,9 @@
         return true
     }
 
-    BuildConfiguredExtractFlow()
+    BuildExtractionFlowParts()
     {
+
         this.SyncFlowSettings()
         p := this.BuildExtractionPipeline()
         rootFrame := this.NewExtractionFrame("示例.zip")
@@ -370,9 +385,17 @@
                 frames.Push({ id: frames.Length + 1, depth: spec.depth, label: spec.label,
                     status: "Pipeline 注册", steps: steps })
         }
-        meta := "启用 " enabledCount " / " p.steps.Length " 步 · 嵌套 " (nestedEnabled ? "开" : "关") " · 复制 " (this.copyTo ? "开" : "关")
-        return FlowTraceFormat("SmartZip 解压流程", meta, "configured", frames, "实时配置")
+        return { frames: frames, enabledCount: enabledCount, stepCount: p.steps.Length }
     }
+
+    BuildConfiguredExtractFlow()
+    {
+        parts := this.BuildExtractionFlowParts()
+        meta := "启用 " parts.enabledCount " / " parts.stepCount " 步 · 嵌套 " (this.nesting || this.nestingMuilt ? "开" : "关") " · 复制 " (this.copyTo ? "开" : "关")
+        return FlowTraceFormat("SmartZip 解压流程", meta, "configured", parts.frames, "实时配置")
+    }
+
+
 
     PreviewFlowDetail(id)
     {

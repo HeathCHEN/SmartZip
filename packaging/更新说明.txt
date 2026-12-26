@@ -2,6 +2,17 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.27
+==================================================
+【监听流水线洋葱结构】
+- 下载监视改为真实注册式 Pipeline：会话用 Pipeline('watch-session')（watch-startup/settings/loop/cleanup，cleanup 为 up 回溯），每轮扫描用 Pipeline('watch-cycle')（notify-sync/notify-flush/prune/scan/recover/pending-volumes/stable/prompt/dispatch/after/wait/cycle-cleanup，cycle-cleanup 为 up 回溯），由 WatchService 静态步骤处理器执行。
+- 监听到文件时的解压流程已放入监听流水线：监听会话 → 监听扫描周期 →（嵌套）监听到文件的解压流水线（嵌套解压帧/复制结果/任务收尾帧）与监视触发的解压钩子（watch-layer、copy-watch-before/after）。
+【界面优化】
+- 「监听文件」页的系统通知改为一个「系统通知」总开关卡片，取消原来的「系统通知」分组标题；总开关卡片默认折叠，点击标题/说明区域展开后才显示原有的「下载监视启动时通知」「开始解压时通知」「解压完成时通知」三个子开关控制颗粒度。总开关关闭时三个子开关禁用并保留原配置，运行时不发送任何下载监视系统通知；总开关开启时按三个子开关分别控制。新增 `watchNotifyEnabled`（默认 1，旧 ini 自动补 1）。
+- 「启用下载目录监视」作为下载监视总开关：关闭时其下方所有依赖设置（监视文件夹、自动解压、链路显示、系统通知卡片、静默解压、递归检查、兜底扫描周期、文件稳定性等待时间）统一禁用并置灰，保留原配置；重新开启后按原配置恢复可用。
+【验证】
+- 构建 4.15.27（build 142）；quick、settings-switches-ui 与 watcher 回归（copy-watch、watch-volume-pending、watch-multi）通过。
+==================================================
 SmartZip 4.15.26
 ==================================================
 【界面细节】

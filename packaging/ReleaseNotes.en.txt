@@ -2,6 +2,17 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.27
+==================================================
+[Watch pipeline onion architecture]
+- Download watcher now uses real registered Pipelines: session via Pipeline('watch-session') (startup/settings/loop/cleanup with cleanup as up unwind), each cycle via Pipeline('watch-cycle') (notify-sync/notify-flush/prune/scan/recover/pending-volumes/stable/prompt/dispatch/after/wait/cycle-cleanup with cycle-cleanup as up unwind), executed by WatchService static step handlers.
+- On detected files, the extraction flow is included inside the watch pipeline: Session -> Cycle -> nested extraction pipeline (Nested extraction frame / Copy results / Finalize frame) plus watch extraction hooks (watch-layer, copy-watch-before/after).
+[UI polish]
+- Download Watch system notifications are now a single "System notifications" master-switch card, and the old "System notifications" section heading is removed. The master card is collapsed by default; click its title/description to expand and reveal the existing three sub-switches ("Download watch started", "Extraction started", "Extraction finished") for granular control. When the master switch is off, the three sub-switches are disabled and keep their saved values, and no Download Watch system notifications are sent at runtime; when on, the three sub-switches control them individually. Added `watchNotifyEnabled` (default 1; older ini files are migrated to 1).
+- "Enable download folder watch" now acts as the Download Watch master switch: when off, all dependent settings below it (watch folders, auto-extract, chain display, system notification card, silent extraction, recursive scan, fallback scan cycle, file stability wait time) are disabled and greyed out while keeping their saved values; turning it back on restores them according to their configuration.
+[Verification]
+- Built 4.15.27 (build 142); quick, settings-switches-ui and watcher regressions (copy-watch, watch-volume-pending, watch-multi) passed.
+==================================================
 SmartZip 4.15.26
 ==================================================
 [UI detail]

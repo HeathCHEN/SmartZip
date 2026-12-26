@@ -263,6 +263,11 @@ function Find-NotifyToggle($window, [string]$name) {
 function Toggle-IsOn($element) {
     return $element.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
 }
+function Expand-NotifyCard($window) {
+    $header = Wait-Ui { Find-ByName $window '系统通知设置' ([Windows.Automation.ControlType]::Button) } '找不到系统通知展开区域' 10
+    if (!(Toggle-IsOn $header)) { $header.GetCurrentPattern($toggle).Toggle() }
+    Start-Sleep -Milliseconds 450
+}
 
 $script:hostProc = $null
 $window = $null
@@ -273,37 +278,49 @@ try {
     $window = Wait-Settings 18
     [void][SzItem301UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 60, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
-    $migrated = (IniHas '(?m)^watchNotifyStartup=1\s*$') -and (IniHas '(?m)^watchNotifyExtractStart=1\s*$') -and
+    $migrated = (IniHas '(?m)^watchNotifyEnabled=1\s*$') -and (IniHas '(?m)^watchNotifyStartup=1\s*$') -and (IniHas '(?m)^watchNotifyExtractStart=1\s*$') -and
         (IniHas '(?m)^watchNotifyExtractDone=1\s*$') -and (IniHas '(?m)^watchSilent=1\s*$') -and
         (IniHas '(?m)^resultNotify=0\s*$') -and (IniHas '(?m)^appearance=light\s*$')
     Report 'ini_migration_adds_three_notify_keys_default_on' $migrated (
-        "startup=" + (IniHas '(?m)^watchNotifyStartup=1\s*$') + " start=" + (IniHas '(?m)^watchNotifyExtractStart=1\s*$') +
+        "master=" + (IniHas '(?m)^watchNotifyEnabled=1\s*$') + " startup=" + (IniHas '(?m)^watchNotifyStartup=1\s*$') + " start=" + (IniHas '(?m)^watchNotifyExtractStart=1\s*$') +
         " done=" + (IniHas '(?m)^watchNotifyExtractDone=1\s*$') + " oldKeysPreserved=$((IniHas '(?m)^watchSilent=1\s*$') -and (IniHas '(?m)^resultNotify=0\s*$'))")
 
     Select-Page $window '监听文件' '文件处理'
+    $watchToggle = Find-NotifyToggle $window '启用下载目录监视'
+    $notifyMaster = Find-NotifyToggle $window '系统通知'
+    $silentToggle = Find-NotifyToggle $window '静默解压（不显示进度/结果窗口）'
+    $watchOffDisabled = (-not $notifyMaster.Current.IsEnabled) -and (-not $silentToggle.Current.IsEnabled)
+    Report 'watch_master_disables_dependent_controls' $watchOffDisabled (
+        "notifyEnabled=$($notifyMaster.Current.IsEnabled) silentEnabled=$($silentToggle.Current.IsEnabled)")
+    if (!(Toggle-IsOn $watchToggle)) { $watchToggle.GetCurrentPattern($toggle).Toggle() }
+    $null = Wait-Until { IniHas '(?m)^watchEnabled=1\s*$' } 8
+    Start-Sleep -Milliseconds 450
+    $notifyMaster = Find-NotifyToggle $window '系统通知'
+    Expand-NotifyCard $window
     $startupToggle = Find-NotifyToggle $window '下载监视启动时通知'
     $startToggle = Find-NotifyToggle $window '开始解压时通知'
     $doneToggle = Find-NotifyToggle $window '解压完成时通知'
     $silentToggle = Find-NotifyToggle $window '静默解压（不显示进度/结果窗口）'
-    $defaultOn = (Toggle-IsOn $startupToggle) -and (Toggle-IsOn $startToggle) -and (Toggle-IsOn $doneToggle)
-    $descOk = (PageContainsText $window '下载监视在后台启动时弹出系统通知「下载监视已启动」') -and
+    $defaultOn = (Toggle-IsOn $notifyMaster) -and (Toggle-IsOn $startupToggle) -and (Toggle-IsOn $startToggle) -and (Toggle-IsOn $doneToggle)
+    $descOk = (PageContainsText $window '下载监视系统通知总开关。关闭后不发送任何下载监视系统通知') -and
+        (PageContainsText $window '下载监视在后台启动时弹出系统通知「下载监视已启动」') -and
         (PageContainsText $window '关闭后不再显示启动通知；不影响开始解压和完成通知') -and
         (PageContainsText $window '每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」') -and
         (PageContainsText $window '即使开启静默解压也会显示') -and
         (PageContainsText $window '显示成功/失败结果摘要，失败时概要提示原因') -and
         (PageContainsText $window '与常规页的「任务结束后显示解压摘要」弹窗相互独立') -and
         (PageContainsText $window '只控制解压交互窗口') -and
-        (PageContainsText $window '系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制') -and
+        (PageContainsText $window '系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制') -and
         (PageContainsText $window '也不会被静默模式吞掉')
     $silentDescOk = (PageContainsText $window '只控制解压交互窗口') -and (PageContainsText $window '不受本开关影响，也不会被静默模式吞掉')
-    $namesOk = $startupToggle -and $startToggle -and $doneToggle -and $silentToggle -and $defaultOn -and $descOk -and $silentDescOk
+    $namesOk = $notifyMaster -and $startupToggle -and $startToggle -and $doneToggle -and $silentToggle -and $defaultOn -and $descOk -and $silentDescOk
     Report 'settings_switches_names_defaults_and_copy' ([bool]$namesOk) (
         "defaultOn=$defaultOn descOk=$descOk silentDescOk=$silentDescOk")
     Set-Scroll $window 0 | Out-Null
     Save-Window $window 'item301-watch-notify-top.png'
 
-    # 布局：三个通知开关与静默开关均在窗口内、互不重叠；说明文字可见。
-    $toggles = @($startupToggle, $startToggle, $doneToggle, $silentToggle)
+    # 布局：总开关、三个子开关与静默开关均在窗口内、互不重叠；说明文字可见。
+    $toggles = @($notifyMaster, $startupToggle, $startToggle, $doneToggle, $silentToggle)
     $inside = $true
     $overlap = $false
     for ($i = 0; $i -lt $toggles.Count; $i++) {
@@ -312,13 +329,24 @@ try {
             if (Overlaps (Rect $toggles[$i]) (Rect $toggles[$j])) { $overlap = $true }
         }
     }
-    $descInside = (Inside-Horizontal $window (Wait-Ui { Find-ByName $window '系统通知' ([Windows.Automation.ControlType]::Text) } '找不到系统通知分组标题'))
-    $layoutOk = $inside -and (!$overlap) -and $descInside
+    $masterInside = Inside-Horizontal $window $notifyMaster
+    $layoutOk = $inside -and (!$overlap) -and $masterInside
     Report 'settings_notify_layout_no_overlap_inside_window' $layoutOk (
-        "inside=$inside overlap=$overlap sectionHeading=$descInside rects=" +
+        "inside=$inside overlap=$overlap masterToggle=$masterInside rects=" +
         (($toggles | ForEach-Object { $r = Rect $_; ('{0},{1},{2},{3}' -f [int]$r.Left,[int]$r.Top,[int]$r.Width,[int]$r.Height) }) -join ' '))
 
-    # 开启下载监视，确认状态行文案更新；再切换三个通知开关，确认写入 ini 且不重启 watcher。
+    # 总开关：关闭后写入 ini，三个子开关禁用但保留状态；重新开启后恢复可用。
+    $notifyMaster.GetCurrentPattern($toggle).Toggle()
+    $masterOff = Wait-Until { IniHas '(?m)^watchNotifyEnabled=0\s*$' } 8
+    $subsDisabled = (-not $startupToggle.Current.IsEnabled) -and (-not $startToggle.Current.IsEnabled) -and (-not $doneToggle.Current.IsEnabled)
+    $notifyMaster.GetCurrentPattern($toggle).Toggle()
+    $masterOn = Wait-Until { IniHas '(?m)^watchNotifyEnabled=1\s*$' } 8
+    $subsEnabled = $startupToggle.Current.IsEnabled -and $startToggle.Current.IsEnabled -and $doneToggle.Current.IsEnabled
+    $masterKeepsSubs = (Toggle-IsOn $startupToggle) -and (Toggle-IsOn $startToggle) -and (Toggle-IsOn $doneToggle)
+    Report 'master_switch_persists_and_gates_sub_switches' ($masterOff -and $masterOn -and $subsDisabled -and $subsEnabled -and $masterKeepsSubs) (
+        "masterOff=$masterOff subsDisabled=$subsDisabled masterOn=$masterOn subsEnabled=$subsEnabled subValuesPreserved=$masterKeepsSubs")
+
+    # 下载监视已开启，确认状态行文案更新；再切换三个通知开关，确认写入 ini 且不重启 watcher。
     $watchToggle = Find-NotifyToggle $window '启用下载目录监视'
     if (!(Toggle-IsOn $watchToggle)) { $watchToggle.GetCurrentPattern($toggle).Toggle() }
     $null = Wait-Until { IniHas '(?m)^watchEnabled=1\s*$' } 8
@@ -365,10 +393,16 @@ try {
     [void][SzItem301UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 60, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 400
     Select-Page $window '监听文件' '文件处理'
+    $reopenWatch = Find-NotifyToggle $window '启用下载目录监视'
+    if (!(Toggle-IsOn $reopenWatch)) { $reopenWatch.GetCurrentPattern($toggle).Toggle() }
+    $null = Wait-Until { IniHas '(?m)^watchEnabled=1\s*$' } 8
+    Start-Sleep -Milliseconds 450
+    $reopenMaster = Find-NotifyToggle $window '系统通知'
+    Expand-NotifyCard $window
     $startupToggle = Find-NotifyToggle $window '下载监视启动时通知'
     $startToggle = Find-NotifyToggle $window '开始解压时通知'
     $doneToggle = Find-NotifyToggle $window '解压完成时通知'
-    $persistedOff = (-not (Toggle-IsOn $startupToggle)) -and (-not (Toggle-IsOn $startToggle)) -and (-not (Toggle-IsOn $doneToggle))
+    $persistedOff = (Toggle-IsOn $reopenMaster) -and (-not (Toggle-IsOn $startupToggle)) -and (-not (Toggle-IsOn $startToggle)) -and (-not (Toggle-IsOn $doneToggle))
     $restoredOk = $true
     foreach ($pair in @(@('下载监视启动时通知','watchNotifyStartup'), @('开始解压时通知','watchNotifyExtractStart'), @('解压完成时通知','watchNotifyExtractDone'))) {
         $element = Find-NotifyToggle $window $pair[0]
@@ -388,18 +422,24 @@ try {
     [void][SzItem301UiNative]::MoveWindow([IntPtr]$window.Current.NativeWindowHandle, 60, 40, 1000, 820, $true)
     Start-Sleep -Milliseconds 500
     Select-Page $window '监听文件' '文件处理'
+    $dWatch = Find-NotifyToggle $window '启用下载目录监视'
+    if (!(Toggle-IsOn $dWatch)) { $dWatch.GetCurrentPattern($toggle).Toggle() }
+    $null = Wait-Until { IniHas '(?m)^watchEnabled=1\s*$' } 8
+    Start-Sleep -Milliseconds 450
+    $dMaster = Find-NotifyToggle $window '系统通知'
+    Expand-NotifyCard $window
     $dStartup = Find-NotifyToggle $window '下载监视启动时通知'
     $dStart = Find-NotifyToggle $window '开始解压时通知'
     $dDone = Find-NotifyToggle $window '解压完成时通知'
     $dSilent = Find-NotifyToggle $window '静默解压（不显示进度/结果窗口）'
-    $darkOk = (Toggle-IsOn $dStartup) -and (Toggle-IsOn $dStart) -and (Toggle-IsOn $dDone) -and
-        (Inside-Horizontal $window $dStartup) -and (Inside-Horizontal $window $dStart) -and
+    $darkOk = (Toggle-IsOn $dMaster) -and (Toggle-IsOn $dStartup) -and (Toggle-IsOn $dStart) -and (Toggle-IsOn $dDone) -and
+        (Inside-Horizontal $window $dMaster) -and (Inside-Horizontal $window $dStartup) -and (Inside-Horizontal $window $dStart) -and
         (Inside-Horizontal $window $dDone) -and (Inside-Horizontal $window $dSilent) -and
-        (PageContainsText $window '系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制')
+        (PageContainsText $window '系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制')
     Set-Scroll $window 0 | Out-Null
     Save-Window $window 'item301-watch-notify-dark.png'
     Report 'dark_theme_notify_controls_readable_and_inside_window' $darkOk (
-        "defaultsOn=$((Toggle-IsOn $dStartup) -and (Toggle-IsOn $dStart) -and (Toggle-IsOn $dDone)) insideWindow=$((Inside-Horizontal $window $dStartup) -and (Inside-Horizontal $window $dDone))")
+        "defaultsOn=$((Toggle-IsOn $dMaster) -and (Toggle-IsOn $dStartup) -and (Toggle-IsOn $dStart) -and (Toggle-IsOn $dDone)) insideWindow=$((Inside-Horizontal $window $dStartup) -and (Inside-Horizontal $window $dDone))")
     Close-Settings $window
     $window = $null
 } catch {

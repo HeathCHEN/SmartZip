@@ -154,7 +154,7 @@ if ($hasSource) {
     $undocumentedMap = @($mapKeys | Where-Object { $_ -notin $mdKeys })
     Report 'inistore_keys_documented_in_ini_md' ($undocumentedMap.Count -eq 0) (($undocumentedMap -join ', '))
     Report 'settings_labels_localized' ($missingLoc.Count -eq 0) (($missingLoc | Select-Object -First 5) -join '; ')
-    $behaviorKeys = @('extractToSameNameFolder','nesting','nestingMuilt','embeddedAuto','extractPrecheck','delSource','delWhenHasPass','copyTo','delAfterCopy','addDir2Pass','partSkip','watchAuto','watchSilent','watchRecursive','watchShowChain','previewCache','mojibakeFix','bsdtarFallback','winrarFallback','passProbe','autoAddPass','dynamicPassSort','copyCancelCleanup','resultNotify','openFolderAfter','autoUpdate','watchNotifyStartup','watchNotifyExtractStart','watchNotifyExtractDone')
+    $behaviorKeys = @('extractToSameNameFolder','nesting','nestingMuilt','embeddedAuto','extractPrecheck','delSource','delWhenHasPass','copyTo','delAfterCopy','addDir2Pass','partSkip','watchAuto','watchSilent','watchRecursive','watchShowChain','previewCache','mojibakeFix','bsdtarFallback','winrarFallback','passProbe','autoAddPass','dynamicPassSort','copyCancelCleanup','resultNotify','openFolderAfter','autoUpdate','watchNotifyEnabled','watchNotifyStartup','watchNotifyExtractStart','watchNotifyExtractDone')
     $testText = ''
     foreach ($f in Get-ChildItem -LiteralPath (Join-Path $sourcePath 'tools') -Filter 'test-*.ps1' -File) { $testText += (Read-Text $f.FullName) + "`n" }
     $untested = @($behaviorKeys | Where-Object { !$testText.Contains($_) })
@@ -189,10 +189,10 @@ if ($hasSource) {
     Report 'preview_pipeline_registers_all_steps' ($missingPreview.Count -eq 0) (($missingPreview -join ', '))
     $flowUsesRegistry = ($flowTrace -match 'BuildExtractionPipeline\(\)' -and $flowTrace -match 'PreviewSessionPipelineSpec\(\)' -and $flowTrace -match 'PreviewProbePipelineSpec\(\)' -and $flowTrace -match 'ActiveSteps\(' -and $flowTrace -notmatch 'add\(\{\s*order\s*:')
     $watchPipeline = Read-Text (Join-Path $sourcePath 'modules\WatchPipeline.ahk')
-    $expectedWatch = @('watch-startup','watch-settings','watch-wait','watch-notify-flush','watch-prune','watch-scan','watch-recover','watch-pending-volumes','watch-stable','watch-prompt','watch-dispatch','watch-notify-chain','watch-record','watch-cleanup')
+    $expectedWatch = @('watch-startup','watch-settings','watch-loop','watch-cleanup','watch-notify-sync','watch-notify-flush','watch-prune','watch-scan','watch-recover','watch-pending-volumes','watch-stable','watch-prompt','watch-dispatch','watch-after','watch-wait','watch-cycle-cleanup')
     $missingWatch = @($expectedWatch | Where-Object { $watchPipeline -notmatch ('p\.Add\(\s*"' + [regex]::Escape($_) + '"') })
     Report 'watch_pipeline_registers_all_steps' ($missingWatch.Count -eq 0) (($missingWatch -join ', '))
-    $flowUsesRegistry = ($flowUsesRegistry -and $flowTrace -match 'WatchPipelineSpec\(\)')
+    $flowUsesRegistry = ($flowUsesRegistry -and $flowTrace -match 'WatchSessionPipelineSpec\(\)' -and $flowTrace -match 'WatchCyclePipelineSpec\(\)')
     Report 'flow_chain_derives_from_registered_steps' $flowUsesRegistry ''
     Report 'pipeline_step_audit_doc_exists' (Test-Path -LiteralPath (Join-Path $sourcePath 'docs\pipeline-step-audit.md')) ''
 

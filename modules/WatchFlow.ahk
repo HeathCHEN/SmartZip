@@ -49,6 +49,6 @@ WatchFlowWrite()
     steps := []
     for step in WatchPipelineSpec().steps
         steps.Push({ order: step.order, id: step.id, status: WatchFlowStatus.Has(step.id) ? WatchFlowStatus[step.id] : "等待" })
-    frame := { id: 1, depth: 0, label: "下载监视主循环（实时）", status: WatchFlowState = "running" ? "运行中" : "已完成", steps: steps }
+    frame := { id: 1, depth: 0, label: "监听主循环", status: WatchFlowState = "running" ? "运行中" : "已完成", steps: steps }
     try FlowTraceWrite("watch", "SmartZip 监听流水线", WatchFlowMeta, WatchFlowState, [frame])
 }

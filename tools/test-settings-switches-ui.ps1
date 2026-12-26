@@ -160,6 +160,13 @@ try {
         $key = $sw.Key; $label = $sw.Label
         try {
             Select-Page $window $sw.Page $sw.Group
+            if ($key -eq 'watchShowChain') {
+                $masterBox = Wait-Ui { Find-Element $window '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
+                if ($masterBox.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+                    $masterBox.GetCurrentPattern($toggle).Toggle()
+                    [void](Wait-IniKey 'watchEnabled' '1')
+                }
+            }
             $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
             $before = Read-IniKey $key
             if ($null -eq $before) { throw "ini 初始缺少键 $key" }
@@ -173,6 +180,13 @@ try {
             $backOk = Wait-IniKey $key $before
             if ($alsoKey) { $backOk = $backOk -and (Wait-IniKey $alsoKey '0') }
             Report ('switch_roundtrip_' + $key) ($toOk -and $backOk) ("before=$before toggled=$desired toOk=$toOk backOk=$backOk now=" + (Read-IniKey $key) + $(if ($alsoKey) { ' also=' + (Read-IniKey $alsoKey) } else { '' }))
+            if ($key -eq 'watchShowChain') {
+                $masterBox = Wait-Ui { Find-Element $window '启用下载目录监视' 'CheckBox' } '找不到启用下载目录监视开关'
+                if ($masterBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+                    $masterBox.GetCurrentPattern($toggle).Toggle()
+                    [void](Wait-IniKey 'watchEnabled' '0')
+                }
+            }
         } catch {
             Report ('switch_roundtrip_' + $key) $false $_.Exception.Message
         }

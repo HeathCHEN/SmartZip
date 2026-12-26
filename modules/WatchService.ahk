@@ -11,8 +11,17 @@ class WatchService
     static trayPaused := false
     static scanRequested := false
 
+    static WatchWhen_Always(frame) => true
+
     static Run()
     {
+        frame := { started: false, stop: false }
+        WatchSessionPipelineSpec().Run(this, [frame])
+    }
+
+    static WatchStep_StartupDown(frame)
+    {
+        frame.started := false
         claim := WatchClaimOwnership()
         if !claim.ok
         {
@@ -76,26 +85,247 @@ class WatchService
         WatchLog("目录监视已启动")
         WatchFlowReset()
         WatchFlowSet("watch-startup", "完成")
-        WatchFlowSet("watch-settings", "完成")
-        WatchFlowSet("watch-wait", "执行中")
+        WatchFlowSet("watch-settings", "执行中")
+        frame.started := true
+    }
 
-        loop
+    static WatchStep_SettingsDown(frame)
+    {
+        if !frame.started
+            return
+        WatchFlowSet("watch-settings", "完成")
+        WatchFlowSet("watch-loop", "执行中")
+    }
+
+    static WatchStep_LoopDown(frame)
+    {
+        if !frame.started
+            return
+        while true
         {
             if !ini.watchEnabled || UpdateLockActive()
                 break
-            try this.SyncNotify()
+            try this.RunCyclePipeline()
             catch as err
-                WatchLog("实时监视初始化失败，已降级为轮询：" err.Message)
-            if !this.trayPaused
-            {
-                try this.Tick()
-                catch as err
-                    WatchLog("监视异常：" err.Message)
-            }
-            WatchFlowSet("watch-wait", "执行中")
-            this.WaitNext()
+                WatchLog("监视异常：" err.Message)
         }
-        this.Cleanup()
+        WatchFlowSet("watch-loop", "完成")
+    }
+
+    static WatchStep_CleanupUp(frame)
+    {
+        if frame.started
+            this.Cleanup()
+    }
+
+    ; ===== 单次扫描周期的注册式 Pipeline（洋葱回溯） =====
+    static RunCyclePipeline()
+    {
+        frame := { paused: this.trayPaused, scanned: [], inProgressFound: [], stale: [], staleContent: [], staleNotified: [],
+            seenKeys: Map(), ready: [], noDirs: false, noReady: false }
+        WatchCyclePipelineSpec().Run(this, [frame])
+    }
+
+    static WatchStep_NotifySyncDown(frame)
+    {
+        WatchFlowSet("watch-notify-sync", "执行中")
+        try this.SyncNotify()
+        catch as err
+            WatchLog("实时监视初始化失败，已降级为轮询：" err.Message)
+        WatchFlowSet("watch-notify-sync", "完成")
+    }
+
+    static WatchStep_NotifyFlushDown(frame)
+    {
+        if frame.paused
+        {
+            WatchFlowSet("watch-notify-flush", "已跳过")
+            return
+        }
+        WatchFlowSet("watch-notify-flush", "执行中")
+        this.FlushNotifyEvents()
+        WatchFlowSet("watch-notify-flush", "完成")
+    }
+
+    static WatchStep_PruneDown(frame)
+    {
+        if frame.paused
+        {
+            WatchFlowSet("watch-prune", "已跳过")
+            return
+        }
+        WatchFlowSet("watch-prune", "执行中")
+        this.PruneMissingState()
+        WatchFlowSet("watch-prune", "完成")
+    }
+
+    static WatchStep_ScanDown(frame)
+    {
+        WatchFlowSet("watch-wait", "完成")
+        if frame.paused
+        {
+            WatchFlowSet("watch-scan", "已跳过")
+            frame.noDirs := true
+            return
+        }
+        WatchFlowSet("watch-scan", "执行中")
+        WatchFlowMetaSet("扫描监视目录")
+        dirs := []
+        for dir in WatchDirs()
+            if DirExist(dir)
+                dirs.Push(WatchNormalizePath(dir))
+        this.ctx.watchDirs := dirs
+        if !dirs.Length
+        {
+            frame.noDirs := true
+            WatchFlowSet("watch-scan", "已跳过")
+            WatchFlowSet("watch-recover", "已跳过")
+            WatchFlowMetaSet("没有可用的监视目录")
+            return
+        }
+        scanned := [], seenKeys := Map(), inProgressFound := []
+        mode := ini.watchRecursive ? "R" : "F"
+        for dir in dirs
+        {
+            loop files dir "\*.*", mode
+            {
+                path := WatchNormalizePath(A_LoopFileFullPath)
+                if WatchIsInProgressPath(path)
+                {
+                    inProgressFound.Push(path)
+                    continue
+                }
+                key := WatchPathKey(path)
+                if seenKeys.Has(key)
+                    continue
+                seenKeys[key] := true
+                scanned.Push(path)
+            }
+        }
+        frame.scanned := scanned
+        frame.seenKeys := seenKeys
+        frame.inProgressFound := inProgressFound
+        stale := []
+        for key, entry in this.ctx.seen
+            if !seenKeys.Has(key)
+                stale.Push(key)
+        staleContent := []
+        for key, entry in this.ctx.content
+            if !seenKeys.Has(key)
+                staleContent.Push(key)
+        staleNotified := []
+        if this.ctx.notified
+            for key, entry in this.ctx.notified.Clone()
+                if !seenKeys.Has(key)
+                    staleNotified.Push(key)
+        frame.stale := stale
+        frame.staleContent := staleContent
+        frame.staleNotified := staleNotified
+        WatchFlowSet("watch-scan", "完成")
+    }
+
+    static WatchStep_RecoverDown(frame)
+    {
+        if frame.paused || frame.noDirs
+            return
+        WatchFlowSet("watch-recover", "执行中")
+        for markedPath in frame.inProgressFound
+            this.RecoverInProgressFile(markedPath)
+        for key in frame.stale
+            this.ctx.seen.Delete(key)
+        for key in frame.staleContent
+            this.ctx.content.Delete(key)
+        if frame.staleNotified.Length
+            for key in frame.staleNotified
+                this.ctx.notified.Delete(key)
+        WatchFlowSet("watch-recover", frame.inProgressFound.Length ? "完成" : "已跳过")
+    }
+
+    static WatchStep_PendingDown(frame)
+    {
+        if frame.paused || frame.noDirs
+            return
+        WatchFlowSet("watch-pending-volumes", "执行中")
+        this.CheckPendingVolumes()
+        for path in frame.scanned
+            this.ObserveVolumeFile(path)
+        this.CheckPendingVolumes()
+        WatchFlowSet("watch-pending-volumes", "完成")
+    }
+
+    static WatchStep_StableDown(frame)
+    {
+        if frame.paused || frame.noDirs
+            return
+        WatchFlowSet("watch-stable", "执行中")
+        ready := []
+        for path in frame.scanned
+        {
+            if !FileExist(path) || DirExist(path)
+                continue
+            item := this.Candidate(path)
+            if item
+                ready.Push(item)
+        }
+        frame.ready := ready
+        frame.noReady := !ready.Length
+        WatchFlowSet("watch-stable", ready.Length ? "完成" : "已跳过")
+        if ready.Length
+            WatchFlowMetaSet("发现 " ready.Length " 个可处理压缩包")
+        else
+            WatchFlowMetaSet("等待下一次扫描")
+    }
+
+    static WatchStep_PromptDown(frame)
+    {
+        if frame.paused || frame.noDirs || frame.noReady
+            return
+        if ini.watchAuto
+        {
+            WatchFlowSet("watch-prompt", "已跳过")
+            return
+        }
+        WatchFlowSet("watch-prompt", "执行中")
+        WatchTrayTip(LocIsEnglish() ? (frame.ready.Length " archives ready to extract") : ("发现 " frame.ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"))
+        this.ShowPrompt(frame.ready)
+        WatchFlowSet("watch-prompt", "完成")
+        WatchFlowSet("watch-dispatch", "已跳过")
+    }
+
+    static WatchStep_DispatchDown(frame)
+    {
+        if frame.paused || frame.noDirs || frame.noReady || !ini.watchAuto
+            return
+        WatchFlowSet("watch-dispatch", "执行中")
+        for item in frame.ready
+            this.Process(item)
+        WatchFlowSet("watch-dispatch", "完成")
+        WatchFlowMetaSet("等待下一次扫描")
+    }
+
+    static WatchStep_AfterDown(frame)
+    {
+        if frame.paused || frame.noDirs || frame.noReady
+            return
+        WatchFlowSet("watch-pending-volumes", "执行中")
+        this.CheckPendingVolumes()
+        WatchFlowSet("watch-pending-volumes", "完成")
+        WatchFlowMetaSet("等待下一次扫描")
+    }
+
+    static WatchStep_WaitDown(frame)
+    {
+        WatchFlowSet("watch-wait", "执行中")
+        this.WaitNext()
+        WatchFlowSet("watch-wait", "完成")
+    }
+
+    static WatchStep_CycleCleanupUp(frame)
+    {
+        frame.scanned := []
+        frame.ready := []
+        frame.inProgressFound := []
+        frame.seenKeys := Map()
     }
 
     ; 目录变更通知：每个本地监视目录一个 ReadDirectoryChangesW 重叠读取（目录句柄 + 事件句柄）。
@@ -709,114 +939,7 @@ class WatchService
 
     static Tick()
     {
-        WatchFlowSet("watch-wait", "完成")
-        dirs := []
-        for dir in WatchDirs()
-            if DirExist(dir)
-                dirs.Push(WatchNormalizePath(dir))
-        this.ctx.watchDirs := dirs
-        ; 先应用上一轮目录事件队列/溢出对账（发生在非解压阻塞期时由这里统一清理），
-        ; 再清理失效标记，保证后面检查产物目录和发现文件时用的是最新状态。
-        WatchFlowSet("watch-notify-flush", "执行中")
-        this.FlushNotifyEvents()
-        WatchFlowSet("watch-notify-flush", "完成")
-        WatchFlowSet("watch-prune", "执行中")
-        this.PruneMissingState()
-        WatchFlowSet("watch-prune", "完成")
-        if !dirs.Length
-        {
-            WatchFlowSet("watch-scan", "已跳过")
-            WatchFlowMetaSet("没有可用的监视目录")
-            return
-        }
-        WatchFlowSet("watch-scan", "执行中")
-        WatchFlowMetaSet("扫描监视目录")
-        WatchFlowSet("watch-recover", "执行中")
-        scanned := [], seenKeys := Map(), inProgressFound := []
-        mode := ini.watchRecursive ? "R" : "F"
-        for dir in dirs
-        {
-            loop files dir "\*.*", mode
-            {
-                path := WatchNormalizePath(A_LoopFileFullPath)
-                if WatchIsInProgressPath(path)
-                {
-                    ; 上次异常中断遗留的 .解压中 文件：不当作新压缩包，稍后恢复原名再处理。
-                    inProgressFound.Push(path)
-                    continue
-                }
-                key := WatchPathKey(path)
-                ; 多个监视目录可能互相嵌套或重复，同一文件本轮只识别一次，避免重复触发。
-                if seenKeys.Has(key)
-                    continue
-                seenKeys[key] := true
-                scanned.Push(path)
-            }
-        }
-        for markedPath in inProgressFound
-            this.RecoverInProgressFile(markedPath)
-        WatchFlowSet("watch-recover", inProgressFound.Length ? "完成" : "已跳过")
-        WatchFlowSet("watch-scan", "完成")
-        stale := []
-        for key, entry in this.ctx.seen
-            if !seenKeys.Has(key)
-                stale.Push(key)
-        for key in stale
-            this.ctx.seen.Delete(key)
-        staleContent := []
-        for key, entry in this.ctx.content
-            if !seenKeys.Has(key)
-                staleContent.Push(key)
-        for key in staleContent
-            this.ctx.content.Delete(key)
-        if this.ctx.notified
-            for key, entry in this.ctx.notified.Clone()
-                if !seenKeys.Has(key)
-                    this.ctx.notified.Delete(key)
-        ; 目录变动后先复查暂存的分卷等待项，再观察新文件是否补齐了某个分卷组。
-        WatchFlowSet("watch-pending-volumes", "执行中")
-        this.CheckPendingVolumes()
-        for path in scanned
-            this.ObserveVolumeFile(path)
-        this.CheckPendingVolumes()
-        WatchFlowSet("watch-pending-volumes", "完成")
-        WatchFlowSet("watch-stable", "执行中")
-        ready := []
-        for path in scanned
-        {
-            if !FileExist(path) || DirExist(path)
-                continue
-            item := this.Candidate(path)
-            if item
-                ready.Push(item)
-        }
-        WatchFlowSet("watch-stable", ready.Length ? "完成" : "已跳过")
-        if !ready.Length
-        {
-            WatchFlowMetaSet("等待下一次扫描")
-            return
-        }
-        WatchFlowMetaSet("发现 " ready.Length " 个可处理压缩包")
-        if ini.watchAuto
-        {
-            WatchFlowSet("watch-prompt", "已跳过")
-            ; 每条自动解压的「开始解压」toast 由 watchNotifyExtractStart 开关在 Process 中单独控制，
-            ; 不再按 watchSilent 决定是否提示，也不再额外弹批量开始通知避免重复刷屏。
-            for item in ready
-                this.Process(item)
-        }
-        else
-        {
-            WatchFlowSet("watch-prompt", "完成")
-            WatchFlowSet("watch-dispatch", "已跳过")
-            WatchTrayTip(LocIsEnglish() ? (ready.Length " archives ready to extract") : ("发现 " ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"))
-            this.ShowPrompt(ready)
-        }
-        ; 本轮解压可能刚好产出了另一组缺失分卷，立刻快速复查。
-        WatchFlowSet("watch-pending-volumes", "执行中")
-        this.CheckPendingVolumes()
-        WatchFlowSet("watch-pending-volumes", "完成")
-        WatchFlowMetaSet("等待下一次扫描")
+        this.RunCyclePipeline()
     }
 
     ; 已从监视目录移走/删除的源文件、已删除/挪走的产物目录都不再保留处理标记：
