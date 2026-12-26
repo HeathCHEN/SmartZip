@@ -623,7 +623,7 @@
         override := EnvGet("SMARTZIP_PREVIEW_PASSWORD_TOTAL_MS")
         if override != "" && Integer(override) > 0
             return Integer(override)
-        return 15000
+        return Max(1, this.HasOwnProp("previewPasswordBudgetSec") ? this.previewPasswordBudgetSec : 15) * 1000
     }
 
     ; 手动输入/显式预览内层默认给 8 秒有界完整校验预算；自动密码库由 VerifyPassword 传入剩余总预算。

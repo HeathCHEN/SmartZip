@@ -1,6 +1,6 @@
 ; SmartZip 流程分区（FallbackEngines.ahk）：由 SmartZip.ahk 的 class SmartZip 通过 #Include 组成。
 
-    ; ===== 并发试密码 =====
+    ; ===== 并发解密 =====
     ; 7-Zip 没有一次试多个密码的接口，所以并发就是同时开多个 7z 进程，
     ; 每个进程试一个候选；命中或发现压缩包异常时立刻结束其余进程。
     PasswordProbeLimit()
@@ -417,7 +417,7 @@
         catch as err
         {
             fallback := true
-            this.Loging("并发试密码失败，改为逐个测试：" err.Message, A_LineNumber)
+            this.Loging("并发解密失败，改为逐个测试：" err.Message, A_LineNumber)
         }
         finally
         {

@@ -1,5 +1,8 @@
     AbortProbe()
     {
+        this.previewFlowState := "cancelled"
+        this.previewFlowNote := "已停止探测"
+        try this.WritePreviewFlow()
         this.ProbeLog("abort probe serial " this.probeSerial " view=" this.viewMode)
         this.probeSerial++
         this.probeActive := false
@@ -63,6 +66,15 @@
         if !IsObject(model)
         {
             this.EmbeddedStatus("unavailable", "没有可扫描的包内目录，本次未扫描内藏压缩包")
+            return
+        }
+        if !this.previewAutoProbe
+        {
+            this.EmbeddedStatus("skipped", "预览后台自动探测已关闭（设置 → 解压设置 → 预览设置）")
+            this.previewFlowState := "done"
+            this.previewFlowNote := "自动探测已关闭"
+            this.WritePreviewFlow()
+            this.SendProbeDone("已关闭预览后台自动探测")
             return
         }
         items := model.items
@@ -180,6 +192,9 @@
             this.EmbeddedStatus("scanning", this.EmbeddedScanText(this.probeStage, 0, this.probeNodes.Length))
         else
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
+        this.previewFlowState := "running"
+        this.previewFlowNote := "阶段 " this.probeStage " · 候选 " this.probeNodes.Length
+        this.WritePreviewFlow()
         this.SendProgress(this.probeStage = 1 ? "正在按后缀规则尝试嵌套" : "正在识别内藏压缩包",
             0, this.probeNodes.Length, false)
     }
@@ -624,86 +639,14 @@
         if (delay != "" && Integer(delay) > 0)
             Sleep(Integer(delay))
         depth := this.nodeDepth.Has(node) ? this.nodeDepth[node] : 1
-        expanded := ""
         tempStart := this.previewTempDirs.Length
-        if depth > 4 || this.nestedCount >= this.maxNested
-        {
-            this.probeLimit++
-            ; 无论候选是内藏形状还是普通嵌套包，只要因上限没检查就写明对象。
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
-                this.NoteEmbeddedSkip("limit", node)
-            ; 只有本来会走内藏检查的候选才计入内藏未检查，避免把后缀/嵌套阶段的上限算进来。
-            if this.embeddedAuto && !isSuffix && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
-            {
-                this.probeEmbeddedExamined++
-                this.probeEmbeddedLimitSkipped++
-            }
-        }
-        else if this.probeStage = 1 || (isSuffix && !this.suffixTried.Has(key))
-        {
-            this.suffixTried[key] := true
-            this.suffixFail := ""
-            this.suffixMaterialized := ""
-            expanded := this.TrySuffixExpand(node)
-            suffixExpanded := expanded != ""
-            ; 后缀规则只负责按改名后的格式尝试列出目录；成功后也继续按内容扫内藏签名，
-            ; 尽量不漏掉「改名后展开、里面还套着内藏包」的候选，并复用已解出的临时文件。
-            ; 后缀规则失败但属于可兜底原因时同样尝试，别让伪装载体被后缀阶段吞掉。
-            suffixFallback := !suffixExpanded && this.suffixFail != "" && this.suffixFail != "norule"
-                && this.suffixFail != "size" && this.suffixFail != "limit"
-                && this.suffixFail != "cancel" && this.suffixFail != "locked"
-            if !this.probeAbort && this.probeSerial = this.probeStepSerial && this.embeddedAuto
-                && (suffixExpanded || (suffixFallback && this.IsEmbeddedShape(node)))
-            {
-                ; 后缀规则已展开说明内容本身就是压缩包，不再受“纯文本/过小”形状过滤限制。
-                if this.IsEmbeddedCandidate(node, suffixExpanded)
-                {
-                    prepared := this.suffixMaterialized
-                    label := "正在识别内藏压缩包"
-                    this.SetProbePhase(label, node)
-                    embeddedExpanded := this.TryEmbeddedExpand(node, prepared, suffixExpanded, prepared != "")
-                    if embeddedExpanded
-                        expanded := embeddedExpanded
-                }
-                else
-                {
-                    this.probeEmbeddedExamined++
-                    this.probeEmbeddedBudgetSkipped++
-                    this.NoteEmbeddedSkip("budget", node)
-                }
-            }
-        }
-        else if this.IsArchiveNode(node)
-        {
-            expanded := this.TryDirectExpand(node)
-            ; 后缀看似压缩包但 7-Zip 读不出来（例如前置数据 + ZIP 的复合文件）时，
-            ; 继续按内容做内藏签名探测，尽量都扫一下；加密/体积/上限/取消等已有原因的不重复尝试。
-            directFallback := !expanded && (this.directFail = "unreadable" || this.directFail = "damaged")
-            if directFallback && !this.probeAbort && this.probeSerial = this.probeStepSerial
-                && this.embeddedAuto && this.IsEmbeddedShape(node)
-            {
-                if this.IsEmbeddedCandidate(node)
-                {
-                    label := "正在识别内藏压缩包"
-                    this.SetProbePhase(label, node)
-                    expanded := this.TryEmbeddedExpand(node)
-                }
-                else
-                {
-                    this.probeEmbeddedExamined++
-                    this.probeEmbeddedBudgetSkipped++
-                    this.NoteEmbeddedSkip("budget", node)
-                }
-            }
-        }
-        else if this.IsEmbeddedCandidate(node)
-            expanded := this.TryEmbeddedExpand(node)
-        else if this.embeddedAuto && this.IsEmbeddedShape(node)
-        {
-            this.probeEmbeddedExamined++
-            this.probeEmbeddedBudgetSkipped++
-            this.NoteEmbeddedSkip("budget", node)
-        }
+        this.previewFlowNode := node.name
+        this.previewFlowNote := label " · 候选 " this.probeIndex "/" this.probeNodes.Length
+        this.previewFlowState := "running"
+        frame := { node: node, key: key, isSuffix: isSuffix, depth: depth, expanded: "",
+            tempStart: tempStart, branch: "", stop: false, serial: this.probeStepSerial }
+        this.BuildPreviewProbePipeline().Run(this, frame)
+        expanded := frame.expanded
         if this.probeAbort || this.probeSerial != this.probeStepSerial
         {
             this.DiscardProbeTempDirs(tempStart)
@@ -766,6 +709,9 @@
     FinishProbe()
     {
         this.probeActive := false
+        this.previewFlowState := "done"
+        this.previewFlowNote := "探测完成 · 候选 " this.probeNodes.Length
+        try this.WritePreviewFlow()
         parts := []
         if this.probeSuffixOK
             parts.Push("按后缀规则展开 " this.probeSuffixOK " 个")

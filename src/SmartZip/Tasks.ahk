@@ -626,6 +626,7 @@
     {
         if !this.settingsPanel
             return
+        this.RefreshFlowState()
         changed := this.GetTaskStamp() != this.logStamp
         ; 运行中的任务每秒都刷新一次，前端据此用 QPC 当前时间推算进行中阶段
         if !changed && this.liveOwners.Count

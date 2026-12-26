@@ -1,4 +1,4 @@
-# 回归重构：设置界面小开关矩阵（交互式 UI）。
+﻿# 回归重构：设置界面小开关矩阵（交互式 UI）。
 # 1) 逐一在设置界面切换关键开关，验证 ini 立即写入并恢复；2) 关闭/重开设置验证持久化；
 # 3) 用真实 CLI 解压验证 extractToSameNameFolder / embeddedAuto 两个开关确实驱动主流程。
 param(
@@ -144,17 +144,16 @@ try {
     Report 'settings_window_opens' ($null -ne $window) ''
 
     $switches = @(
-        @{ Key = 'extractToSameNameFolder'; Label = '为每个压缩包创建同名文件夹'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'nesting'; Label = '继续解压单个内层压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'nestingMuilt'; Label = '继续解压结果文件夹顶层的压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delSource'; Label = '全部成功后删除原始压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delWhenHasPass'; Label = '成功后删除用过密码的原始压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'extractPrecheck'; Label = '解压前检查目标盘空间'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'embeddedAuto'; Label = '自动识别后缀伪装的压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'extractToSameNameFolder'; Label = '解压到“文件名”文件夹'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'nesting'; AlsoKey = 'nestingMuilt'; Label = '自动解压嵌套压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delSource'; Label = '解压成功后删除源压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delWhenHasPass'; Label = '使用密码解压成功后删除源压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'extractPrecheck'; Label = '解压前检查可用空间'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '复制结果'; Group = '文件处理' },
         @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '复制结果'; Group = '文件处理' },
         @{ Key = 'previewCache'; Label = '记住压缩包结构'; Page = '缓存结构'; Group = '任务日志' },
-        @{ Key = 'partSkip'; Label = '分卷压缩包只从第一卷解压'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'partSkip'; Label = '仅解压分卷首卷'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'watchShowChain'; Label = '显示嵌套解压链路与进度'; Page = '监听文件'; Group = '文件处理' }
     )
     foreach ($sw in $switches) {
@@ -164,13 +163,16 @@ try {
             $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
             $before = Read-IniKey $key
             if ($null -eq $before) { throw "ini 初始缺少键 $key" }
+            $alsoKey = if ($sw.ContainsKey('AlsoKey')) { $sw.AlsoKey } else { $null }
             $desired = if ($before -eq '1') { '0' } else { '1' }
             $box.GetCurrentPattern($toggle).Toggle()
             $toOk = Wait-IniKey $key $desired
+            if ($alsoKey) { $toOk = $toOk -and (Wait-IniKey $alsoKey $desired) }
             $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
             $box.GetCurrentPattern($toggle).Toggle()
             $backOk = Wait-IniKey $key $before
-            Report ('switch_roundtrip_' + $key) ($toOk -and $backOk) ("before=$before toggled=$desired toOk=$toOk backOk=$backOk now=" + (Read-IniKey $key))
+            if ($alsoKey) { $backOk = $backOk -and (Wait-IniKey $alsoKey '0') }
+            Report ('switch_roundtrip_' + $key) ($toOk -and $backOk) ("before=$before toggled=$desired toOk=$toOk backOk=$backOk now=" + (Read-IniKey $key) + $(if ($alsoKey) { ' also=' + (Read-IniKey $alsoKey) } else { '' }))
         } catch {
             Report ('switch_roundtrip_' + $key) $false $_.Exception.Message
         }
@@ -178,7 +180,7 @@ try {
 
     # 行为联动 1：UI 打开同名文件夹 -> CLI 输出应套压缩包名文件夹
     Select-Page $window '常规' '解压设置'
-    $sameBox = Wait-Ui { Find-Element $window '为每个压缩包创建同名文件夹' 'CheckBox' } '找不到同名文件夹开关'
+    $sameBox = Wait-Ui { Find-Element $window '解压到“文件名”文件夹' 'CheckBox' } '找不到同名文件夹开关'
     if ((Read-IniKey 'extractToSameNameFolder') -eq '0') { $sameBox.GetCurrentPattern($toggle).Toggle(); [void](Wait-IniKey 'extractToSameNameFolder' '1') }
     Close-Settings $window; $window = $null
     $r1 = Invoke-WorkspaceCli 'same-name-on' @($multiZip)
@@ -188,7 +190,7 @@ try {
     # 重开设置：开关必须保持开启；关闭后 CLI 不再套文件夹
     $window = Open-Settings
     Select-Page $window '常规' '解压设置'
-    $sameBox = Wait-Ui { Find-Element $window '为每个压缩包创建同名文件夹' 'CheckBox' } '重开后找不到同名文件夹开关'
+    $sameBox = Wait-Ui { Find-Element $window '解压到“文件名”文件夹' 'CheckBox' } '重开后找不到同名文件夹开关'
     $persistedOn = ($sameBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On)
     Report 'switch_persists_after_reopen' $persistedOn ''
     $sameBox.GetCurrentPattern($toggle).Toggle()
@@ -201,7 +203,7 @@ try {
     # 行为联动 2：UI 关闭 embeddedAuto -> 伪装后缀包失败；再开启 -> 成功
     $window = Open-Settings
     Select-Page $window '常规' '解压设置'
-    $embBox = Wait-Ui { Find-Element $window '自动识别后缀伪装的压缩包' 'CheckBox' } '找不到自动识别开关'
+    $embBox = Wait-Ui { Find-Element $window '自动识别压缩包格式（忽略扩展名）' 'CheckBox' } '找不到自动识别开关'
     if ((Read-IniKey 'embeddedAuto') -eq '1') { $embBox.GetCurrentPattern($toggle).Toggle(); [void](Wait-IniKey 'embeddedAuto' '0') }
     Close-Settings $window; $window = $null
     $r3 = Invoke-WorkspaceCli 'embedded-off' @($disguised)
@@ -210,7 +212,7 @@ try {
 
     $window = Open-Settings
     Select-Page $window '常规' '解压设置'
-    $embBox = Wait-Ui { Find-Element $window '自动识别后缀伪装的压缩包' 'CheckBox' } '重开后找不到自动识别开关'
+    $embBox = Wait-Ui { Find-Element $window '自动识别压缩包格式（忽略扩展名）' 'CheckBox' } '重开后找不到自动识别开关'
     $embBox.GetCurrentPattern($toggle).Toggle()
     [void](Wait-IniKey 'embeddedAuto' '1')
     Close-Settings $window; $window = $null

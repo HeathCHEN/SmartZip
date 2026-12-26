@@ -99,10 +99,12 @@
                 this.LoadUnzipSettings()
             if this.zsCompatible
                 this.AddStep("兼容模式: 配置的 7-Zip 不支持 zstd，已改用内置 7-Zip ZS")
+            this.BeginFlowTrace()
             frames := []
             for item in this.arr
                 frames.Push(this.NewExtractionFrame(item, "", 0, A_Index, false))
             this.RunExtractionFrames(frames)
+            this.EndFlowTrace()
             return
         }
         ; 兼容旧调用：单帧执行（嵌套解压现在由帧栈与 nested-expand 步骤驱动）
@@ -262,7 +264,7 @@
                     break
             }
 
-            ; 并发试密码：同时跑多个 7z，命中或包异常时立即结束其余进程
+            ; 并发解密：同时跑多个 7z，命中或包异常时立即结束其余进程
             candidates := this.PasswordCandidateCount()
             candidateNote := this.externalVaultIssue ? "（外部密码库候选缺失）" : ""
             this.AddStep("密码候选: " candidates " 个" candidateNote)
@@ -572,7 +574,7 @@
         }
     }
 
-    ; 内嵌/伪装压缩包探测（仅在「自动识别后缀伪装的压缩包」开启时进入）。
+    ; 内嵌/伪装压缩包探测（仅在「自动识别压缩包格式（忽略扩展名）」开启时进入）。
     ; 不看后缀名单：先用 NativeAtZero 确认“整个文件就是压缩包”的 0 偏移快路径，
     ; 其余（任意后缀、无后缀、非零偏移、尾部带数据、已知后缀但内容不同）都走内容扫描。
     ; 返回 "" 表示走原生 7-Zip 路径。

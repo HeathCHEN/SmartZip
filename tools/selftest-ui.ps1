@@ -597,7 +597,7 @@ try {
     }
     Test-Case 'U16_embedded_auto_toggle_persists' {
         Select-Page $settings '常规' '解压设置'
-        $toggleField = Wait-Ui { Find-Element $settings '自动识别后缀伪装的压缩包' 'CheckBox' } '找不到「自动识别后缀伪装的压缩包」开关'
+        $toggleField = Wait-Ui { Find-Element $settings '自动识别压缩包格式（忽略扩展名）' 'CheckBox' } '找不到「自动识别压缩包格式（忽略扩展名）」开关'
         $toggleField.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^embeddedAuto=0\s*$' } '关闭自动识别未写入 ini'
         $toggleField.GetCurrentPattern($toggle).Toggle()

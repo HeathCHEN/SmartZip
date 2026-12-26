@@ -1681,7 +1681,7 @@ class WatchService
                     outcome := "failed"
                     failureReason := result.reason
                     if silent && info.encrypted && this.PasswordFailure(failureReason)
-                        failureReason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默后台解压」后重试）"
+                        failureReason .= "（静默后台模式不弹出手动输入；可补充密码库/密码表，或关闭「静默解压」后重试）"
                 }
             }
         }

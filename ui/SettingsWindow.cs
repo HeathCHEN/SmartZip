@@ -68,6 +68,11 @@ namespace SmartZip.Settings
         private CheckBox watchShowChainCheck;
         private bool updateAvailable;
         private WatchLogView watchLogView;
+        private StackPanel commandReferencePanel;
+        private Button commandReferenceToggle;
+        private CheckBox nestedAutoCheck;
+        private CheckBox nestedMuiltField;
+        private bool nestedSyncUpdating;
         private readonly DataGrid logTable = new DataGrid();
         private readonly RichTextBox logDetail = new RichTextBox();
         private readonly Run taskDetailText = new Run();
@@ -79,6 +84,12 @@ namespace SmartZip.Settings
         private bool detailSwitchUpdating;
         private bool detailUserChoice;
         private readonly Grid logPane = new Grid();
+        private readonly StackPanel extractFlowList = new StackPanel();
+        private readonly StackPanel previewFlowList = new StackPanel();
+        private TextBlock extractFlowSummary;
+        private TextBlock previewFlowSummary;
+        private string extractFlowRaw = "";
+        private string previewFlowRaw = "";
         private readonly RowDefinition detailRow = new RowDefinition();
         private Border detailCard;
         private TextBlock taskEmpty;
@@ -255,45 +266,86 @@ namespace SmartZip.Settings
 
         private void BuildPages()
         {
+            nestedAutoCheck = (CheckBox)Check("nesting", "自动解压嵌套压缩包",
+                "解出的单个文件是压缩包时继续解压；解出结果是文件夹时，继续解压该文件夹顶层的压缩包（子文件夹里的压缩包保留）。成功后会把已解开的内层单卷压缩包移入回收站。关闭后只解外层压缩包。");
+            nestedMuiltField = new CheckBox { Visibility = Visibility.Collapsed };
+            fields.Add("nestingMuilt", nestedMuiltField);
+            nestedAutoCheck.Checked += (sender, args) => SyncNestedMuiltFromToggle();
+            nestedAutoCheck.Unchecked += (sender, args) => SyncNestedMuiltFromToggle();
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
                     Hint(LanguageDescription),
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
                 Section("解压行为",
-                    Check("extractToSameNameFolder", "为每个压缩包创建同名文件夹",
-                        "例如，将「资料.zip」的所有解压结果放进新建的「资料」文件夹，包括继续解压内层压缩包得到的文件。已存在同名文件夹时，使用「资料_1」这样的新名称。"),
-                    Check("nesting", "继续解压单个内层压缩包",
-                        "当解压结果是单个文件，且该文件是压缩包时，继续解压它。例如「外层.zip」里只有「内层.7z」。成功后会把已解开的内层单卷压缩包移入回收站。"),
-                    Check("nestingMuilt", "继续解压结果文件夹顶层的压缩包",
-                        "当解压结果是文件夹时，只检查该文件夹顶层的压缩包，子文件夹里的压缩包会保留。成功后会把已解开的内层单卷压缩包移入回收站。"),
-                    Check("delSource", "全部成功后删除原始压缩包",
+                    Check("extractToSameNameFolder", "解压到“文件名”文件夹",
+                        "例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
+                    nestedAutoCheck,
+                    Check("delSource", "解压成功后删除源压缩包",
                         "整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。"),
-                    Check("delWhenHasPass", "成功后删除用过密码的原始压缩包",
+                    Check("delWhenHasPass", "使用密码解压成功后删除源压缩包",
                         "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
                     Check("resultNotify", "任务结束后显示解压摘要",
                         "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
                     Check("openFolderAfter", "解压成功后打开结果文件夹",
                         "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。"),
-                    Check("extractPrecheck", "解压前检查目标盘空间",
+                    Check("extractPrecheck", "解压前检查可用空间",
                         "对 20 MB 以上的压缩包，解压前读取包内总大小，比较目标盘和临时盘的剩余空间；不足时先提示。同名项会提示将自动编号。"),
-                    Check("embeddedAuto", "自动识别后缀伪装的压缩包",
+                    Check("embeddedAuto", "自动识别压缩包格式（忽略扩展名）",
                         "开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。")),
                 Section("任务运行",
-                    Check("partSkip", "分卷压缩包只从第一卷解压",
+                    Check("partSkip", "仅解压分卷首卷",
                         "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
-                    Number("successPercent", "7-Zip 报错时接受结果的大小比例（%）", 100,
+                    Number("successPercent", "容忍解压不完整的最小比例（%）", 100,
                         "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
                     Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
                         "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
-                    Number("parallel", "同时解压的压缩包数量", 64,
+                    Number("parallel", "最大并行解压数", 64,
                         "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
                 Section("保存位置与解压工具",
                     PathField("targetDir", "解压结果保存位置",
                         "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
                     PathField("zipDir", "7-Zip 安装文件夹",
                         "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)));
+            AddPage("预览设置", "解压设置", "\uE8A1",
+                Section("后台自动探测",
+                    Check("previewAutoProbe", "预览时后台自动展开嵌套/内藏压缩包",
+                        "开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。"),
+                    Number("previewMaxNested", "最多自动展开压缩包数", 9999,
+                        "限制单次预览最多自动解出多少个内层/内藏压缩包，防止超大嵌套包拖慢预览。"),
+                    Number("previewMaxProbeCandidates", "单轮最多检查候选数", 9999,
+                        "单轮探测最多检查多少个候选文件/条目，避免超大目录长时间扫描。"),
+                    Number("previewMaxEmbeddedProbes", "最多内藏探测数", 9999,
+                        "限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。"),
+                    Number("previewMaxProbeMB", "单候选探测体积上限（MB）", 102400,
+                        "单个候选超过此体积（MB）时不再自动解出/切片探测。")),
+                Section("密码与性能",
+                    Number("previewPasswordBudgetSec", "内层密码自动尝试总时长（秒）", 600,
+                        "内层压缩包自动尝试密码库候选的总时间上限；超时后停止自动尝试并保留手动输入入口。"),
+                    Number("previewPageSize", "预览每次加载条目数", 10000,
+                        "预览目录每次分页加载显示的条目数。"),
+                    Number("previewMaxTreeCacheNodes", "预览树缓存最大节点数", 100000,
+                        "预览展开树超过此节点数时不再写入树缓存，避免超大目录占用过多缓存文件体积。")));
+
             passwordPage = Page("密码库", BuildPasswordLibrary());
             pages.Add(new SettingsPage("密码库", "解压设置", "\uE72E", passwordPage));
+            AddPage("压缩设置", "压缩设置", "\uE7B8",
+                Section("默认压缩设置",
+                    Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
+                    Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
+                    Combo("compressMethod", "压缩方法（仅 7z）", "7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。", "lzma2", "zstd", "brotli", "lz4", "lz5"),
+                    TextField("compressPassword", "默认密码", "留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。"),
+                    Check("compressHeader", "加密文件名（仅 7z）", "开启后连包内文件名也加密，必须输入密码才能查看目录。"),
+                    TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。"),
+                    Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
+                    Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
+                    Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
+                Section("压缩时排除",
+                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
+                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
+                RuleSection("压缩格式",
+                    RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
+                    RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
+                    RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true)));
 
             AddPage("排除与重命名", "文件处理", "\uE8B7",
                 RuleSection("排除与删除",
@@ -329,24 +381,6 @@ namespace SmartZip.Settings
                         "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。"),
                     PathField("mojibakeExe", "文件名乱码修复工具位置",
                         "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder)));
-            AddPage("压缩设置", "压缩设置", "\uE7B8",
-                Section("默认压缩设置",
-                    Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
-                    Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
-                    Combo("compressMethod", "压缩方法（仅 7z）", "7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。", "lzma2", "zstd", "brotli", "lz4", "lz5"),
-                    TextField("compressPassword", "默认密码", "留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。"),
-                    Check("compressHeader", "加密文件名（仅 7z）", "开启后连包内文件名也加密，必须输入密码才能查看目录。"),
-                    TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。"),
-                    Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
-                    Number("compressThreads", "线程数", 64, "0 表示由 7-Zip 自动决定；一般不需要修改。"),
-                    Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
-                Section("压缩时排除",
-                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。")),
-                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
-                RuleSection("压缩格式",
-                    RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
-                    RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
-                    RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true)));
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
                 "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
@@ -364,22 +398,20 @@ namespace SmartZip.Settings
                     Check("watchNotifyStartup", "下载监视启动时通知",
                         "开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。"),
                     Check("watchNotifyExtractStart", "开始解压时通知",
-                        "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默后台解压也会显示。"),
+                        "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。"),
                     Check("watchNotifyExtractDone", "解压完成时通知",
                         "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。")),
                 Section("静默与扫描",
-                    Check("watchSilent", "静默后台解压（不弹进度/结果窗口）",
-                        "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压后打开文件夹」等解压设置。"),
+                    Check("watchSilent", "静默解压（不显示进度/结果窗口）",
+                        "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」的三个通知开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。"),
                     Check("watchRecursive", "同时检查子文件夹",
                         "递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。"),
-                    Number("watchInterval", "兜底扫描间隔（秒）", 3600,
+                    Number("watchInterval", "兜底扫描周期（秒）", 3600,
                         "本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。"),
-                    Number("watchStable", "文件稳定多久才算下载完成（秒）", 3600,
+                    Number("watchStable", "文件稳定性等待时间（秒）", 3600,
                         "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。")),
                 WatchRecordsSection());
             pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
-
-            BuildCommandPage();
 
             AddPage("缓存结构", "任务日志", "\uE81C",
                 Section("压缩包结构缓存",
@@ -425,12 +457,19 @@ namespace SmartZip.Settings
             var rollbackUpdateButton = Button("回滚到上一版本", () => Send("rollback-update"),
                 "把程序文件恢复到最近一次自动更新前的备份并重新启动。更新失败或新版本有问题时使用；没有备份时会提示。");
             pages.Add(new SettingsPage("新增内容", "", "\uE789", ScrollablePage("新增内容", releaseNotes), true));
+            commandReferencePanel = BuildCommandReferenceContent();
+            commandReferenceToggle = Button("展开命令行参考", ToggleCommandReference,
+                "在关于页展开或收起完整命令行参数、示例与 AI Agent 调用指南");
             pages.Add(new SettingsPage("关于", "", "\uE946", ScrollablePage("关于",
                 Section("版本", version, buildTime, aboutLinks),
                 Section("更新",
                     Check("autoUpdate", "打开设置时自动检查更新",
                         "打开 SmartZip 设置时查询 GitHub 上的最新版本。发现新版本后可在主页选择是否安装。"),
-                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton, rollbackUpdateButton))), true));
+                    aboutUpdateStatus, ButtonRow(aboutCheckUpdateButton, rollbackUpdateButton)),
+                Section("命令行参考",
+                    Hint("完整命令行参数、示例和供 AI Agent 使用的调用指南，点击下方按钮展开。"),
+                    ButtonRow(commandReferenceToggle)),
+                commandReferencePanel), true));
         }
 
         private static readonly Tuple<string, string>[] ExtractionCommands = {
@@ -479,31 +518,82 @@ namespace SmartZip.Settings
             Tuple.Create("解压到指定文件夹（桌面交互；无头请用 x --output）", @"xto ""C:\资料\待解压.zip""")
         };
 
-        private void BuildCommandPage()
+        // 设置页把原来的「继续解压单个内层压缩包」与「继续解压结果文件夹顶层的压缩包」
+        // 合并为一个「自动解压嵌套压缩包」开关：切换时同时写入 nesting 与 nestingMuilt，
+        // 旧配置两项不一致时按任一开启即为开启统一并写回（CLI --nested 与单独 ini 键仍保留独立含义）。
+        private void SyncNestedMuiltFromToggle()
         {
+            if (!settingsReady || nestedSyncUpdating || nestedAutoCheck == null || nestedMuiltField == null)
+                return;
+            nestedSyncUpdating = true;
+            try
+            {
+                nestedMuiltField.IsChecked = nestedAutoCheck.IsChecked;
+            }
+            finally
+            {
+                nestedSyncUpdating = false;
+            }
+        }
+
+        private void NormalizeNestedOptions()
+        {
+            if (nestedAutoCheck == null || nestedMuiltField == null || nestedSyncUpdating)
+                return;
+            bool single = nestedAutoCheck.IsChecked == true;
+            bool folder = nestedMuiltField.IsChecked == true;
+            if (single == folder)
+                return;
+            bool combined = single || folder;
+            nestedSyncUpdating = true;
+            try
+            {
+                nestedAutoCheck.IsChecked = combined;
+                nestedMuiltField.IsChecked = combined;
+            }
+            finally
+            {
+                nestedSyncUpdating = false;
+            }
+            ScheduleSave();
+        }
+
+        private void ToggleCommandReference()
+        {
+            if (commandReferencePanel == null || commandReferenceToggle == null)
+                return;
+            bool expand = commandReferencePanel.Visibility != Visibility.Visible;
+            commandReferencePanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            commandReferenceToggle.Content = expand ? "收起命令行参考" : "展开命令行参考";
+            Localization.ApplyTree(commandReferenceToggle);
+        }
+
+        private StackPanel BuildCommandReferenceContent()
+        {
+            var panel = new StackPanel { Visibility = Visibility.Collapsed };
             var copy = Button("复制调用指南", CopyAgentCommands);
             copy.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            AddPage("命令行参考", "任务日志", "\uE756",
-                Section("AI Agent 集成",
-                    Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。"),
-                    Hint("只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。"),
-                    ButtonRow(copy)),
-                Section("输出位置与命名", DestinationCommands.Select(CommandExample).ToArray()),
-                Section("解压", ExtractionCommands.Select(CommandExample).ToArray()),
-                Section("只读查询与检查（无头）",
-                    new FrameworkElement[] {
-                        Hint("info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result 同时写文件；t 只校验完整性与分卷、不解压，--result 的 tasks[].checks 逐项给出 path/name/ok/reason/warning/volumes/size。")
-                    }.Concat(ReadOnlyCommands.Select(CommandExample)).ToArray()),
-                Section("检测与探测（无头）",
-                    new FrameworkElement[] {
-                        Hint("detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否齐全/缺失卷/期望卷数、内嵌或隐藏压缩包偏移；可选 --verify=on 完整性校验、--encoding=on 编码/乱码探测、--precheck=on 解压空间预检、--deep=on 列出名称像压缩包的嵌套条目。始终输出 JSON 到 stdout，可加 --result 写文件；不弹窗、不写任务日志、不保存密码。")
-                    }.Concat(DetectCommands.Select(CommandExample)).ToArray()),
-                Section("复制、压缩与打开", ArchiveCommands.Select(CommandExample).ToArray()),
-                Section("无头安全与结果 JSON",
-                    Hint("--result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。"),
-                    Hint("结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries；detect 顶层 items[] 每项含 split / embedded，按需附 verify / encoding / nested / precheck，status 可为 ok/partial/failed。退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败。"),
-                    Hint("--password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。")),
-                Section("串联命令", Hint("给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。")));
+            panel.Children.Add(Section("AI Agent 集成",
+                Hint("供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。"),
+                Hint("只读查询、检测与检查优先用 info / detect / plan / list / t；解压与压缩建议加 --result=尚不存在的 .json 绝对路径（父目录须存在），或加 --notify=off --open-folder=off --mojibake=off 关闭界面行为。"),
+                ButtonRow(copy)));
+            panel.Children.Add(Section("输出位置与命名", DestinationCommands.Select(CommandExample).ToArray()));
+            panel.Children.Add(Section("解压", ExtractionCommands.Select(CommandExample).ToArray()));
+            panel.Children.Add(Section("只读查询与检查（无头）",
+                new FrameworkElement[] {
+                    Hint("info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result 同时写文件；t 只校验完整性与分卷、不解压，--result 的 tasks[].checks 逐项给出 path/name/ok/reason/warning/volumes/size。")
+                }.Concat(ReadOnlyCommands.Select(CommandExample)).ToArray()));
+            panel.Children.Add(Section("检测与探测（无头）",
+                new FrameworkElement[] {
+                    Hint("detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否齐全/缺失卷/期望卷数、内嵌或隐藏压缩包偏移；可选 --verify=on 完整性校验、--encoding=on 编码/乱码探测、--precheck=on 解压空间预检、--deep=on 列出名称像压缩包的嵌套条目。始终输出 JSON 到 stdout，可加 --result 写文件；不弹窗、不写任务日志、不保存密码。")
+                }.Concat(DetectCommands.Select(CommandExample)).ToArray()));
+            panel.Children.Add(Section("复制、压缩与打开", ArchiveCommands.Select(CommandExample).ToArray()));
+            panel.Children.Add(Section("无头安全与结果 JSON",
+                Hint("--result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。"),
+                Hint("结果 JSON 为 UTF-8、version=1；顶层和 tasks[] 的 status 为 ok/partial/failed/skipped/cancelled；产物在 tasks[].outputs / localOutputs / copies，失败与跳过原因在 tasks[].errors / skips；t 含 tasks[].checks，list 含 tasks[].listing.entries；detect 顶层 items[] 每项含 split / embedded，按需附 verify / encoding / nested / precheck，status 可为 ok/partial/failed。退出码：0 全部成功，1 有任务失败/跳过/取消或 detect 有 partial/failed，2 参数或输入错误，3 结果文件写入失败。"),
+                Hint("--password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。")));
+            panel.Children.Add(Section("串联命令", Hint("给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。")));
+            return panel;
         }
 
         private static FrameworkElement CommandExample(Tuple<string, string> command)
@@ -731,7 +821,107 @@ namespace SmartZip.Settings
             logPane.Children.Add(detailCard);
             ShowDetailMode(false);
             SelectLog();
-            return logPane;
+            return CreateTaskLogTabs();
+        }
+
+        private FrameworkElement CreateTaskLogTabs()
+        {
+            var tabs = new TabControl { Margin = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+            var recordTab = new TabItem { Header = Localization.T("任务记录"), Content = logPane };
+            var extractTab = new TabItem { Header = Localization.T("解压流程"), Content = BuildFlowPanel(true) };
+            var previewTab = new TabItem { Header = Localization.T("预览流程"), Content = BuildFlowPanel(false) };
+            AutomationProperties.SetName(recordTab, "任务记录");
+            AutomationProperties.SetName(extractTab, "解压流程");
+            AutomationProperties.SetName(previewTab, "预览流程");
+            tabs.Items.Add(recordTab);
+            tabs.Items.Add(extractTab);
+            tabs.Items.Add(previewTab);
+            return tabs;
+        }
+
+        private static TextBlock FlowText(string text, double size)
+        {
+            var block = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
+            block.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+            return block;
+        }
+
+        private FrameworkElement BuildFlowPanel(bool extraction)
+        {
+            var summary = FlowText("暂无流程数据", 12);
+            summary.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            summary.TextWrapping = TextWrapping.Wrap;
+            summary.Margin = new Thickness(2, 4, 2, 8);
+            var list = extraction ? extractFlowList : previewFlowList;
+            if (extraction) extractFlowSummary = summary; else previewFlowSummary = summary;
+            var scroll = new ScrollViewer {
+                Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false
+            };
+            var panel = new DockPanel { Margin = new Thickness(2) };
+            DockPanel.SetDock(summary, Dock.Top);
+            panel.Children.Add(summary);
+            panel.Children.Add(scroll);
+            AutomationProperties.SetName(panel, extraction ? "解压流程视图" : "预览流程视图");
+            return panel;
+        }
+
+        private void UpdateFlowPanel(string kind, string text)
+        {
+            bool extraction = kind == "extract";
+            bool preview = kind == "preview";
+            if (!extraction && !preview) return;
+            if (extraction) { if (extractFlowRaw == text) return; extractFlowRaw = text; }
+            else { if (previewFlowRaw == text) return; previewFlowRaw = text; }
+            var list = extraction ? extractFlowList : previewFlowList;
+            var summary = extraction ? extractFlowSummary : previewFlowSummary;
+            list.Children.Clear();
+            if (String.IsNullOrWhiteSpace(text))
+            {
+                if (summary != null) summary.Text = Localization.T("暂无进行中的流程");
+                return;
+            }
+            string title = "", meta = "", state = "", updated = "";
+            var framePanels = new Dictionary<string, StackPanel>();
+            foreach (var rawLine in text.Replace("\r", "").Split('\n'))
+            {
+                var line = rawLine.TrimEnd();
+                if (line.StartsWith("title=")) { title = line.Substring(6); continue; }
+                if (line.StartsWith("meta=")) { meta = line.Substring(5); continue; }
+                if (line.StartsWith("state=")) { state = line.Substring(6); continue; }
+                if (line.StartsWith("updated=")) { updated = line.Substring(8); continue; }
+                if (line.StartsWith("frame="))
+                {
+                    var parts = line.Substring(6).Split('\t');
+                    if (parts.Length < 4) continue;
+                    int depth = 0; int.TryParse(parts[1], out depth);
+                    var head = FlowText(new string(' ', Math.Max(0, depth) * 2) + "▸ " + parts[2] + "　[" + parts[3] + "]", 13);
+                    head.FontWeight = FontWeights.SemiBold;
+                    head.Margin = new Thickness(0, 6, 0, 2);
+                    list.Children.Add(head);
+                    var stepsPanel = new StackPanel { Margin = new Thickness(20, 0, 0, 2) };
+                    framePanels[parts[0]] = stepsPanel;
+                    list.Children.Add(stepsPanel);
+                    continue;
+                }
+                if (line.StartsWith("step="))
+                {
+                    var parts = line.Substring(5).Split('\t');
+                    if (parts.Length < 4) continue;
+                    StackPanel target;
+                    if (!framePanels.TryGetValue(parts[0], out target)) { target = list; }
+                    var stepText = FlowText("• " + parts[1] + ". " + parts[2] + " — " + parts[3], 12);
+                    stepText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                    stepText.Margin = new Thickness(0, 1, 0, 1);
+                    target.Children.Add(stepText);
+                }
+            }
+            if (summary != null)
+            {
+                var stateText = state == "running" ? "运行中" : state == "done" ? "已完成" : state == "closed" ? "已关闭" : state == "cancelled" ? "已取消" : state;
+                summary.Text = (title != "" ? title : (extraction ? "解压流程" : "预览流程")) + " · " + stateText + (meta != "" ? " · " + meta : "") + (updated != "" ? " · " + updated : "");
+            }
         }
 
         private FrameworkElement DetailViewSwitch()
@@ -1363,11 +1553,15 @@ namespace SmartZip.Settings
                     foreach (var rule in rules)
                         savedRules.Add(rule.Key, rule.Value.Items.Select(entry => entry.Value).ToArray());
                     settingsReady = body.IsEnabled = true;
+                    NormalizeNestedOptions();
                     if (IsPasswordLibraryOpen)
                         EnterPasswordLibrary();
                     break;
                 case "tasks":
                     LoadTasks(data);
+                    break;
+                case "flow-state":
+                    if (data.Length > 2) UpdateFlowPanel(data[1], data[2]);
                     break;
                 case "detail":
                     var row = logTable.SelectedItem as LogRow;
@@ -1452,6 +1646,10 @@ namespace SmartZip.Settings
                     break;
                 case "status":
                     SetStatus(data[1]);
+                    break;
+                case "clear-password-read-status":
+                    if (IsPasswordReadErrorStatus(status.Text))
+                        SetStatus("");
                     break;
                 case "watch-status":
                     watchStatus.Text = data[1];

@@ -1,5 +1,5 @@
 ﻿# 定向界面验证（item 301，Win11 测试机 SmartZipTest11 交互桌面运行）：
-# 下载监视设置页的三个系统通知开关、文案区分、静默后台解压说明、ini 迁移与持久化、
+# 下载监视设置页的三个系统通知开关、文案区分、静默解压说明、ini 迁移与持久化、
 # 开关变化不重启 watcher、布局不重叠、无障碍名称与暗色主题显示。只使用合成 ini/隔离目录。
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -284,12 +284,12 @@ try {
     $startupToggle = Find-NotifyToggle $window '下载监视启动时通知'
     $startToggle = Find-NotifyToggle $window '开始解压时通知'
     $doneToggle = Find-NotifyToggle $window '解压完成时通知'
-    $silentToggle = Find-NotifyToggle $window '静默后台解压（不弹进度/结果窗口）'
+    $silentToggle = Find-NotifyToggle $window '静默解压（不显示进度/结果窗口）'
     $defaultOn = (Toggle-IsOn $startupToggle) -and (Toggle-IsOn $startToggle) -and (Toggle-IsOn $doneToggle)
     $descOk = (PageContainsText $window '下载监视在后台启动时弹出系统通知「下载监视已启动」') -and
         (PageContainsText $window '关闭后不再显示启动通知；不影响开始解压和完成通知') -and
         (PageContainsText $window '每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」') -and
-        (PageContainsText $window '即使开启静默后台解压也会显示') -and
+        (PageContainsText $window '即使开启静默解压也会显示') -and
         (PageContainsText $window '显示成功/失败结果摘要，失败时概要提示原因') -and
         (PageContainsText $window '与常规页的「任务结束后显示解压摘要」弹窗相互独立') -and
         (PageContainsText $window '只控制解压交互窗口') -and
@@ -328,7 +328,7 @@ try {
     } 12
     $statusOk = Wait-Until {
         foreach ($text in (Get-AllTextNames $window)) {
-            if ($text.StartsWith('运行中：') -and $text.Contains('静默后台解压（不弹进度/结果窗口）')) { return $true }
+            if ($text.StartsWith('运行中：') -and $text.Contains('静默解压（不显示进度/结果窗口）')) { return $true }
         }
         return $false
     } 10
@@ -391,7 +391,7 @@ try {
     $dStartup = Find-NotifyToggle $window '下载监视启动时通知'
     $dStart = Find-NotifyToggle $window '开始解压时通知'
     $dDone = Find-NotifyToggle $window '解压完成时通知'
-    $dSilent = Find-NotifyToggle $window '静默后台解压（不弹进度/结果窗口）'
+    $dSilent = Find-NotifyToggle $window '静默解压（不显示进度/结果窗口）'
     $darkOk = (Toggle-IsOn $dStartup) -and (Toggle-IsOn $dStart) -and (Toggle-IsOn $dDone) -and
         (Inside-Horizontal $window $dStartup) -and (Inside-Horizontal $window $dStart) -and
         (Inside-Horizontal $window $dDone) -and (Inside-Horizontal $window $dSilent) -and

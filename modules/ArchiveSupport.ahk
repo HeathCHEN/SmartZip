@@ -2,7 +2,7 @@
 ; 供 ArchiveDetect、解压流程、下载监视与预览共用，不依赖 UI。
 
 ; 历史支持的内置压缩/容器扩展名。旧配置的 [ext] 可能只有早期默认项，关闭
-; 「自动识别后缀伪装的压缩包」时仍应按这份列表识别 tgz/jar 等格式。
+; 「自动识别压缩包格式（忽略扩展名）」时仍应按这份列表识别 tgz/jar 等格式。
 BuiltinArchiveExtensions()
 {
     static list := ["001", "7z", "apk", "br", "brotli", "bz2", "bzip2", "cab", "ear",

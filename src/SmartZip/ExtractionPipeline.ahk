@@ -249,7 +249,7 @@
         SplitPath(frame.displayI, , , &inputExt)
         if !this.IsArchiveExt(inputExt)
         {
-            this.AddFailure(frame.extractPath, "不是压缩包，或后缀不在压缩包扩展名列表里（「自动识别后缀伪装的压缩包」已关闭，可用 --as-ext 手动指定后缀）")
+            this.AddFailure(frame.extractPath, "不是压缩包，或后缀不在压缩包扩展名列表里（「自动识别压缩包格式（忽略扩展名）」已关闭，可用 --as-ext 手动指定后缀）")
             this.AddStep("未识别为压缩包: 已关闭内容识别，后缀 " (inputExt ? "." inputExt : "（无）") " 不在压缩包扩展名列表")
             frame.stop := true
         }

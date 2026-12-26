@@ -23,6 +23,11 @@
                 : "密码库读取失败："
             this.Send("status", statusText PasswordVault.ExternalPath())
         }
+        else
+        {
+            ; 之前读取失败留下的过期提示：现在读取成功（或改为本地密码库）后让界面清掉它。
+            this.Send("clear-password-read-status")
+        }
         try info := ReadPasswordSection(ini.path, this.passwordGrant, sourceText, snapshot)
         catch
         {

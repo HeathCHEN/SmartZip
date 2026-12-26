@@ -333,7 +333,7 @@ function Test-LanguageDropdown($window, [string]$lang, [string]$expected, [doubl
 function Test-LanguageRightAligned($window, [string]$lang) {
     $combo = Get-LanguageCombo $window
     $cr = Get-Rect $combo
-    $toggleName = if ($lang -eq 'zh') { '为每个压缩包创建同名文件夹' } else { 'Create a same-name folder for each archive' }
+    $toggleName = if ($lang -eq 'zh') { '解压到“文件名”文件夹' } else { 'Extract to a “filename” folder' }
     $toggle = Find-ByName $window $toggleName ([Windows.Automation.ControlType]::CheckBox)
     $tr = Get-Rect $toggle
     $wr = Get-Rect $window
@@ -525,8 +525,8 @@ try {
     Select-Page $window '' 'Home'
     $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
     Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
-    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|Copy results','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Command line reference','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
-    $shotPages = @('Home', 'General', 'Tasks', 'File watch', 'Command line reference')
+    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|Copy results','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
+    $shotPages = @('Home', 'General', 'Tasks', 'File watch')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
     Report 'english_all_pages_no_residual_chinese_light' ($scan.TotalLeft -eq 0) (
         "pages=$($pages.Count) leftovers=$($scan.TotalLeft) failed=[" + ($scan.FailedPages -join ' ; ') + "]")
@@ -586,8 +586,11 @@ try {
     Start-Sleep -Milliseconds 250
     Report 'english_settings_search' ([bool]$searchOk) ("searchTexts=[$($searchTexts -replace "`r?`n",' / ')]")
 
-    # 命令行参考：复制按钮反馈与英文剪贴板内容
-    Select-Page $window 'Task logs' 'Command line reference'
+    # 关于页展开命令行参考：复制按钮反馈与英文剪贴板内容
+    Select-Page $window '' 'About'
+    $cliToggleEn = Wait-Ui { Find-ByName $window 'Show command line reference' ([Windows.Automation.ControlType]::Button) } 'About page command reference toggle not found' 8
+    $cliToggleEn.GetCurrentPattern($invoke).Invoke()
+    $null = Wait-Ui { Find-ByName $window 'Detection and probing (headless)' ([Windows.Automation.ControlType]::Text) } 'command line reference did not expand' 10
     $cliTexts = @(Collect-Texts $window) -join ' '
     $copyBtn = Wait-Ui { $b = Find-ByName $window 'Copy call guide' ([Windows.Automation.ControlType]::Button); if ($b) { $b } } 'English copy guide button not found' 8
     try { [Windows.Forms.Clipboard]::Clear() } catch { }

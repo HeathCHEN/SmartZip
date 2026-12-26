@@ -257,7 +257,7 @@ namespace SmartZip.Settings
                 LinkedToggle("resultNotify", "显示处理结果和失败原因。"),
                 LinkedToggle("openFolderAfter", "打开解压或复制后的文件夹。"),
                 LinkedToggle("copyTo", "把解压结果另存一份。"),
-                LinkedToggle("nesting", "结果只有一个压缩包时继续解压。"));
+                LinkedToggle("nesting", "自动继续解压内层或结果文件夹顶层的压缩包。"));
 
             var cards = new Grid();
             cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

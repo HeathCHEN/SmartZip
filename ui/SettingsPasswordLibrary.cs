@@ -139,12 +139,12 @@ namespace SmartZip.Settings
             RefreshPasswordFilter();
 
             var protection = BuildPasswordProtection();
-            var probeToggle = (CheckBox)Check("passProbe", "并发试密码",
+            var probeToggle = (CheckBox)Check("passProbe", "并发解密",
                 "同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。");
             var probeThreads = CreateNumber("passProbeThreads", 16);
             probeThreads.VerticalAlignment = VerticalAlignment.Center;
             var probeThreadsRow = Row("并发数",
-                "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发试密码」时此项无效。", probeThreads);
+                "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。", probeThreads);
             probeToggle.Checked += (sender, args) => probeThreads.IsEnabled = true;
             probeToggle.Unchecked += (sender, args) => probeThreads.IsEnabled = false;
             probeThreads.IsEnabled = probeToggle.IsChecked == true;
@@ -299,6 +299,18 @@ namespace SmartZip.Settings
                 return false;
             var input = control as TextBox;
             return input != null && input.Text.Trim().Length != 0;
+        }
+
+        private static bool IsPasswordReadErrorStatus(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return false;
+            return text.StartsWith("密码库读取失败：", StringComparison.Ordinal)
+                || text.StartsWith("密码库读取超时（网络共享无响应）：", StringComparison.Ordinal)
+                || text.StartsWith("密码库文件不存在：", StringComparison.Ordinal)
+                || text.StartsWith("Failed to read password library:", StringComparison.Ordinal)
+                || text.StartsWith("Password library read timed out (network share not responding):", StringComparison.Ordinal)
+                || text.StartsWith("Password library file does not exist:", StringComparison.Ordinal);
         }
 
         private void LeavePasswordLibrary()

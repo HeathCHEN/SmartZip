@@ -1003,7 +1003,7 @@ WatchModeStatusText()
 {
     if LocIsEnglish()
         return WatchSilent() ? "Silent background extraction (no progress/result windows)" : "Show extraction flow normally"
-    return WatchSilent() ? "静默后台解压（不弹进度/结果窗口）" : "按正常流程展示解压流程"
+    return WatchSilent() ? "静默解压（不显示进度/结果窗口）" : "按正常流程展示解压流程"
 }
 
 ; 下载监视托盘/系统通知统一入口：测试占用会话时用环境变量静音，避免把合成测试文件的

@@ -1,6 +1,12 @@
     __New(zip)
     {
         this.zip := zip
+        this.flowTraceKind := "preview"
+        this.flowTraceCurrent := ""
+        this.previewFlowState := "idle"
+        this.previewFlowNote := ""
+        this.previewFlowNode := ""
+        this.ApplyPreviewSettings()
         this.rules := { renameName: Map(), renameExp: Map(), deleteExp: [] }
         ini.ReadLoop("renameName", this.rules.renameName, , true)
         ini.ReadLoop("renameExp", this.rules.renameExp, , true)
@@ -139,6 +145,9 @@
         {
             this.probeActive := false
             this.probeSerial++
+            this.previewFlowState := "closed"
+            this.previewFlowNote := "预览窗口已关闭"
+            try this.WritePreviewFlow()
             this.connection.Stop()
             for dir in this.openTempDirs
                 try DirDelete(dir, 1)

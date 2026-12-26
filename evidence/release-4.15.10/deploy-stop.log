@@ -1,0 +1,7 @@
+BEFORE:
+  PID 35200 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 51268 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 47016 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.51268.1231538535 51268 settings light zh-CN
+closing settings PID 47016 hwnd=7019420
+closing watcher PID 35200 hwnd=59448600
+AFTER remaining=0

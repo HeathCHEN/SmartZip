@@ -315,6 +315,14 @@ class ini
             previewCacheMaxMB: [200, "set"],
             previewCacheMaxDays: [30, "set"],
             previewCacheMaxFiles: [200, "set"],
+            previewAutoProbe: [1, "set"],
+            previewMaxNested: [30, "set"],
+            previewMaxProbeCandidates: [60, "set"],
+            previewMaxEmbeddedProbes: [12, "set"],
+            previewMaxProbeMB: [10240, "set"],
+            previewPasswordBudgetSec: [15, "set"],
+            previewPageSize: [250, "set"],
+            previewMaxTreeCacheNodes: [4000, "set"],
             mojibakeFix: [1, "set"],
             mojibakeExe: ["%SmartZipDir%\日文乱码处理软件.exe", "set"],
             watchEnabled: [0, "set"],
@@ -488,6 +496,14 @@ IniCreate()
         ini.setWrite("previewCacheMaxMB", 200)
         ini.setWrite("previewCacheMaxDays", 30)
         ini.setWrite("previewCacheMaxFiles", 200)
+        ini.setWrite("previewAutoProbe", 1)
+        ini.setWrite("previewMaxNested", 30)
+        ini.setWrite("previewMaxProbeCandidates", 60)
+        ini.setWrite("previewMaxEmbeddedProbes", 12)
+        ini.setWrite("previewMaxProbeMB", 10240)
+        ini.setWrite("previewPasswordBudgetSec", 15)
+        ini.setWrite("previewPageSize", 250)
+        ini.setWrite("previewMaxTreeCacheNodes", 4000)
         ini.setWrite("mojibakeFix", 1)
         ini.setWrite("watchEnabled", 0)
         ini.Write("", "watchDir", "set")
@@ -594,6 +610,8 @@ IniCreate()
         for key in ["successPercent", "openFolderAfter", "autoUpdate", "parallel", "copyTo", "copyToDir",
             "delAfterCopy", "copyCancelCleanup", "winrarFallback", "winrarDir", "bsdtarFallback", "bsdtarExe",
             "logMax", "previewCache", "previewCacheMaxMB", "previewCacheMaxDays", "previewCacheMaxFiles",
+        "previewAutoProbe", "previewMaxNested", "previewMaxProbeCandidates", "previewMaxEmbeddedProbes",
+        "previewMaxProbeMB", "previewPasswordBudgetSec", "previewPageSize", "previewMaxTreeCacheNodes",
             "mojibakeFix", "watchEnabled"]
             if ini.Read(key, , "set") = ""
                 ini.setWrite(key, ini.map.%key%[1])

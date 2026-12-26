@@ -335,7 +335,7 @@ try {
     Start-Sleep -Milliseconds 500
     Select-Page $window '监听文件' '文件处理'
 
-    $silentToggle = Wait-Ui { Find-ByName $window '静默后台解压（不弹进度/结果窗口）' ([Windows.Automation.ControlType]::CheckBox) } '找不到静默后台解压开关'
+    $silentToggle = Wait-Ui { Find-ByName $window '静默解压（不显示进度/结果窗口）' ([Windows.Automation.ControlType]::CheckBox) } '找不到静默解压开关'
     $recordsTable = Wait-Ui { Find-ByName $window '监视记录' ([Windows.Automation.ControlType]::DataGrid) } '找不到内嵌监视记录表格'
     $defaultOn = $silentToggle.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
     $migrated = (Read-IniText) -match '(?m)^watchSilent=1\s*$'
@@ -359,11 +359,11 @@ try {
         $watchToggle.GetCurrentPattern($toggle).Toggle()
     }
     $null = Wait-Ui { (Read-IniText) -match '(?m)^watchEnabled=1\s*$' } '无法开启下载监视' 8
-    $silentStatus = Wait-Status '静默后台解压（不弹进度/结果窗口）' 12
+    $silentStatus = Wait-Status '静默解压（不显示进度/结果窗口）' 12
     $firstPid = Wait-WatchPid 0 12
 
     $silentToggle.GetCurrentPattern($toggle).Toggle()
-    $null = Wait-Ui { (Read-IniText) -match '(?m)^watchSilent=0\s*$' } '无法关闭静默后台解压' 8
+    $null = Wait-Ui { (Read-IniText) -match '(?m)^watchSilent=0\s*$' } '无法关闭静默解压' 8
     $flowStatus = Wait-Status '按正常流程展示解压流程' 12
     $flowPid = Wait-WatchPid $firstPid 12
     Save-Window $window 'smartzip-watch-flow-option.png'
@@ -391,8 +391,8 @@ try {
 
     # Silent live extraction: no UI window and record mode is 静默后台.
     $silentToggle.GetCurrentPattern($toggle).Toggle()
-    $null = Wait-Ui { (Read-IniText) -match '(?m)^watchSilent=1\s*$' } '无法重新开启静默后台解压' 8
-    $null = Wait-Status '静默后台解压（不弹进度/结果窗口）' 12
+    $null = Wait-Ui { (Read-IniText) -match '(?m)^watchSilent=1\s*$' } '无法重新开启静默解压' 8
+    $null = Wait-Status '静默解压（不显示进度/结果窗口）' 12
     $silentPid = Wait-WatchPid $flowPid 12
     Copy-Item -LiteralPath (Join-Path $OutDir 'silent-ui.zip') (Join-Path $watchDir 'silent-ui.zip') -Force
     $script:sawUi = $false

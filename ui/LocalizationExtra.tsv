@@ -16,7 +16,7 @@
 已提示	Prompted
 静默后台	Silent background
 展示解压流程	Show extraction flow
-静默后台解压（不弹进度/结果窗口）	Silent background extraction (no progress/result windows)
+静默解压（不显示进度/结果窗口）	Silent extraction (no progress/result windows)
 按正常流程展示解压流程	Show extraction flow normally
 SmartZip 下载监视	SmartZip Download Watch
 SmartZip 下载监视（已暂停）	SmartZip Download Watch (paused)

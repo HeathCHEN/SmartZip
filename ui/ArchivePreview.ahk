@@ -17,7 +17,9 @@ class ArchivePreview
     #Include ArchivePreview\LoadTree.ahk
     #Include ArchivePreview\Probe.ahk
     #Include ArchivePreview\ProbeExpand.ahk
+    #Include ArchivePreview\Steps.ahk
     #Include ArchivePreview\Password.ahk
     #Include ArchivePreview\Polyglot.ahk
     #Include ArchivePreview\Cache.ahk
+    #Include ArchivePreview\Flow.ahk
 }

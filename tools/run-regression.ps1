@@ -122,6 +122,7 @@ function Parse-Log([string]$mode, [string]$logPath, [string]$suiteDir) {
     if (Test-Path -LiteralPath $logPath) { $text = [IO.File]::ReadAllText($logPath, [Text.Encoding]::UTF8) }
     if ($mode -eq 'preview') {
         $tsv = Join-Path $suiteDir 'summary.tsv'
+        if (!(Test-Path -LiteralPath $tsv)) { $tsv = Join-Path (Join-Path $suiteDir 'preview') 'summary.tsv' }
         if (Test-Path -LiteralPath $tsv) {
             foreach ($line in @(Get-Content -LiteralPath $tsv -Encoding UTF8)) {
                 if ($line -match '\|ok=True\|') { $pass++ }

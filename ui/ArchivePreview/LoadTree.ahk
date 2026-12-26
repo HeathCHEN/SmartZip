@@ -1,6 +1,11 @@
     Load(password := "")
     {
         this.path := this.zip.arr[this.selected]
+        this.ApplyPreviewSettings()
+        this.previewFlowState := "loading"
+        this.previewFlowNode := ""
+        this.previewFlowNote := "正在读取目录"
+        try this.WritePreviewFlow()
         this.AbortProbe()
         this.probed := Map()
         this.probeNote := ""

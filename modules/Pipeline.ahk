@@ -59,6 +59,7 @@ class Pipeline
             rootList := roots
         else
             rootList.Push(roots)
+        this.Trace(ctx, "run-start")
         stack := []
         idx := rootList.Length
         while idx >= 1
@@ -75,11 +76,16 @@ class Pipeline
                 {
                     step := top.steps[top.index]
                     top.index++
+                    this.Trace(ctx, "step-down-start", top.frame, step)
                     if step.down != ""
                         ObjBindMethod(ctx, step.down).Call(top.frame)
                     top.entered.Push(step)
+                    this.Trace(ctx, "step-down-done", top.frame, step)
                     if top.frame.HasProp("stop") && top.frame.stop
+                    {
+                        this.Trace(ctx, "frame-stop", top.frame, step)
                         top.index := top.steps.Length + 1
+                    }
                 }
                 else
                     top.phase := 1
@@ -102,17 +108,32 @@ class Pipeline
                 if top.entered.Length
                 {
                     step := top.entered.Pop()
+                    this.Trace(ctx, "step-up-start", top.frame, step)
                     if step.up != ""
                         ObjBindMethod(ctx, step.up).Call(top.frame)
+                    this.Trace(ctx, "step-up-done", top.frame, step)
                 }
                 else
+                {
                     stack.Pop()
+                    this.Trace(ctx, "frame-done", top.frame)
+                }
             }
         }
+        this.Trace(ctx, "run-done")
     }
 
     NewNode(ctx, frame)
     {
-        return { frame: frame, steps: this.ActiveSteps(ctx, frame), index: 1, phase: 0, entered: [] }
+        node := { frame: frame, steps: this.ActiveSteps(ctx, frame), index: 1, phase: 0, entered: [] }
+        if IsObject(ctx) && ctx.HasOwnProp("flowTraceKind") && ctx.flowTraceKind != ""
+            try ctx.FlowTraceSteps(frame, node.steps)
+        return node
+    }
+
+    Trace(ctx, event, frame := "", step := "")
+    {
+        if IsObject(ctx) && ctx.HasOwnProp("flowTraceKind") && ctx.flowTraceKind != ""
+            try ctx.FlowTraceEvent(event, frame, step)
     }
 }
