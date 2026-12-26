@@ -830,6 +830,12 @@
     CompletePlacedOutput(frame, p, outFile, isDir, singleItem, archiveFolder)
     {
         this.AddStep("移动: " outFile)
+        if archiveFolder
+        {
+            if !this.HasOwnProp("keepOutputNames")
+                this.keepOutputNames := Map()
+            this.keepOutputNames[WatchPathKey(WatchNormalizePath(archiveFolder))] := true
+        }
         this.AddOutput(archiveFolder ? archiveFolder : outFile)
         if frame.extractedPassword != ""
             this.RecordTaskPasswordUse(frame.extractedPassword, frame.archive, frame.nestingDepth, frame.isNested)

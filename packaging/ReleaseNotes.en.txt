@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.48
+==================================================
+[Fix auto-created same-name output folder being renamed by final rename rules]
+- The wrapper folder auto-created by "Extract into same-name folder" (and custom output folders) is no longer renamed during final-output renaming; only its contents are processed recursively, matching the preview projected structure. For example old.zip -> wrapper old with old.txt renamed to new.txt remains old/new.txt instead of new/new.txt.
+[Verification]
+- Built 4.15.48 (build 163); quick, same-name folder rename test, preview-auto 21/21, headless selftest and deploy.
+==================================================
 SmartZip 4.15.47
 ==================================================
 [Fix versionless configs losing explicitly written rename rules]

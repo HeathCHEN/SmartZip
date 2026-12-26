@@ -154,7 +154,9 @@
             if !FileExist(src)
                 continue
             oldPath := src
-            newPath := this.RenameFinalOutputTree(src, rules)
+            srcKey := WatchPathKey(WatchNormalizePath(src))
+            skipSelf := this.HasOwnProp("keepOutputNames") && this.keepOutputNames.Has(srcKey)
+            newPath := this.RenameFinalOutputTree(src, rules, skipSelf)
             oldKey := WatchPathKey(WatchNormalizePath(oldPath))
             newKey := WatchPathKey(WatchNormalizePath(newPath))
             if newKey = oldKey
@@ -173,7 +175,7 @@
         }
     }
 
-    RenameFinalOutputTree(path, rules)
+    RenameFinalOutputTree(path, rules, skipSelf := false)
     {
         if DirExist(path)
         {
@@ -185,6 +187,8 @@
             for item in items
                 this.RenameFinalOutputTree(item, rules)
         }
+        if skipSelf
+            return path
         return this.RenameFinalOutputItem(path, rules)
     }
 

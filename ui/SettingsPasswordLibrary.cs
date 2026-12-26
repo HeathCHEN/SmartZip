@@ -26,7 +26,8 @@ namespace SmartZip.Settings
         private const string PasswordFilesKey = "passFiles";
         private const string PasswordFilesLabel = "密码 / 字典文件";
         private const string PasswordListLoadingHint = "正在读取密码库…";
-        private readonly StackPanel passwordFileRows = new StackPanel();
+        private readonly WrapPanel passwordFileRows = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        private FrameworkElement passwordFileActions;
         private readonly List<PasswordFileRow> passwordFileEntries = new List<PasswordFileRow>();
         private string[] savedPasswordFiles = new string[0];
         private void ClearPasswordFilesForInternalVault()
@@ -850,41 +851,44 @@ namespace SmartZip.Settings
         private FrameworkElement PasswordFilesField(string description)
         {
             var panel = new StackPanel();
-            var header = new Grid { Margin = new Thickness(13, 9, 13, 3) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var line = new Grid { Margin = new Thickness(13, 7, 13, 3) };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var label = Text("密码文件", 14, FontWeights.Medium);
-            label.VerticalAlignment = VerticalAlignment.Center;
+            label.VerticalAlignment = VerticalAlignment.Top;
+            label.Margin = new Thickness(0, 6, 12, 0);
             AutomationProperties.SetName(label, "密码文件");
-            header.Children.Add(label);
+            line.Children.Add(label);
             var pick = Button("选择文件", AddPasswordFileFromPicker, "选择一个密码文件或字典文件并添加到列表。");
             pick.Margin = new Thickness(6, 0, 0, 0);
             AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选择文件");
-            Grid.SetColumn(pick, 1);
-            header.Children.Add(pick);
             var add = Button("添加", AddEmptyPasswordFile, "添加一条空路径，可手动输入或粘贴文件路径。");
             add.Margin = new Thickness(6, 0, 0, 0);
             AutomationProperties.SetName(add, PasswordFilesLabel + " · 添加");
-            Grid.SetColumn(add, 2);
-            header.Children.Add(add);
-            panel.Children.Add(header);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 3) };
+            actions.Children.Add(pick);
+            actions.Children.Add(add);
+            passwordFileActions = actions;
+            passwordFileRows.Children.Add(actions);
+            Grid.SetColumn(passwordFileRows, 1);
+            line.Children.Add(passwordFileRows);
+            panel.Children.Add(line);
             var hint = SettingDescription(description);
-            hint.Margin = new Thickness(13, 0, 13, 6);
+            hint.Margin = new Thickness(13, 2, 13, 6);
             panel.Children.Add(hint);
-            panel.Children.Add(passwordFileRows);
             AddPasswordFileRow("");
             return panel;
         }
 
         private PasswordFileRow AddPasswordFileRow(string value)
         {
-            var input = new TextBox { Text = NormalizePathText(value ?? "") };
+            var input = new TextBox { Text = NormalizePathText(value ?? ""), Width = 280, VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(input, PasswordFilesLabel);
             var row = new PasswordFileRow { Input = input };
             var view = new DockPanel();
             var remove = Button("删除", () => RemovePasswordFileRow(row), "从列表中移除该文件。");
             remove.Margin = new Thickness(6, 0, 0, 0);
+            remove.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(remove, "删除密码文件");
             Action syncRemove = () => remove.Visibility = NormalizePathText(input.Text).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             syncRemove();
@@ -894,11 +898,14 @@ namespace SmartZip.Settings
             DockPanel.SetDock(status, Dock.Right);
             view.Children.Add(status);
             view.Children.Add(input);
-            var border = new Border { Padding = new Thickness(13, 6, 13, 6), Child = view };
-            border.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var border = new Border { Padding = new Thickness(0, 3, 8, 3), Child = view };
             row.View = border;
             passwordFileEntries.Add(row);
-            passwordFileRows.Children.Add(border);
+            int actionsIndex = passwordFileActions == null ? -1 : passwordFileRows.Children.IndexOf(passwordFileActions);
+            if (actionsIndex >= 0)
+                passwordFileRows.Children.Insert(actionsIndex, border);
+            else
+                passwordFileRows.Children.Add(border);
             UpdatePasswordFileDividers();
             input.TextChanged += (sender, args) => { syncRemove(); UpdatePasswordProtectionControls(); ScheduleSave(); };
             return row;
@@ -927,7 +934,7 @@ namespace SmartZip.Settings
                 var border = row.View as Border;
                 if (border == null)
                     continue;
-                border.BorderThickness = new Thickness(0, 1, 0, 0);
+                border.BorderThickness = new Thickness(0);
             }
         }
 
