@@ -2,6 +2,14 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.46
+==================================================
+[Two edge-case fixes]
+- After default rename rules became empty, final-output renaming no longer scans the whole output tree unconditionally: traversal only runs when at least one renameExt/renameName/renameExp rule exists, avoiding pointless walks over large extractions.
+- Extraction -y is now appended unconditionally instead of regex-checking args, so passwords/paths containing " -y " can no longer suppress the flag and leave a 7zG warning dialog open; password prompts still work normally.
+[Verification]
+- Built 4.15.46 (build 161); quick, no-rule extraction, .r32 extraction and deploy.
+==================================================
 SmartZip 4.15.45
 ==================================================
 [Fix detecting .r32 RAR5 format when download-watch marks files with .解压中]

@@ -211,7 +211,7 @@
     {
         ; 解压时自动确认 7-Zip 的警告/收尾提示，避免 7zG 停在带「关闭」按钮的完成窗口；
         ; 密码输入框不是 Yes/No 查询，仍会正常弹出。
-        if xa = "x" && !RegExMatch(args, "i)(^|\s)-y(\s|$)")
+        if xa = "x"
             args .= " -y"
         runStage := this.StageBegin(xa = "x" ? "实际解压" : "压缩", "group")
         if this.HasOwnProp("manualPasswordPending") && this.manualPasswordPending

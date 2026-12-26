@@ -132,6 +132,11 @@
         if !this.HasOwnProp("outputRules")
             return
         rules := this.outputRules
+        hasExt := this.HasOwnProp("renameExtMap") && IsObject(this.renameExtMap) && this.renameExtMap.Count > 0
+        hasName := IsObject(rules.renameName) && rules.renameName.Count > 0
+        hasExp := IsObject(rules.renameExp) && rules.renameExp.Count > 0
+        if !hasExt && !hasName && !hasExp
+            return
         if !this.HasOwnProp("outputOwners")
             this.outputOwners := Map()
         targets := []

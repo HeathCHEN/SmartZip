@@ -1,0 +1,4 @@
+BEFORE:
+  PID 38920 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch 
+closing watcher PID 38920 hwnd=45814078
+AFTER remaining=0
