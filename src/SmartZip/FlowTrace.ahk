@@ -93,10 +93,8 @@
         depth := frame.HasOwnProp("nestingDepth") ? frame.nestingDepth : 0
         if frame.HasOwnProp("isFinalize") && frame.isFinalize
             label := "任务收尾（复制/乱码/删源）"
-        else if frame.HasOwnProp("isNested") && frame.isNested
-            label := "嵌套帧 " (depth + 1) ": " this.BaseName(frame.archive)
         else
-            label := "嵌套帧 1: " this.BaseName(frame.HasOwnProp("archive") ? frame.archive : "")
+            label := "解压帧: " this.BaseName(frame.HasOwnProp("archive") ? frame.archive : "")
         entry := { id: this.flowTraceNext, depth: depth, label: label, status: "等待", steps: [] }
         this.flowTraceFrames[ptr] := entry
         this.flowTraceOrder.Push(entry)
@@ -293,7 +291,7 @@
             case "layout-direct": return "直接输出到目标目录"
             case "layout-folder": return "同名文件夹布局"
             case "layout-smart": return "智能布局"
-            case "nested-expand": return "压入嵌套帧"
+            case "nested-expand": return "压入内层帧（递归同一流程）"
             case "nested-mark": return "嵌套帧回溯清理"
             case "watch-layer": return "监视层标记"
             case "copy-watch-before": return "监视复制前通知"
@@ -342,8 +340,7 @@
         finalActive := p.ActiveSteps(this, finalFrame)
         nestedEnabled := this.nesting || this.nestingMuilt
         specs := [
-            { key: "root", depth: 0, label: "嵌套帧 1（外层压缩包，完整注册流程）", active: rootActive },
-            { key: "nested", depth: 1, label: "嵌套帧 2（内层压缩包，重跑完整注册流程）", active: nestedActive },
+            { key: "root", depth: 0, label: "解压帧（外层与内层嵌套共用同一套注册流程；内层帧递归执行同一流程）", active: rootActive },
             { key: "copy", depth: 0, label: "复制结果（所有解压帧回溯完成后统一执行）", active: rootActive },
             { key: "final", depth: 0, label: "任务收尾帧（全部解压/复制完成后）", active: finalActive }
         ]
@@ -359,16 +356,19 @@
             {
                 if !this.FlowStepAppliesToFrame(st.id, spec.key)
                     continue
-                enabled := activeIds.Has(st.id) && (spec.key != "nested" || nestedEnabled)
+                if st.id = "nested-mark"
+                {
+                    steps.Push({ order: st.order, id: st.id, status: nestedEnabled ? "嵌套帧专用" : "未启用", detail: "仅嵌套帧入栈/回溯清理中间包" })
+                    continue
+                }
+                enabled := activeIds.Has(st.id)
                 if enabled && spec.key != "nested"
                     enabledCount++
                 steps.Push({ order: st.order, id: st.id, status: enabled ? "已启用" : "未启用", detail: this.ExtractionFlowDetail(st.id, spec.key) })
             }
             if steps.Length
-                frames.Push({ id: frames.Length + 1, depth: spec.depth,
-                    label: spec.label,
-                    status: spec.key = "nested" ? (nestedEnabled ? "已启用" : "未启用") : "Pipeline 注册",
-                    steps: steps })
+                frames.Push({ id: frames.Length + 1, depth: spec.depth, label: spec.label,
+                    status: "Pipeline 注册", steps: steps })
         }
         meta := "启用 " enabledCount " / " p.steps.Length " 步 · 嵌套 " (nestedEnabled ? "开" : "关") " · 复制 " (this.copyTo ? "开" : "关")
         return FlowTraceFormat("SmartZip 解压流程", meta, "configured", frames, "实时配置")

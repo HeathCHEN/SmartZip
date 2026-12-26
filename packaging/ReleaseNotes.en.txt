@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.21
+==================================================
+[Flow display fix]
+- Extraction pipeline no longer duplicates steps as Nested Frame 1 / Nested Frame 2: outer and inner frames execute the same registered pipeline; page now shows one "Extraction frame (outer and nested reuse the same registered flow)" with nested-expand explaining recursive inner frame execution, nested-mark marked "nested-frame only", copy/finalize remain outside. Live trace uses "Extraction frame" labels and nested container indentation for depth.
+[Verification]
+- Built 4.15.21 (build 136); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.20
 ==================================================
 [Flow ownership fix]
