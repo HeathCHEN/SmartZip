@@ -1,0 +1,13 @@
+[RUN ] settings-switches-ui ...
+[DONE] settings-switches-ui PASS pass=17 fail=0 skip=0 sec=28
+
+=== REGRESSION SUMMARY ===
+
+name                 status exit pass fail skip sec detail
+----                 ------ ---- ---- ---- ---- --- ------
+settings-switches-ui PASS      0   17    0    0  28       
+
+
+
+SUITES=1 FAILED=0 PASS=17 FAIL=0 SKIP=0
+JSON=C:\SmartZipCleanupTest\out\reg-labels-switch\regression-summary.json

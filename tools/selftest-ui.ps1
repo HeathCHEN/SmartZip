@@ -326,7 +326,7 @@ try {
         Submit-File '导出 SmartZip 配置' $export
         $null = Wait-Ui { Test-Path -LiteralPath $export } '配置文件未导出'
         if ((Get-FileHash -LiteralPath $iniPath).Hash -ne (Get-FileHash -LiteralPath $export).Hash) { throw '导出的配置未保留密文' }
-        $openFolder = Find-Element $settings '解压成功后打开结果文件夹' 'CheckBox'
+        $openFolder = Find-Element $settings '解压成功后打开目标文件夹' 'CheckBox'
         $openFolder.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^openFolderAfter=1\s*$' } '测试设置未保存'
         $beforeImport = (Get-FileHash -LiteralPath $iniPath).Hash

@@ -273,19 +273,19 @@ namespace SmartZip.Settings
         private void BuildPages()
         {
             nestedAutoCheck = (CheckBox)Check("nesting", "自动解压嵌套压缩包",
-                "解出的单个文件是压缩包时继续解压；解出结果是文件夹时，继续解压该文件夹顶层的压缩包（子文件夹里的压缩包保留）。成功后会把已解开的内层单卷压缩包移入回收站。关闭后只解外层压缩包。");
+                "解出的单项为压缩包时继续解压；结果为文件夹时，继续解压该文件夹顶层的压缩包（保留子文件夹内的压缩包）。成功后将展开的内层单卷压缩包移入回收站。关闭后仅解压外层压缩包。");
             nestedMuiltField = new CheckBox { Visibility = Visibility.Collapsed };
             fields.Add("nestingMuilt", nestedMuiltField);
             nestedAutoCheck.Checked += (sender, args) => SyncNestedMuiltFromToggle();
             nestedAutoCheck.Unchecked += (sender, args) => SyncNestedMuiltFromToggle();
             var copyToToggle = (CheckBox)Check("copyTo", "自动复制解压结果",
-                "将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
+                "将解压产物复制到指定的目标文件夹。关闭后下列从属选项将禁用；点击本行可展开或收起。");
             var copyToDirRow = PathField("copyToDir", "复制目标文件夹",
-                "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder);
-            var delAfterCopyToggle = (CheckBox)Check("delAfterCopy", "复制成功后删除原解压结果，只保留复制副本",
-                "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。");
-            var copyCancelCleanupToggle = (CheckBox)Check("copyCancelCleanup", "取消时删除本次已复制的文件",
-                "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。");
+                "目标文件夹不存在时自动创建。可使用 %SmartZipDir% 表示 SmartZip 所在目录。", Folder);
+            var delAfterCopyToggle = (CheckBox)Check("delAfterCopy", "复制成功后删除原解压结果",
+                "复制成功后，删除本次在解压位置生成的产物，仅保留目标位置的副本。原始压缩包是否删除由「常规」页的对应选项决定。复制失败、取消或跳过时保留解压结果。");
+            var copyCancelCleanupToggle = (CheckBox)Check("copyCancelCleanup", "取消时回滚复制",
+                "复制被取消时，清理本次已写入目标位置的文件及新建文件夹。复制过程中已覆盖的旧文件无法恢复。");
             BindToggleToChildren(copyToToggle, copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle);
             var copyCard = CollapsibleSettingCard(copyToToggle,
                 new FrameworkElement[] { copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle },
@@ -294,55 +294,55 @@ namespace SmartZip.Settings
                 Section("界面语言",
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
                 Section("前置处理",
-                    Check("partSkip", "仅解压分卷首卷",
-                        "自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。"),
-                    Check("extractPrecheck", "解压前检查可用空间",
-                        "对 20 MB 以上的压缩包，解压前读取当前包内总大小，粗略比较目标盘和临时盘的剩余空间；嵌套压缩包后续层还会继续占用空间，无法仅靠此检查预估。不足时先提示。同名项会提示将自动编号。")),
+                    Check("partSkip", "仅解压首个分卷",
+                        "自动跳过已识别出的第二卷及后续分卷（例如「资料.part2.rar」）。请将全部分卷置于同一文件夹，并从第一卷开始。"),
+                    Check("extractPrecheck", "解压前检查磁盘空间",
+                        "对 20 MB 以上的压缩包，解压前读取包内文件总大小，估算目标盘与临时盘的剩余空间；嵌套压缩包的后续层仍会占用空间，此项检查无法完整预估。空间不足时提示；同名项将自动编号。")),
                 Section("解压过程",
                     nestedAutoCheck,
                     Check("embeddedAuto", "自动识别压缩包格式（忽略扩展名）",
-                        "开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。"),
-                    Number("successPercent", "容忍解压不完整的最小比例（%）", 100,
-                        "7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。"),
-                    Number("hideRunSize", "小于此大小时隐藏解压窗口（MB）", 3600,
-                        "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
-                    Number("parallel", "最大并行解压数", 64,
-                        "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压；自动模式按 CPU 核数（最多 8）并行，输入 0 可恢复自动。",
+                        "开启后，右键「智能解压」、拖入和命令行 x 按文件内容识别 ZIP、RAR、7z，不依赖扩展名；扩展名改为 MP4、PDF、自定义后缀或没有扩展名的文件仍可解压。关闭后不再扫描文件内容，普通文件不会自动作为压缩包处理；已知压缩后缀、分卷及命令行 --as-ext 仍可用。"),
+                    Number("successPercent", "解压不完整判定阈值（%）", 100,
+                        "当 7-Zip 返回非零退出码且任务未取消时，若已解出总大小达到原包大小的该百分比，仍判定为成功；结果大小不小于原包时同样判定成功。"),
+                    Number("hideRunSize", "隐藏进度窗口的大小阈值（MB）", 3600,
+                        "源压缩包小于该阈值时在后台静默解压；达到或超过时显示解压进度窗口。填 0 时对所有压缩包显示进度。"),
+                    Number("parallel", "最大并行任务数", 64,
+                        "处理多个压缩包时限制同时运行的任务数。设为 1 时逐个解压；自动模式按 CPU 核数（最多 8）并行，输入 0 可恢复自动。",
                         autoValue: Math.Min(Math.Max(1, Environment.ProcessorCount), 8))),
                 SectionCards("后置处理",
                     RowCard(
-                        Check("extractToSameNameFolder", "解压到“文件名”文件夹",
-                            "例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
+                        Check("extractToSameNameFolder", "解压到同名文件夹",
+                            "例如「资料.zip」解压至新建的「资料」文件夹（含继续解压内层压缩包产生的文件）；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
                         PathField("targetDir", "解压结果保存位置",
-                            "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
-                        Check("delSource", "解压成功后删除源压缩包",
-                            "整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。"),
-                        Check("delWhenHasPass", "使用密码解压成功后删除源压缩包",
-                            "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
-                        Check("resultNotify", "任务结束后显示解压摘要",
-                            "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
-                        Check("openFolderAfter", "解压成功后打开结果文件夹",
-                            "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
+                            "选择用于存放解压结果的文件夹。留空或文件夹不存在时，保存到源压缩包所在目录。", Folder),
+                        Check("delSource", "删除所有解压成功的原压缩包",
+                            "开启后，本次成功解压的外层单卷原压缩包均移入回收站，无论是否加密。仅当整次任务无失败、跳过、取消或复制问题时删除；出现任一问题则保留原压缩包。"),
+                        Check("delWhenHasPass", "仅删除密码解压成功的原压缩包",
+                            "开启后，仅将本次使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站，未加密的原压缩包保留。仅当整次任务无失败、跳过、取消或复制问题时删除。可与上一项独立开启；同时开启上一项时，上一项已覆盖全部原压缩包。"),
+                        Check("resultNotify", "任务完成后显示结果摘要",
+                            "任务完成后显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压与下载监视的流程展示共用）。下载监视的系统通知请在「监听文件」页通过「解压完成时通知」单独设置。关闭后仍会提示失败及全部跳过的情况。"),
+                        Check("openFolderAfter", "解压成功后打开目标文件夹",
+                            "至少成功解压一个压缩包后打开对应文件夹：复制成功时打开目标位置，否则打开解压位置。")),
                     copyCard),
                 Section("重置设置",
-                    Hint("恢复所有设置和规则为默认值，但保留密码库（已保存的密码、密码库保护、外部密码库位置和密码/字典文件列表）。操作前会自动备份当前配置。"),
+                    Hint("将所有设置与规则恢复为默认值，但保留密码库（已保存的密码、密码库保护、外部密码库位置及密码/字典文件列表）。操作前自动备份当前配置。"),
                     ButtonRow(Button("重置所有设置", ResetAllSettings, "将整个软件的所有设置和规则恢复为默认值，保留密码库"))));
-            var previewAutoToggle = (CheckBox)Check("previewAutoProbe", "预览时后台自动展开嵌套/内藏压缩包",
-                "开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
-            var previewMaxNestedRow = Number("previewMaxNested", "最多自动展开压缩包数", 9999,
-                "限制单次预览最多自动解出多少个内层/内藏压缩包，防止超大嵌套包拖慢预览。");
-            var previewMaxCandidatesRow = Number("previewMaxProbeCandidates", "单轮最多检查候选数", 9999,
-                "单轮探测最多检查多少个候选文件/条目，避免超大目录长时间扫描。");
-            var previewMaxEmbeddedRow = Number("previewMaxEmbeddedProbes", "最多内藏探测数", 9999,
+            var previewAutoToggle = (CheckBox)Check("previewAutoProbe", "后台自动展开嵌套/内藏压缩包",
+                "开启后，预览按当前嵌套/自动识别设置逐步在后台展开内层及内藏压缩包；关闭后仅显示当前目录，可按需点击「预览内层」手动展开。关闭时下列从属设置将禁用；点击本行可展开或收起。");
+            var previewMaxNestedRow = Number("previewMaxNested", "自动展开压缩包上限", 9999,
+                "限制单次预览自动展开的内层/内藏压缩包数量，避免大型嵌套包影响预览性能。");
+            var previewMaxCandidatesRow = Number("previewMaxProbeCandidates", "单轮候选检查上限", 9999,
+                "限制单轮探测检查的候选择文件/条目数量，避免超大目录长时间扫描。");
+            var previewMaxEmbeddedRow = Number("previewMaxEmbeddedProbes", "内藏探测次数上限", 9999,
                 "限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。");
-            var previewMaxProbeMBRow = Number("previewMaxProbeMB", "单候选探测体积上限（MB）", 102400,
-                "单个候选超过此体积（MB）时不再自动解出/切片探测。");
-            var previewPasswordBudgetRow = Number("previewPasswordBudgetSec", "内层密码自动尝试总时长（秒）", 600,
-                "内层压缩包自动尝试密码库候选的总时间上限；超时后停止自动尝试并保留手动输入入口。");
-            var previewPageSizeRow = Number("previewPageSize", "预览每次加载条目数", 10000,
+            var previewMaxProbeMBRow = Number("previewMaxProbeMB", "单候选择文件大小上限（MB）", 102400,
+                "候选择文件超过该体积（MB）时不再自动解出或切片探测。");
+            var previewPasswordBudgetRow = Number("previewPasswordBudgetSec", "内层密码自动尝试超时（秒）", 600,
+                "内层压缩包自动尝试密码库候选的总时长上限；超时后停止自动尝试，并保留手动输入入口。");
+            var previewPageSizeRow = Number("previewPageSize", "预览分页加载条目数", 10000,
                 "预览目录每次分页加载显示的条目数。");
-            var previewMaxTreeCacheRow = Number("previewMaxTreeCacheNodes", "预览树缓存最大节点数", 100000,
-                "预览展开树超过此节点数时不再写入树缓存，避免超大目录占用过多缓存文件体积。");
+            var previewMaxTreeCacheRow = Number("previewMaxTreeCacheNodes", "预览树缓存节点上限", 100000,
+                "预览展开树超过该节点数时不再写入树缓存，避免大型目录占用过多缓存空间。");
             BindToggleToChildren(previewAutoToggle, previewMaxNestedRow, previewMaxCandidatesRow, previewMaxEmbeddedRow,
                 previewMaxProbeMBRow, previewPasswordBudgetRow, previewPageSizeRow, previewMaxTreeCacheRow);
             var previewCard = CollapsibleSettingCard(previewAutoToggle,
@@ -351,12 +351,12 @@ namespace SmartZip.Settings
                 "预览自动探测设置", "展开或收起预览自动探测设置");
             previewCard.Margin = new Thickness(0, 0, 0, 13);
             var previewCacheToggle = (CheckBox)Check("previewCache", "缓存压缩包结构",
-                "再次预览同一文件时直接复用目录和后台展开出来的内层/内藏结构，不重新解出、切片或扫描内藏签名。源包变化、改名/排除/嵌套/同名文件夹设置或自动识别开关变化后缓存自动失效。关闭时下面这些缓存上限设置将置灰不可用；点击本行可展开或收起。");
+                "再次预览同一文件时，直接复用目录及后台展开的内层/内藏结构，无需重新解出、切片或扫描内藏签名。源压缩包变化，或改名/排除/嵌套/同名文件夹设置、自动识别开关变化后缓存自动失效。关闭后下列缓存上限设置将禁用；点击本行可展开或收起。");
             var previewCacheMaxMBRow = Number("previewCacheMaxMB", "缓存占用上限（MB）", 10240,
                 "超过上限时按最近使用时间清理旧缓存。填 0 表示不限制。");
-            var previewCacheMaxDaysRow = Number("previewCacheMaxDays", "缓存保留天数", 3650,
+            var previewCacheMaxDaysRow = Number("previewCacheMaxDays", "缓存保留期限（天）", 3650,
                 "超过天数的缓存会被清理。填 0 表示不限制。");
-            var previewCacheMaxFilesRow = Number("previewCacheMaxFiles", "最多缓存多少个压缩包", 5000,
+            var previewCacheMaxFilesRow = Number("previewCacheMaxFiles", "缓存压缩包数量上限", 5000,
                 "超过数量时按最近使用时间清理旧缓存。填 0 表示不限制。");
             BindToggleToChildren(previewCacheToggle, previewCacheMaxMBRow, previewCacheMaxDaysRow, previewCacheMaxFilesRow);
             var previewCacheCard = CollapsibleSettingCard(previewCacheToggle,
@@ -374,82 +374,82 @@ namespace SmartZip.Settings
             pages.Add(new SettingsPage("密码库", "解压设置", "\uE72E", passwordPage));
             AddPage("压缩设置", "压缩", "\uE7B8",
                 Section("默认压缩设置",
-                    Combo("compressFormat", "压缩格式", "右键「创建压缩包」和命令行 a 使用的格式。zip 兼容性最好，7z 压缩率更高，tar 不压缩。", "zip", "7z", "tar"),
-                    Number("compressLevel", "压缩级别（0-9）", 9, "0 只打包不压缩，9 压缩率最高但更慢。"),
-                    Combo("compressMethod", "压缩方法（仅 7z）", "7z 的压缩算法。zstd、brotli、lz4 由内置的 7-Zip ZS 提供，速度通常比 lzma2 快。", "lzma2", "zstd", "brotli", "lz4", "lz5"),
-                    TextField("compressPassword", "默认密码", "留空表示不加密。密码会明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。"),
-                    Check("compressHeader", "加密文件名（仅 7z）", "开启后连包内文件名也加密，必须输入密码才能查看目录。"),
-                    TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷。生成的文件名类似 资料.zip.001。"),
-                    Check("compressSolid", "固实压缩（仅 7z）", "把多个文件作为一个连续数据块压缩，通常体积更小，但修改单个文件时需要重压整个包。"),
-                    Number("compressThreads", "线程数", 64, "自动由 7-Zip 决定（按 CPU 线程数）；一般不需要修改。输入 0 可恢复自动。",
+                    Combo("compressFormat", "压缩格式", "右键「创建压缩包」及命令行 a 使用的默认格式。zip 兼容性最佳，7z 压缩率更高，tar 仅打包不压缩。", "zip", "7z", "tar"),
+                    Number("compressLevel", "压缩级别（0-9）", 9, "0 仅打包不压缩；9 压缩率最高，速度较慢。"),
+                    Combo("compressMethod", "压缩算法（仅 7z）", "7z 格式的压缩算法。zstd、brotli、lz4 由内置 7-Zip ZS 提供，速度通常快于 lzma2。", "lzma2", "zstd", "brotli", "lz4", "lz5"),
+                    TextField("compressPassword", "默认密码", "留空表示不加密。密码以明文保存在 SmartZip.ini；zip 使用 AES-256 加密，7z 可同时加密文件名。"),
+                    Check("compressHeader", "加密文件名（仅 7z）", "开启后同时加密压缩包内的文件名，需输入密码才能查看目录。"),
+                    TextField("compressVolume", "分卷大小", "例如 100m、1g；留空表示不分卷，生成文件名类似 资料.zip.001。"),
+                    Check("compressSolid", "固实压缩（仅 7z）", "将多个文件作为连续数据块压缩，体积通常更小，但修改单个文件需重新压缩整个包。"),
+                    Number("compressThreads", "线程数", 64, "自动由 7-Zip 按 CPU 线程数决定；通常无需修改。输入 0 可恢复自动。",
                         autoValue: Math.Max(1, Environment.ProcessorCount)),
-                    Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel，删除后不进入回收站。请确认后再开启。")),
-                RuleSection("压缩时排除",
-                    RuleList("compressExclude", "排除通配符", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。", collapseLongList: true)),
-                Hint("这些设置用于右键「创建压缩包」和命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
+                    Check("compressDeleteSource", "压缩成功后删除源文件", "使用 7-Zip 的 -sdel 参数直接删除源文件，不进入回收站。请确认后开启。")),
+                RuleSection("压缩排除规则",
+                    RuleList("compressExclude", "通配符排除规则", "每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。", collapseLongList: true)),
+                Hint("以下设置适用于右键「创建压缩包」与命令行 a；命令行参数（--password、--volume 等）可临时覆盖。"),
                 RuleSection("压缩格式",
-                    RuleList("ext", "常用压缩文件扩展名", "将这些扩展名纳入压缩包识别，用于打开或解压。例如 ZIP 填「zip」，省略开头的点。", collapseLongList: true),
-                    RuleList("extExp", "用正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
-                    RuleList("extForOpen", "补充可用 7-Zip 打开的扩展名", "让「用 7-Zip 打开」直接打开这些格式，例如「iso」或「apk」。此列表只影响打开操作。", collapseLongList: true)));
+                    RuleList("ext", "常见压缩文件扩展名", "将这些扩展名纳入压缩包识别范围，用于打开或解压。例如 ZIP 填写「zip」，省略开头的点。", collapseLongList: true),
+                    RuleList("extExp", "正则表达式识别扩展名", "用一条规则识别多个扩展名。匹配的是最后一个点之后的部分，例如 ^\\d+$ 可匹配「001」和「002」。", collapseLongList: true),
+                    RuleList("extForOpen", "补充 7-Zip 可打开的扩展名", "使「用 7-Zip 打开」可直接打开这些格式，例如「iso」或「apk」；此列表仅影响打开操作。", collapseLongList: true)));
 
             AddPage("排除与重命名", "文件处理", "\uE8B7",
                 RuleSection("排除与删除",
-                    RuleList("excludeExt", "按扩展名跳过解压", "让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。", collapseLongList: true),
-                    RuleList("excludeName", "按名称关键词跳过解压", "让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。", collapseLongList: true),
-                    RuleList("deleteExp", "按名称规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。", collapseLongList: true)),
+                    RuleList("excludeExt", "按扩展名排除文件", "解压时跳过压缩包内指定扩展名的文件。例如输入「tmp」可跳过各层目录下的 .tmp 文件；填写时省略开头的点。", collapseLongList: true),
+                    RuleList("excludeName", "按名称关键词排除文件", "解压时跳过压缩包内名称包含指定关键词的条目。例如输入「广告」可跳过名为「广告.txt」的文件。", collapseLongList: true),
+                    RuleList("deleteExp", "按正则规则删除解压结果", "在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。", collapseLongList: true)),
                 RuleSection("重命名",
-                    RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。", true, true),
-                    RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true, true),
-                    RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true, true)));
-            var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "用 bsdtar 重试解压",
-                "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。");
-            var bsdtarRow = PathField("bsdtarExe", "bsdtar 程序位置",
-                "可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。", Executable);
-            var winrarToggle = (CheckBox)Check("winrarFallback", "用 WinRAR 或 UnRAR 重试解压",
-                "7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。");
+                    RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。多条规则同时匹配时采用最长后缀；改为压缩格式前会检查文件内容。", true, true),
+                    RuleList("renameName", "替换名称中的指定文本", "查找并替换解压后文件或文件夹名称中的指定文本，匹配范围包含扩展名；替换内容留空时移除匹配文本。", true, true),
+                    RuleList("renameExp", "正则表达式重命名", "在普通文本替换之后，使用正则表达式匹配名称并替换。例如将 ^旧版- 替换为「新版-」，可批量修改名称前缀。", true, true)));
+            var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "bsdtar 备用解压",
+                "7-Zip 解压失败时，使用 bsdtar 尝试解压其支持的格式；遇到加密 RAR 时跳过此工具。");
+            var bsdtarRow = PathField("bsdtarExe", "bsdtar 路径",
+                "可填写 tar.exe 的完整路径或其所在文件夹，支持 %SmartZipDir%、%SystemRoot% 等环境变量。未填写或指定程序不存在时，依次查找 SmartZip 随附的 tar.exe 和 Windows 自带的 tar.exe。", Executable);
+            var winrarToggle = (CheckBox)Check("winrarFallback", "WinRAR / UnRAR 备用解压",
+                "7-Zip 失败且 bsdtar 未启用或未能解压时，尝试使用本机可用的 WinRAR 或 UnRAR（例如处理加密 RAR）。");
             var winrarRow = PathField("winrarDir", "WinRAR 安装位置",
-                "可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。", Executable, Folder);
-            var mojibakeToggle = (CheckBox)Check("mojibakeFix", "文件名疑似乱码时自动修复",
-                "解压后发现文件名疑似乱码，会先按编码还原文件名，确认后直接重命名；无法判断时再打开日文乱码处理软件，并跳过本次自动复制。");
-            var mojibakeRow = PathField("mojibakeExe", "文件名乱码修复工具位置",
-                "可选择修复程序，也可选择包含「日文乱码处理软件.exe」的文件夹。留空时使用 SmartZip 随附的程序。", Executable, Folder);
+                "可填写 WinRAR.exe 的路径或程序所在文件夹；留空时自动在常见安装位置查找 WinRAR 和 UnRAR。", Executable, Folder);
+            var mojibakeToggle = (CheckBox)Check("mojibakeFix", "自动修复疑似乱码的文件名",
+                "解压后若发现文件名疑似乱码，先按编码还原文件名，确认后直接重命名；无法判断时调用日文乱码修复工具，并跳过本次自动复制。");
+            var mojibakeRow = PathField("mojibakeExe", "乱码修复工具路径",
+                "可选择修复程序，或包含「日文乱码处理软件.exe」的文件夹；留空时使用 SmartZip 随附的程序。", Executable, Folder);
             BindToggleToChildren(bsdtarToggle, bsdtarRow);
             BindToggleToChildren(winrarToggle, winrarRow);
             BindToggleToChildren(mojibakeToggle, mojibakeRow);
             AddPage("解压工具", "解压设置", "\uE90F",
                 Section("主程序",
                     PathField("zipDir", "7-Zip 安装文件夹",
-                        "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)),
+                        "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip；%SmartZipDir% 表示 SmartZip 所在目录。", Folder)),
                 SectionCards("备用解压工具",
-                    CollapsibleSettingCard(bsdtarToggle, bsdtarRow, "bsdtar 程序位置设置", "展开或收起 bsdtar 程序位置"),
+                    CollapsibleSettingCard(bsdtarToggle, bsdtarRow, "bsdtar 路径设置", "展开或收起 bsdtar 路径"),
                     CollapsibleSettingCard(winrarToggle, winrarRow, "WinRAR 安装位置设置", "展开或收起 WinRAR 安装位置")),
                 SectionCards("乱码处理",
-                    CollapsibleSettingCard(mojibakeToggle, mojibakeRow, "文件名乱码修复工具位置设置", "展开或收起文件名乱码修复工具位置")));
+                    CollapsibleSettingCard(mojibakeToggle, mojibakeRow, "乱码修复工具路径设置", "展开或收起乱码修复工具路径")));
             var watchEnabledToggle = (CheckBox)Check("watchEnabled", "启用下载目录监视",
-                "开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止，下面这些设置将置灰不可用。");
-            var watchFoldersControl = WatchFoldersField("可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。");
+                "开启并保存后立即在后台运行，登录 Windows 时自动启动；关闭后立即停止，下列从属设置将禁用。");
+            var watchFoldersControl = WatchFoldersField("可添加多个已存在的文件夹。本地文件夹使用目录变更通知实时监视，UNC/网络路径自动降级为轮询；解压结果输出到对应文件夹。忽略空条目，重复路径仅保留一条。");
             var watchAutoToggle = (CheckBox)Check("watchAuto", "自动解压新下载的压缩包",
-                "关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。");
+                "关闭时仅提示「可以解压」，由用户决定是否立即解压。开启后按与右键「智能解压」相同的流程处理：自动改名避免冲突、尝试密码库/密码文件/字典文件、按常规页设置处理嵌套与分卷，并记录结果和原因。");
             watchShowChainCheck = (CheckBox)Check("watchShowChain", "显示嵌套解压链路与进度",
-                "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路（例如 a.rar → b.rar → c.rar），每个中间层不会单独弹出通知；关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。");
+                "开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前解压层及关联链路（例如 a.rar → b.rar → c.rar）；中间层不单独弹出通知。关闭后不显示附加链路与进度信息，原有通知与行为不变。");
             watchShowChainCheck.Checked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             watchShowChainCheck.Unchecked += (sender, args) => { if (watchLogView != null) watchLogView.RefreshChainVisibility(); };
             var watchSilentToggle = (CheckBox)Check("watchSilent", "静默解压（不显示进度/结果窗口）",
-                "只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。");
-            var watchRecursiveToggle = (CheckBox)Check("watchRecursive", "同时检查子文件夹",
-                "递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。");
-            var watchIntervalRow = Number("watchInterval", "兜底扫描周期（秒）", 3600,
-                "本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。");
-            var watchStableRow = Number("watchStable", "文件稳定性等待时间（秒）", 3600,
-                "文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。");
+                "仅控制解压交互窗口：开启时不显示 7-Zip 进度窗口、密码尝试窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码文件，全部失败仅记录原因，不弹出手动输入提示。系统通知由上方「系统通知」总开关及三个子开关单独控制，不受本开关影响。关闭时按右键「智能解压」的正常流程显示进度、密码提示和结果界面，并继续遵循「任务完成后显示结果摘要」「隐藏进度窗口的大小阈值」「解压成功后打开目标文件夹」等设置。");
+            var watchRecursiveToggle = (CheckBox)Check("watchRecursive", "递归检查子文件夹",
+                "递归检查所有监视文件夹中新出现的压缩包，实时监视与降级轮询均应用此设置。排除 SmartZip 自身解压产生的文件夹，避免重复解压已完成的内容。");
+            var watchIntervalRow = Number("watchInterval", "补充扫描周期（秒）", 3600,
+                "本地文件夹通过 Windows 目录变更通知实时监视，新建、改名或写入后立即触发检查；该周期用于低频补充全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。范围 3–3600 秒，默认 15 秒。");
+            var watchStableRow = Number("watchStable", "文件稳定等待时间（秒）", 3600,
+                "仅当文件大小和修改时间持续不变超过该时间后才处理，避免解压仍在下载的文件。范围 3–3600 秒，默认 15 秒，应用于所有监视文件夹。");
             var notifyMaster = (CheckBox)Check("watchNotifyEnabled", "系统通知",
-                "下载监视系统通知总开关。关闭后不发送任何下载监视系统通知；开启后可展开下方开关，分别控制启动、开始解压和解压完成通知。");
+                "下载监视系统通知主开关。关闭后不发送任何下载监视系统通知；开启后可展开下方开关，分别控制启动、开始解压与完成通知。");
             var notifyStartup = (CheckBox)Check("watchNotifyStartup", "下载监视启动时通知",
-                "开启后，下载监视在后台启动时弹出系统通知「下载监视已启动」。关闭后不再显示启动通知；不影响开始解压和完成通知。");
+                "开启后，下载监视在后台启动时显示系统通知「下载监视已启动」；关闭后不显示启动通知，不影响开始解压和完成通知。");
             var notifyStart = (CheckBox)Check("watchNotifyExtractStart", "开始解压时通知",
-                "开启后，下载监视每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」。此系统通知由本开关单独控制，即使开启静默解压也会显示。");
+                "开启后，下载监视每次自动解压压缩包时显示系统通知「开始解压：文件名」。此通知由本开关单独控制，即使开启静默解压也会显示。");
             var notifyDone = (CheckBox)Check("watchNotifyExtractDone", "解压完成时通知",
-                "开启后，下载监视自动解压结束时弹出系统通知「解压完成：文件名」，并显示成功/失败结果摘要，失败时概要提示原因；如果本次解压后还需要自动复制，复制完成后会再单独弹一条「复制完成：文件名」通知，如实显示成功、失败、取消或跳过原因（两条通知分开提示，不合并）。此系统通知只由本开关控制，与常规页的「任务结束后显示解压摘要」弹窗相互独立：手动/右键解压和展示流程模式的摘要弹窗仍由「任务结束后显示解压摘要」控制。");
+                "开启后，下载监视自动解压结束时显示系统通知「解压完成：文件名」及成功/失败摘要，失败时简要提示原因；若本次解压后还需自动复制，复制完成后会另行显示「复制完成：文件名」通知，如实提示成功、失败、取消或跳过原因（两条通知分别显示，不合并）。此通知仅由本开关控制，与常规页的「任务完成后显示结果摘要」弹窗相互独立：手动/右键解压及流程展示模式的摘要弹窗仍由「任务完成后显示结果摘要」控制。");
             var notifyCard = CollapsibleSettingCard(notifyMaster,
                 new FrameworkElement[] { notifyStartup, notifyStart, notifyDone },
                 "系统通知设置", "展开或收起系统通知设置");
@@ -755,8 +755,8 @@ namespace SmartZip.Settings
                     CollectionViewSource.GetDefaultView(logTable.ItemsSource).Refresh();
                 UpdateTaskEmpty();
             };
-            const string limitLabel = "任务历史保留条数";
-            const string limitDescription = "最多保留多少条已结束任务。超过上限时移除最早的记录。";
+            const string limitLabel = "任务历史保留上限";
+            const string limitDescription = "最多保留的已结束任务记录数量；超过上限时移除最早记录。";
             var limit = CreateNumber("logMax", 9999, minimum: 1);
             limit.Width = 120;
             AutomationProperties.SetName(limit, limitLabel);
@@ -2232,7 +2232,7 @@ namespace SmartZip.Settings
             return hint;
         }
 
-        private const string Folder = "选文件夹";
+        private const string Folder = "选择文件夹";
         private const string Executable = "选程序";
         private const string IconFile = "选图标";
         private const string DictionaryFile = "选字典";

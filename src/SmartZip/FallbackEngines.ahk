@@ -697,7 +697,7 @@
             if detectedRar
             {
                 this.backendUnavailable := true
-                this.failReason := (this.failReason ? this.failReason "；" : "") "已识别为 " detectedRar "，但「用 WinRAR 或 UnRAR 重试解压」未启用"
+                this.failReason := (this.failReason ? this.failReason "；" : "") "已识别为 " detectedRar "，但「WinRAR / UnRAR 备用解压」未启用"
             }
             return false
         }

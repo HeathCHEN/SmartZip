@@ -103,8 +103,8 @@ namespace SmartZip.Settings
         {
             var add = Button("新增密码", () => EditPassword(null));
             add.Style = (Style)Application.Current.FindResource("PrimaryButton");
-            var import = Button("导入密码", ImportPasswords, "支持每行一个密码的字典文件、普通文本和旧版 SmartZip.ini。可在导入时选择首行是否为标题。导入的密码归到「未分类」。");
-            passwordExportButton = Button("导出密码", ExportPasswords, "按字典格式导出全部密码：每行一个密码，没有标题行，可直接作为字典文件使用。");
+            var import = Button("导入密码", ImportPasswords, "支持导入每行一个密码的字典文件、普通文本及旧版 SmartZip.ini；可在导入时选择首行是否为标题。导入的密码归入「未分类」。");
+            passwordExportButton = Button("导出密码", ExportPasswords, "按字典格式导出全部密码：每行一个密码，无标题行，可直接作为字典文件使用。");
             passwordExportButton.IsEnabled = false;
             var commands = new StackPanel { Orientation = Orientation.Horizontal };
             commands.Children.Add(add);
@@ -167,29 +167,29 @@ namespace SmartZip.Settings
 
             var protection = BuildPasswordProtection();
             var probeToggle = (CheckBox)Check("passProbe", "并发解密",
-                "同时启动多个 7-Zip 进程试密码，密码较多时更快；会同时占用更多 CPU 和磁盘，压缩包很大或电脑较慢时可以关闭，关闭后逐个测试。");
+                "同时启动多个 7-Zip 进程验证密码，适用于密码较多的情况；会占用更多 CPU 与磁盘资源，压缩包较大或设备性能较低时可关闭，改用逐个验证。");
             var probeThreads = CreateNumber("passProbeThreads", 16);
             int cores = Environment.ProcessorCount;
             int autoThreads = cores <= 2 ? cores : cores - 1;
             probeThreads.AutoDisplayValue = Math.Min(Math.Max(1, autoThreads), 8);
             probeThreads.VerticalAlignment = VerticalAlignment.Center;
             var probeThreadsRow = Row("并发数",
-                "同时试几个密码。自动按 CPU 核数（最多 8）；关闭「并发解密」时此项无效。输入 0 可恢复自动。", probeThreads);
+                "同时验证的密码数量。自动按 CPU 核数（最多 8）；关闭「并发解密」时无效。输入 0 恢复自动。", probeThreads);
             var autoAddPassRow = (CheckBox)Check("autoAddPass", "自动保存解压成功的密码",
-                "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。");
+                "将成功解压时使用且尚未保存的密码加入密码库，供后续自动尝试。");
             var dynamicPassSortRow = Check("dynamicPassSort", "优先尝试常用密码",
-                "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。");
-            var autoRemoveRow = Number("autoRemovePass", "密码库自动保留条数", 3600,
-                "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。自动保留全部（最多 2000 条）；需要开启「自动保存解压成功的密码」。输入 0 可恢复自动。", 2000);
+                "按成功使用次数调整密码库顺序，使用次数越多越靠前。");
+            var autoRemoveRow = Number("autoRemovePass", "密码库保留上限", 3600,
+                "解压后仅保留密码库前 N 条记录，超出部分将被删除。自动模式保留全部（最多 2000 条）；需开启「自动保存解压成功的密码」。输入 0 恢复自动。", 2000);
             BindToggleToChildren(autoAddPassRow, autoRemoveRow);
             var protectionCard = RowCard(protection, passwordUnlockModeRow);
             var autoAddCard = CollapsibleSettingCard(autoAddPassRow, autoRemoveRow,
                 "自动保存密码设置", "展开或收起自动保存密码设置");
 
             var passwordFilesRow = PasswordFilesField(
-                "可添加多个密码文件或字典表（每行一个密码）。第一个非空文件作为密码库主文件（密码列表读写/保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。");
+                "可添加多个密码文件或字典文件（每行一个密码）。第一个非空文件作为密码库主文件（用于密码列表读写与保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16 编码，最多读取前 200 万条。");
             var passProbeMaster = (CheckBox)Check("passProbeEnabled", "密码探测",
-                "总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可添加多个密码文件或字典表，并设置常用密码排序与并发解密。");
+                "主开关：关闭后不使用密码库、密码文件和字典文件自动尝试密码，仍可手动输入；展开后可管理密码文件，并配置常用密码排序与并发解密。");
             Func<FrameworkElement, Border> subRow = content =>
             {
                 var border = new Border { Padding = new Thickness(13, 6, 13, 6), BorderThickness = new Thickness(0, 1, 0, 0), Child = content };
@@ -234,7 +234,7 @@ namespace SmartZip.Settings
             var locked = new DockPanel { Margin = new Thickness(13) };
             DockPanel.SetDock(unlockPasswordLibrary, Dock.Right);
             locked.Children.Add(unlockPasswordLibrary);
-            locked.Children.Add(SettingLabel("密码库已锁定", "解锁后即可查看和管理已保存的密码。"));
+            locked.Children.Add(SettingLabel("密码库已锁定", "解锁后可查看和管理已保存的密码。"));
             passwordLockedCard = Card(locked);
             passwordLockedCard.VerticalAlignment = VerticalAlignment.Top;
             var listArea = new Grid { Height = PasswordPageMinimumContentHeight };
@@ -276,7 +276,7 @@ namespace SmartZip.Settings
 
         private FrameworkElement BuildPasswordProtection()
         {
-            passwordProtectionToggle = CreateToggle("密码库保护", "开启后，加密保存密码库。使用时需要输入解锁密码。");
+            passwordProtectionToggle = CreateToggle("密码库保护", "开启后加密保存密码库，使用时需输入解锁密码。");
             passwordProtectionToggle.Checked += ChangePasswordProtection;
             passwordProtectionToggle.Unchecked += ChangePasswordProtection;
 
@@ -295,7 +295,7 @@ namespace SmartZip.Settings
             var modeRow = new DockPanel();
             DockPanel.SetDock(passwordUnlockMode, Dock.Right);
             modeRow.Children.Add(passwordUnlockMode);
-            modeRow.Children.Add(SettingLabel("解锁方式", "可以每次使用时解锁，也可以保持解锁至 Windows 重启或注销。"));
+            modeRow.Children.Add(SettingLabel("解锁方式", "可选择每次使用时解锁，或保持解锁至 Windows 重启或注销。"));
             passwordUnlockModeRow = modeRow;
             return passwordProtectionToggle;
         }
@@ -309,10 +309,10 @@ namespace SmartZip.Settings
             passwordProtectionToggle.IsChecked = protectedLibrary;
             passwordProtectionToggle.IsEnabled = available;
             SetToggleLabel(passwordProtectionToggle, "密码库保护",
-                externalVault ? "当前使用外部密码/字典文件（明文保存）。开启保护时会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。"
-                    : "开启后，加密保存密码库。使用时需要输入解锁密码。");
+                externalVault ? "当前使用外部密码/字典文件（明文保存）。开启保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。"
+                    : "开启后加密保存密码库，使用时需输入解锁密码。");
             ToolTipService.SetToolTip(passwordProtectionToggle,
-                externalVault ? "当前使用外部密码/字典文件（明文保存）。点击开启保护可把密码迁入内置加密密码库，并清空文件列表（外部文件本身不会被删除）。" : null);
+                externalVault ? "当前使用外部密码/字典文件（明文保存）。开启保护后会将密码迁入内置加密密码库，并清空文件列表（外部文件本身不会被删除）。" : null);
             passwordUnlockModeRow.Visibility = protectedLibrary ? Visibility.Visible : Visibility.Collapsed;
             passwordUnlockMode.SelectedIndex = passwordProtectionMode == "restart" ? 1 : 0;
             passwordUnlockMode.IsEnabled = available && passwordViewUnlocked;
@@ -400,7 +400,7 @@ namespace SmartZip.Settings
             if (enabling && PasswordLibraryUsesExternalFile())
             {
                 if (!ShowConfirmDialog("开启密码库保护",
-                    "当前使用外部密码/字典文件（明文保存）。开启密码库保护会把密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。继续吗？",
+                    "当前使用外部密码/字典文件（明文保存）。开启密码库保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。是否继续？",
                     "迁移并开启"))
                     return;
             }
@@ -811,9 +811,9 @@ namespace SmartZip.Settings
             label.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(label, "密码文件：");
             header.Children.Add(label);
-            var pick = Button("选文件", AddPasswordFileFromPicker, "选择一个密码文件或字典表并添加到列表。");
+            var pick = Button("选择文件", AddPasswordFileFromPicker, "选择一个密码文件或字典文件并添加到列表。");
             pick.Margin = new Thickness(6, 0, 0, 0);
-            AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选文件");
+            AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选择文件");
             Grid.SetColumn(pick, 1);
             header.Children.Add(pick);
             var add = Button("添加", AddEmptyPasswordFile, "添加一条空路径，可手动输入或粘贴文件路径。");
@@ -836,7 +836,7 @@ namespace SmartZip.Settings
             AutomationProperties.SetName(input, PasswordFilesLabel);
             var row = new PasswordFileRow { Input = input };
             var view = new DockPanel();
-            var remove = Button("删除", () => RemovePasswordFileRow(row), "从列表移除这个文件。");
+            var remove = Button("删除", () => RemovePasswordFileRow(row), "从列表中移除该文件。");
             remove.Margin = new Thickness(6, 0, 0, 0);
             AutomationProperties.SetName(remove, "删除密码文件");
             Action syncRemove = () => remove.Visibility = NormalizePathText(input.Text).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -894,7 +894,7 @@ namespace SmartZip.Settings
         private void AddPasswordFileFromPicker()
         {
             var dialog = new OpenFileDialog {
-                Title = Localization.T("选择密码文件或字典表"),
+                Title = Localization.T("选择密码文件或字典文件"),
                 Filter = "密码/字典文件|*.txt;*.dic;*.lst;*.dict;*.pass|所有文件|*.*",
                 CheckFileExists = true,
                 Multiselect = false

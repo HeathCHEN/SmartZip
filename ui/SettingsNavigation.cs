@@ -254,9 +254,9 @@ namespace SmartZip.Settings
             }
             var quick = Section("快速访问", quickLinks);
             var toggles = Section("常用设置",
-                LinkedToggle("resultNotify", "显示处理结果和失败原因。"),
+                LinkedToggle("resultNotify", "查看处理结果与失败原因。"),
                 LinkedToggle("openFolderAfter", "打开解压或复制后的文件夹。"),
-                LinkedToggle("copyTo", "把解压结果另存一份。"),
+                LinkedToggle("copyTo", "将解压结果复制到指定目录。"),
                 LinkedToggle("nesting", "自动继续解压内层或结果文件夹顶层的压缩包。"));
 
             var cards = new Grid();

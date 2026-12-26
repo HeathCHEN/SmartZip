@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.36
+==================================================
+[Clearer source-deletion option labels]
+- Renamed the two switches for clarity: "Delete all successfully extracted source archives" and "Delete only source archives successfully extracted with a password"; descriptions now state the first covers every successfully extracted outer source archive, while the second deletes only outer source archives actually extracted with a password and keeps unencrypted ones; when both are on, the first already covers all.
+[Verification]
+- Built 4.15.36 (build 151); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.35
 ==================================================
 [Download watch tray menu]

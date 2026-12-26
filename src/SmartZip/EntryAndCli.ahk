@@ -1205,7 +1205,16 @@
         ; 合并提示放在启动任何解压进程之前，用户只看到一次确认/告知。
         this.ShowVolumeNotices(notices)
 
-        maxParallel := this.parallel > 0 ? Min(this.parallel, jobs.Length) : jobs.Length
+        if this.parallel > 0
+            maxParallel := Min(this.parallel, jobs.Length)
+        else
+        {
+            cores := 1
+            envCores := EnvGet("NUMBER_OF_PROCESSORS")
+            if IsInteger(envCores)
+                cores := Integer(envCores)
+            maxParallel := Min(Min(Max(1, cores), 8), jobs.Length)
+        }
         next := 1
         active := 0
         while (next <= jobs.Length || active > 0)

@@ -144,16 +144,16 @@ try {
     Report 'settings_window_opens' ($null -ne $window) ''
 
     $switches = @(
-        @{ Key = 'extractToSameNameFolder'; Label = '解压到“文件名”文件夹'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'extractToSameNameFolder'; Label = '解压到同名文件夹'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'nesting'; AlsoKey = 'nestingMuilt'; Label = '自动解压嵌套压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delSource'; Label = '解压成功后删除源压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delWhenHasPass'; Label = '使用密码解压成功后删除源压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'extractPrecheck'; Label = '解压前检查可用空间'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delSource'; Label = '删除所有解压成功的原压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delWhenHasPass'; Label = '仅删除密码解压成功的原压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'extractPrecheck'; Label = '解压前检查磁盘空间'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'previewCache'; Label = '缓存压缩包结构'; Page = '预览与缓存'; Group = '解压设置' },
-        @{ Key = 'partSkip'; Label = '仅解压分卷首卷'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'partSkip'; Label = '仅解压首个分卷'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'watchShowChain'; Label = '显示嵌套解压链路与进度'; Page = '监听文件'; Group = '文件处理' }
     )
     foreach ($sw in $switches) {
@@ -208,7 +208,7 @@ try {
 
     # 行为联动 1：UI 打开同名文件夹 -> CLI 输出应套压缩包名文件夹
     Select-Page $window '常规' '解压设置'
-    $sameBox = Wait-Ui { Find-Element $window '解压到“文件名”文件夹' 'CheckBox' } '找不到同名文件夹开关'
+    $sameBox = Wait-Ui { Find-Element $window '解压到同名文件夹' 'CheckBox' } '找不到同名文件夹开关'
     if ((Read-IniKey 'extractToSameNameFolder') -eq '0') { $sameBox.GetCurrentPattern($toggle).Toggle(); [void](Wait-IniKey 'extractToSameNameFolder' '1') }
     Close-Settings $window; $window = $null
     $r1 = Invoke-WorkspaceCli 'same-name-on' @($multiZip)
@@ -218,7 +218,7 @@ try {
     # 重开设置：开关必须保持开启；关闭后 CLI 不再套文件夹
     $window = Open-Settings
     Select-Page $window '常规' '解压设置'
-    $sameBox = Wait-Ui { Find-Element $window '解压到“文件名”文件夹' 'CheckBox' } '重开后找不到同名文件夹开关'
+    $sameBox = Wait-Ui { Find-Element $window '解压到同名文件夹' 'CheckBox' } '重开后找不到同名文件夹开关'
     $persistedOn = ($sameBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On)
     Report 'switch_persists_after_reopen' $persistedOn ''
     $sameBox.GetCurrentPattern($toggle).Toggle()

@@ -333,7 +333,7 @@ function Test-LanguageDropdown($window, [string]$lang, [string]$expected, [doubl
 function Test-LanguageRightAligned($window, [string]$lang) {
     $combo = Get-LanguageCombo $window
     $cr = Get-Rect $combo
-    $toggleName = if ($lang -eq 'zh') { '解压到“文件名”文件夹' } else { 'Extract to a “filename” folder' }
+    $toggleName = if ($lang -eq 'zh') { '解压到同名文件夹' } else { 'Extract to folder with same name' }
     $toggle = Find-ByName $window $toggleName ([Windows.Automation.ControlType]::CheckBox)
     $tr = Get-Rect $toggle
     $wr = Get-Rect $window
@@ -435,10 +435,10 @@ try {
         $copyHeader.GetCurrentPattern($togglePattern).Toggle()
         Start-Sleep -Milliseconds 450
     }
-    $delAfterCopyCheck = Wait-Ui { Find-ByName $window '复制成功后删除原解压结果，只保留复制副本' ([Windows.Automation.ControlType]::CheckBox) } '找不到复制后删除原解压结果开关'
+    $delAfterCopyCheck = Wait-Ui { Find-ByName $window '复制成功后删除原解压结果' ([Windows.Automation.ControlType]::CheckBox) } '找不到复制后删除原解压结果开关'
     $copyPageTexts = @(Collect-Texts $window) -join ' '
-    $copyDescOk = $copyPageTexts.Contains('复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本') -or
-        ([bool](Find-ByName $window '复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本'))
+    $copyDescOk = $copyPageTexts.Contains('复制成功后，删除本次在解压位置生成的产物，仅保留目标位置的副本') -or
+        ([bool](Find-ByName $window '复制成功后，删除本次在解压位置生成的产物，仅保留目标位置的副本'))
     $copyDefaultOff = $delAfterCopyCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
     $copyToggleOk = $false
     try {
@@ -469,8 +469,8 @@ try {
     }
     $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } '找不到下载监视链路显示开关'
     $chainPageTexts = @(Collect-Texts $window) -join ' '
-    $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路') -and
-        $chainPageTexts.Contains('关闭后完全不显示附加链路/进度信息，原有通知与行为不变。默认关闭。')
+    $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前解压层及关联链路') -and
+        $chainPageTexts.Contains('关闭后不显示附加链路与进度信息，原有通知与行为不变。')
     $chainDefaultOff = $chainCheck.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
     $chainIniDefault = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8) -match '(?m)^watchShowChain\s*=\s*0\s*$'
     $chainToggleOk = $false
@@ -546,9 +546,9 @@ try {
         $enCopyHeader.GetCurrentPattern($togglePattern).Toggle()
         Start-Sleep -Milliseconds 450
     }
-    $enCopyCheck = Wait-Ui { Find-ByName $window 'Delete original extraction results after copying, keep only the copy' ([Windows.Automation.ControlType]::CheckBox) } '找不到英文复制后删除原解压结果开关'
+    $enCopyCheck = Wait-Ui { Find-ByName $window 'Delete original extraction result after copy succeeds' ([Windows.Automation.ControlType]::CheckBox) } '找不到英文复制后删除原解压结果开关'
     $enCopyTexts = @(Collect-Texts $window) -join ' '
-    $enCopyDescOk = $enCopyTexts.Contains('After copying succeeds, delete the files and folders generated this time in the original extraction location (the original extraction result) and keep only the copy in the target folder.')
+    $enCopyDescOk = $enCopyTexts.Contains('After a successful copy, deletes this run''s outputs from the extraction location and keeps only the copies in the destination. Whether the source archive is deleted is controlled by the corresponding option on the General page. Outputs are preserved if copying fails, is cancelled, or is skipped.')
     Save-Window $window 'en-copy-results-light.png'
     $enCopyLeft = @(Chinese-Leftover $window)
     Report 'copy_results_in_general_en' ([bool]((!$copyInExtractionEn) -and $enCopyCheck -and $enCopyDescOk -and $enCopyLeft.Count -eq 0)) (
@@ -600,8 +600,8 @@ try {
         $watchTexts.Contains('Silent background') -and $watchTexts.Contains('Show extraction flow') -and
         $watchTexts.Contains('Time:') -and $watchTexts.Contains('Result:')
     $enChainCheck = Find-ByName $window 'Show nested extraction chain and progress' ([Windows.Automation.ControlType]::CheckBox)
-    $enChainDescOk = $watchTexts.Contains('When on, nested auto-extraction in the download watcher shows the current extraction layer and chain in the watch status line, tray tooltip, watch record details, and completion notification summary') -and
-        $watchTexts.Contains('When off, no extra chain/progress information is shown and existing notifications and behavior stay unchanged. Off by default.')
+    $enChainDescOk = $watchTexts.Contains('When on, while watch auto-extracts nested archives, shows the current layer and linked chain (e.g. a.rar → b.rar → c.rar) in the watch status line, tray tooltip, watch record details and completion notification summary') -and
+        $watchTexts.Contains('When off, no extra chain/progress information is shown and existing notifications and behavior are unchanged.')
     Report 'english_download_watch_records_and_detail' ([bool]($watchLeft.Count -eq 0 -and $watchOk)) (
         "valuesOk=$watchOk leftCJK=$($watchLeft.Count) [" + ($watchLeft -join ' || ') + "]")
     Report 'english_download_watch_chain_switch' ([bool]($enChainCheck -and $enChainDescOk)) (

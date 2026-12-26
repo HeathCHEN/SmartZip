@@ -308,7 +308,7 @@ try {
         (PageContainsText $window '每次自动解压一个压缩包时弹出系统通知「开始解压：文件名」') -and
         (PageContainsText $window '即使开启静默解压也会显示') -and
         (PageContainsText $window '显示成功/失败结果摘要，失败时概要提示原因') -and
-        (PageContainsText $window '与常规页的「任务结束后显示解压摘要」弹窗相互独立') -and
+        (PageContainsText $window '与常规页的「任务完成后显示结果摘要」弹窗相互独立') -and
         (PageContainsText $window '只控制解压交互窗口') -and
         (PageContainsText $window '系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制') -and
         (PageContainsText $window '也不会被静默模式吞掉')
