@@ -1,6 +1,13 @@
-SmartZip release notes
+﻿SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.29
+==================================================
+[UI regrouping]
+- Removed the separate File processing -> Copy results page/tab; the collapsible "Auto-copy extraction results" card (target folder, delete original results after copy, cancel cleanup) now sits inside Extraction settings -> General -> post-processing area; English UI likewise removes Copy results page and shows it under General post-processing.
+[Verification]
+- Built 4.15.29 (build 144); quick, settings-switches-ui and i18n-ui regression.
 ==================================================
 SmartZip 4.15.28
 ==================================================

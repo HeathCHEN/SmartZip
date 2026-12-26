@@ -276,6 +276,18 @@ namespace SmartZip.Settings
             fields.Add("nestingMuilt", nestedMuiltField);
             nestedAutoCheck.Checked += (sender, args) => SyncNestedMuiltFromToggle();
             nestedAutoCheck.Unchecked += (sender, args) => SyncNestedMuiltFromToggle();
+            var copyToToggle = (CheckBox)Check("copyTo", "自动复制解压结果",
+                "将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
+            var copyToDirRow = PathField("copyToDir", "复制目标文件夹",
+                "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder);
+            var delAfterCopyToggle = (CheckBox)Check("delAfterCopy", "复制成功后删除原解压结果，只保留复制副本",
+                "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。");
+            var copyCancelCleanupToggle = (CheckBox)Check("copyCancelCleanup", "取消时删除本次已复制的文件",
+                "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。");
+            BindToggleToChildren(copyToToggle, copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle);
+            var copyCard = CollapsibleSettingCard(copyToToggle,
+                new FrameworkElement[] { copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle },
+                "自动复制设置", "展开或收起自动复制设置");
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
                     Hint(LanguageDescription),
@@ -296,19 +308,21 @@ namespace SmartZip.Settings
                         "源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。"),
                     Number("parallel", "最大并行解压数", 64,
                         "一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。")),
-                Section("后置行为",
-                    Check("extractToSameNameFolder", "解压到“文件名”文件夹",
-                        "例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
-                    PathField("targetDir", "解压结果保存位置",
-                        "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
-                    Check("delSource", "解压成功后删除源压缩包",
-                        "整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。"),
-                    Check("delWhenHasPass", "使用密码解压成功后删除源压缩包",
-                        "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
-                    Check("resultNotify", "任务结束后显示解压摘要",
-                        "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
-                    Check("openFolderAfter", "解压成功后打开结果文件夹",
-                        "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
+                SectionCards("后置行为",
+                    RowCard(
+                        Check("extractToSameNameFolder", "解压到“文件名”文件夹",
+                            "例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
+                        PathField("targetDir", "解压结果保存位置",
+                            "请选择一个已存在的文件夹来存放解压结果。留空或文件夹不存在时，保存到源压缩包所在位置。", Folder),
+                        Check("delSource", "解压成功后删除源压缩包",
+                            "整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。"),
+                        Check("delWhenHasPass", "使用密码解压成功后删除源压缩包",
+                            "可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。"),
+                        Check("resultNotify", "任务结束后显示解压摘要",
+                            "任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。"),
+                        Check("openFolderAfter", "解压成功后打开结果文件夹",
+                            "至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。")),
+                    copyCard),
                 Section("解压工具",
                     PathField("zipDir", "7-Zip 安装文件夹",
                         "填写包含 7-Zip 程序的文件夹。默认使用 SmartZip 随附的 7-Zip。%SmartZipDir% 代表 SmartZip 所在的文件夹。", Folder)));
@@ -367,20 +381,6 @@ namespace SmartZip.Settings
                     RuleList("renameExt", "替换文件扩展名", "填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。", true),
                     RuleList("renameName", "替换名称中的指定文字", "查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。", true),
                     RuleList("renameExp", "用正则表达式重命名", "在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。", true)));
-            var copyToToggle = (CheckBox)Check("copyTo", "自动复制解压结果",
-                "将解压得到的文件和文件夹再复制一份到下方填写的复制目标文件夹。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。");
-            var copyToDirRow = PathField("copyToDir", "复制目标文件夹",
-                "目标文件夹不存在时，SmartZip 会尝试创建它。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。", Folder);
-            var delAfterCopyToggle = (CheckBox)Check("delAfterCopy", "复制成功后删除原解压结果，只保留复制副本",
-                "复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本；原始压缩包仍由「常规」页的删除选项决定。默认关闭。复制失败、取消或结果仍含压缩包被跳过时保留解压结果。");
-            var copyCancelCleanupToggle = (CheckBox)Check("copyCancelCleanup", "取消时删除本次已复制的文件",
-                "中途取消复制时，清理这次已写入目标位置的文件和新建的文件夹。复制过程中已覆盖的旧文件无法恢复。");
-            BindToggleToChildren(copyToToggle, copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle);
-            var copyCard = CollapsibleSettingCard(copyToToggle,
-                new FrameworkElement[] { copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle },
-                "复制结果设置", "展开或收起复制结果设置");
-            copyCard.Margin = new Thickness(0, 0, 0, 13);
-            AddPage("复制结果", "文件处理", "\uE8C8", copyCard);
             var bsdtarToggle = (CheckBox)Check("bsdtarFallback", "用 bsdtar 重试解压",
                 "7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。");
             var bsdtarRow = PathField("bsdtarExe", "bsdtar 程序位置",

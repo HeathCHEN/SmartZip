@@ -2,7 +2,15 @@
 
 
 
+
+
+
+
 设置连接的进程不匹配。	The settings connection process ID does not match.
+
+
+
+
 
 
 
@@ -10,7 +18,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 太阳	Sun
+
+
+
+
 
 
 
@@ -18,7 +34,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 太阳与月亮组合	Sun and moon combined
+
+
+
+
 
 
 
@@ -26,7 +50,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 始终使用黑夜外观	Always use dark appearance
+
+
+
+
 
 
 
@@ -34,7 +66,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 外观模式	Appearance mode
+
+
+
+
 
 
 
@@ -42,7 +82,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 矢量图标：	Vector icon:
+
+
+
+
 
 
 
@@ -50,7 +98,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 白天	Light
+
+
+
+
 
 
 
@@ -58,7 +114,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 ；当前显示	; currently showing 
+
+
+
+
 
 
 
@@ -66,7 +130,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 最大化	Maximize
+
+
+
+
 
 
 
@@ -74,7 +146,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 关闭	Close
+
+
+
+
 
 
 
@@ -82,7 +162,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 取消	Cancel
+
+
+
+
 
 
 
@@ -90,7 +178,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 设置页面	Settings pages
+
+
+
+
 
 
 
@@ -98,7 +194,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 提供反馈	Send feedback
+
+
+
+
 
 
 
@@ -106,7 +210,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 选择要解压的文件	Choose files to extract
+
+
+
+
 
 
 
@@ -114,7 +226,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 拖入压缩包，或选择文件开始解压。	Drop archives here, or choose files to start extracting.
+
+
+
+
 
 
 
@@ -122,7 +242,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 打开	Open
+
+
+
+
 
 
 
@@ -130,7 +258,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 常用设置	Common settings
+
+
+
+
 
 
 
@@ -138,7 +274,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 打开解压或复制后的文件夹。	Open the extraction/copy output folder.
+
+
+
+
 
 
 
@@ -146,7 +290,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 自动继续解压内层或结果文件夹顶层的压缩包。	Continue extracting inner archives or top-level archives in the result folder.
+
+
+
+
 
 
 
@@ -154,7 +306,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 尚未检查更新	Not checked for updates yet
+
+
+
+
 
 
 
@@ -162,7 +322,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 导入配置	Import settings
+
+
+
+
 
 
 
@@ -170,7 +338,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 备份设置、规则和密码库。未启用保护的密码库以明文备份。	Back up settings, rules, and password library. An unprotected library is backed up in plain text.
+
+
+
+
 
 
 
@@ -178,7 +354,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 更新说明 版本历史	Release notes and version history
+
+
+
+
 
 
 
@@ -186,7 +370,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 设置搜索结果	Settings search results
+
+
+
+
 
 
 
@@ -194,7 +386,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 正在读取密码库…	Loading password library…
+
+
+
+
 
 
 
@@ -202,7 +402,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 全部	All
+
+
+
+
 
 
 
@@ -210,7 +418,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 密码分类筛选	Password category filter
+
+
+
+
 
 
 
@@ -218,7 +434,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 导入密码	Import passwords
+
+
+
+
 
 
 
@@ -226,7 +450,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 导出密码	Export passwords
+
+
+
+
 
 
 
@@ -234,7 +466,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 密码列表	Password list
+
+
+
+
 
 
 
@@ -242,7 +482,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 新增分类	New category
+
+
+
+
 
 
 
@@ -250,7 +498,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 删除分类	Delete category
+
+
+
+
 
 
 
@@ -258,7 +514,15 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 并发解密	Parallel decryption
+
+
+
+
 
 
 
@@ -266,23 +530,47 @@ SmartZip 设置	SmartZip Settings
 
 
 
+
+
+
+
 并发数	Concurrency
+
+
 
 并发数设置	Concurrency setting
 
+
+
 展开或收起并发数设置	Show or hide the concurrency setting
+
+
 
 bsdtar 程序位置设置	bsdtar program location setting
 
+
+
 展开或收起 bsdtar 程序位置	Show or hide the bsdtar program location
+
+
 
 WinRAR 安装位置设置	WinRAR installation location setting
 
+
+
 展开或收起 WinRAR 安装位置	Show or hide the WinRAR installation location
+
+
 
 文件名乱码修复工具位置设置	Mojibake fixer location setting
 
+
+
 展开或收起文件名乱码修复工具位置	Show or hide the filename mojibake fixer location
+
+
+
+
 
 
 
@@ -290,7 +578,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码管理设置	Password management settings
+
+
+
+
 
 
 
@@ -298,7 +594,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。	Leave empty to store the library in SmartZip.ini. With a custom text file, passwords are stored one per line in plain text and reloaded on every open or extraction so other tools can append a line. Protection is unavailable with a custom location.
+
+
+
+
 
 
 
@@ -306,7 +610,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。	Add passwords used in successful extraction (if not already saved) for future automatic attempts.
+
+
+
+
 
 
 
@@ -314,7 +626,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 按成功使用次数调整密码库的顺序，用得越多的密码越靠前。	Sort the library by successful usage count; more-used passwords are tried first.
+
+
+
+
 
 
 
@@ -322,7 +642,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。	One password per line. Extraction tries the library first, then the dictionary in file order; supports UTF-8/ANSI/UTF-16, up to the first 2,000,000 entries. Leave empty to disable.
+
+
+
+
 
 
 
@@ -330,7 +658,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。	After extraction, keep only the first N entries in the library and delete the rest. 0 disables automatic pruning. Requires auto-save or try-frequently-used.
+
+
+
+
 
 
 
@@ -338,7 +674,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码库已锁定	Password library locked
+
+
+
+
 
 
 
@@ -346,7 +690,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码库保护	Password library protection
+
+
+
+
 
 
 
@@ -354,7 +706,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 每次使用时解锁	Unlock on every use
+
+
+
+
 
 
 
@@ -362,7 +722,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 解锁方式	Unlock mode
+
+
+
+
 
 
 
@@ -370,7 +738,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 使用指定位置时，密码库以明文保存，不能开启保护。	A custom location stores passwords in plain text and cannot be protected.
+
+
+
+
 
 
 
@@ -378,7 +754,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 关闭密码库保护	Disable password library protection
+
+
+
+
 
 
 
@@ -386,7 +770,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 关闭后，密码库将以明文保存。请输入解锁密码确认。	The library will be stored in plain text. Enter the unlock password to confirm.
+
+
+
+
 
 
 
@@ -394,7 +786,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 关闭保护	Disable protection
+
+
+
+
 
 
 
@@ -402,7 +802,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 解锁密码	Unlock password
+
+
+
+
 
 
 
@@ -410,7 +818,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 请输入解锁密码。	Enter the unlock password.
+
+
+
+
 
 
 
@@ -418,7 +834,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 两次输入的密码不一致。	The passwords do not match.
+
+
+
+
 
 
 
@@ -426,7 +850,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 还没有保存的密码	No saved passwords yet
+
+
+
+
 
 
 
@@ -434,7 +866,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 只有空分类可以删除。	Only empty categories can be deleted.
+
+
+
+
 
 
 
@@ -442,7 +882,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码库已达到 2000 条。请先删除一条再新增。	The password library has reached 2,000 entries. Delete one before adding more.
+
+
+
+
 
 
 
@@ -450,7 +898,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码所属分类	Password category
+
+
+
+
 
 
 
@@ -458,7 +914,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 请输入一行密码，长度为 1 到 256 个字符。	Enter one password, 1 to 256 characters.
+
+
+
+
 
 
 
@@ -466,7 +930,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 分类名称	Category name
+
+
+
+
 
 
 
@@ -474,7 +946,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 请输入 1 到 40 个字符的分类名称。	Enter a category name of 1 to 40 characters.
+
+
+
+
 
 
 
@@ -482,7 +962,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 删除空分类「	Delete empty category "
+
+
+
+
 
 
 
@@ -490,7 +978,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码列表、字典或旧版配置|*.txt;*.dic;*.lst;*.ini|所有文件|*.*	Password lists and dictionaries|*.txt;*.dic;*.lst;*.ini|All files|*.*
+
+
+
+
 
 
 
@@ -498,7 +994,15 @@ WinRAR 安装位置设置	WinRAR installation location setting
 
 
 
+
+
+
+
 密码字典表|*.txt;*.dic;*.lst|所有文件|*.*	Password dictionaries|*.txt;*.dic;*.lst|All files|*.*
+
+
+
+
 
 
 
@@ -506,7 +1010,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 使用 	Used 
+
+
+
+
 
 
 
@@ -514,7 +1026,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 正在检测路径…	Checking path…
+
+
+
+
 
 
 
@@ -522,7 +1042,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 路径检查超时，网络位置可能不可达或响应太慢。	Path check timed out; the network location may be unreachable or slow.
+
+
+
+
 
 
 
@@ -530,7 +1058,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 路径不能带引号，请去掉两侧的引号。	Path cannot contain quotes; remove the surrounding quotes.
+
+
+
+
 
 
 
@@ -538,7 +1074,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 ，请检查变量名或填写完整路径。	; check the variable name or enter a full path.
+
+
+
+
 
 
 
@@ -546,7 +1090,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 路径太长，Windows 无法识别。	Path is too long for Windows.
+
+
+
+
 
 
 
@@ -554,7 +1106,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件夹可读取。	Folder is readable.
+
+
+
+
 
 
 
@@ -562,7 +1122,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 找不到这个文件夹。	Folder not found.
+
+
+
+
 
 
 
@@ -570,7 +1138,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件夹可读取，解压结果会复制到这里。	Folder is readable; extracted results will be copied here.
+
+
+
+
 
 
 
@@ -578,7 +1154,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 上级路径是文件，无法创建文件夹。	Parent path is a file; cannot create folder.
+
+
+
+
 
 
 
@@ -586,7 +1170,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 上级文件夹没有读取权限。	Parent folder has no read permission.
+
+
+
+
 
 
 
@@ -594,7 +1186,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 这是文件，请选择 7-Zip 所在的文件夹。	This is a file; choose the folder containing 7-Zip.
+
+
+
+
 
 
 
@@ -602,7 +1202,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件夹中的 	In folder: 
+
+
+
+
 
 
 
@@ -610,7 +1218,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件夹中缺少：	Missing in folder:
+
+
+
+
 
 
 
@@ -618,7 +1234,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件夹中没有 tar.exe。	No tar.exe in folder.
+
+
+
+
 
 
 
@@ -626,7 +1250,15 @@ SmartZip-密码字典.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 tar.exe 无法读取，请检查权限。	tar.exe cannot be read; check permissions.
+
+
+
+
 
 
 
@@ -634,7 +1266,15 @@ tar.exe 可读取。	tar.exe is readable.
 
 
 
+
+
+
+
 找不到这个文件或文件夹。	File or folder not found.
+
+
+
+
 
 
 
@@ -642,7 +1282,15 @@ tar.exe 可读取。	tar.exe is readable.
 
 
 
+
+
+
+
 WinRAR.exe 无法读取，请检查权限。	WinRAR.exe cannot be read; check permissions.
+
+
+
+
 
 
 
@@ -650,7 +1298,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 已找到 WinRAR.exe。	Found WinRAR.exe.
+
+
+
+
 
 
 
@@ -658,7 +1314,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 请选择 WinRAR.exe、UnRAR.exe，或它们所在的文件夹。	Choose WinRAR.exe, UnRAR.exe, or their folder.
+
+
+
+
 
 
 
@@ -666,7 +1330,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 日文乱码处理软件.exe	Mojibake fixer executable
+
+
+
+
 
 
 
@@ -674,7 +1346,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 日文乱码处理软件可读取。	Mojibake fixer is readable.
+
+
+
+
 
 
 
@@ -682,7 +1362,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 修复程序可读取。	Fixer program is readable.
+
+
+
+
 
 
 
@@ -690,7 +1378,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 请选择图标文件，不能是文件夹。	Choose an .ico file; folders are not allowed.
+
+
+
+
 
 
 
@@ -698,7 +1394,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 图标只支持 .ico 或 .exe 文件。	Icons support only .ico or .exe files.
+
+
+
+
 
 
 
@@ -706,7 +1410,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 图标文件无法读取，请检查权限。	Icon file cannot be read; check permissions.
+
+
+
+
 
 
 
@@ -714,7 +1426,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 密码库不能使用 SmartZip.ini 文件本身。	Password library cannot be SmartZip.ini itself.
+
+
+
+
 
 
 
@@ -722,7 +1442,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 密码库文件正被其他程序占用。	Password library file is in use by another program.
+
+
+
+
 
 
 
@@ -730,7 +1458,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 密码库所在的文件夹不存在。	Folder containing the password library does not exist.
+
+
+
+
 
 
 
@@ -738,7 +1474,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 字典文件必须是文本文件，不能是文件夹。	Dictionary must be a text file, not a folder.
+
+
+
+
 
 
 
@@ -746,7 +1490,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 字典文件可读取。	Dictionary file is readable.
+
+
+
+
 
 
 
@@ -754,7 +1506,15 @@ UnRAR.exe 无法读取，请检查权限。	UnRAR.exe cannot be read; check perm
 
 
 
+
+
+
+
 SmartZip 配置文件|*.ini	SmartZip settings|*.ini
+
+
+
+
 
 
 
@@ -762,7 +1522,15 @@ SmartZip 配置文件|*.ini	SmartZip settings|*.ini
 
 
 
+
+
+
+
 导入会替换当前配置和密码库。SmartZip 会先备份当前配置，导入后重新打开设置。	Importing replaces current settings and password library. SmartZip backs up current settings first and reopens Settings after import.
+
+
+
+
 
 
 
@@ -770,7 +1538,15 @@ SmartZip 配置文件|*.ini	SmartZip settings|*.ini
 
 
 
+
+
+
+
 SmartZip-配置备份.ini	SmartZip-settings-backup.ini
+
+
+
+
 
 
 
@@ -778,7 +1554,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 「{0}」请输入 {1} 到 {2} 之间的整数，已恢复有效值。	"{0}" must be an integer between {1} and {2}; restored a valid value.
+
+
+
+
 
 
 
@@ -786,7 +1570,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 保存设置失败。 	Failed to save settings. 
+
+
+
+
 
 
 
@@ -794,7 +1586,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 ^【(?<category>新增|修复|调整|其他)】$	^【(?<category>新增|修复|调整|其他)】$
+
+
+
+
 
 
 
@@ -802,7 +1602,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 修复	Fixes
+
+
+
+
 
 
 
@@ -810,7 +1618,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 其他	Other
+
+
+
+
 
 
 
@@ -818,7 +1634,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 修正	Correction
+
+
+
+
 
 
 
@@ -826,7 +1650,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 纠正	Correction
+
+
+
+
 
 
 
@@ -834,7 +1666,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 避免	Avoid
+
+
+
+
 
 
 
@@ -842,7 +1682,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 增加	Add
+
+
+
+
 
 
 
@@ -850,7 +1698,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 添加	Add
+
+
+
+
 
 
 
@@ -858,7 +1714,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 允许	Allow
+
+
+
+
 
 
 
@@ -866,7 +1730,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 补齐	Complete
+
+
+
+
 
 
 
@@ -874,7 +1746,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 扩展	Extend
+
+
+
+
 
 
 
@@ -882,7 +1762,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 适配	Adapt
+
+
+
+
 
 
 
@@ -890,7 +1778,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 现在	Now
+
+
+
+
 
 
 
@@ -898,7 +1794,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 改善	Improve
+
+
+
+
 
 
 
@@ -906,7 +1810,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 改用	Switch to
+
+
+
+
 
 
 
@@ -914,7 +1826,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 更换	Replace
+
+
+
+
 
 
 
@@ -922,7 +1842,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 改名	Rename
+
+
+
+
 
 
 
@@ -930,7 +1858,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 删除	Delete
+
+
+
+
 
 
 
@@ -938,7 +1874,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 更新	Update
+
+
+
+
 
 
 
@@ -946,7 +1890,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 简化	Simplify
+
+
+
+
 
 
 
@@ -954,7 +1906,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 整理	Organize
+
+
+
+
 
 
 
@@ -962,7 +1922,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 拆分	Split
+
+
+
+
 
 
 
@@ -970,7 +1938,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 暂时无法读取更新说明。	Unable to read release notes.
+
+
+
+
 
 
 
@@ -978,7 +1954,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 版本历史	Version history
+
+
+
+
 
 
 
@@ -986,7 +1970,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 展开剩余 {0} 条	Show {0} more
+
+
+
+
 
 
 
@@ -994,7 +1986,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 查找内容	Find
+
+
+
+
 
 
 
@@ -1002,7 +2002,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 替换内容	Replace with
+
+
+
+
 
 
 
@@ -1010,7 +2018,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 原始规则使用 <---> 分隔查找内容和替换内容。	Raw rules use <---> to separate find and replacement text.
+
+
+
+
 
 
 
@@ -1018,7 +2034,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 请输入查找内容。	Enter find text.
+
+
+
+
 
 
 
@@ -1026,7 +2050,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 查找内容和替换内容不能包含规则分隔符 <--->。	Find and replacement text cannot contain the rule separator <--->.
+
+
+
+
 
 
 
@@ -1034,7 +2066,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 这条规则已经存在。	This rule already exists.
+
+
+
+
 
 
 
@@ -1042,7 +2082,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 修改规则 	Edit rule 
+
+
+
+
 
 
 
@@ -1050,7 +2098,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 自动	Auto
+
+
+
+
 
 
 
@@ -1058,7 +2114,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 选文件夹	Choose folder
+
+
+
+
 
 
 
@@ -1066,7 +2130,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
  · 选文件夹	 · Choose folder
+
+
+
+
 
 
 
@@ -1074,7 +2146,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
  · 添加	 · Add
+
+
+
+
 
 
 
@@ -1082,7 +2162,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 删除监视文件夹	Remove watched folder
+
+
+
+
 
 
 
@@ -1090,7 +2178,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 任务列表	Tasks
+
+
+
+
 
 
 
@@ -1098,7 +2194,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Open the archive in 7-Zip. Plain files or folders are archived first.
+
+
+
+
 
 
 
@@ -1106,7 +2210,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 创建压缩包	Create archive
+
+
+
+
 
 
 
@@ -1114,7 +2226,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 指定文件名编码解压	Extract with filename code page
+
+
+
+
 
 
 
@@ -1122,7 +2242,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 打开 SmartZip 设置	Open SmartZip Settings
+
+
+
+
 
 
 
@@ -1130,7 +2258,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解压前预览	Preview before extraction
+
+
+
+
 
 
 
@@ -1138,7 +2274,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 检查压缩包	Check archive
+
+
+
+
 
 
 
@@ -1146,7 +2290,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解压到…	Extract to…
+
+
+
+
 
 
 
@@ -1154,7 +2306,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解压到当前位置	Extract here
+
+
+
+
 
 
 
@@ -1162,7 +2322,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 正在读取监视状态…	Reading watch status…
+
+
+
+
 
 
 
@@ -1170,7 +2338,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 窗口置顶	Keep window on top
+
+
+
+
 
 
 
@@ -1178,7 +2354,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 收起设置项下方的说明。把鼠标停在名称上可查看说明。	Hide descriptions under settings; hover over a name to see its description.
+
+
+
+
 
 
 
@@ -1186,7 +2370,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解压行为	Extraction behavior
+
+
+
+
 
 
 
@@ -1194,7 +2386,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 例如「资料.zip」解压到新建的「资料」文件夹，包括继续解压内层压缩包得到的文件；已存在同名文件夹时依次使用「资料_1」「资料_2」。	For example, "data.zip" extracts into a new "data" folder, including files from extracted inner archives; if it exists, "data_1", "data_2" are used in turn.
+
+
+
+
 
 
 
@@ -1202,7 +2402,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解出的单个文件是压缩包时继续解压；解出结果是文件夹时，继续解压该文件夹顶层的压缩包（子文件夹里的压缩包保留）。成功后会把已解开的内层单卷压缩包移入回收站。关闭后只解外层压缩包。	Continue extracting when the only extracted item is an archive, and extract top-level archives when the result is a folder (archives in subfolders are kept). Extracted inner single-volume archives are moved to the Recycle Bin on success. When off, only the outer archive is extracted.
+
+
+
+
 
 
 
@@ -1210,7 +2418,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 整次任务的解压和已启用的后续步骤全部成功后，将成功解压的原始单卷压缩包移入回收站。任务出现失败、跳过或取消时会保留原包。	After extraction and enabled follow-up steps succeed, move successfully extracted original single-volume archives to the Recycle Bin. Originals are kept if the task fails, skips, or is cancelled.
+
+
+
+
 
 
 
@@ -1218,7 +2434,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 可以独立开启。整次任务全部成功后，只把用密码成功解开的原始单卷压缩包移入回收站。同时开启上一项时，无密码的原包也会被移入回收站。	Independent option. After full success, move only originals extracted with a password to the Recycle Bin. If the previous option is on, originals without passwords are also removed.
+
+
+
+
 
 
 
@@ -1226,7 +2450,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 任务结束时显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压和下载监视展示流程模式共用）。下载监视的系统通知请在「监听文件」页用「解压完成时通知」单独控制。关闭后仍会提示失败，全部跳过时也会提示。	Show extraction status, generated files, copy locations, and failure reasons (shared by manual/context-menu extraction and watch display-flow mode). Watch system notifications are controlled separately by "Notify when extraction completes" on the File watch page. Failures and all-skipped tasks still show a prompt when this is off.
+
+
+
+
 
 
 
@@ -1234,7 +2466,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 至少成功解压一个压缩包时打开文件夹。复制成功时打开复制位置，否则打开解压位置。	Open the folder when at least one archive extracted successfully. If copying succeeded, open the copy location; otherwise the extraction location.
+
+
+
+
 
 
 
@@ -1242,7 +2482,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 对 20 MB 以上的压缩包，解压前读取当前包内总大小，粗略比较目标盘和临时盘的剩余空间；嵌套压缩包后续层还会继续占用空间，无法仅靠此检查预估。不足时先提示。同名项会提示将自动编号。	For archives of 20 MB or larger, reads the current archive's total uncompressed size before extraction and roughly compares free space on the target and temp drives; nested layers can consume additional space that this check cannot predict. Prompts first when space looks insufficient. Name conflicts are noted as auto-numbered.
+
+
+
+
 
 
 
@@ -1250,7 +2498,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 开启时，右键「智能解压」、拖入和命令行 x 会按文件内容识别 ZIP、RAR、7z，不要求后缀是 .zip/.rar/.7z；改成 MP4、PDF、自定义后缀或没有后缀的文件也能解。关闭后不再扫描内容，普通文件（包括无后缀和任意后缀）不会被当作压缩包自动解压；已知压缩后缀、分卷和命令行 --as-ext 手动指定仍然可用。	When on, context-menu Smart Extract, drag-and-drop, and command-line x identify ZIP, RAR, 7z by content regardless of extension; MP4, PDF, custom, or no extension can be extracted. When off, content scanning stops and ordinary files (no or any extension) are not auto-extracted; known archive extensions, split volumes, and CLI --as-ext still work.
+
+
+
+
 
 
 
@@ -1258,7 +2514,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 解压结果保存位置	Extraction output location
+
+
+
+
 
 
 
@@ -1266,7 +2530,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 7-Zip 安装文件夹	7-Zip installation folder
+
+
+
+
 
 
 
@@ -1274,7 +2546,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 复制结果	Copy results
+
+
+
+
 
 
 
@@ -1282,7 +2562,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 自动复制解压结果	Auto-copy extraction results
+
+
+
+
 
 
 
@@ -1290,7 +2578,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 复制目标文件夹	Copy target folder
+
+
+
+
 
 
 
@@ -1298,7 +2594,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 复制成功后删除原解压结果，只保留复制副本	Delete original extraction results after copying, keep only the copy
+
+
+
+
 
 
 
@@ -1306,7 +2610,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 取消时删除本次已复制的文件	Delete files copied this time on cancel
+
+
+
+
 
 
 
@@ -1314,7 +2626,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 排除与重命名	Exclude and rename
+
+
+
+
 
 
 
@@ -1322,7 +2642,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 排除与删除	Exclude and delete
+
+
+
+
 
 
 
@@ -1330,7 +2658,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 让 7-Zip 跳过压缩包内带有指定扩展名的文件。例如填入「tmp」，可跳过各层目录下的 .tmp 文件。填写时省略开头的点。	Make 7-Zip skip files with specified extensions inside archives. E.g. "tmp" skips .tmp files at any depth. Omit the leading dot.
+
+
+
+
 
 
 
@@ -1338,7 +2674,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 让 7-Zip 跳过压缩包内名称包含指定文字的项目。例如填入「广告」，可跳过名为「广告.txt」的文件。	Make 7-Zip skip items whose names contain specified text. E.g. "ads" skips "ads.txt".
+
+
+
+
 
 
 
@@ -1346,7 +2690,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 在重命名之前，用正则表达式匹配已解出的文件或文件夹名称，匹配项会移入回收站。例如 ^广告\\.txt$ 只匹配「广告.txt」。	Before renaming, match extracted file/folder names with a regular expression; matches go to the Recycle Bin. E.g. ^ads\\.txt$ matches only "ads.txt".
+
+
+
+
 
 
 
@@ -1354,7 +2706,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 填写时省略开头的点，例如「mp+3」或「MOV.bz2」。同时匹配多条时采用最长的后缀，改成压缩格式前会检查文件内容。	Omit the leading dot, e.g. "mp+3" or "MOV.bz2". Longest suffix wins when multiple match; content is verified before changing to an archive extension.
+
+
+
+
 
 
 
@@ -1362,7 +2722,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 查找解压后文件或文件夹名称里的文字并替换，匹配范围包括文件扩展名。替换内容留空时，会移除找到的文字。	Find and replace text in extracted file/folder names, including extensions. Empty replacement removes matched text.
+
+
+
+
 
 
 
@@ -1370,7 +2738,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 在普通文字替换之后，用正则表达式查找名称中的内容。例如查找 ^旧版- 并替换为「新版-」，可批量更改名称开头。	After plain-text replacement, match names with a regular expression. E.g. find ^old- and replace with "new-" to batch-rename prefixes.
+
+
+
+
 
 
 
@@ -1378,7 +2754,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 备用解压工具	Fallback extraction tools
+
+
+
+
 
 
 
@@ -1386,7 +2770,15 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
+
+
+
+
 7-Zip 解压失败时，尝试用 bsdtar 读取支持的压缩包。遇到加密 RAR 时会跳过此工具。	When 7-Zip fails, try bsdtar for supported archives. Skipped for encrypted RAR.
+
+
+
+
 
 
 
@@ -1394,7 +2786,15 @@ bsdtar 程序位置	bsdtar program location
 
 
 
+
+
+
+
 可填写 tar.exe 的完整路径或它所在的文件夹，支持 %SmartZipDir% 和 %SystemRoot% 等系统环境变量。未填写或指定的程序找不到时，先查找 SmartZip 随附的 tar.exe，再使用 Windows 自带的 tar.exe。	Full path to tar.exe or its folder; supports %SmartZipDir% and %SystemRoot% environment variables. If empty or not found, SmartZip's bundled tar.exe is tried first, then Windows tar.exe.
+
+
+
+
 
 
 
@@ -1402,7 +2802,15 @@ bsdtar 程序位置	bsdtar program location
 
 
 
+
+
+
+
 7-Zip 失败，且 bsdtar 未能解压或未启用时，尝试使用本机可用的 WinRAR 或 UnRAR，例如处理加密 RAR。	When 7-Zip fails and bsdtar fails or is disabled, try local WinRAR or UnRAR, e.g. for encrypted RAR.
+
+
+
+
 
 
 
@@ -1410,7 +2818,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 可填写 WinRAR.exe 的路径或程序所在的文件夹。留空时，SmartZip 会自动在常见的安装位置查找 WinRAR 和 UnRAR。	Path to WinRAR.exe or its folder. If empty, SmartZip searches common installation locations for WinRAR and UnRAR.
+
+
+
+
 
 
 
@@ -1418,7 +2834,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 文件名疑似乱码时自动修复	Auto-fix filenames that look garbled
+
+
+
+
 
 
 
@@ -1426,7 +2850,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 文件名乱码修复工具位置	Filename mojibake fixer location
+
+
+
+
 
 
 
@@ -1434,7 +2866,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩设置	Archive settings
+
+
+
+
 
 
 
@@ -1442,7 +2882,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩格式	Archive format
+
+
+
+
 
 
 
@@ -1450,7 +2898,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩级别（0-9）	Compression level (0-9)
+
+
+
+
 
 
 
@@ -1458,7 +2914,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩方法（仅 7z）	Compression method (7z only)
+
+
+
+
 
 
 
@@ -1466,7 +2930,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 默认密码	Default password
+
+
+
+
 
 
 
@@ -1474,7 +2946,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 加密文件名（仅 7z）	Encrypt filenames (7z only)
+
+
+
+
 
 
 
@@ -1482,7 +2962,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 分卷大小	Split volume size
+
+
+
+
 
 
 
@@ -1490,7 +2978,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 固实压缩（仅 7z）	Solid compression (7z only)
+
+
+
+
 
 
 
@@ -1498,7 +2994,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 线程数	Threads
+
+
+
+
 
 
 
@@ -1506,7 +3010,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩成功后删除源文件	Delete source files after successful compression
+
+
+
+
 
 
 
@@ -1514,7 +3026,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 压缩时排除	Compression exclusions
+
+
+
+
 
 
 
@@ -1522,7 +3042,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 每行一个，例如 *.tmp、Thumbs.db、node_modules。压缩时跳过匹配的文件或文件夹。	One per line, e.g. *.tmp, Thumbs.db, node_modules. Matching files or folders are skipped when archiving.
+
+
+
+
 
 
 
@@ -1530,7 +3058,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 常用压缩文件扩展名	Common archive extensions
+
+
+
+
 
 
 
@@ -1538,7 +3074,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用正则表达式识别扩展名	Identify extensions with regular expressions
+
+
+
+
 
 
 
@@ -1546,7 +3090,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 补充可用 7-Zip 打开的扩展名	Additional extensions openable with 7-Zip
+
+
+
+
 
 
 
@@ -1554,7 +3106,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 缓存结构	Structure cache
+
+
+
+
 
 
 
@@ -1562,7 +3122,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 记住压缩包结构	Remember archive structure
+
+
+
+
 
 
 
@@ -1570,7 +3138,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 缓存占用上限（MB）	Cache size limit (MB)
+
+
+
+
 
 
 
@@ -1578,7 +3154,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 缓存保留天数	Cache retention days
+
+
+
+
 
 
 
@@ -1586,7 +3170,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 最多缓存多少个压缩包	Maximum cached archives
+
+
+
+
 
 
 
@@ -1594,7 +3186,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 缓存维护	Cache maintenance
+
+
+
+
 
 
 
@@ -1602,7 +3202,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 清理预览缓存	Clear preview cache
+
+
+
+
 
 
 
@@ -1610,7 +3218,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 任务运行	Task execution
+
+
+
+
 
 
 
@@ -1618,7 +3234,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 自动跳过能识别出的第二卷及后续卷，例如「资料.part2.rar」。请保留所有分卷在同一文件夹，并从第一卷开始。	Auto-skip recognized second and later volumes, e.g. "data.part2.rar". Keep all volumes in the same folder and start from the first.
+
+
+
+
 
 
 
@@ -1626,7 +3250,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 7-Zip 返回非零退出码且任务未取消时，如果已解出的总大小超过原包大小的这个百分比，仍可判为成功。结果与原包等大或更大时也可判为成功。	When 7-Zip returns a non-zero exit code and the task isn't cancelled, the result can still count as success if extracted total size exceeds this percentage of the original. Equal or larger size also counts as success.
+
+
+
+
 
 
 
@@ -1634,7 +3266,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 源压缩包小于此大小时在后台解压，达到这个大小时显示解压进度窗口。填 0 可为所有压缩包显示进度。	Archives smaller than this extract in the background; larger ones show the progress window. 0 shows progress for all archives.
+
+
+
+
 
 
 
@@ -1642,7 +3282,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 一次处理多个压缩包时，限制同时运行的解压任务数。填 1 逐个解压，填 0 则同时启动所有待处理任务。	Limit concurrent extraction tasks for multiple archives. 1 extracts one by one; 0 starts all pending tasks at once.
+
+
+
+
 
 
 
@@ -1650,7 +3298,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 监听文件设置	File watch settings
+
+
+
+
 
 
 
@@ -1658,13 +3314,27 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 启用下载目录监视	Enable download watch
+
+
+
+
 
 
 
 开启并保存后立即在后台运行，登录 Windows 时也会自动启动。关闭后立即停止，下面这些设置将置灰不可用。	Runs in the background immediately after saving, and starts automatically at Windows sign-in. When off, the watcher stops immediately and the settings below are disabled and greyed out.
 
+
+
 可添加多个已存在的文件夹。本地文件夹通过目录变更通知实时监视，UNC/网络路径自动降级为轮询；下载完成的压缩包和解压后的结果会出现在对应文件夹里；空条目会被忽略，重复路径只保存一条。	Add any number of existing folders. Local folders are monitored in real time via directory change notifications; UNC/network paths automatically fall back to polling. Completed downloads and extracted results appear in the folder; empty entries are ignored and duplicate paths are saved once.
+
+
+
+
 
 
 
@@ -1672,7 +3342,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 关闭时只弹出「可以解压」的提示，由你决定是否立即解压。开启后按右键「智能解压」同一套完整流程处理：自动改名避免冲突、尝试密码库/密码表/字典、按常规页设置处理嵌套和分卷，并如实记录结果和原因。	When off, only a "ready to extract" prompt appears and you decide. When on, the full Smart Extract flow runs: auto-rename to avoid conflicts, try password library/dictionary, handle nesting and split volumes per General settings, and record results and reasons.
+
+
+
+
 
 
 
@@ -1680,7 +3358,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 下载监视启动时通知	Notify when download watch starts
+
+
+
+
 
 
 
@@ -1688,7 +3374,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 开始解压时通知	Notify when extraction starts
+
+
+
+
 
 
 
@@ -1696,7 +3390,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 解压完成时通知	Notify when extraction completes
+
+
+
+
 
 
 
@@ -1704,7 +3406,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 显示嵌套解压链路与进度	Show nested extraction chain and progress
+
+
+
+
 
 
 
@@ -1712,7 +3422,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 静默与扫描	Silent and scanning
+
+
+
+
 
 
 
@@ -1720,7 +3438,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 只控制解压交互窗口：开启时不显示 7-Zip 进度窗口、试密码窗口、密码库解锁/手动密码输入和结果弹窗，仍在后台完成解压并记录结果；加密包自动尝试密码库/密码表，全部失败只记录原因，不弹手动提示。系统通知（下载监视启动、开始解压、解压完成）由上方「系统通知」总开关及三个子开关单独控制，不受本开关影响，也不会被静默模式吞掉。关闭时按右键「智能解压」正常流程展示解压进度、密码提示和结果界面，并继续遵循「任务结束后显示解压摘要」「小于此大小时隐藏解压窗口」「解压成功后打开结果文件夹」等解压设置。	Controls only interactive extraction windows: when on, no 7-Zip progress window, password prompt, vault unlock/manual password input, or result dialog appears; extraction still runs and records results in the background; encrypted archives try the password library/dictionary automatically and only record failure reasons on failure. System notifications (watch start, extraction start, extraction done) are controlled separately by the System notifications master switch and its three sub-switches and are not suppressed. When off, context-menu Smart Extract uses the normal progress, password prompts, and result UI, and still follows Show extraction summary, Hide extraction window below this size, and Open result folder.
+
+
+
+
 
 
 
@@ -1728,7 +3454,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 递归查找所有监视文件夹里新出现的压缩包，实时监视和降级轮询都按此设置生效。SmartZip 自己解压出来的文件夹会被排除，避免把已经解压完成的内容再解压一次。	Recursively find new archives in all watched folders for both real-time watching and fallback polling. SmartZip's own extraction output folders are excluded so completed results are not extracted again.
+
+
+
+
 
 
 
@@ -1736,7 +3470,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 本地文件夹通过 Windows 目录变更通知实时监视，新建/改名/写入会立即触发检查；此间隔用于低频兜底全量扫描，以及 UNC/网络路径或事件通知不可用时的降级轮询。填 3 到 3600，默认 15 秒。	Local folders use Windows directory change notifications for real-time watching; create/rename/write events trigger checks immediately. This interval is used for low-frequency full fallback scans and polling for UNC/network paths or when notifications are unavailable. 3 to 3600, default 15 seconds.
+
+
+
+
 
 
 
@@ -1744,7 +3486,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 文件大小和修改时间持续不变超过这个时间才处理，避免解压正在下载的文件。填 3 到 3600，默认 15 秒。对所有监视文件夹生效。	Process a file only after its size and modification time stay unchanged for this duration, avoiding extraction while downloading. 3 to 3600, default 15 seconds. Applies to all watched folders.
+
+
+
+
 
 
 
@@ -1752,7 +3502,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 资源管理器	Explorer
+
+
+
+
 
 
 
@@ -1760,7 +3518,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 选择要显示在资源管理器 SmartZip 子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可从子菜单中移除对应命令。	Choose commands to show in the Explorer SmartZip submenu, then click the button below to apply. Turn an item off and apply to remove it from the submenu.
+
+
+
+
 
 
 
@@ -1768,7 +3534,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 选择要显示在资源管理器「发送到」子菜单中的命令，点击下方按钮应用。关闭某项再应用，即可移除对应快捷方式。	Choose commands to show in the Explorer "Send to" submenu, then click the button below to apply. Turn an item off and apply to remove the shortcut.
+
+
+
+
 
 
 
@@ -1776,7 +3550,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 图标和参数	Icon and arguments
+
+
+
+
 
 
 
@@ -1784,7 +3566,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 选择 .ico 文件或带图标的程序，应用右键菜单设置后生效。可用 %SmartZipDir% 指代 SmartZip 所在文件夹。	Choose an .ico file or a program with an icon; applies after applying context menu settings. %SmartZipDir% refers to SmartZip's folder.
+
+
+
+
 
 
 
@@ -1792,7 +3582,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 使用「用 7-Zip 打开」处理普通文件或文件夹时，会先按这组参数打包。开头是新压缩包的扩展名，请保留紧随其后的双引号。	When Open with 7-Zip handles a plain file or folder, it archives them with these arguments first. Starts with the new archive extension; keep the double quote right after it.
+
+
+
+
 
 
 
@@ -1800,7 +3598,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 已注册的菜单项改名时，先到「关联」页关闭对应开关并应用，再修改名称。改名后重新开启并应用。	To rename a registered menu item, first turn off its switch on the Integration page and apply, then rename it; turn it back on and apply.
+
+
+
+
 
 
 
@@ -1808,7 +3614,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于在 7-Zip 中打开压缩包。选中普通文件或文件夹时，先创建压缩包。	Used to open archives in 7-Zip. Plain files or folders are archived first.
+
+
+
+
 
 
 
@@ -1816,7 +3630,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于按 SmartZip 当前设置解压选中的压缩包。	Extract selected archives using current SmartZip settings.
+
+
+
+
 
 
 
@@ -1824,7 +3646,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于先选择目标文件夹，再把选中的压缩包解压到那里。	Choose a destination folder, then extract selected archives there.
+
+
+
+
 
 
 
@@ -1832,7 +3662,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于直接解压到压缩包所在文件夹，不再新建同名子文件夹。	Extract directly into the archive's folder without creating a subfolder.
+
+
+
+
 
 
 
@@ -1840,7 +3678,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于检查压缩包的完整性和分卷，缺卷时在结果里列出缺失的文件名。	Check archive integrity and split volumes, listing missing volume names.
+
+
+
+
 
 
 
@@ -1848,7 +3694,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于把选中的文件或文件夹打包。	Pack the selected files or folders into an archive.
+
+
+
+
 
 
 
@@ -1856,7 +3710,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于先选择文件名编码再解压。	Choose a filename code page before extracting.
+
+
+
+
 
 
 
@@ -1864,7 +3726,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于打开此设置窗口。	Open this settings window.
+
+
+
+
 
 
 
@@ -1872,7 +3742,15 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
+
+
+
+
 用于查看包内目录和预计解压结构。	View archive directory and planned extraction structure.
+
+
+
+
 
 
 
@@ -1880,7 +3758,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 回滚到上一版本	Roll back to previous version
+
+
+
+
 
 
 
@@ -1888,7 +3774,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 关于	About
+
+
+
+
 
 
 
@@ -1896,7 +3790,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 打开设置时自动检查更新	Automatically check for updates when opening Settings
+
+
+
+
 
 
 
@@ -1904,7 +3806,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 沿用当前设置解压	Extract with current settings
+
+
+
+
 
 
 
@@ -1912,7 +3822,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 继续解压内层压缩包	Continue extracting inner archives
+
+
+
+
 
 
 
@@ -1920,7 +3838,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 恢复内层压缩包后缀并继续解压	Restore inner archive extension and continue
+
+
+
+
 
 
 
@@ -1928,7 +3854,15 @@ GitHub 项目	GitHub project
 
 
 
+
+
+
+
 只采用本次排除规则	Use only this run's exclusion rules
+
+
+
+
 
 
 
@@ -1936,7 +3870,15 @@ x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"	x -
 
 
 
+
+
+
+
 在原包旁边解压到同名文件夹	Extract next to archive into a same-name folder
+
+
+
+
 
 
 
@@ -1944,7 +3886,15 @@ x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"	x -
 
 
 
+
+
+
+
 用原文件全名（含后缀）建文件夹	Create a folder named after the full filename (with extension)
+
+
+
+
 
 
 
@@ -1952,7 +3902,15 @@ x --rules=off --exclude-ext=tmp --exclude-name=广告 "C:\\docs\\sample.zip"	x -
 
 
 
+
+
+
+
 x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"
+
+
+
+
 
 
 
@@ -1960,7 +3918,15 @@ x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "-
 
 
 
+
+
+
+
 指定复制去向并保留解压结果	Set copy destination and keep extraction results
+
+
+
+
 
 
 
@@ -1968,7 +3934,15 @@ x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "-
 
 
 
+
+
+
+
 查询版本与环境信息并写入 JSON	Query version and environment info and write JSON
+
+
+
+
 
 
 
@@ -1976,7 +3950,15 @@ x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "-
 
 
 
+
+
+
+
 列出压缩包目录（list，只读、可限制条数）	List archive contents (list, read-only, limit entries)
+
+
+
+
 
 
 
@@ -1984,7 +3966,15 @@ x "--folder-name=整理结果" "--output=D:\\Output" "C:\\docs\\sample.zip"	x "-
 
 
 
+
+
+
+
 list "--password=示例密码" "C:\\资料\\加密.7z"	list "--password=示例密码" "C:\\资料\\加密.7z"
+
+
+
+
 
 
 
@@ -1992,7 +3982,15 @@ list "--password=示例密码" "C:\\资料\\加密.7z"	list "--password=示例�
 
 
 
+
+
+
+
 t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"	t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.rar"
+
+
+
+
 
 
 
@@ -2000,7 +3998,15 @@ t --notify=off "--result=D:\\Output\\check.json" "C:\\资料\\待解压.part1.ra
 
 
 
+
+
+
+
 x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"	x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--result=D:\\Output\\x.json" "C:\\资料\\加密.zip"
+
+
+
+
 
 
 
@@ -2008,7 +4014,15 @@ x --notify=off --open-folder=off --mojibake=off "--password=示例密码" "--res
 
 
 
+
+
+
+
 detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"	detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"
+
+
+
+
 
 
 
@@ -2016,7 +4030,15 @@ detect "C:\\docs\\sample.zip" "C:\\资料\\待解压.part1.rar"	detect "C:\\docs
 
 
 
+
+
+
+
 detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"	detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.part1.rar"
+
+
+
+
 
 
 
@@ -2024,7 +4046,15 @@ detect --verify=on "--result=D:\\Output\\detect.json" "C:\\资料\\待解压.par
 
 
 
+
+
+
+
 detect --encoding=on --deep=on "C:\\资料\\外层.zip"	detect --encoding=on --deep=on "C:\\资料\\外层.zip"
+
+
+
+
 
 
 
@@ -2032,7 +4062,15 @@ detect --encoding=on --deep=on "C:\\资料\\外层.zip"	detect --encoding=on --d
 
 
 
+
+
+
+
 用本次密码只读检测加密包（不保存密码）	Read-only encrypted archive check with this password (not saved)
+
+
+
+
 
 
 
@@ -2040,7 +4078,15 @@ detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7
 
 
 
+
+
+
+
 独立复制文件或文件夹	Copy files or folders independently
+
+
+
+
 
 
 
@@ -2048,7 +4094,15 @@ detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7
 
 
 
+
+
+
+
 选择压缩格式和等级	Choose archive format and level
+
+
+
+
 
 
 
@@ -2056,7 +4110,15 @@ detect --verify=on --encoding=on "--password=示例密码" "C:\\资料\\加密.7
 
 
 
+
+
+
+
 o "C:\\资料\\待解压.zip"	o "C:\\资料\\待解压.zip"
+
+
+
+
 
 
 
@@ -2064,7 +4126,15 @@ o "C:\\资料\\待解压.zip"	o "C:\\资料\\待解压.zip"
 
 
 
+
+
+
+
 xc "C:\\资料\\待解压.zip"	xc "C:\\资料\\待解压.zip"
+
+
+
+
 
 
 
@@ -2072,7 +4142,15 @@ xc "C:\\资料\\待解压.zip"	xc "C:\\资料\\待解压.zip"
 
 
 
+
+
+
+
 xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
+
+
+
+
 
 
 
@@ -2080,7 +4158,15 @@ xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
 
 
 
+
+
+
+
 命令行参考	Command line reference
+
+
+
+
 
 
 
@@ -2088,7 +4174,15 @@ xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
 
 
 
+
+
+
+
 收起命令行参考	Hide command line reference
+
+
+
+
 
 
 
@@ -2096,7 +4190,15 @@ xto "C:\\资料\\待解压.zip"	xto "C:\\资料\\待解压.zip"
 
 
 
+
+
+
+
 在关于页展开或收起完整命令行参数、示例与 AI Agent 调用指南	Expand or collapse the full command line options, examples and AI Agent call guide on the About page
+
+
+
+
 
 
 
@@ -2104,7 +4206,15 @@ AI Agent 集成	AI Agent integration
 
 
 
+
+
+
+
 供 AI Agent 通过本机 PowerShell 调用 SmartZip。指南包含程序路径、命令行参数、无头安全用法、结果 JSON 说明、detect 检测/探测用法和最新 SmartZip-Agent.md 全文。	For AI agents calling SmartZip via local PowerShell. The guide includes program path, command options, headless-safe usage, result JSON details, detect usage, and the latest SmartZip-Agent.md.
+
+
+
+
 
 
 
@@ -2112,7 +4222,15 @@ AI Agent 集成	AI Agent integration
 
 
 
+
+
+
+
 输出位置与命名	Output location and naming
+
+
+
+
 
 
 
@@ -2120,7 +4238,15 @@ AI Agent 集成	AI Agent integration
 
 
 
+
+
+
+
 只读查询与检查（无头）	Read-only queries and checks (headless)
+
+
+
+
 
 
 
@@ -2128,7 +4254,15 @@ info / plan / list 始终无头并把 JSON 输出到 stdout，可再用 --result
 
 
 
+
+
+
+
 检测与探测（无头）	Detection and probing (headless)
+
+
+
+
 
 
 
@@ -2136,7 +4270,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 复制、压缩与打开	Copy, compress, and open
+
+
+
+
 
 
 
@@ -2144,7 +4286,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 --result 支持 x、a、copy、t、list、detect、plan、info。使用 --result 后自动静默：不弹进度/密码输入/密码库解锁/结果确认窗，--notify=on 不会解除静默；结果仍是压缩包时按跳过复制记录，受保护且未解锁的密码库会复用已记住凭据，否则以「密码库已锁定，无可用密码」失败。	--result supports x, a, copy, t, list, detect, plan, info. --result runs silently: no progress/password/vault-unlock/result dialogs; --notify=on does not override it. If the result is still an archive it is recorded as skipped copy; a protected locked password library reuses remembered credentials or fails with "Password library is locked; no password available".
+
+
+
+
 
 
 
@@ -2152,7 +4302,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 --password=本次密码 可用于 x / xhere / xc / t / list / detect，优先于密码库候选且不写入任务参数存档与结果 JSON（detect 不写任务日志/不更新上次密码）；敏感密码仍建议用密码库。o、preview、xto、未带 --code-page 的 xc 需要桌面交互，不要用于无人值守调用。	--password=<this run> works with x / xhere / xc / t / list / detect, takes priority over vault candidates, and is not saved to task arguments or result JSON (detect writes no task log and does not update last password). Prefer the password library for sensitive passwords. o, preview, xto, and xc without --code-page require desktop interaction; do not use headless.
+
+
+
+
 
 
 
@@ -2160,7 +4318,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 给解压、复制、压缩或检查加上 --result=结果文件.json。下一条命令可以从 JSON 的 tasks[].outputs 读取实际产物路径；失败时先看 status 和 tasks[].errors / skips，t 还可逐项看 checks，detect 可先看 items[].status / split / embedded 及 errors。示例路径 C:\\docs、D:\\Output、D:\\Backup、D:\\Archive 请按实际存在目录替换。	Add --result=<result.json> to extraction, copying, compression, or checks. The next command can read actual output paths from tasks[].outputs in JSON; on failure inspect status and tasks[].errors / skips; t also has checks and detect has items[].status / split / embedded and errors. Replace example paths C:\\docs, D:\\Output, D:\\Backup, D:\\Archive with real existing folders.
+
+
+
+
 
 
 
@@ -2168,7 +4334,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 命令参数只用于本次任务，省略的选项沿用当前设置。无人值守调用请加 --result=尚不存在的 .json 绝对路径（父目录须存在），或使用 --notify=off --open-folder=off --mojibake=off；info / plan / list / detect 始终无头。	Command options apply to this task only; omitted options use current settings. For unattended use add --result=<new absolute .json path> (parent must exist) or --notify=off --open-folder=off --mojibake=off; info / plan / list / detect are always headless.
+
+
+
+
 
 
 
@@ -2176,7 +4350,15 @@ detect 按输入路径逐项输出真实格式、改错后缀、分卷组是否�
 
 
 
+
+
+
+
 exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/failed）；2 参数或输入错误；3 结果文件写入失败。--result JSON 详见下方 SmartZip-Agent.md。	exit code: 0 success; 1 task failed/skipped/cancelled (or detect partial/failed); 2 argument/input error; 3 result file write failed. See SmartZip-Agent.md below for --result JSON.
+
+
+
+
 
 
 
@@ -2184,7 +4366,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 ===== 完整 AI 命令行参考（内置摘要；未找到 SmartZip-Agent.md）=====	===== Full AI CLI reference (built-in summary; SmartZip-Agent.md not found) =====
+
+
+
+
 
 
 
@@ -2192,7 +4382,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 解压/检查/列目录可用 --password=本次密码；t --result 的 tasks[].checks 给出逐项检查结果；list 含 tasks[].listing.entries。	--password=<this run> works with x / t / list / detect; t --result tasks[].checks gives per-item check results; list has tasks[].listing.entries.
+
+
+
+
 
 
 
@@ -2200,7 +4398,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 已复制 SmartZip 调用指南。	SmartZip call guide copied.
+
+
+
+
 
 
 
@@ -2208,7 +4414,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 读取 SmartZip 调用指南失败。	Failed to read the SmartZip call guide.
+
+
+
+
 
 
 
@@ -2216,7 +4430,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 按路径、操作、状态或时间搜索。多个关键词以空格分隔。	Search by path, action, status, or time. Separate multiple keywords with spaces.
+
+
+
+
 
 
 
@@ -2224,7 +4446,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 最多保留多少条已结束任务。超过上限时移除最早的记录。	Maximum number of finished tasks to keep. Oldest entries are removed when exceeded.
+
+
+
+
 
 
 
@@ -2232,7 +4462,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 清空历史	Clear history
+
+
+
+
 
 
 
@@ -2240,7 +4478,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 搜索	Search
+
+
+
+
 
 
 
@@ -2248,7 +4494,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 输入	Input
+
+
+
+
 
 
 
@@ -2256,7 +4510,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 状态	Status
+
+
+
+
 
 
 
@@ -2264,7 +4526,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 暂无任务	No tasks yet
+
+
+
+
 
 
 
@@ -2272,7 +4542,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 任务耗时瀑布图	Task timeline
+
+
+
+
 
 
 
@@ -2280,7 +4558,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 输入密码库解锁密码后显示此任务使用的密码	Enter the password-library unlock password to show the password used by this task
+
+
+
+
 
 
 
@@ -2288,7 +4574,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 使用当前设置重新运行此任务	Re-run this task with current settings
+
+
+
+
 
 
 
@@ -2296,7 +4590,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 暂停或继续这个正在运行的任务	Pause or resume this running task
+
+
+
+
 
 
 
@@ -2304,7 +4606,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 结束这个正在运行的任务；已写出的文件会保留	Stop this running task; files already written are kept
+
+
+
+
 
 
 
@@ -2312,7 +4622,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 打开文件夹，或用默认应用打开文件	Open folder, or open file with default app
+
+
+
+
 
 
 
@@ -2320,7 +4638,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 有产物时复制产物路径，否则复制源路径	Copy output path if available, otherwise source path
+
+
+
+
 
 
 
@@ -2328,7 +4654,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 瀑布图	Timeline
+
+
+
+
 
 
 
@@ -2336,7 +4670,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 显示	Show
+
+
+
+
 
 
 
@@ -2344,7 +4686,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 查看原有的任务文字明细和完整步骤	View the original task text details and all steps
+
+
+
+
 
 
 
@@ -2352,7 +4702,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 记录保存在数据目录的 watch-records.txt，随新记录自动刷新。可选中查看详情、复制路径、打开所在目录或产物、搜索、清空、重启监视、重试未完成项或清理失效标记；旧版只有 watch.log 时也会兼容显示。	Records are stored in watch-records.txt in the data folder and refresh automatically. Select to view details, copy paths, open folders/outputs, search, clear, restart watch, retry unfinished items, or clean stale markers; legacy watch.log is also supported.
+
+
+
+
 
 
 
@@ -2360,7 +4718,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 设置	Settings
+
+
+
+
 
 
 
@@ -2368,7 +4734,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 使用 Windows 11 经典右键菜单（全局）	Use Windows 11 classic context menu (global)
+
+
+
+
 
 
 
@@ -2376,7 +4750,15 @@ exit code：0 成功；1 有任务失败/跳过/取消（detect 有 partial/fail
 
 
 
+
+
+
+
 应用并重启资源管理器	Apply and restart Explorer
+
+
+
+
 
 
 
@@ -2384,7 +4766,15 @@ Windows 11 经典菜单	Windows 11 classic menu
 
 
 
+
+
+
+
 Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的 SmartZip 子菜单默认在「显示更多选项」里。开启此项会把整个系统切回经典菜单，SmartZip 子菜单即可直接出现在一级菜单。\n\n这是系统级改动，影响所有程序和文件；Windows 更新后可能被重置，可随时在这里关闭恢复。	Windows 11's new context menu only accepts packaged extensions; the registry SmartZip submenu is under "Show more options" by default. Enabling this switches the whole system to the classic menu so the SmartZip submenu appears directly in the top-level menu.\n\nThis is a system-wide change affecting all apps and files; Windows updates may reset it. Disable it here anytime to restore.
+
+
+
+
 
 
 
@@ -2392,7 +4782,15 @@ Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的
 
 
 
+
+
+
+
 将恢复 Windows 11 默认右键菜单，并重启资源管理器。\n\n继续吗？	This restores the default Windows 11 context menu and restarts Explorer.\n\nContinue?
+
+
+
+
 
 
 
@@ -2400,7 +4798,15 @@ Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的
 
 
 
+
+
+
+
 选程序	Choose program
+
+
+
+
 
 
 
@@ -2408,7 +4814,15 @@ Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的
 
 
 
+
+
+
+
 选字典	Choose dictionary
+
+
+
+
 
 
 
@@ -2416,7 +4830,15 @@ Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的
 
 
 
+
+
+
+
 选择密码库文件	Choose password library file
+
+
+
+
 
 
 
@@ -2424,7 +4846,15 @@ Windows 11 的新右键菜单只接受带包身份的扩展，注册表写入的
 
 
 
+
+
+
+
 SmartZip-密码库.txt	SmartZip-Passwords.txt
+
+
+
+
 
 
 
@@ -2432,7 +4862,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 图标或程序|*.ico;*.exe	Icon or program|*.ico;*.exe
+
+
+
+
 
 
 
@@ -2440,7 +4878,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 程序|*.exe	Program|*.exe
+
+
+
+
 
 
 
@@ -2448,7 +4894,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 当前版本 	Current version 
+
+
+
+
 
 
 
@@ -2456,7 +4910,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 此任务使用的密码：\n\n	Password used by this task:\n\n
+
+
+
+
 
 
 
@@ -2464,7 +4926,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件第一行是 SmartZip 以前导出的标题，导入时会跳过：\n\n	The first line is a SmartZip export header that will be skipped on import:\n\n
+
+
+
+
 
 
 
@@ -2472,7 +4942,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 文件第一行是：\n\n	The first line is:\n\n
+
+
+
+
 
 
 
@@ -2480,7 +4958,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 如果它也是密码（例如字典文件），选择「否」一并导入。\n\n选择「取消」放弃导入。	If it is also a password (e.g. a dictionary file), choose No to import it.\n\nChoose Cancel to abort import.
+
+
+
+
 
 
 
@@ -2488,7 +4974,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 运行中	Running
+
+
+
+
 
 
 
@@ -2496,7 +4990,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 已启用，但还没有添加	Enabled, but no folders added
+
+
+
+
 
 
 
@@ -2504,7 +5006,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 请先选择要监视的文件夹	Choose folders to watch first
+
+
+
+
 
 
 
@@ -2512,7 +5022,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 已是最新版本	Up to date
+
+
+
+
 
 
 
@@ -2520,7 +5038,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 正在启动更新…	Starting update…
+
+
+
+
 
 
 
@@ -2528,7 +5054,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 立即更新	Update now
+
+
+
+
 
 
 
@@ -2536,7 +5070,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
  项	 items
+
+
+
+
 
 
 
@@ -2544,7 +5086,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 无分步计时数据（旧任务）	No step timing data (legacy task)
+
+
+
+
 
 
 
@@ -2552,7 +5102,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 总耗时 ≥ 	Total time ≥ 
+
+
+
+
 
 
 
@@ -2560,7 +5118,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 没有匹配的任务	No matching tasks
+
+
+
+
 
 
 
@@ -2568,7 +5134,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 正在继续任务…	Resuming task…
+
+
+
+
 
 
 
@@ -2576,7 +5150,15 @@ SmartZip-密码库.txt	SmartZip-Passwords.txt
 
 
 
+
+
+
+
 取消会结束这个任务，已经写出的文件会保留。继续吗？	Cancelling will stop this task; files already written are kept. Continue?
+
+
+
+
 
 
 
@@ -2584,7 +5166,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 正在取消任务…	Cancelling task…
+
+
+
+
 
 
 
@@ -2592,7 +5182,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 请输入密码库解锁密码以显示此任务使用的密码。	Enter the password-library unlock password to show the password used by this task.
+
+
+
+
 
 
 
@@ -2600,7 +5198,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 最耗时	Slowest
+
+
+
+
 
 
 
@@ -2608,7 +5214,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 排队	Queued
+
+
+
+
 
 
 
@@ -2616,7 +5230,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 进行中	Running
+
+
+
+
 
 
 
@@ -2624,7 +5246,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 步骤	Step
+
+
+
+
 
 
 
@@ -2632,7 +5262,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 0 毫秒	0 ms
+
+
+
+
 
 
 
@@ -2640,7 +5278,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 这条任务没有可显示的步骤。	This task has no steps to show.
+
+
+
+
 
 
 
@@ -2648,7 +5294,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 另有 	 and 
+
+
+
+
 
 
 
@@ -2656,7 +5310,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 折叠或展开子步骤	Collapse or expand sub-steps
+
+
+
+
 
 
 
@@ -2664,7 +5326,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 ，未测量	, not measured
+
+
+
+
 
 
 
@@ -2672,7 +5342,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 旧日志没有计时字段	Legacy log has no timing fields
+
+
+
+
 
 
 
@@ -2680,7 +5358,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
  毫秒，持续 	 ms, duration 
+
+
+
+
 
 
 
@@ -2688,7 +5374,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 旧日志没有耗时字段，只显示已有信息	Legacy log has no duration fields; showing available info
+
+
+
+
 
 
 
@@ -2696,7 +5390,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
  秒	 s
+
+
+
+
 
 
 
@@ -2704,7 +5406,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 不支持此窗口。	 This window is not supported.
+
+
+
+
 
 
 
@@ -2712,7 +5422,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 请选择或输入你需要的代码页	Choose or enter the code page you need
+
+
+
+
 
 
 
@@ -2720,7 +5438,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 繁体中文（大五码）	Traditional Chinese (Big5)
+
+
+
+
 
 
 
@@ -2728,7 +5454,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 韩文（EUC-KR）	Korean (EUC-KR)
+
+
+
+
 
 
 
@@ -2736,7 +5470,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 代码页编号	Code page number
+
+
+
+
 
 
 
@@ -2744,7 +5486,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 其他代码页	Other code pages
+
+
+
+
 
 
 
@@ -2752,7 +5502,15 @@ SmartZip - 取消任务	SmartZip - Cancel task
 
 
 
+
+
+
+
 SmartZip - 解压前预览	SmartZip - Preview before extraction
+
+
+
+
 
 
 
@@ -2760,7 +5518,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 输入密码	Enter password
+
+
+
+
 
 
 
@@ -2768,7 +5534,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 正在取消密码库尝试…	Cancelling password library attempts…
+
+
+
+
 
 
 
@@ -2776,7 +5550,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 包内目录	Archive contents
+
+
+
+
 
 
 
@@ -2784,7 +5566,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 目录视图	Directory view
+
+
+
+
 
 
 
@@ -2792,7 +5582,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 搜索条目	Search entries
+
+
+
+
 
 
 
@@ -2800,7 +5598,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 清除选择	Clear selection
+
+
+
+
 
 
 
@@ -2808,7 +5614,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 解压勾选的条目；没有勾选时解压当前选中的条目	Extract checked entries; if none checked, extract the current selection
+
+
+
+
 
 
 
@@ -2816,7 +5630,15 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
+
+
+
+
 SmartZip - 输入密码	SmartZip - Enter password
+
+
+
+
 
 
 
@@ -2824,7 +5646,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 解压此文件	Extract this file
+
+
+
+
 
 
 
@@ -2832,7 +5662,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 直接打开	Open directly
+
+
+
+
 
 
 
@@ -2840,7 +5678,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 压缩包目录	Archive contents
+
+
+
+
 
 
 
@@ -2848,7 +5694,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 正在准备识别内藏压缩包…	Preparing to detect embedded archives…
+
+
+
+
 
 
 
@@ -2856,7 +5710,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 解压选中 (	Extract selected (
+
+
+
+
 
 
 
@@ -2864,7 +5726,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 已选择：	Selected: 
+
+
+
+
 
 
 
@@ -2872,7 +5742,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 （可用「解压选中」或「解压此文件」解压，也可直接打开）	 (use Extract selected or Extract this file, or open directly)
+
+
+
+
 
 
 
@@ -2880,7 +5758,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 （可解压其中的文件，展开或勾选可指定范围）	 (extract files inside; expand or check to choose a range)
+
+
+
+
 
 
 
@@ -2888,7 +5774,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 正在解压…	Extracting…
+
+
+
+
 
 
 
@@ -2896,7 +5790,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
  字节	 bytes
+
+
+
+
 
 
 
@@ -2904,7 +5806,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 选择 	Select 
+
+
+
+
 
 
 
@@ -2912,7 +5822,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 双击直接打开	Double-click to open directly
+
+
+
+
 
 
 
@@ -2920,7 +5838,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 已解压	Extracted
+
+
+
+
 
 
 
@@ -2928,7 +5854,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 加密压缩包	Encrypted archive
+
+
+
+
 
 
 
@@ -2936,7 +5870,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 ^自动解压失败:\\s*(.+?)\\s+/\\s*(.+)$	^自动解压失败:\s*(.+?)\s+/\s*(.+)$
+
+
+
+
 
 
 
@@ -2944,7 +5886,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 无法读取压缩包	Cannot read archive
+
+
+
+
 
 
 
@@ -2952,7 +5902,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 分卷还没到齐	Split volumes not complete
+
+
+
+
 
 
 
@@ -2960,7 +5918,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 ^解压时发现分卷未到齐，等待后重试:\\s*(.+?)\\s+/\\s*(.+)$	^解压时发现分卷未到齐，等待后重试:\s*(.+?)\s+/\s*(.+)$
+
+
+
+
 
 
 
@@ -2968,7 +5934,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 处理中	Processing
+
+
+
+
 
 
 
@@ -2976,7 +5950,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 按文件名、路径、来源目录、结果或原因搜索。多个关键词以空格分隔。	Search by filename, path, source folder, result, or reason. Separate multiple keywords with spaces.
+
+
+
+
 
 
 
@@ -2984,7 +5966,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 清空记录	Clear records
+
+
+
+
 
 
 
@@ -2992,7 +5982,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 打开数据目录	Open data folder
+
+
+
+
 
 
 
@@ -3000,7 +5998,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 重启监视	Restart watch
+
+
+
+
 
 
 
@@ -3008,7 +6014,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 重试未完成项	Retry unfinished items
+
+
+
+
 
 
 
@@ -3016,7 +6030,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 清理失效标记	Clean stale markers
+
+
+
+
 
 
 
@@ -3024,7 +6046,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 文件名	Filename
+
+
+
+
 
 
 
@@ -3032,7 +6062,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 方式	Mode
+
+
+
+
 
 
 
@@ -3040,7 +6078,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 原因	Reason
+
+
+
+
 
 
 
@@ -3048,7 +6094,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 复制这条记录的完整文件路径	Copy full file path of this record
+
+
+
+
 
 
 
@@ -3056,7 +6110,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 在资源管理器中打开文件所在目录	Open the file's folder in Explorer
+
+
+
+
 
 
 
@@ -3064,7 +6126,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 记录详情	Record details
+
+
+
+
 
 
 
@@ -3072,7 +6142,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 共 	Total 
+
+
+
+
 
 
 
@@ -3080,7 +6158,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
  条记录（筛选出 	 records (filtered 
+
+
+
+
 
 
 
@@ -3088,7 +6174,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 没有匹配的监视记录	No matching watch records
+
+
+
+
 
 
 
@@ -3096,7 +6190,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 文件：	File:
+
+
+
+
 
 
 
@@ -3104,7 +6206,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 方式：	Mode:
+
+
+
+
 
 
 
@@ -3112,7 +6222,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 原因：	Reason:
+
+
+
+
 
 
 
@@ -3120,7 +6238,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 已清空监视记录	Watch records cleared
+
+
+
+
 
 
 
@@ -3128,7 +6254,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 已复制路径	Path copied
+
+
+
+
 
 
 
@@ -3136,7 +6270,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 找不到文件所在目录	File folder not found
+
+
+
+
 
 
 
@@ -3144,7 +6286,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 产物已不存在	Output no longer exists
+
+
+
+
 
 
 
@@ -3152,7 +6302,15 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
+
+
+
+
 打开 GitHub 项目主页	Open the GitHub project home page
+
+
+
+
 
 
 
@@ -3160,7 +6318,15 @@ Star 收藏	Star
 
 
 
+
+
+
+
 在 GitHub 上 Star 收藏 SmartZip	Star SmartZip on GitHub
+
+
+
+
 
 
 
@@ -3168,113 +6334,230 @@ Star 收藏	Star
 
 
 
+
+
+
+
 预览设置	Preview settings
+
+
 
 预览时后台自动展开嵌套/内藏压缩包	Auto-expand nested/embedded archives in the background while previewing
 
+
+
 开启后预览会在后台按当前嵌套/自动识别设置逐步展开内层和内藏压缩包；关闭后只显示当前目录，可手动点「预览内层」按需展开。关闭时下面这些设置将置灰不可用；点击本行可展开或收起。	When on, the preview expands nested and embedded archives in the background according to the current nesting/auto-detection settings; when off, only the current directory is shown and you can expand on demand via "Preview inner archive". When off, the settings below are disabled and greyed out; click this row to expand or collapse it.
+
+
 
 最多自动展开压缩包数	Maximum archives to auto-expand in preview
 
+
+
 限制单次预览最多自动解出多少个内层/内藏压缩包，防止超大嵌套包拖慢预览。	Limits how many nested/embedded archives are auto-extracted during one preview session.
+
+
 
 单轮最多检查候选数	Maximum candidates to inspect per pass
 
+
+
 单轮探测最多检查多少个候选文件/条目，避免超大目录长时间扫描。	Limits how many candidate files/entries are inspected per probing pass.
+
+
 
 最多内藏探测数	Maximum embedded probes
 
+
+
 限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。	Limits how many embedded-archive signature probes run in one preview; 0 means unlimited.
+
+
 
 单候选探测体积上限（MB）	Maximum candidate probe size (MB)
 
+
+
 单个候选超过此体积（MB）时不再自动解出/切片探测。	Candidates larger than this size (MB) are not auto-extracted or sliced for probing.
+
+
 
 内层密码自动尝试总时长（秒）	Automatic inner password budget (seconds)
 
+
+
 内层压缩包自动尝试密码库候选的总时间上限；超时后停止自动尝试并保留手动输入入口。	Total time budget for trying password-library candidates on inner archives; after timeout automatic attempts stop and manual input remains available.
+
+
 
 预览每次加载条目数	Preview page size
 
+
+
 预览目录每次分页加载显示的条目数。	Number of entries loaded per page in the preview directory tree.
+
+
 
 预览树缓存最大节点数	Maximum nodes in preview tree cache
 
+
+
 预览展开树超过此节点数时不再写入树缓存，避免超大目录占用过多缓存文件体积。	Trees larger than this node count are not written to the preview tree cache.
+
+
 
 任务记录	Task records
 
+
+
 解压流程	Extraction flow
+
+
 
 预览流程	Preview flow
 
+
+
 解压流程视图	Extraction flow view
+
+
 
 预览流程视图	Preview flow view
 
+
+
 暂无流程数据	No flow data yet
+
+
 
 暂无进行中的流程	No active flow
 
+
+
 正在读取目录	Reading directory
+
+
 
 自动探测已关闭	Auto-probing disabled
 
+
+
 正在读取压缩包目录…	Reading archive directory...
+
+
 
 预览窗口已关闭	Preview window closed
 
+
+
 探测完成 · 候选 	Probe complete · candidates 
+
+
 
 最近运行状态	Latest run state
 
+
+
 按当前设置生成的解压流程链路	Extraction flow chain generated from current settings
+
+
 
 按当前设置生成的预览流程链路	Preview flow chain generated from current settings
 
+
+
 流水线	Pipeline
+
+
 
 解压流水线	Extraction pipeline
 
+
+
 预览流水线	Preview pipeline
+
+
 
 监听流水线	Watch pipeline
 
+
+
 按当前设置生成的监听流水线	Watch pipeline generated from current settings
+
+
 
 监视主循环（来自 Pipeline('watch') 注册表）	Watch main loop (from Pipeline('watch') registry)
 
+
+
 下载监视系统通知总开关。关闭后不发送任何下载监视系统通知；开启后可展开下方开关，分别控制启动、开始解压和解压完成通知。	Master switch for Download Watch system notifications. When off, no Download Watch system notifications are sent; when on, expand the switches below to control startup, extraction started, and extraction finished notifications separately.
+
+
 
 系统通知设置	System notification settings
 
+
+
 展开或收起系统通知设置	Show or hide system notification settings
+
+
 
 预览自动探测设置	Preview auto-probe settings
 
+
+
 展开或收起预览自动探测设置	Show or hide preview auto-probe settings
+
+
 
 压缩包结构缓存设置	Archive structure cache settings
 
+
+
 展开或收起压缩包结构缓存设置	Show or hide archive structure cache settings
+
+
 
 复制结果设置	Copy results settings
 
+
+
 展开或收起复制结果设置	Show or hide copy results settings
 
+
+
 密码探测	Password probing
+
 总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可配置密码文件/字典表、自动保存、常用密码排序、并发解密和保留条数。	Master switch: when off, the password library, password files and dictionary tables are not used for automatic password attempts (manual input still works). Expand to configure password/dictionary files, auto-save, common-password sorting, concurrent probing and retention.
+
 密码 / 字典文件	Password / dictionary files
+
 可添加多个密码文件或字典表（每行一个密码）。第一个非空文件作为密码库主文件（密码列表读写/保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。	Add multiple password files or dictionary tables (one password per line). The first non-empty file is the primary password library file (password list reads/writes/saves it); the remaining files are tried after password-library candidates in list order; UTF-8/ANSI/UTF-16 supported, up to the first 2,000,000 entries.
+
 选择密码文件或字典表	Choose a password file or dictionary table
+
 密码探测设置	Password probing settings
+
 展开或收起密码探测设置	Expand or collapse password probing settings
+
 密码 / 字典文件 · 选文件	Password / dictionary files · Choose file
+
 密码 / 字典文件 · 添加	Password / dictionary files · Add
+
 删除密码文件	Remove password file
+
 密码/字典文件|*.txt;*.dic;*.lst;*.dict;*.pass|所有文件|*.*	Password/dictionary files|*.txt;*.dic;*.lst;*.dict;*.pass|All files|*.*
+
 自动解密（密码库、密码文件/字典表与并发解密）相关设置位于「密码库」页。	Automatic decryption (password library, password files/dictionaries, and parallel decryption) is configured on the Password library page.
+
 后置行为	After extraction
+
 解压工具	Extraction tools
+
 中间行为	During extraction
+
 前置行为	Before extraction
+
+自动复制设置	Auto-copy settings
+展开或收起自动复制设置	Expand or collapse auto-copy settings
+选文件	Choose file

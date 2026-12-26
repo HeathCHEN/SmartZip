@@ -150,8 +150,8 @@ try {
         @{ Key = 'delWhenHasPass'; Label = '使用密码解压成功后删除源压缩包'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'extractPrecheck'; Label = '解压前检查可用空间'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '复制结果'; Group = '文件处理' },
-        @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '复制结果'; Group = '文件处理' },
+        @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delAfterCopy'; Label = '复制成功后删除原解压结果，只保留复制副本'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'previewCache'; Label = '记住压缩包结构'; Page = '缓存结构'; Group = '任务日志' },
         @{ Key = 'partSkip'; Label = '仅解压分卷首卷'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'watchShowChain'; Label = '显示嵌套解压链路与进度'; Page = '监听文件'; Group = '文件处理' }

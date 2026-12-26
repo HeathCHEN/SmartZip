@@ -158,7 +158,7 @@ function Ensure-CopyOptionsExpanded($window) {
         $master.GetCurrentPattern($toggle).Toggle()
         $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^copyTo=1\s*$' } '无法开启自动复制解压结果'
     }
-    $header = Wait-Ui { Find-Element $window '复制结果设置' } '找不到复制结果展开区域'
+    $header = Wait-Ui { Find-Element $window '自动复制设置' } '找不到复制结果展开区域'
     if ($header.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
         $header.GetCurrentPattern($toggle).Toggle()
         Start-Sleep -Milliseconds 450
@@ -1398,7 +1398,7 @@ try {
     }
 
     Test-Case 'U23_unc_path_status' {
-        Select-Page $settings '复制结果' '文件处理'
+        Select-Page $settings '常规' '解压设置'
         $copyWasOn = Ensure-CopyOptionsExpanded $settings
         $field = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
         $original = $field.GetCurrentPattern($valuePattern).Current.Value
@@ -1482,7 +1482,7 @@ try {
             # 相对路径按程序目录解析，与运行时 RelativePath 规则一致
             $targetField.GetCurrentPattern($valuePattern).SetValue('示例资料')
             $null = Wait-Ui { Find-Element $settings '解压结果保存位置：文件夹可读取。' } '相对 targetDir 没有显示读取通过'
-            Select-Page $settings '复制结果' '文件处理'
+            Select-Page $settings '常规' '解压设置'
             $copyWasOn = Ensure-CopyOptionsExpanded $settings
             $copyField = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
             $originalCopy = $copyField.GetCurrentPattern($valuePattern).Current.Value

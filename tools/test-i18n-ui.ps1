@@ -419,22 +419,18 @@ try {
     $homeZhLight = Test-HomeNoLanguageCard $window 'zh' 'light'
     Report 'home_no_language_floating_card_zh_light' $homeZhLight.Ok $homeZhLight.Detail
 
-    # 复制结果页已归类到「文件处理」，不在「解压设置」；删除开关文案清晰且默认关闭、可切换保存
+    # 复制结果已并入「常规」页「后置行为」，不再有独立页面/标签
     $groupExtraction = Find-ByName $window '解压设置' ([Windows.Automation.ControlType]::Expander)
-    $groupFiles = Find-ByName $window '文件处理' ([Windows.Automation.ControlType]::Expander)
-    foreach ($grp in @($groupExtraction, $groupFiles)) {
-        try { $grp.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 200 } catch { }
-    }
-    $copyInFiles = Find-ByName $groupFiles '复制结果' ([Windows.Automation.ControlType]::Button)
-    $copyInExtraction = Find-ByName $groupExtraction '复制结果' ([Windows.Automation.ControlType]::Button)
-    Select-Page $window '文件处理' '复制结果'
+    try { $groupExtraction.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 200 } catch { }
+    $copyInExtraction = Find-ByName $window '复制结果' ([Windows.Automation.ControlType]::Button)
+    Select-Page $window '解压设置' '常规'
     $copyMaster = Wait-Ui { Find-ByName $window '自动复制解压结果' ([Windows.Automation.ControlType]::CheckBox) } '找不到自动复制解压结果总开关'
     $copyWasOn = $copyMaster.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
     if (!$copyWasOn) {
         $copyMaster.GetCurrentPattern($togglePattern).Toggle()
         [void](Wait-IniValue 'copyTo' '1' 4)
     }
-    $copyHeader = Wait-Ui { Find-ByName $window '复制结果设置' ([Windows.Automation.ControlType]::Button) } '找不到复制结果展开区域'
+    $copyHeader = Wait-Ui { Find-ByName $window '自动复制设置' ([Windows.Automation.ControlType]::Button) } '找不到自动复制展开区域'
     if ($copyHeader.GetCurrentPattern($togglePattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
         $copyHeader.GetCurrentPattern($togglePattern).Toggle()
         Start-Sleep -Milliseconds 450
@@ -459,8 +455,8 @@ try {
         }
     }
     Save-Window $window 'zh-copy-results-light.png'
-    Report 'copy_results_page_in_file_processing_zh' ([bool]($copyInFiles -and !$copyInExtraction -and $copyDescOk -and $copyToggleOk)) (
-        "inFileProcessing=$([bool]$copyInFiles) inExtractionSettings=$([bool]$copyInExtraction) descOk=$copyDescOk defaultOff=$copyDefaultOff toggleSaved=$copyToggleOk")
+    Report 'copy_results_in_general_zh' ([bool]((!$copyInExtraction) -and $copyDescOk -and $copyToggleOk)) (
+        "removedPageButton=$(![bool]$copyInExtraction) descOk=$copyDescOk defaultOff=$copyDefaultOff toggleSaved=$copyToggleOk")
     $chainInCopyResults = Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox)
 
     # 下载监视页：新增「显示嵌套解压链路与进度」开关（默认关闭、旧 ini 自动补 0、切换写入 ini），不在复制结果页
@@ -535,28 +531,34 @@ try {
     Report 'language_dropdown_switch_instant_same_page_general' ([bool]($zhGeneralOk -and $enStayOk -and $stayZhOk -and $leftGeneral.Count -eq 0)) (
         "zhGeneral=$zhGeneralOk enStay=$enStayOk backStay=$stayZhOk leftCJK=$($leftGeneral.Count) [" + ($leftGeneral -join ' || ') + "]")
 
-    # 英文模式下复制结果页位于「File processing」分组，开关文案为清晰英文
-    $groupFilesEn = Find-ByName $window 'File processing' ([Windows.Automation.ControlType]::Expander)
+    # 英文模式下自动复制位于「Extraction settings → General」的后置行为，不再有独立 Copy results 页面
     $groupExtractionEn = Find-ByName $window 'Extraction settings' ([Windows.Automation.ControlType]::Expander)
-    foreach ($grp in @($groupFilesEn, $groupExtractionEn)) {
-        try { $grp.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 150 } catch { }
+    try { $groupExtractionEn.GetCurrentPattern($expandPattern).Expand(); Start-Sleep -Milliseconds 150 } catch { }
+    $copyInExtractionEn = Find-ByName $window 'Copy results' ([Windows.Automation.ControlType]::Button)
+    Select-Page $window 'Extraction settings' 'General'
+    $enCopyMaster = Wait-Ui { Find-ByName $window 'Auto-copy extraction results' ([Windows.Automation.ControlType]::CheckBox) } '找不到英文自动复制总开关'
+    if ($enCopyMaster.GetCurrentPattern($togglePattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        $enCopyMaster.GetCurrentPattern($togglePattern).Toggle()
+        [void](Wait-IniValue 'copyTo' '1' 4)
     }
-    $copyInFilesEn = Find-ByName $groupFilesEn 'Copy results' ([Windows.Automation.ControlType]::Button)
-    $copyInExtractionEn = Find-ByName $groupExtractionEn 'Copy results' ([Windows.Automation.ControlType]::Button)
-    Select-Page $window 'File processing' 'Copy results'
+    $enCopyHeader = Wait-Ui { Find-ByName $window 'Auto-copy settings' ([Windows.Automation.ControlType]::Button) } '找不到英文自动复制展开区域'
+    if ($enCopyHeader.GetCurrentPattern($togglePattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        $enCopyHeader.GetCurrentPattern($togglePattern).Toggle()
+        Start-Sleep -Milliseconds 450
+    }
     $enCopyCheck = Wait-Ui { Find-ByName $window 'Delete original extraction results after copying, keep only the copy' ([Windows.Automation.ControlType]::CheckBox) } '找不到英文复制后删除原解压结果开关'
     $enCopyTexts = @(Collect-Texts $window) -join ' '
     $enCopyDescOk = $enCopyTexts.Contains('After copying succeeds, delete the files and folders generated this time in the original extraction location (the original extraction result) and keep only the copy in the target folder.')
     Save-Window $window 'en-copy-results-light.png'
     $enCopyLeft = @(Chinese-Leftover $window)
-    Report 'copy_results_page_in_file_processing_en' ([bool]($copyInFilesEn -and !$copyInExtractionEn -and $enCopyCheck -and $enCopyDescOk -and $enCopyLeft.Count -eq 0)) (
-        "inFileProcessing=$([bool]$copyInFilesEn) inExtractionSettings=$([bool]$copyInExtractionEn) check=$([bool]$enCopyCheck) descOk=$enCopyDescOk leftCJK=$($enCopyLeft.Count) [" + ($enCopyLeft -join ' || ') + "]")
+    Report 'copy_results_in_general_en' ([bool]((!$copyInExtractionEn) -and $enCopyCheck -and $enCopyDescOk -and $enCopyLeft.Count -eq 0)) (
+        "removedPageButton=$(![bool]$copyInExtractionEn) check=$([bool]$enCopyCheck) descOk=$enCopyDescOk leftCJK=$($enCopyLeft.Count) [" + ($enCopyLeft -join ' || ') + "]")
 
     # ================= 3) 所有页面英文、任务/下载监视/命令行参考/搜索/复制 =================
     Select-Page $window '' 'Home'
     $homeEnLight = Test-HomeNoLanguageCard $window 'en' 'light'
     Report 'home_no_language_floating_card_en_light' $homeEnLight.Ok $homeEnLight.Detail
-    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|Copy results','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
+    $pages = @('|Home','Extraction settings|General','Extraction settings|Password library','Extraction settings|Fallback tools','File processing|Exclude and rename','File processing|File watch','Archive settings|Archive settings','Task logs|Tasks','Task logs|Structure cache','Explorer|Integration','Explorer|Customize','|What''s new','|About')
     $shotPages = @('Home', 'General', 'Tasks', 'File watch')
     $scan = Check-Pages-English $window 'light' $pages $shotPages
     Report 'english_all_pages_no_residual_chinese_light' ($scan.TotalLeft -eq 0) (
