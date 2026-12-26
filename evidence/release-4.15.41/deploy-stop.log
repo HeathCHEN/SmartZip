@@ -1,0 +1,5 @@
+BEFORE:
+  PID 45948 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
+  PID 23848 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.45948.1987968909 45948 settings light zh-CN
+closing settings PID 23848 hwnd=152115840
+AFTER remaining=0
