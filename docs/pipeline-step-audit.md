@@ -78,6 +78,8 @@
 | watch-record | 写监视记录/状态/链路 |
 | watch-cleanup | 关闭句柄/释放锁/清理 |
 
+监听流水线实时状态：WatchService.Run/Tick/Process/Cleanup 会把当前阶段写入 `%LOCALAPPDATA%\SmartZip\flow-watch.txt`，设置窗口读取后在「监听流水线」下方显示「最近运行状态」。
+
 ## 任务外壳（不属于 Unzip Pipeline，由 EntryAndCli/Tasks 负责）
 - 配置读取（LoadUnzipSettings）、并行任务调度（parallel）、结果通知（resultNotify）、打开结果文件夹（openFolderAfter）、结果 JSON/日志写入。它们不是压缩包帧步骤，因此不注册进解压帧 Pipeline。
 

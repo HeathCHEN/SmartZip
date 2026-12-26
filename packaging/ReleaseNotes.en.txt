@@ -2,6 +2,13 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.17
+==================================================
+[Live watch pipeline state]
+- The download watcher now writes its actual stages to `%LOCALAPPDATA%\SmartZip\flow-watch.txt` (from WatchPipelineSpec registry): startup/settings, event wait, notify flush, prune, scan, recover in-progress, pending volumes, stability, auto-or-prompt, dispatch, notify chain, record, cleanup; running/done/skipped/waiting states update live, and Task Log -> Pipeline -> Watch pipeline shows "Latest run state" below.
+[Verification]
+- Built 4.15.17 (build 132); quick and settings-switches-ui regression.
+==================================================
 SmartZip 4.15.16
 ==================================================
 [Flow structure fix]

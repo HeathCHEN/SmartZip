@@ -74,6 +74,10 @@ class WatchService
         OnExit((*) => this.Cleanup())
         this.SetupTray()
         WatchLog("目录监视已启动")
+        WatchFlowReset()
+        WatchFlowSet("watch-startup", "完成")
+        WatchFlowSet("watch-settings", "完成")
+        WatchFlowSet("watch-wait", "执行中")
 
         loop
         {
@@ -88,6 +92,7 @@ class WatchService
                 catch as err
                     WatchLog("监视异常：" err.Message)
             }
+            WatchFlowSet("watch-wait", "执行中")
             this.WaitNext()
         }
         this.Cleanup()
@@ -686,6 +691,7 @@ class WatchService
         WatchProgressClear()
         this.ReleaseOwnership()
         WatchLog("目录监视已停止")
+        try WatchFlowStop("监听已停止")
         this.ctx := 0
     }
 
@@ -703,6 +709,7 @@ class WatchService
 
     static Tick()
     {
+        WatchFlowSet("watch-wait", "完成")
         dirs := []
         for dir in WatchDirs()
             if DirExist(dir)
@@ -710,10 +717,21 @@ class WatchService
         this.ctx.watchDirs := dirs
         ; 先应用上一轮目录事件队列/溢出对账（发生在非解压阻塞期时由这里统一清理），
         ; 再清理失效标记，保证后面检查产物目录和发现文件时用的是最新状态。
+        WatchFlowSet("watch-notify-flush", "执行中")
         this.FlushNotifyEvents()
+        WatchFlowSet("watch-notify-flush", "完成")
+        WatchFlowSet("watch-prune", "执行中")
         this.PruneMissingState()
+        WatchFlowSet("watch-prune", "完成")
         if !dirs.Length
+        {
+            WatchFlowSet("watch-scan", "已跳过")
+            WatchFlowMetaSet("没有可用的监视目录")
             return
+        }
+        WatchFlowSet("watch-scan", "执行中")
+        WatchFlowMetaSet("扫描监视目录")
+        WatchFlowSet("watch-recover", "执行中")
         scanned := [], seenKeys := Map(), inProgressFound := []
         mode := ini.watchRecursive ? "R" : "F"
         for dir in dirs
@@ -737,6 +755,8 @@ class WatchService
         }
         for markedPath in inProgressFound
             this.RecoverInProgressFile(markedPath)
+        WatchFlowSet("watch-recover", inProgressFound.Length ? "完成" : "已跳过")
+        WatchFlowSet("watch-scan", "完成")
         stale := []
         for key, entry in this.ctx.seen
             if !seenKeys.Has(key)
@@ -754,10 +774,13 @@ class WatchService
                 if !seenKeys.Has(key)
                     this.ctx.notified.Delete(key)
         ; 目录变动后先复查暂存的分卷等待项，再观察新文件是否补齐了某个分卷组。
+        WatchFlowSet("watch-pending-volumes", "执行中")
         this.CheckPendingVolumes()
         for path in scanned
             this.ObserveVolumeFile(path)
         this.CheckPendingVolumes()
+        WatchFlowSet("watch-pending-volumes", "完成")
+        WatchFlowSet("watch-stable", "执行中")
         ready := []
         for path in scanned
         {
@@ -767,10 +790,16 @@ class WatchService
             if item
                 ready.Push(item)
         }
+        WatchFlowSet("watch-stable", ready.Length ? "完成" : "已跳过")
         if !ready.Length
+        {
+            WatchFlowMetaSet("等待下一次扫描")
             return
+        }
+        WatchFlowMetaSet("发现 " ready.Length " 个可处理压缩包")
         if ini.watchAuto
         {
+            WatchFlowSet("watch-prompt", "已跳过")
             ; 每条自动解压的「开始解压」toast 由 watchNotifyExtractStart 开关在 Process 中单独控制，
             ; 不再按 watchSilent 决定是否提示，也不再额外弹批量开始通知避免重复刷屏。
             for item in ready
@@ -778,11 +807,16 @@ class WatchService
         }
         else
         {
+            WatchFlowSet("watch-prompt", "完成")
+            WatchFlowSet("watch-dispatch", "已跳过")
             WatchTrayTip(LocIsEnglish() ? (ready.Length " archives ready to extract") : ("发现 " ready.Length " 个可解压的压缩包"), LocTr("SmartZip 下载监视"))
             this.ShowPrompt(ready)
         }
         ; 本轮解压可能刚好产出了另一组缺失分卷，立刻快速复查。
+        WatchFlowSet("watch-pending-volumes", "执行中")
         this.CheckPendingVolumes()
+        WatchFlowSet("watch-pending-volumes", "完成")
+        WatchFlowMetaSet("等待下一次扫描")
     }
 
     ; 已从监视目录移走/删除的源文件、已删除/挪走的产物目录都不再保留处理标记：
@@ -1613,6 +1647,8 @@ class WatchService
             return
         if !item || !item.path || !FileExist(item.path) || DirExist(item.path)
             return
+        WatchFlowSet("watch-dispatch", "执行中")
+        WatchFlowMetaSet("正在解压: " WatchNotifySummary(item.path, 60))
         silent := WatchSilent()
         modeName := WatchModeName()
         info := { encrypted: false, incomplete: false }
@@ -1712,6 +1748,7 @@ class WatchService
         chainText := ""
         if WatchShowChain()
             chainText := this.ChainRecordText(chainLayers, result.outputs.Length ? result.outputs[1] : "")
+        WatchFlowSet("watch-record", "执行中")
         if outcome = "incomplete"
         {
             this.Mark(item, "waiting")
@@ -1752,15 +1789,22 @@ class WatchService
             WatchLog("自动解压失败: " item.path " / " failureReason)
             this.Record(item, "失败", failureReason, "", modeName, chainText)
         }
+        WatchFlowSet("watch-record", "完成")
         if started
         {
+            WatchFlowSet("watch-notify-chain", "执行中")
             extractNotified := result.HasProp("extractNotified") && result.extractNotified
             copyNotified := result.HasProp("copyNotified") && result.copyNotified
             if !extractNotified
                 this.NotifyExtractDone(item, outcome, failureReason, chainLayers)
             if !copyNotified && result.HasProp("copy") && IsObject(result.copy) && result.copy.attempted
                 this.NotifyCopyDone(item, result.copy, chainLayers)
+            WatchFlowSet("watch-notify-chain", "完成")
         }
+        else
+            WatchFlowSet("watch-notify-chain", "已跳过")
+        WatchFlowSet("watch-dispatch", "完成")
+        WatchFlowMetaSet("等待下一次扫描")
         ; 失败/缺卷等未成功任务留下的外层/内层产物（如加密的内层压缩包）也要登记为产物根，
         ; 避免下一次扫描把同一个子文件当成新的下载再单独开任务/记录。
         if outcome != "done" && result.HasProp("outputs") && IsObject(result.outputs) && result.outputs.Length
