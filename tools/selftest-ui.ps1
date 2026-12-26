@@ -151,6 +151,30 @@ function Select-Page($window, [string]$page, [string]$group = '') {
     Use-Button $window $page
 }
 
+function Ensure-CopyOptionsExpanded($window) {
+    $master = Wait-Ui { Find-Element $window '自动复制解压结果' 'CheckBox' } '找不到自动复制解压结果开关'
+    $wasOn = $master.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+    if (!$wasOn) {
+        $master.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^copyTo=1\s*$' } '无法开启自动复制解压结果'
+    }
+    $header = Wait-Ui { Find-Element $window '复制结果设置' } '找不到复制结果展开区域'
+    if ($header.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        $header.GetCurrentPattern($toggle).Toggle()
+        Start-Sleep -Milliseconds 450
+    }
+    return $wasOn
+}
+
+function Restore-CopyOptions($window, [bool]$wasOn) {
+    if ($wasOn) { return }
+    $master = Wait-Ui { Find-Element $window '自动复制解压结果' 'CheckBox' } '找不到自动复制解压结果开关'
+    if ($master.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+        $master.GetCurrentPattern($toggle).Toggle()
+        $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^copyTo=0\s*$' } '无法关闭自动复制解压结果'
+    }
+}
+
 function Select-SecondChoice($window, $combo) {
     $handle = [IntPtr]$window.Current.NativeWindowHandle
     [void][SmartZipUiTest]::SetForegroundWindow($handle)
@@ -565,14 +589,16 @@ try {
 
     Test-Case 'U14_dictionary_setting_roundtrip' {
         Select-Page $settings '密码库' '解压设置'
-        $field = Wait-Ui { Find-Element $settings '字典文件' 'TextBox' } '找不到字典文件输入框'
+        $field = Wait-Ui { Find-Element $settings '密码 / 字典文件' 'TextBox' } '找不到密码/字典文件输入框'
         $dict = Join-Path ([IO.Path]::GetTempPath()) ('sz-ui-dict-' + [guid]::NewGuid().ToString('N') + '.txt')
         [IO.File]::WriteAllLines($dict, @('one', 'two'), [Text.Encoding]::UTF8)
         try {
             $field.GetCurrentPattern($valuePattern).SetValue($dict)
-            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match ('(?m)^passDictFile=' + [regex]::Escape($dict) + '\s*$') } '字典文件设置未保存'
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match ('(?ims)^\[passFiles\]\s*\r?\n1=' + [regex]::Escape($dict) + '\s*$') } '密码/字典文件列表未保存'
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match ('(?m)^vaultPath=' + [regex]::Escape($dict) + '\s*$') } '首个密码文件未同步为主密码库文件'
             $field.GetCurrentPattern($valuePattern).SetValue('')
-            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -match '(?m)^passDictFile=\s*$' } '字典文件设置未清除'
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -notmatch [regex]::Escape($dict) } '密码/字典文件未清除'
+            $null = Wait-Ui { [IO.File]::ReadAllText($iniPath) -notmatch '(?m)^passDictFile=\S' } '旧字典字段未清空'
         } finally {
             Remove-Item -LiteralPath $dict -Force -ErrorAction SilentlyContinue
         }
@@ -1373,6 +1399,7 @@ try {
 
     Test-Case 'U23_unc_path_status' {
         Select-Page $settings '复制结果' '文件处理'
+        $copyWasOn = Ensure-CopyOptionsExpanded $settings
         $field = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
         $original = $field.GetCurrentPattern($valuePattern).Current.Value
         try {
@@ -1392,6 +1419,7 @@ try {
         } finally {
             $field.GetCurrentPattern($valuePattern).SetValue($original)
             Start-Sleep -Milliseconds 700
+            Restore-CopyOptions $settings $copyWasOn
         }
     }
 
@@ -1455,6 +1483,7 @@ try {
             $targetField.GetCurrentPattern($valuePattern).SetValue('示例资料')
             $null = Wait-Ui { Find-Element $settings '解压结果保存位置：文件夹可读取。' } '相对 targetDir 没有显示读取通过'
             Select-Page $settings '复制结果' '文件处理'
+            $copyWasOn = Ensure-CopyOptionsExpanded $settings
             $copyField = Wait-Ui { Find-Element $settings '复制目标文件夹' 'TextBox' } '找不到 复制目标文件夹输入框'
             $originalCopy = $copyField.GetCurrentPattern($valuePattern).Current.Value
             try {
@@ -1464,6 +1493,7 @@ try {
             } finally {
                 $copyField.GetCurrentPattern($valuePattern).SetValue($originalCopy)
                 Start-Sleep -Milliseconds 400
+                Restore-CopyOptions $settings $copyWasOn
             }
         } finally {
             Select-Page $settings '常规' '解压设置'

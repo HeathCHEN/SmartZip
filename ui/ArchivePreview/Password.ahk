@@ -6,6 +6,8 @@
         ; 外部密码库读取和「密码库保护」解锁都复用任务侧同一套限时/提示机制。
         this.libraryPasswordsLoaded := true
         this.libraryPasswordsCache := []
+        if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
+            return this.libraryPasswordsCache
         try this.zip.PreparePreviewPasswordLibrary()
         catch
             return this.libraryPasswordsCache

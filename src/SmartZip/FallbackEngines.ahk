@@ -243,30 +243,37 @@
             seen[p] := true
             list.Push(p)
         }
-        ;字典文件：每行一个密码，密码库试完后再试
-        dictFile := this.passDictFile
-        if dictFile && !FileExist(dictFile)
-            dictFile := ""
-        dict := 0, dictTotal := 0
+        if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
+            return result
+        ;统一密码/字典文件列表：每行一个密码，密码库试完后按列表顺序尝试。
+        dictFiles := PassExtraFiles()
         dictMax := 2000000
-        if dictFile
+        dicts := [], dictTotal := 0
+        for dictFile in dictFiles
         {
+            if dictTotal >= dictMax
+                break
+            if !FileExist(dictFile)
+                continue
             try
             {
                 enc := this.DictionaryEncoding(dictFile)
-                dict := { file: FileOpen(dictFile, "r", enc), limit: dictMax, read: 0 }
-                dictTotal := this.CountDictLines(dictFile, dictMax, enc)
+                fileTotal := this.CountDictLines(dictFile, dictMax - dictTotal, enc)
+                handle := FileOpen(dictFile, "r", enc)
+                dicts.Push({ file: handle, limit: dictMax - dictTotal, read: 0 })
+                dictTotal += Min(fileTotal, dictMax - dictTotal)
             }
             catch
-                dict := 0, dictTotal := 0
+            {
+            }
         }
         if (dictTotal >= dictMax)
-            this.AddStep("字典文件超过 " dictMax " 条，只取前 " dictMax " 条")
+            this.AddStep("密码/字典文件超过 " dictMax " 条，只取前 " dictMax " 条")
 
         total := list.Length + dictTotal
         if !total
         {
-            if dict
+            for dict in dicts
                 try dict.file.Close()
             return result
         }
@@ -286,13 +293,22 @@
         {
             loop
             {
-                if !dict
+                if !dicts.Length
                     return false
+                dict := dicts[1]
                 if (dict.read >= dict.limit)
-                    break
+                {
+                    try dict.file.Close()
+                    dicts.RemoveAt(1)
+                    continue
+                }
                 line := dict.file.ReadLine()
                 if (line = "" && dict.file.AtEOF)
-                    break
+                {
+                    try dict.file.Close()
+                    dicts.RemoveAt(1)
+                    continue
+                }
                 dict.read++
                 if line = ""
                     continue
@@ -305,9 +321,6 @@
                 pass := line, hash := h
                 return true
             }
-            try dict.file.Close()
-            dict := 0
-            return false
         }
 
         limit := Min(this.PasswordProbeLimit(), total)
@@ -320,7 +333,7 @@
         catch
             outDir := ""
 
-        jobs := [], done := 0, lastGui := 0, found := "", fallback := false, dictDone := !dict, seq := 0
+        jobs := [], done := 0, lastGui := 0, found := "", fallback := false, dictDone := !dicts.Length, seq := 0
         pending := 0, lastFlush := A_TickCount
         try
         {
@@ -427,7 +440,7 @@
                 if job.out
                     try FileDelete(job.out)
             }
-            if dict
+            for dict in dicts
                 try dict.file.Close()
             if outDir
                 try DirDelete(outDir, 1)

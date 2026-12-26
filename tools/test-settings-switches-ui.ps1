@@ -167,6 +167,13 @@ try {
                     [void](Wait-IniKey 'watchEnabled' '1')
                 }
             }
+            if ($key -eq 'delAfterCopy') {
+                $copyMaster = Wait-Ui { Find-Element $window '自动复制解压结果' 'CheckBox' } '找不到自动复制解压结果开关'
+                if ($copyMaster.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+                    $copyMaster.GetCurrentPattern($toggle).Toggle()
+                    [void](Wait-IniKey 'copyTo' '1')
+                }
+            }
             $box = Wait-Ui { Find-Element $window $label 'CheckBox' } "找不到开关 $label"
             $before = Read-IniKey $key
             if ($null -eq $before) { throw "ini 初始缺少键 $key" }
@@ -185,6 +192,13 @@ try {
                 if ($masterBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
                     $masterBox.GetCurrentPattern($toggle).Toggle()
                     [void](Wait-IniKey 'watchEnabled' '0')
+                }
+            }
+            if ($key -eq 'delAfterCopy') {
+                $copyMaster = Wait-Ui { Find-Element $window '自动复制解压结果' 'CheckBox' } '找不到自动复制解压结果开关'
+                if ($copyMaster.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+                    $copyMaster.GetCurrentPattern($toggle).Toggle()
+                    [void](Wait-IniKey 'copyTo' '0')
                 }
             }
         } catch {

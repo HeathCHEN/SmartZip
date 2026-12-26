@@ -6,6 +6,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -21,7 +23,18 @@ namespace SmartZip.Settings
         private const double PasswordListRowHeight = 45.5;
         private const double PasswordListChromeFallbackHeight = 110;
         private const double PasswordListHeightSafety = 4;
+        private const string PasswordFilesKey = "passFiles";
+        private const string PasswordFilesLabel = "密码 / 字典文件";
         private const string PasswordListLoadingHint = "正在读取密码库…";
+        private readonly StackPanel passwordFileRows = new StackPanel();
+        private readonly List<PasswordFileRow> passwordFileEntries = new List<PasswordFileRow>();
+        private string[] savedPasswordFiles = new string[0];
+
+        private sealed class PasswordFileRow
+        {
+            internal TextBox Input;
+            internal FrameworkElement View;
+        }
         private const string PasswordListErrorHint = "读取密码库失败";
         private static readonly PasswordCategory AllPasswordCategories = new PasswordCategory("*", "全部");
         private static readonly PasswordCategory UncategorizedPasswords = new PasswordCategory("", "未分类");
@@ -145,36 +158,31 @@ namespace SmartZip.Settings
             probeThreads.VerticalAlignment = VerticalAlignment.Center;
             var probeThreadsRow = Row("并发数",
                 "同时试几个密码。0 表示自动（按 CPU 核数，最多 8）。关闭「并发解密」时此项无效。", probeThreads);
-            probeToggle.Checked += (sender, args) => probeThreads.IsEnabled = true;
-            probeToggle.Unchecked += (sender, args) => probeThreads.IsEnabled = false;
-            probeThreads.IsEnabled = probeToggle.IsChecked == true;
+            BindToggleToChildren(probeToggle, probeThreadsRow);
             // 并发数作为并发解密的子设置收纳起来：默认折叠，点右侧箭头展开/收起（PowerToys 风格）。
             // 每个大设置独立成卡片并保留间距，和 PowerToys 设置页一致。
-            var vaultPathRow = PathField("vaultPath", "密码库文件位置",
-                "留空时密码库保存在 SmartZip.ini。填写一个文本文件后，密码会以每行一个明文保存到该文件，每次打开密码库或解压都会重新读取，其他软件可以直接追加一行密码。使用指定位置时不能开启密码库保护。",
-                VaultFile);
+            var passwordFilesRow = PasswordFilesField(
+                "可添加多个密码文件或字典表（每行一个密码）。第一个非空文件作为密码库主文件（密码列表读写/保存），其余文件在密码库候选之后按列表顺序尝试；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。");
+            var passProbeMaster = (CheckBox)Check("passProbeEnabled", "密码探测",
+                "总开关：关闭后不读取密码库、密码文件和字典表来自动尝试密码，仍可手动输入密码。展开可配置密码文件/字典表、自动保存、常用密码排序、并发解密和保留条数。");
             var protectionCard = RowCard(protection, passwordUnlockModeRow);
             var autoAddPassRow = Check("autoAddPass", "自动保存解压成功的密码",
                 "将成功解压时用到、且还未收藏的密码加入密码库，供以后自动尝试。");
             var dynamicPassSortRow = Check("dynamicPassSort", "优先尝试常用密码",
                 "按成功使用次数调整密码库的顺序，用得越多的密码越靠前。");
             var probeCard = CollapsibleSettingCard(probeToggle, probeThreadsRow, "并发数设置", "展开或收起并发数设置");
-            var passDictRow = PathField("passDictFile", "字典文件",
-                "每行一个密码。解压时先试密码库，再按文件顺序试字典；支持 UTF-8/ANSI/UTF-16，最多取前 200 万条。留空不使用。",
-                DictionaryFile);
             var autoRemoveRow = Number("autoRemovePass", "密码库自动保留条数", 3600,
                 "解压后只保留密码库中排在前面的指定条数，超出的密码会删除。填 0 停止自动清理。需要开启自动保存密码或优先尝试常用密码。");
-            passwordOptions = SectionCards("密码管理设置",
-                RowCard(vaultPathRow),
+            var options = new FrameworkElement[] {
+                RowCard(passwordFilesRow),
                 protectionCard,
                 RowCard(autoAddPassRow),
                 RowCard(dynamicPassSortRow),
                 probeCard,
-                RowCard(passDictRow),
-                RowCard(autoRemoveRow));
-
-            var vaultPathField = (TextBox)fields["vaultPath"];
-            vaultPathField.TextChanged += (sender, args) => UpdatePasswordProtectionControls();
+                RowCard(autoRemoveRow)
+            };
+            BindToggleToChildren(passProbeMaster, options);
+            passwordOptions = PasswordProbeMasterCard(passProbeMaster, options, "密码探测设置", "展开或收起密码探测设置");
 
             var page = new StackPanel { Height = PasswordPageMinimumContentHeight };
             passwordPageBody = page;
@@ -301,11 +309,7 @@ namespace SmartZip.Settings
 
         private bool PasswordLibraryUsesExternalFile()
         {
-            Control control;
-            if (!fields.TryGetValue("vaultPath", out control))
-                return false;
-            var input = control as TextBox;
-            return input != null && input.Text.Trim().Length != 0;
+            return CollectPasswordFiles().Length > 0;
         }
 
         private static bool IsPasswordReadErrorStatus(string text)
@@ -671,5 +675,235 @@ namespace SmartZip.Settings
                 Name = name;
             }
         }
+        private FrameworkElement PasswordProbeMasterCard(CheckBox toggle, FrameworkElement[] children, string automationName, string tip)
+        {
+            var cardContent = new StackPanel();
+            var header = new ToggleButton {
+                Style = (Style)Application.Current.FindResource("SettingExpandHeader"),
+                IsChecked = false,
+                ToolTip = tip,
+                Content = toggle.Content
+            };
+            toggle.Content = null;
+            toggle.VerticalAlignment = VerticalAlignment.Center;
+            toggle.HorizontalAlignment = HorizontalAlignment.Right;
+            AutomationProperties.SetName(header, automationName);
+            AutomationProperties.SetHelpText(header, tip);
+            var arrow = new Path {
+                Data = Geometry.Parse("M 0,0 L 5,5 L 10,0"),
+                Width = 10, Height = 6, Stretch = Stretch.Fill,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(14, 0, 2, 0),
+                IsHitTestVisible = false, Focusable = false
+            };
+            arrow.SetResourceReference(Shape.StrokeProperty, "Muted");
+            arrow.StrokeThickness = 1.4;
+            arrow.StrokeStartLineCap = PenLineCap.Round;
+            arrow.StrokeEndLineCap = PenLineCap.Round;
+            var line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(header);
+            Grid.SetColumn(toggle, 1);
+            line.Children.Add(toggle);
+            Grid.SetColumn(arrow, 2);
+            line.Children.Add(arrow);
+            cardContent.Children.Add(new Border { Padding = new Thickness(13, 6, 13, 6), Child = line });
+            var subHost = new Grid { ClipToBounds = true, Height = 0, Visibility = Visibility.Collapsed };
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0) };
+            divider.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var body = new StackPanel { Margin = new Thickness(13, 8, 13, 10) };
+            for (int i = 0; i < children.Length; i++)
+            {
+                children[i].Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0);
+                body.Children.Add(children[i]);
+            }
+            divider.Child = body;
+            subHost.Children.Add(divider);
+            cardContent.Children.Add(subHost);
+            var card = Card(cardContent);
+            header.Checked += (sender, args) =>
+            {
+                arrow.Data = Geometry.Parse("M 0,5 L 5,0 L 10,5");
+                AnimateSubRow(card, subHost, true);
+            };
+            header.Unchecked += (sender, args) =>
+            {
+                arrow.Data = Geometry.Parse("M 0,0 L 5,5 L 10,0");
+                AnimateSubRow(card, subHost, false);
+            };
+            header.IsChecked = true;
+            arrow.Data = Geometry.Parse("M 0,5 L 5,0 L 10,5");
+            subHost.Visibility = Visibility.Visible;
+            subHost.Height = double.NaN;
+            return card;
+        }
+
+        private FrameworkElement PasswordFilesField(string description)
+        {
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star), MaxWidth = 264 });
+            layout.ColumnDefinitions.Add(new ColumnDefinition());
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var title = SettingTitle(PasswordFilesLabel, description);
+            title.Tag = "section";
+            AutomationProperties.SetName(title, PasswordFilesLabel);
+            AutomationProperties.SetHelpText(title, description);
+            title.Margin = new Thickness(0, 6, 13, 0);
+            title.VerticalAlignment = VerticalAlignment.Top;
+            layout.Children.Add(title);
+            var right = new StackPanel();
+            right.Children.Add(passwordFileRows);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            var pick = Button("选文件", AddPasswordFileFromPicker, "选择一个密码文件或字典表并添加到列表。");
+            pick.Margin = new Thickness(0, 0, 6, 0);
+            AutomationProperties.SetName(pick, PasswordFilesLabel + " · 选文件");
+            var add = Button("添加", AddEmptyPasswordFile, "添加一条空路径，可手动输入或粘贴文件路径。");
+            AutomationProperties.SetName(add, PasswordFilesLabel + " · 添加");
+            actions.Children.Add(pick);
+            actions.Children.Add(add);
+            right.Children.Add(actions);
+            Grid.SetColumn(right, 1);
+            layout.Children.Add(right);
+            var hint = SettingDescription(description);
+            hint.Margin = new Thickness(0, 2, 0, 0);
+            Grid.SetRow(hint, 1);
+            Grid.SetColumnSpan(hint, 2);
+            layout.Children.Add(hint);
+            AddPasswordFileRow("");
+            return layout;
+        }
+
+        private PasswordFileRow AddPasswordFileRow(string value)
+        {
+            var input = new TextBox { Text = NormalizePathText(value ?? "") };
+            AutomationProperties.SetName(input, PasswordFilesLabel);
+            var row = new PasswordFileRow { Input = input };
+            var view = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var remove = Button("删除", () => RemovePasswordFileRow(row), "从列表移除这个文件。");
+            remove.Margin = new Thickness(6, 0, 0, 0);
+            AutomationProperties.SetName(remove, "删除密码文件");
+            DockPanel.SetDock(remove, Dock.Right);
+            view.Children.Add(remove);
+            var status = PathStatus(PasswordFilesKey, PasswordFilesLabel, input);
+            DockPanel.SetDock(status, Dock.Right);
+            view.Children.Add(status);
+            view.Children.Add(input);
+            row.View = view;
+            passwordFileEntries.Add(row);
+            passwordFileRows.Children.Add(view);
+            input.TextChanged += (sender, args) => { UpdatePasswordProtectionControls(); ScheduleSave(); };
+            return row;
+        }
+
+        private void RemovePasswordFileRow(PasswordFileRow row)
+        {
+            if (!passwordFileEntries.Contains(row))
+                return;
+            foreach (var state in pathChecks.FindAll(state => state.Input == row.Input))
+                state.Timer.Stop();
+            pathChecks.RemoveAll(state => state.Input == row.Input);
+            passwordFileEntries.Remove(row);
+            passwordFileRows.Children.Remove(row.View);
+            if (passwordFileEntries.Count == 0)
+                AddPasswordFileRow("");
+            UpdatePasswordProtectionControls();
+            ScheduleSave();
+        }
+
+        private void AddEmptyPasswordFile()
+        {
+            var row = AddPasswordFileRow("");
+            Dispatcher.BeginInvoke(new Action(() => row.Input.Focus()));
+            ScheduleSave();
+        }
+
+        private void AddPasswordFileFromPicker()
+        {
+            var dialog = new OpenFileDialog {
+                Title = Localization.T("选择密码文件或字典表"),
+                Filter = "密码/字典文件|*.txt;*.dic;*.lst;*.dict;*.pass|所有文件|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            string current = "";
+            var last = passwordFileEntries.LastOrDefault(row => NormalizePathText(row.Input.Text).Length > 0);
+            if (last != null)
+            {
+                current = Environment.ExpandEnvironmentVariables(
+                    NormalizePathText(last.Input.Text).Replace("%SmartZipDir%", parentFolder ?? ""));
+                try { if (System.IO.File.Exists(current)) dialog.FileName = current; } catch { }
+            }
+            if (dialog.ShowDialog(this) != true)
+                return;
+            string path = NormalizePathText(dialog.FileName);
+            if (path.Length == 0)
+                return;
+            PasswordFileRow duplicate = passwordFileEntries.FirstOrDefault(row =>
+                string.Equals(NormalizePathText(row.Input.Text), path, StringComparison.OrdinalIgnoreCase));
+            if (duplicate != null)
+            {
+                duplicate.Input.Focus();
+                duplicate.Input.SelectAll();
+                return;
+            }
+            PasswordFileRow empty = passwordFileEntries.FirstOrDefault(row => NormalizePathText(row.Input.Text).Length == 0);
+            if (empty != null)
+            {
+                empty.Input.Text = path;
+                empty.Input.Focus();
+                empty.Input.CaretIndex = empty.Input.Text.Length;
+            }
+            else
+            {
+                var added = AddPasswordFileRow(path);
+                added.Input.Focus();
+            }
+            UpdatePasswordProtectionControls();
+            ScheduleSave();
+        }
+
+        private void LoadPasswordFiles(string[] data)
+        {
+            foreach (var row in passwordFileEntries.ToArray())
+            {
+                foreach (var state in pathChecks.FindAll(state => state.Input == row.Input))
+                    state.Timer.Stop();
+                pathChecks.RemoveAll(state => state.Input == row.Input);
+                passwordFileRows.Children.Remove(row.View);
+            }
+            passwordFileEntries.Clear();
+            var saved = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 2; i < data.Length; i += 2)
+            {
+                string value = NormalizePathText(data[i] ?? "");
+                if (value.Length == 0 || !seen.Add(value))
+                    continue;
+                saved.Add(value);
+                AddPasswordFileRow(value);
+            }
+            AddPasswordFileRow("");
+            savedPasswordFiles = saved.ToArray();
+            UpdatePasswordProtectionControls();
+        }
+
+        private string[] CollectPasswordFiles()
+        {
+            var values = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in passwordFileEntries)
+            {
+                NormalizePathInput(row.Input);
+                string value = NormalizePathText(row.Input.Text);
+                if (value.Length == 0 || !seen.Add(value))
+                    continue;
+                values.Add(value);
+            }
+            return values.ToArray();
+        }
+
     }
 }

@@ -186,6 +186,7 @@ namespace SmartZip.Settings
                 case "icon": return PathCheckKind.IconFile;
                 case "vaultPath": return PathCheckKind.VaultFile;
                 case "passDictFile": return PathCheckKind.DictionaryFile;
+                case "passFiles": return PathCheckKind.DictionaryFile;
                 default: return PathCheckKind.Folder;
             }
         }

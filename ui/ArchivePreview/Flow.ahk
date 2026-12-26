@@ -1,6 +1,7 @@
     ; ===== 预览流程实时轨迹（任务日志「预览流程」tab）与预览设置 =====
     ApplyPreviewSettings()
     {
+        this.passProbeEnabled := IniIntDefault("passProbeEnabled", 1) != 0
         this.previewAutoProbe := IniIntDefault("previewAutoProbe", 1) != 0
         this.maxNested := Max(1, IniIntDefault("previewMaxNested", 30))
         this.maxProbeCandidates := Max(1, IniIntDefault("previewMaxProbeCandidates", 60))

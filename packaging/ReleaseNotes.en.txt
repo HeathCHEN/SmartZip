@@ -2,6 +2,14 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.28
+==================================================
+[Unified password probing config]
+- Password library's separate "password library file location" and "dictionary file" rows are merged into a unified "Password / dictionary files" list like watched folders: add multiple password files or dictionary tables (one password per line), choose/append/delete rows with path checks; first non-empty file is the primary password library file (password list reads/writes/saves it), remaining files are tried after password-library candidates in list order; legacy vaultPath/passDictFile configs migrate to [passFiles].
+- Added "Password probing" master switch: when off, password library/password files/dictionary tables are no longer used for automatic attempts (manual input still works); protection, auto-save, common-password sorting, concurrent probing and retention settings are grouped inside its collapsible card.
+[Verification]
+- Built 4.15.28 (build 143); quick, settings-switches-ui, multi-file/dictionary probing and master-switch tests.
+==================================================
 SmartZip 4.15.27
 ==================================================
 [Watch pipeline onion architecture]
@@ -10,6 +18,11 @@ SmartZip 4.15.27
 [UI polish]
 - Download Watch system notifications are now a single "System notifications" master-switch card, and the old "System notifications" section heading is removed. The master card is collapsed by default; click its title/description to expand and reveal the existing three sub-switches ("Download watch started", "Extraction started", "Extraction finished") for granular control. When the master switch is off, the three sub-switches are disabled and keep their saved values, and no Download Watch system notifications are sent at runtime; when on, the three sub-switches control them individually. Added `watchNotifyEnabled` (default 1; older ini files are migrated to 1).
 - "Enable download folder watch" now acts as the Download Watch master switch: when off, all dependent settings below it (watch folders, auto-extract, chain display, system notification card, silent extraction, recursive scan, fallback scan cycle, file stability wait time) are disabled and greyed out while keeping their saved values; turning it back on restores them according to their configuration.
+- Preview settings are now one collapsible master card "Auto-expand nested/embedded archives in the background while previewing": collapsed by default; click its title/description to expand all 7 numeric settings from the former "Background auto-probe" and "Password and performance" sections. When the master switch is off, all sub-settings are disabled and greyed out while keeping their saved values.
+- "Remember archive structure" on the Structure cache page is now a collapsible master card; expanding reveals cache size limit, retention days, and maximum cached archives; when off, all three sub-settings are disabled and greyed out.
+- "Auto-copy extraction results" on the Copy results page is now a collapsible master card; expanding reveals the copy destination folder, delete original extraction results after copy, and delete copied files on cancel; when off, the sub-settings are disabled and greyed out.
+- Existing collapsible cards for bsdtar/WinRAR/mojibake fixer and password-library parallel decryption now also disable and grey out their sub-settings when their master switch is off, keeping the saved values.
+- Regrouped extraction settings on General into pre/during/post action categories: Before extraction (first split volume only, check available space before extraction); During extraction (auto-extract nested archives, auto-detect archive formats, hint that automatic decryption lives on the Password library page, minimum ratio for incomplete extraction, hide extraction window below size, maximum parallel extractions); After extraction (extract to a "filename" folder, output save location, delete source archives after success, delete password-protected source archives after success, show extraction summary when done, open result folder after success); and a separate Extraction tools section for the 7-Zip install folder. The free-space check description now notes it only roughly estimates the current layer; further nested layers cannot be predicted by it.
 [Verification]
 - Built 4.15.27 (build 142); quick, settings-switches-ui and watcher regressions (copy-watch, watch-volume-pending, watch-multi) passed.
 ==================================================

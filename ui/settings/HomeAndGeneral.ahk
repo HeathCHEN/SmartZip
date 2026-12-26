@@ -144,6 +144,18 @@
             loop Integer(args[offset++])
                 values.Push(args[offset++])
         }
+        if sections.Has("passFiles")
+        {
+            sections["passFiles"] := values := this.CleanPassFileValues(sections["passFiles"])
+            newPrimary := values.Length ? TrimPathText(values[1]) : ""
+            if !(newPrimary = TrimPathText(ini.Read("vaultPath", "", "set")))
+            {
+                ini.WithWriteLock(() => SetVaultLocation(newPrimary, this.passwordGrant))
+                this.passwordGrant := 0
+            }
+            if TrimPathText(ini.Read("passDictFile", "", "set")) != ""
+                ini.setWrite("passDictFile", "")
+        }
         ; 路径设置保存前统一去掉首尾空白（含全角空格/NBSP），与设置窗口的规范化一致。
         for key in ["targetDir", "zipDir", "copyToDir", "bsdtarExe", "winrarDir", "mojibakeExe", "watchDir", "icon", "passDictFile"]
             if changes.Has(key)
@@ -332,6 +344,8 @@
     {
         if section = "watchDirs"
             values := this.CleanWatchDirValues(values)
+        else if section = "passFiles"
+            values := this.CleanPassFileValues(values)
         loop
         {
             index := values.Length + A_Index
@@ -345,6 +359,23 @@
         ; An explicitly cleared list is different from a missing section in an older INI.
         if !values.Length
             ini.Write("", 1, section)
+    }
+
+    CleanPassFileValues(values)
+    {
+        out := [], seen := Map()
+        for raw in values
+        {
+            value := TrimPathText(raw)
+            if value = ""
+                continue
+            key := StrLower(value)
+            if seen.Has(key)
+                continue
+            seen[key] := true
+            out.Push(value)
+        }
+        return out
     }
 
     CleanWatchDirValues(values)

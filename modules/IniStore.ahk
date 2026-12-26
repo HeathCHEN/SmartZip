@@ -285,6 +285,7 @@ class ini
             hideRunSize: [10, "set"],
             cmdLog: [0, "set"],
             dynamicPassSort: [1, "set"],
+            passProbeEnabled: [1, "set"],
             passProbe: [1, "set"],
             passProbeThreads: [0, "set"],
             passDictFile: ["", "set"],
@@ -469,6 +470,7 @@ IniCreate()
         ini.setWrite("openFolderAfter", 0)
         ini.setWrite("autoUpdate", 1)
         ini.setWrite("dynamicPassSort", 1)
+        ini.setWrite("passProbeEnabled", 1)
         ini.setWrite("passProbe", 1)
         ini.setWrite("passProbeThreads", 0)
         ini.setWrite("passDictFile")
@@ -610,7 +612,7 @@ IniCreate()
         ; 界面语言（zh-CN/en）：老配置缺字段或未知值按简体中文迁移。
         if ini.Read("language", , "set") = "" || !(RegExMatch(StrLower(ini.Read("language", , "set")), "^(zh-cn|zh|en|en-us|en-gb|english)$"))
             ini.setWrite("language", "zh-CN")
-        for key in ["successPercent", "openFolderAfter", "autoUpdate", "parallel", "copyTo", "copyToDir",
+        for key in ["passProbeEnabled", "successPercent", "openFolderAfter", "autoUpdate", "parallel", "copyTo", "copyToDir",
             "delAfterCopy", "copyCancelCleanup", "winrarFallback", "winrarDir", "bsdtarFallback", "bsdtarExe",
             "logMax", "previewCache", "previewCacheMaxMB", "previewCacheMaxDays", "previewCacheMaxFiles",
         "previewAutoProbe", "previewMaxNested", "previewMaxProbeCandidates", "previewMaxEmbeddedProbes",
@@ -625,6 +627,19 @@ IniCreate()
             "watchShowChain", "watchSilent", "watchRecursive", "watchInterval", "watchStable"]
             if ini.Read(key, , "set") = ""
                 ini.setWrite(key, ini.map.%key%[1])
+        ; 旧版单密码库文件/单字典文件迁移到统一列表 [passFiles]。
+        if !IniText.Has(ini.path, "passFiles", 1)
+        {
+            passSeed := []
+            for key in ["vaultPath", "passDictFile"]
+            {
+                raw := TrimPathText(ini.Read(key, "", "set"))
+                if raw != ""
+                    passSeed.Push(raw)
+            }
+            for i, raw in passSeed
+                ini.Write(raw, i, "passFiles")
+        }
         ; 旧版单目录 watchDir 自动迁移到多目录 [watchDirs]，保留用户原路径。
         if !IniText.Has(ini.path, "watchDirs", 1)
         {

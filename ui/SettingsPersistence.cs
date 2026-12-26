@@ -172,6 +172,9 @@ namespace SmartZip.Settings
             var watchFolders = CollectWatchFolders();
             if (!watchFolders.SequenceEqual(savedWatchFolders, StringComparer.OrdinalIgnoreCase))
                 changes.Rules.Add(WatchFoldersKey, watchFolders);
+            var passFiles = CollectPasswordFiles();
+            if (!passFiles.SequenceEqual(savedPasswordFiles, StringComparer.OrdinalIgnoreCase))
+                changes.Rules.Add(PasswordFilesKey, passFiles);
 
             if (changes.Fields.Count == 0 && changes.Rules.Count == 0)
             {
@@ -209,6 +212,8 @@ namespace SmartZip.Settings
             {
                 if (rule.Key == WatchFoldersKey)
                     savedWatchFolders = rule.Value;
+                else if (rule.Key == PasswordFilesKey)
+                    savedPasswordFiles = rule.Value;
                 else
                     savedRules[rule.Key] = rule.Value;
             }

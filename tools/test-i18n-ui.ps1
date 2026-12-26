@@ -1,4 +1,4 @@
-# 定向界面验证（item 306 + item 311）：设置界面中英双语切换、持久化、重启保持、明暗主题、
+﻿# 定向界面验证（item 306 + item 311）：设置界面中英双语切换、持久化、重启保持、明暗主题、
 # 所有页面英文无残留中文（命令示例/用户名等必要处除外）、任务列表/下载监视/命令行参考、
 # 主页无语言浮卡、常规页语言下拉框样式/选项/展开选择、切换即时生效且不丢当前页面/设置/主题，
 # 以及代码页工具窗口英文。
@@ -428,6 +428,17 @@ try {
     $copyInFiles = Find-ByName $groupFiles '复制结果' ([Windows.Automation.ControlType]::Button)
     $copyInExtraction = Find-ByName $groupExtraction '复制结果' ([Windows.Automation.ControlType]::Button)
     Select-Page $window '文件处理' '复制结果'
+    $copyMaster = Wait-Ui { Find-ByName $window '自动复制解压结果' ([Windows.Automation.ControlType]::CheckBox) } '找不到自动复制解压结果总开关'
+    $copyWasOn = $copyMaster.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+    if (!$copyWasOn) {
+        $copyMaster.GetCurrentPattern($togglePattern).Toggle()
+        [void](Wait-IniValue 'copyTo' '1' 4)
+    }
+    $copyHeader = Wait-Ui { Find-ByName $window '复制结果设置' ([Windows.Automation.ControlType]::Button) } '找不到复制结果展开区域'
+    if ($copyHeader.GetCurrentPattern($togglePattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        $copyHeader.GetCurrentPattern($togglePattern).Toggle()
+        Start-Sleep -Milliseconds 450
+    }
     $delAfterCopyCheck = Wait-Ui { Find-ByName $window '复制成功后删除原解压结果，只保留复制副本' ([Windows.Automation.ControlType]::CheckBox) } '找不到复制后删除原解压结果开关'
     $copyPageTexts = @(Collect-Texts $window) -join ' '
     $copyDescOk = $copyPageTexts.Contains('复制成功后，删除原解压位置中本次生成的文件和文件夹（原解压结果），只保留复制目标位置中的副本') -or
@@ -440,6 +451,13 @@ try {
         $delAfterCopyCheck.GetCurrentPattern($togglePattern).Toggle()
         $copyToggleOk = $copyToggleOk -and (Wait-IniValue 'delAfterCopy' '0' 4)
     } catch { }
+    if (!$copyWasOn) {
+        $copyMaster = Wait-Ui { Find-ByName $window '自动复制解压结果' ([Windows.Automation.ControlType]::CheckBox) } '找不到自动复制解压结果总开关'
+        if ($copyMaster.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+            $copyMaster.GetCurrentPattern($togglePattern).Toggle()
+            [void](Wait-IniValue 'copyTo' '0' 4)
+        }
+    }
     Save-Window $window 'zh-copy-results-light.png'
     Report 'copy_results_page_in_file_processing_zh' ([bool]($copyInFiles -and !$copyInExtraction -and $copyDescOk -and $copyToggleOk)) (
         "inFileProcessing=$([bool]$copyInFiles) inExtractionSettings=$([bool]$copyInExtraction) descOk=$copyDescOk defaultOff=$copyDefaultOff toggleSaved=$copyToggleOk")
@@ -447,6 +465,12 @@ try {
 
     # 下载监视页：新增「显示嵌套解压链路与进度」开关（默认关闭、旧 ini 自动补 0、切换写入 ini），不在复制结果页
     Select-Page $window '文件处理' '监听文件'
+    $watchMaster = Wait-Ui { Find-ByName $window '启用下载目录监视' ([Windows.Automation.ControlType]::CheckBox) } '找不到启用下载目录监视总开关'
+    $watchWasOn = $watchMaster.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+    if (!$watchWasOn) {
+        $watchMaster.GetCurrentPattern($togglePattern).Toggle()
+        [void](Wait-IniValue 'watchEnabled' '1' 4)
+    }
     $chainCheck = Wait-Ui { Find-ByName $window '显示嵌套解压链路与进度' ([Windows.Automation.ControlType]::CheckBox) } '找不到下载监视链路显示开关'
     $chainPageTexts = @(Collect-Texts $window) -join ' '
     $chainDescOk = $chainPageTexts.Contains('开启后，下载监视自动解压嵌套压缩包时，在监视状态行、托盘提示、监视记录详情和完成通知摘要中显示当前正在解压的层与关联链路') -and
@@ -460,6 +484,13 @@ try {
         $chainCheck.GetCurrentPattern($togglePattern).Toggle()
         $chainToggleOk = $chainToggleOk -and (Wait-IniValue 'watchShowChain' '0' 4)
     } catch { }
+    if (!$watchWasOn) {
+        $watchMaster = Wait-Ui { Find-ByName $window '启用下载目录监视' ([Windows.Automation.ControlType]::CheckBox) } '找不到启用下载目录监视总开关'
+        if ($watchMaster.GetCurrentPattern($togglePattern).Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+            $watchMaster.GetCurrentPattern($togglePattern).Toggle()
+            [void](Wait-IniValue 'watchEnabled' '0' 4)
+        }
+    }
     Save-Window $window 'zh-download-watch-chain-light.png'
     Report 'watch_show_chain_switch_on_download_watch_zh' ([bool](-not $chainInCopyResults -and $chainDescOk -and $chainDefaultOff -and $chainIniDefault -and $chainToggleOk)) (
         "notInCopyResults=$(-not [bool]$chainInCopyResults) descOk=$chainDescOk defaultOff=$chainDefaultOff iniDefault=$chainIniDefault toggleSaved=$chainToggleOk")
@@ -467,7 +498,7 @@ try {
     # ================= 2) 常规页下拉切换英文：即时刷新、保持当前页面/设置/主题 =================
     Select-Page $window '解压设置' '常规'
     $generalZh = @(Collect-Texts $window) -join ' '
-    $zhGeneralOk = $generalZh.Contains('解压行为') -and $generalZh.Contains('界面语言')
+    $zhGeneralOk = $generalZh.Contains('前置行为') -and $generalZh.Contains('中间行为') -and $generalZh.Contains('后置行为') -and $generalZh.Contains('界面语言')
     # 参考同设置页现有压缩格式下拉框（zip/7z/tar 同一个隐式 ComboBox 样式）的高度。
     Select-Page $window '压缩设置' '压缩设置'
     $formatCombo = Find-ByName $window '压缩格式' ([Windows.Automation.ControlType]::ComboBox)
@@ -497,7 +528,7 @@ try {
     $window = Select-Language $window '简体中文' 'SmartZip 设置'
     Start-Sleep -Milliseconds 400
     $generalZh2 = @(Collect-Texts $window) -join ' '
-    $stayZhOk = $generalZh2.Contains('解压行为') -and $generalZh2.Contains('界面语言') -and
+    $stayZhOk = $generalZh2.Contains('前置行为') -and $generalZh2.Contains('中间行为') -and $generalZh2.Contains('后置行为') -and $generalZh2.Contains('界面语言') -and
         ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
     $window = Select-Language $window 'English' 'SmartZip Settings'
     Start-Sleep -Milliseconds 600
@@ -700,7 +731,7 @@ try {
     $window = Select-Language $window '简体中文' 'SmartZip 设置'
     Start-Sleep -Milliseconds 500
     $zhDarkTexts = @(Collect-Texts $window) -join ' '
-    $zhStayOk = $zhDarkTexts.Contains('解压行为') -and $zhDarkTexts.Contains('界面语言') -and
+    $zhStayOk = $zhDarkTexts.Contains('前置行为') -and $zhDarkTexts.Contains('中间行为') -and $zhDarkTexts.Contains('后置行为') -and $zhDarkTexts.Contains('界面语言') -and
         ((Get-ComboSelection (Get-LanguageCombo $window)) -eq '简体中文')
     $savedZh = Wait-IniValue 'language' 'zh-CN' 4
     $iniDarkZh = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)

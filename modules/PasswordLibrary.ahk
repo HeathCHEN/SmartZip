@@ -121,6 +121,70 @@ ParsePasswordLines(text)
     return res
 }
 
+; 统一密码探测文件列表：[passFiles] 优先；旧配置回退 vaultPath + passDictFile。
+PassFileList()
+{
+    files := [], seen := Map()
+    loop
+    {
+        value := TrimPathText(ini.Read(A_Index, "", "passFiles"))
+        if value = ""
+            break
+        key := StrLower(value)
+        if seen.Has(key)
+            continue
+        seen[key] := true
+        files.Push(value)
+    }
+    if !files.Length
+    {
+        for key in ["vaultPath", "passDictFile"]
+        {
+            value := TrimPathText(ini.Read(key, "", "set"))
+            if value = ""
+                continue
+            dedupe := StrLower(value)
+            if seen.Has(dedupe)
+                continue
+            seen[dedupe] := true
+            files.Push(value)
+        }
+    }
+    return files
+}
+
+; 额外密码/字典文件：统一列表除去主密码库文件，并兼容直接写旧 passDictFile 的调用。
+PassExtraFiles()
+{
+    files := [], seen := Map()
+    rawPrimary := TrimPathText(ini.Read("vaultPath", "", "set"))
+    if rawPrimary != ""
+        seen[StrLower(RelativePath(rawPrimary))] := true
+    for value in PassFileList()
+    {
+        resolved := RelativePath(TrimPathText(value))
+        if resolved = ""
+            continue
+        key := StrLower(resolved)
+        if seen.Has(key)
+            continue
+        seen[key] := true
+        files.Push(resolved)
+    }
+    legacy := TrimPathText(ini.Read("passDictFile", "", "set"))
+    if legacy != ""
+    {
+        resolvedLegacy := RelativePath(legacy)
+        key := StrLower(resolvedLegacy)
+        if !seen.Has(key)
+        {
+            seen[key] := true
+            files.Push(resolvedLegacy)
+        }
+    }
+    return files
+}
+
 ; 用密码本身生成稳定的元数据键，外部文件重排或由别的软件追加时仍能保留分类和使用次数。
 PasswordMetaKey(password)
 {

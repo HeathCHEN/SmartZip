@@ -67,6 +67,8 @@
 
     EnsureTaskPasswordLibrary()
     {
+        if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
+            return
         ; 外部密码库每次需要试密码时都重新读取，任务进行中由其他软件追加的密码也能用上。
         if PasswordVault.IsExternal() && !this.vaultProtected
             this.RefreshExternalPasswords()
@@ -137,6 +139,8 @@
 
     RefreshExternalPasswords()
     {
+        if this.HasOwnProp("passProbeEnabled") && !this.passProbeEnabled
+            return
         info := ReadExternalPasswordLibrary()
         this.NotePasswordLibrary(info)
         seen := Map()

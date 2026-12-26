@@ -17,6 +17,7 @@
         this.embeddedAuto := IniIntDefault("embeddedAuto", 1)
         this.succesSpercent := ini.successPercent
         this.autoRemovePass := ini.autoRemovePass
+        this.passProbeEnabled := IniIntDefault("passProbeEnabled", 1) != 0
         this.passProbe := IniIntDefault("passProbe", 1)
         this.passProbeThreads := Max(0, Integer(ini.passProbeThreads || 0))
         this.passDictFile := RelativePath(ini.passDictFile || "")

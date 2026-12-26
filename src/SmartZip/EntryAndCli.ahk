@@ -211,6 +211,7 @@
         this.passwordCountsDirty := false
         this.notLoopPass := ""
         this.parallel := 1
+        this.passProbeEnabled := 1
         this.passProbe := 1
         this.passProbeThreads := 0
         this.passDictFile := ""
