@@ -9,6 +9,7 @@
         this.partSkip := ini.partSkip
         this.delSource := ini.delSource
         this.delWhenHasPass := ini.delWhenHasPass
+        this.delIntermediate := IniIntDefault("delIntermediate", 1) != 0
         this.nesting := ini.nesting
         this.nestingMuilt := ini.nestingMuilt
         this.extractToSameNameFolder := ini.extractToSameNameFolder = "1"

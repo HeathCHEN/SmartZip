@@ -290,6 +290,15 @@ namespace SmartZip.Settings
             var copyCard = CollapsibleSettingCard(copyToToggle,
                 new FrameworkElement[] { copyToDirRow, delAfterCopyToggle, copyCancelCleanupToggle },
                 "自动复制设置", "展开或收起自动复制设置");
+            var delSourceToggle = (CheckBox)Check("delSource", "删除所有解压成功的原压缩包",
+                "开启后，本次成功解压的外层单卷原压缩包均移入回收站，无论是否加密。仅当整次任务无失败、跳过、取消或复制问题时删除；出现任一问题则保留原压缩包。点击本行可展开或收起下方子选项。");
+            var delWhenHasPassToggle = (CheckBox)Check("delWhenHasPass", "仅删除含密码压缩包",
+                "开启后，仅将本次使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站，未加密的原压缩包保留。仅当整次任务无失败、跳过、取消或复制问题时删除。可独立开启；同时开启上一项时，上一项已覆盖全部原压缩包。");
+            var delIntermediateToggle = (CheckBox)Check("delIntermediate", "仅删除中间产物",
+                "开启后，仅回收嵌套解压产生的中间压缩包，不会删除最外层原压缩包；最外层原压缩包是否删除由上方开关单独决定。关闭后嵌套中间压缩包会保留在解压结果中。默认开启。");
+            var deleteSourceCard = CollapsibleSettingCard(delSourceToggle,
+                new FrameworkElement[] { delWhenHasPassToggle, delIntermediateToggle },
+                "删除源压缩包设置", "展开或收起删除源压缩包设置");
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
@@ -314,11 +323,9 @@ namespace SmartZip.Settings
                         Check("extractToSameNameFolder", "解压到同名文件夹",
                             "例如「资料.zip」解压至新建的「资料」文件夹（含继续解压内层压缩包产生的文件）；已存在同名文件夹时依次使用「资料_1」「资料_2」。"),
                         PathField("targetDir", "解压结果保存位置",
-                            "选择用于存放解压结果的文件夹。留空或文件夹不存在时，保存到源压缩包所在目录。", Folder),
-                        Check("delSource", "删除所有解压成功的原压缩包",
-                            "开启后，本次成功解压的外层单卷原压缩包均移入回收站，无论是否加密。仅当整次任务无失败、跳过、取消或复制问题时删除；出现任一问题则保留原压缩包。"),
-                        Check("delWhenHasPass", "仅删除密码解压成功的原压缩包",
-                            "开启后，仅将本次使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站，未加密的原压缩包保留。仅当整次任务无失败、跳过、取消或复制问题时删除。可与上一项独立开启；同时开启上一项时，上一项已覆盖全部原压缩包。"),
+                            "选择用于存放解压结果的文件夹。留空或文件夹不存在时，保存到源压缩包所在目录。", Folder)),
+                    deleteSourceCard,
+                    RowCard(
                         Check("resultNotify", "任务完成后显示结果摘要",
                             "任务完成后显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压与下载监视的流程展示共用）。下载监视的系统通知请在「监听文件」页通过「解压完成时通知」单独设置。关闭后仍会提示失败及全部跳过的情况。"),
                         Check("openFolderAfter", "解压成功后打开目标文件夹",
@@ -332,11 +339,11 @@ namespace SmartZip.Settings
             var previewMaxNestedRow = Number("previewMaxNested", "自动展开压缩包上限", 9999,
                 "限制单次预览自动展开的内层/内藏压缩包数量，避免大型嵌套包影响预览性能。");
             var previewMaxCandidatesRow = Number("previewMaxProbeCandidates", "单轮候选检查上限", 9999,
-                "限制单轮探测检查的候选择文件/条目数量，避免超大目录长时间扫描。");
+                "限制单轮探测检查的候选文件/条目数量，避免超大目录长时间扫描。");
             var previewMaxEmbeddedRow = Number("previewMaxEmbeddedProbes", "内藏探测次数上限", 9999,
                 "限制一次预览最多做多少次内藏压缩包签名探测；0 表示不限制。");
-            var previewMaxProbeMBRow = Number("previewMaxProbeMB", "单候选择文件大小上限（MB）", 102400,
-                "候选择文件超过该体积（MB）时不再自动解出或切片探测。");
+            var previewMaxProbeMBRow = Number("previewMaxProbeMB", "单候选文件大小上限（MB）", 102400,
+                "候选文件超过该体积（MB）时不再自动解出或切片探测。");
             var previewPasswordBudgetRow = Number("previewPasswordBudgetSec", "内层密码自动尝试超时（秒）", 600,
                 "内层压缩包自动尝试密码库候选的总时长上限；超时后停止自动尝试，并保留手动输入入口。");
             var previewPageSizeRow = Number("previewPageSize", "预览分页加载条目数", 10000,

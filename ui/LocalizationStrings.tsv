@@ -2390,7 +2390,7 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
-例如「资料.zip」解压至新建的「资料」文件夹（含继续解压内层压缩包产生的文件）；已存在同名文件夹时依次使用「资料_1」「资料_2」。	For example, "资料.zip" is extracted into a new "资料" folder (including files from continued nested extraction); if a folder with that name exists, "资料_1", "资料_2" and so on are used.
+例如「资料.zip」解压至新建的「资料」文件夹（含继续解压内层压缩包产生的文件）；已存在同名文件夹时依次使用「资料_1」「资料_2」。	For example, "archive.zip" is extracted into a new "archive" folder (including files from continued nested extraction); if a folder with that name exists, "archive_1", "archive_2" and so on are used.
 
 
 
@@ -2678,7 +2678,7 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
-解压时跳过压缩包内名称包含指定关键词的条目。例如输入「广告」可跳过名为「广告.txt」的文件。	Skips entries whose names contain the specified keyword during extraction. For example enter "广告" to skip a file named "广告.txt".
+解压时跳过压缩包内名称包含指定关键词的条目。例如输入「广告」可跳过名为「广告.txt」的文件。	Skips entries whose names contain the specified keyword during extraction. For example enter "ad" to skip a file named "ad.txt".
 
 
 
@@ -2742,7 +2742,7 @@ SmartZip-配置备份.ini	SmartZip-settings-backup.ini
 
 
 
-在普通文本替换之后，使用正则表达式匹配名称并替换。例如将 ^旧版- 替换为「新版-」，可批量修改名称前缀。	After plain text replacement, matches and replaces names using a regular expression. For example replacing ^旧版- with "新版-" renames prefixes in bulk.
+在普通文本替换之后，使用正则表达式匹配名称并替换。例如将 ^旧版- 替换为「新版-」，可批量修改名称前缀。	After plain text replacement, matches and replaces names using a regular expression. For example replacing ^old- with "new-" renames prefixes in bulk.
 
 
 
@@ -2862,7 +2862,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-可选择修复程序，或包含「日文乱码处理软件.exe」的文件夹；留空时使用 SmartZip 随附的程序。	Choose the repair program or a folder containing "日文乱码处理软件.exe"; if empty, the bundled program is used.
+可选择修复程序，或包含「日文乱码处理软件.exe」的文件夹；留空时使用 SmartZip 随附的程序。	Choose the repair program or a folder containing the Japanese mojibake repair tool; if empty, the bundled program is used.
 
 
 
@@ -2974,7 +2974,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-例如 100m、1g；留空表示不分卷，生成文件名类似 资料.zip.001。	For example 100m or 1g; leave empty for no split volumes. Generated names look like 资料.zip.001.
+例如 100m、1g；留空表示不分卷，生成文件名类似 资料.zip.001。	For example 100m or 1g; leave empty for no split volumes. Generated names look like archive.zip.001.
 
 
 
@@ -3238,7 +3238,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-自动跳过已识别出的第二卷及后续分卷（例如「资料.part2.rar」）。请将全部分卷置于同一文件夹，并从第一卷开始。	Automatically skips detected second and later volumes (e.g. "资料.part2.rar"). Keep all volumes in the same folder and start from the first volume.
+自动跳过已识别出的第二卷及后续分卷（例如「资料.part2.rar」）。请将全部分卷置于同一文件夹，并从第一卷开始。	Automatically skips detected second and later volumes (e.g. "data.part2.rar"). Keep all volumes in the same folder and start from the first volume.
 
 
 
@@ -6583,3 +6583,12 @@ Star 收藏	Star
 仅删除密码解压成功的原压缩包	Delete only archives extracted with a password
 开启后，本次成功解压的外层单卷原压缩包均移入回收站，无论是否加密。仅当整次任务无失败、跳过、取消或复制问题时删除；出现任一问题则保留原压缩包。	When on, all outer single-volume archives extracted successfully in this run are moved to the Recycle Bin, encrypted or not. Deletion happens only when the whole task has no failure, skip, cancellation or copy issue; otherwise the archives are preserved.
 开启后，仅将本次使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站，未加密的原压缩包保留。仅当整次任务无失败、跳过、取消或复制问题时删除。可与上一项独立开启；同时开启上一项时，上一项已覆盖全部原压缩包。	When on, only outer single-volume archives actually extracted with a password (password library or manual input) are moved to the Recycle Bin; unencrypted archives are preserved. Deletion happens only when the whole task has no failure, skip, cancellation or copy issue. Can be enabled independently; if the previous option is also on, that option already covers all archives.
+主程序	Main program
+后台自动探测	Background auto-probe
+仅删除含密码压缩包	Delete only password-protected archives
+仅删除中间产物	Delete only intermediate products
+删除源压缩包设置	Source archive deletion settings
+展开或收起删除源压缩包设置	Expand or collapse source archive deletion settings
+开启后，本次成功解压的外层单卷原压缩包均移入回收站，无论是否加密。仅当整次任务无失败、跳过、取消或复制问题时删除；出现任一问题则保留原压缩包。点击本行可展开或收起下方子选项。	When on, all outer single-volume archives extracted successfully in this run are moved to the Recycle Bin, encrypted or not. Deletion happens only when the whole task has no failure, skip, cancellation or copy issue; otherwise the archives are preserved. Click this row to expand or collapse the sub-options.
+开启后，仅将本次使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站，未加密的原压缩包保留。仅当整次任务无失败、跳过、取消或复制问题时删除。可独立开启；同时开启上一项时，上一项已覆盖全部原压缩包。	When on, only outer single-volume archives actually extracted with a password (password library or manual input) are moved to the Recycle Bin; unencrypted archives are preserved. Deletion happens only when the whole task has no failure, skip, cancellation or copy issue. Can be enabled independently; if the previous option is also on, that option already covers all archives.
+开启后，仅回收嵌套解压产生的中间压缩包，不会删除最外层原压缩包；最外层原压缩包是否删除由上方开关单独决定。关闭后嵌套中间压缩包会保留在解压结果中。默认开启。	When on, only intermediate archives produced by nested extraction are recycled; the outermost source archive is not deleted by this option and is controlled by the switch above. When off, nested intermediate archives are kept in the extraction result. On by default.

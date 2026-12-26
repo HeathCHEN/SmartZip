@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.15.36（build 151）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.15.37（build 152）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -122,7 +122,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
   - 也可用 `--folder-name=名称` 指定结果文件夹名。
 - **自动改名与同名项**：目标名称被占用时自动追加 `_1`、`_2` 等编号；解压 20 MB 以上压缩包前会检查目标盘和临时盘剩余空间（可在「常规」页关闭），并提示同名项会自动编号。
 - **大文件反馈**：64 MB 以上的单文件解压会在识别、预检和结构扫描阶段先显示「SmartZip - 正在准备」，避免长时间没有反馈。
-- **删除原始压缩包**：「常规」页的「删除所有解压成功的原压缩包」（`delSource`）和「仅删除密码解压成功的原压缩包」（`delWhenHasPass`）只在整次任务无错误、无跳过、无取消且复制正常完成时，把外层成功解压的单卷原包移入回收站；出现任何失败都会保留原包。嵌套中间层压缩包在成功解开后按规则移入回收站，不受 `delSource` 限制。
+- **删除原始压缩包**：「常规」页的「删除所有解压成功的原压缩包」（`delSource`，可折叠收纳子选项）下的「仅删除含密码压缩包」（`delWhenHasPass`）与「仅删除中间产物」（`delIntermediate`）只在整次任务无错误、无跳过、无取消且复制正常完成时，把外层成功解压的单卷原包移入回收站；出现任何失败都会保留原包。嵌套中间层压缩包默认（`delIntermediate=1`）在成功解开后回收，不受 `delSource` 限制；关闭 `delIntermediate` 后中间层压缩包会保留在解压结果中。
 
 ![常规设置，开启同名文件夹和自动解压嵌套压缩包，并保留原始压缩包](pic/smartzip-general.png)
 

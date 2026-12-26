@@ -1,0 +1,18 @@
+CASE|settings_window_opens|PASS|
+CASE|switch_roundtrip_extractToSameNameFolder|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_nesting|PASS|before=0 toggled=1 toOk=True backOk=True now=0 also=0
+CASE|switch_roundtrip_delSource|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_delWhenHasPass|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_delIntermediate|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_extractPrecheck|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_embeddedAuto|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_copyTo|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_delAfterCopy|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_previewCache|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_partSkip|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_watchShowChain|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_effect_same_name_on_via_ui|PASS|exit=0 files=multi,multi\a.txt,multi\b.txt
+CASE|switch_persists_after_reopen|PASS|
+CASE|switch_effect_same_name_off_via_ui|PASS|exit=0
+CASE|switch_effect_embedded_off_via_ui|PASS|exit=1
+CASE|switch_effect_embedded_on_via_ui|PASS|exit=0

@@ -147,7 +147,8 @@ try {
         @{ Key = 'extractToSameNameFolder'; Label = '解压到同名文件夹'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'nesting'; AlsoKey = 'nestingMuilt'; Label = '自动解压嵌套压缩包'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'delSource'; Label = '删除所有解压成功的原压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delWhenHasPass'; Label = '仅删除密码解压成功的原压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delWhenHasPass'; Label = '仅删除含密码压缩包'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delIntermediate'; Label = '仅删除中间产物'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'extractPrecheck'; Label = '解压前检查磁盘空间'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '常规'; Group = '解压设置' },
@@ -165,6 +166,13 @@ try {
                 if ($masterBox.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
                     $masterBox.GetCurrentPattern($toggle).Toggle()
                     [void](Wait-IniKey 'watchEnabled' '1')
+                }
+            }
+            if ($key -in @('delSource','delWhenHasPass','delIntermediate')) {
+                $delHeader = Wait-Ui { Find-Element $window '删除源压缩包设置' } '找不到删除源压缩包展开区域'
+                if ($delHeader.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+                    $delHeader.GetCurrentPattern($toggle).Toggle()
+                    Start-Sleep -Milliseconds 400
                 }
             }
             if ($key -eq 'delAfterCopy') {

@@ -1,5 +1,5 @@
 ## INI设置
-本文对应 SmartZip 4.15.36（build 151）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
+本文对应 SmartZip 4.15.37（build 152）；默认值以首次运行生成的 `SmartZip.ini` 和程序迁移逻辑为准。
 
 - 直接运行 `SmartZip.exe` 会弹出设置
 - 推荐设置
@@ -82,8 +82,9 @@
 | compressThreads | set | 4.12.0 | 0 | 压缩线程数 | 0 自动，1-64 固定 |
 | compressDeleteSource | set | 4.12.0 | 0 | 压缩成功后删除源文件 | 使用 7-Zip 的 -sdel，不进入回收站 |
 | 1,2,3... | compressExclude | 4.12.0 |  | 压缩时排除的通配符 | 例如 *.tmp、Thumbs.db、node_modules |
-| delSource  | set | 2.0(0) | 0 | 启用解压成功删除源文件 | 仅整次处理无错误、无跳过、无复制问题时删除；嵌套压缩包总是会被删除 |
-| delWhenHasPass  | set | 2.0(0) | 0 | 启用源包含密码时解压成功删除源文件 | 此项不必启用`delSource`；仅整次处理无错误时删除 |
+| delSource  | set | 2.0(0) | 0 | 删除所有解压成功的原压缩包 | 仅整次处理无错误、无跳过、无复制问题时删除外层原压缩包；嵌套中间产物由 delIntermediate 控制 |
+| delIntermediate  | set | 4.15.37 | 1 | 仅删除中间产物 | 回收嵌套解压产生的中间压缩包，不删除最外层原压缩包；0 保留中间层压缩包 |
+| delWhenHasPass  | set | 2.0(0) | 0 | 仅删除含密码压缩包 | 只删除确实使用密码成功解开的外层原压缩包；可独立于 delSource 开启；仅整次处理无错误时删除 |
 | hideRunSize  | set | 2.11(9) | 10 `MB` | 源大小 `<` `值`时隐藏界面运行 | 无干扰但稍慢 `0-100ms` |
 | successPercent  | set | 2.0(0) | 90 | 容忍解压不完整的最小比例（%） | 非零退出码且未取消时，解出总大小达到原包大小的该百分比仍判成功；结果等大或更大也算成功 |
 | logMax  | set | 4.12.13 | 100 | 任务历史保留条数 | 超过上限时移除最早记录 |

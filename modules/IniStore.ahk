@@ -275,6 +275,7 @@ class ini
             extractToSameNameFolder: [0, "set"],
             delSource: [0, "set"],
             delWhenHasPass: [0, "set"],
+            delIntermediate: [1, "set"],
             successPercent: [90, "set"],
             extractPrecheck: [1, "set"],
             ;开启时按文件内容识别伪装后缀的压缩包；旧配置缺字段按开启处理。
@@ -465,6 +466,7 @@ IniCreate()
         ini.setWrite("partSkip", 1)
         ini.setWrite("delSource", 0)
         ini.setWrite("delWhenHasPass", 0)
+        ini.setWrite("delIntermediate", 1)
         ini.setWrite("autoAddPass", 0)
         ini.setWrite("resultNotify", 1)
         ini.setWrite("openFolderAfter", 0)
@@ -617,7 +619,7 @@ IniCreate()
             "logMax", "previewCache", "previewCacheMaxMB", "previewCacheMaxDays", "previewCacheMaxFiles",
         "previewAutoProbe", "previewMaxNested", "previewMaxProbeCandidates", "previewMaxEmbeddedProbes",
         "previewMaxProbeMB", "previewPasswordBudgetSec", "previewPageSize", "previewMaxTreeCacheNodes",
-            "mojibakeFix", "watchEnabled"]
+            "mojibakeFix", "watchEnabled", "delIntermediate"]
             if ini.Read(key, , "set") = ""
                 ini.setWrite(key, ini.map.%key%[1])
         if ini.Read("watchDir", , "set") = ""

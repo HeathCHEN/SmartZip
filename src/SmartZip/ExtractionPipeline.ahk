@@ -128,7 +128,7 @@
         if !this.exitCode
             this.WatchNoteCompletedVolume(frame.nestSplitState, frame.archive, true)
         restoredPath := frame.nestRestoredPath ? frame.nestRestoredPath : frame.archive
-        if !this.exitCode && frame.nestPart = -1 && FileExist(restoredPath)
+        if this.delIntermediate && !this.exitCode && frame.nestPart = -1 && FileExist(restoredPath)
             && FileGetTime(restoredPath) = frame.timeSave && FileGetSize(restoredPath) = frame.sizeSave
             this.RecycleItem(restoredPath, A_LineNumber)
     }

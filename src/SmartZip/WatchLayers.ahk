@@ -46,6 +46,8 @@
     {
         if !this.watchNotifyItem || !this.HasProp("watchIntermediatePaths") || !this.watchIntermediatePaths
             return
+        if !this.delIntermediate
+            return
         for key, p in this.watchIntermediatePaths.Clone()
         {
             this.watchIntermediatePaths.Delete(key)
@@ -247,6 +249,8 @@
     ; 或被回收站记录成带后缀的中间文件。
     WatchRecycleNestedSource(path, lineNum := 0)
     {
+        if !this.delIntermediate
+            return
         target := path
         if this.watchNotifyItem && this.watchActiveLayer && this.watchActiveLayer.marked
             && StrLower(WatchNormalizePath(this.watchActiveLayer.marked)) = StrLower(WatchNormalizePath(path))

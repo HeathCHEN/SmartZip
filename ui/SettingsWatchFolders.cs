@@ -48,9 +48,9 @@ namespace SmartZip.Settings
             var right = new StackPanel();
             right.Children.Add(watchFolderRows);
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            var pick = Button("选择文件夹", AddWatchFolderFromPicker, "选择一个文件夹并添加到监视列表。");
+            var pick = Button("选文件夹", AddWatchFolderFromPicker, "选择一个文件夹并添加到监视列表。");
             pick.Margin = new Thickness(0, 0, 6, 0);
-            AutomationProperties.SetName(pick, WatchFolderLabel + " · 选择文件夹");
+            AutomationProperties.SetName(pick, WatchFolderLabel + " · 选文件夹");
             var add = Button("添加", AddEmptyWatchFolder, "添加一条空路径，可手动输入或粘贴文件夹路径。");
             add.Margin = new Thickness(0);
             AutomationProperties.SetName(add, WatchFolderLabel + " · 添加");
