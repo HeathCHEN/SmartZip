@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-27 13:56:47",
+  "timestamp": "2026-12-27 14:12:57",
   "package": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\Releases\\SmartZip_4.15.50",
   "profile": "quick",
   "only": "",
@@ -20,7 +20,7 @@
       "skip": 0,
       "sec": 1,
       "detail": "",
-      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final\\suites\\pipeline-unit\\suite.log"
+      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final3\\suites\\pipeline-unit\\suite.log"
     },
     {
       "name": "settings-contract",
@@ -32,7 +32,7 @@
       "skip": 0,
       "sec": 1,
       "detail": "",
-      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final\\suites\\settings-contract\\suite.log"
+      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final3\\suites\\settings-contract\\suite.log"
     },
     {
       "name": "pipeline-matrix",
@@ -42,9 +42,9 @@
       "pass": 42,
       "fail": 0,
       "skip": 0,
-      "sec": 30,
+      "sec": 29,
       "detail": "",
-      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final\\suites\\pipeline-matrix\\suite.log"
+      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final3\\suites\\pipeline-matrix\\suite.log"
     },
     {
       "name": "probe-policy",
@@ -56,7 +56,7 @@
       "skip": 0,
       "sec": 0,
       "detail": "",
-      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final\\suites\\probe-policy\\suite.log"
+      "log": "C:\\Users\\Administrator\\orca\\workspaces\\SmartZip\\cleanup-conservative\\build\\item329-41550-quick-final3\\suites\\probe-policy\\suite.log"
     }
   ],
   "covered": [

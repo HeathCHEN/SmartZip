@@ -6,6 +6,9 @@ param(
     [string]$AutoHotkey = (Join-Path $PSScriptRoot 'AutoHotkey64.exe')
 )
 $ErrorActionPreference = 'Stop'
+# 统一隔离 LOCALAPPDATA/TEMP，测试不得写入真实用户预览缓存目录。
+. (Join-Path $PSScriptRoot 'isolate-test-env.ps1')
+$null = Initialize-TestIsolation -Name 'test-probe-policy'
 $env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-probe-policy-' + [guid]::NewGuid().ToString('N')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)

@@ -125,7 +125,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
 
 ## 5. 隔离、夹具与跳过规则
 - 只用合成夹具/合成密码；不读取主人真实压缩包内容、密码库、配置值；每个测试使用独立
-  out 工作区/`LOCALAPPDATA`/`TEMP`；运行后清理合成临时文件；
+  out 工作区/`LOCALAPPDATA`/`TEMP`；运行后清理合成临时文件；所有 `tools/test-*.ps1`、`selftest*.ps1`、`run-regression.ps1` 通过 `tools/isolate-test-env.ps1` 统一隔离 `LOCALAPPDATA`/`TEMP`，**测试不得写真实预览缓存**（`%LOCALAPPDATA%\SmartZip\PreviewCache`），测试前后真实缓存文件数/内容应保持不变；`PreviewCacheTrim` 仅在隔离目录验证；
 - 下载监视测试必须经 `watch-test-session.ps1` 串行化并暂停/恢复真实 watcher；
 - 需要交互桌面的测试必须在 Win11 测试机 `SmartZipTest11` 的交互式任务中运行，不在主人当前桌面跑全量；
 - 明确前置依赖：`test-rar-fallback.ps1` 需要 WinRAR `Rar.exe`，缺失时 runner 记 `SKIPPED_PREREQ`；

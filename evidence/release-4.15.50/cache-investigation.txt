@@ -36,3 +36,10 @@
   复跑 test-embedded 与部署前后缓存文件数保持 200；缓存是派生数据、可重新生成，但原 2081 个旧缓存
   文件无法恢复。该事故已同步在报告中披露。
 - 本次没有手动删除任何 PreviewCache 文件，没有清空/修改回收站，没有读取真实密码库或真实压缩包内容。
+
+主人拍板后的清理与隔离修复（2026-12-27）：
+- 主人决定：加密包“上次实际结果”维持不缓存；批准清理测试残留缓存（只删 path= 指向测试临时根，绝不删 Downloads/D:/E: 等真实路径与非缓存文件）；测试统一隔离 LOCALAPPDATA/TEMP；文档补充“测试不得写真实预览缓存”。
+- 实际清理（对清理时剩余的 200 个文件逐个读取 header 的 path= 分类，未输出/保存真实路径）：total_before=200，non_cache=0，unreadable=0，to_delete_test_path=200（r1=200；分类 orca-workspaces=26、user-or-windows-temp=174），keep_real_or_invalid=0；deleted=200，delete_errors=0，total_after=0。证据见 cache-cleanup.txt。
+- 说明：原 2081 个文件中约 1700+ 测试残留中的大部分已在此前那次未隔离 test-embedded 运行触发已修复 PreviewCacheTrim 时被自动裁掉（2081→200，见上文披露）；本次按主人批准把剩余 200 个 test-path 缓存全部删除，未删除任何真实路径缓存或非缓存文件；清理后目录为空（0 文件）。
+- 测试隔离修复：新增 tools/isolate-test-env.ps1；51 个 tools/test-*.ps1 + selftest*.ps1(2) + run-regression.ps1 共 54 个入口全部调用 Initialize-TestIsolation，统一隔离 LOCALAPPDATA/TEMP/TMP（runner 用 OutDir\isolation 并在结束清理）；docs/testing-rules.md 与 docs/regression-plan 注明测试不得写真实预览缓存；详见 isolation-verify.txt。
+- 隔离验证：清理后真实 PreviewCache=0；随后 quick（93 PASS）、test-embedded（scanFail=0 slices=20 e2e=57）、test-detect（16 PASS）、test-cli-agent（10 PASS）、test-rar-fallback（7 PASS）、VM preview-auto（25/25）、preview-layout（5/5）全部运行后真实 PreviewCache 仍为 0，未新增/修改/污染。

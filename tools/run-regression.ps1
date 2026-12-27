@@ -24,6 +24,9 @@ $packagePath = (Resolve-Path -LiteralPath $Package).Path
 if (!$OutDir) { $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('sz-regression-' + (Get-Date -Format 'yyyyMMdd_HHmmss')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+# 统一隔离测试进程的 LOCALAPPDATA/TEMP 到本次 OutDir 下；所有子套件继承该隔离环境。
+. (Join-Path $PSScriptRoot 'isolate-test-env.ps1')
+$null = Initialize-TestIsolation -Name 'run-regression' -Root (Join-Path $OutDir 'isolation')
 $suitesDir = Join-Path $OutDir 'suites'
 New-Item -ItemType Directory -Path $suitesDir -Force | Out-Null
 if (!$SourceRoot) { $SourceRoot = Join-Path $PSScriptRoot '..' }
@@ -302,5 +305,6 @@ Write-Host '=== REGRESSION SUMMARY ==='
 $results | Format-Table name, status, exit, pass, fail, skip, sec, detail -AutoSize | Out-String -Width 220 | Write-Host
 Write-Host ("SUITES=" + $results.Count + " FAILED=" + $failedSuites + " PASS=" + $totalPass + " FAIL=" + $totalFail + " SKIP=" + $totalSkip)
 Write-Host ("JSON=" + $jsonPath)
+try { Remove-Item -LiteralPath (Join-Path $OutDir 'isolation') -Recurse -Force -ErrorAction SilentlyContinue } catch { }
 if ($failedSuites -gt 0) { exit 1 }
 exit 0

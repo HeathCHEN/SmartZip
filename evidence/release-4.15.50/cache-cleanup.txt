@@ -1,0 +1,18 @@
+PreviewCache owner-approved test-residual cleanup (4.15.50)
+time=2026-12-27T14:00:12.4182552+08:00
+NOTE: before this cleanup, an earlier unisolated test-embedded run with the fixed PreviewCacheTrim already auto-trimmed 2081 -> 200 (documented in cache-investigation.txt); this cleanup classifies and deletes the remaining test-path cache files only.
+total_files_before=200
+non_cache_files=0
+unreadable_or_invalid_header_files_kept=0
+to_delete_test_path_cache=200
+keep_real_or_invalid=0
+categories:
+  orca-workspaces=26
+  user-or-windows-temp=174
+formats:
+  r1=200
+deleted_count=200
+delete_errors=0
+total_files_after=0
+after_non_cache_files=0
+after_remaining_preview_cache=0

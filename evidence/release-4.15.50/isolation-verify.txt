@@ -1,0 +1,26 @@
+测试隔离修复与验证（item 329/330，4.15.50）
+==================================================
+实现：
+- 新增 tools/isolate-test-env.ps1：Initialize-TestIsolation 把 LOCALAPPDATA/TEMP/TMP 指向
+  临时隔离根的 localappdata/temp，并设置 SMARTZIP_TEST_ISOLATION=1 / SMARTZIP_TEST_ISOLATED_ROOT
+  标记，避免子脚本重复创建；清理 1 天前的隔离残留；临时根位于 %TEMP%\SmartZipTestIsolation\。
+- 所有 tools/test-*.ps1（51 个）、tools/selftest.ps1、tools/selftest-ui.ps1、
+  tools/run-regression.ps1 共 54 个入口全部接入 Initialize-TestIsolation。
+- run-regression.ps1 在 OutDir 下创建 isolation/localappdata+temp，子套件继承；结束前清理该隔离目录。
+- 所有 62 个 tools/*.ps1 已做 PowerShell 语法解析：parseErr=0。
+- 真实用户 PreviewCache（%LOCALAPPDATA%\SmartZip\PreviewCache）未被测试访问；watch-test-session/watchdog
+  仍通过 [Environment]::GetFolderPath('LocalApplicationData') 获取真实目录以恢复原 watcher，未破坏 watcher 测试会话。
+
+隔离验证（真实 PreviewCache 文件数前后）：
+- 清理完成后的基线：0 个文件
+- quick（pipeline-unit/settings-contract/pipeline-matrix/probe-policy）：0 -> 0（隔离目录 OutDir\isolation 已在结束时清理）
+- test-embedded（含 57 E2E，smartzip x）：0 -> 0
+- test-detect：0 -> 0
+- test-cli-agent：0 -> 0
+- test-rar-fallback：0 -> 0
+- 最终 quick（重建包后）：0 -> 0
+- VM SmartZipTest11：test-preview-auto 25/25、test-preview-layout 5/5（脚本同样 dot-source isolate-test-env.ps1；VM 使用独立工作区，主机真实 PreviewCache 保持 0）
+- 独立 helper 验证：临时隔离根 localappdata 下创建的测试缓存文件不影响真实 PreviewCache（真实保持 0）。
+
+说明：初次将 helper 命名为 tools/test-isolation.ps1 会匹配 test-settings-contract 的 test-*.ps1
+登记检查，因此已改名为 tools/isolate-test-env.ps1，并同步更新脚本、文档与发布说明。

@@ -9,7 +9,8 @@ SmartZip 4.15.50
 - 解出候选失败不再统一报“无法读取”：区分并显示解出超时、无法解出、解密失败、临时盘不足、结构损坏、无法读取等真实原因；大固实/加密包按源包体积放宽单次解出超时，避免大包正常条目被 15 秒误判失败。
 - 内藏压缩包识别继续做头/尾/目录结构确认，纯魔数不会命中；新增 .assets 形态的伪魔数与真实内藏 ZIP 合成用例。
 - 状态文案去除重复总数与“其余 N 个候选未完成检查”：改为“已检查 N 个候选，发现/未发现…；X 个候选未检查：原因计数…；未检查对象示例（共 X 个，仅列前 3 个）”，中英文同步。
-- 修复预览缓存清理失效：PreviewCacheTrim 的 DateDiff 参数顺序错误导致 maxFiles/maxDays/maxMB 从未生效、缓存无限增长；同步修复更新锁时间判断的同类问题。现有缓存文件不做删除，后续正常预览会按上限自动清理。
+- 修复预览缓存清理失效：PreviewCacheTrim 的 DateDiff 参数顺序错误导致 maxFiles/maxDays/maxMB 从未生效、缓存无限增长；同步修复更新锁时间判断的同类问题。产品自身不手动清理缓存目录，后续正常预览会按上限自动清理。
+- 主人批准清理测试残留预览缓存：只删除 header 的 path= 指向测试临时根（Temp/orca workspaces 等）的缓存，绝不删 Downloads/D:/E: 等真实路径缓存和非缓存文件；新增 tools/isolate-test-env.ps1 统一隔离所有 tools/test-*.ps1、selftest*、run-regression 的 LOCALAPPDATA/TEMP，避免测试写入真实 PreviewCache。
 【验证】
 - 构建 4.15.50（build 165）；quick（含新增 test-probe-policy）、test-detect、test-cli-agent、test-embedded、pipeline-matrix、VM test-preview-auto 与部署校验。
 ==================================================

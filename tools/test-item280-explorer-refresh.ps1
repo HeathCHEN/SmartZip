@@ -15,6 +15,9 @@ param(
     [int]$SmallFiles = 6000
 )
 $ErrorActionPreference = 'Stop'
+# 统一隔离 LOCALAPPDATA/TEMP，测试不得写入真实用户预览缓存目录。
+. (Join-Path $PSScriptRoot 'isolate-test-env.ps1')
+$null = Initialize-TestIsolation -Name 'test-item280-explorer-refresh'
 # 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
 $env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $packagePath = (Resolve-Path -LiteralPath $Package).Path

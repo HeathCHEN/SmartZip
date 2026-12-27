@@ -19,7 +19,7 @@
         "Clipboard":  "PreviewOuter31!",
         "ProbeHasPlaintext":  false,
         "IniPasswordCount":  1,
-        "Ms":  4256,
+        "Ms":  10827,
         "Note":  ""
     },
     {
@@ -35,7 +35,7 @@
         "ProbeVerifyMatch":  true,
         "ProbeVerifyUnknown":  false,
         "ProbeHasPlaintext":  false,
-        "Ms":  3265,
+        "Ms":  4970,
         "Note":  ""
     },
     {
@@ -52,7 +52,7 @@
         "ProbeVerifyMatch":  true,
         "ProbeVerifyUnknown":  false,
         "ProbeHasPlaintext":  false,
-        "Ms":  3189,
+        "Ms":  3420,
         "Note":  ""
     },
     {
@@ -69,7 +69,7 @@
         "ProbeVerifyMatch":  true,
         "ProbeVerifyUnknown":  false,
         "ProbeHasPlaintext":  false,
-        "Ms":  3606,
+        "Ms":  3512,
         "Note":  ""
     },
     {
@@ -86,7 +86,7 @@
         "ProbeVerifyMatch":  true,
         "ProbeVerifyUnknown":  false,
         "ProbeHasPlaintext":  false,
-        "Ms":  3207,
+        "Ms":  3291,
         "Note":  ""
     },
     {
@@ -98,7 +98,7 @@
         "VerifyMatch":  false,
         "MissText":  true,
         "TagHidden":  true,
-        "Ms":  2982,
+        "Ms":  3055,
         "Note":  ""
     },
     {
@@ -112,7 +112,7 @@
         "Tree":  "bigfile.bin",
         "CopyOk":  true,
         "ProbeHasPlaintext":  false,
-        "Ms":  5115,
+        "Ms":  5331,
         "Note":  ""
     },
     {
@@ -127,7 +127,7 @@
         "ProbeLibrary":  3,
         "ProbeLevel2":  3,
         "TempDirsAfterClose":  0,
-        "Ms":  13225,
+        "Ms":  13282,
         "Note":  ""
     },
     {
@@ -148,7 +148,7 @@
         "Clipboard":  "PreviewOuter31!",
         "ProbeHasPlaintext":  false,
         "IniHasPlaintext":  false,
-        "Ms":  6382,
+        "Ms":  6538,
         "Note":  ""
     },
     {
@@ -170,7 +170,7 @@
         "CopyInnerOk":  true,
         "TempDirsOpen":  0,
         "Embedded":  "未发现内藏压缩包；密码来自密码库",
-        "Ms":  7933,
+        "Ms":  8041,
         "Note":  ""
     },
     {
@@ -183,7 +183,7 @@
         "NoChoiceUI":  true,
         "UnlockVisible":  false,
         "InputVisible":  false,
-        "Ms":  3642,
+        "Ms":  3762,
         "Note":  ""
     },
     {
@@ -197,7 +197,7 @@
         "Embedded":  "未发现内藏压缩包",
         "TagHidden":  true,
         "SearchVisible":  "alpha.txt",
-        "Ms":  4137,
+        "Ms":  4340,
         "Note":  ""
     },
     {
@@ -212,7 +212,7 @@
         "CopyOk":  true,
         "Clipboard":  "PreviewInner31!",
         "TempDirsAfterClose":  0,
-        "Ms":  12252,
+        "Ms":  12415,
         "Note":  ""
     },
     {
@@ -224,7 +224,7 @@
         "Steps":  1,
         "InnerSteps":  0,
         "TempDirsAfterClose":  0,
-        "Ms":  12303,
+        "Ms":  12025,
         "Note":  ""
     },
     {
@@ -236,7 +236,7 @@
         "Steps":  1,
         "InnerSteps":  0,
         "TempDirsAfterClose":  0,
-        "Ms":  12148,
+        "Ms":  12153,
         "Note":  ""
     },
     {
@@ -245,7 +245,7 @@
         "Embedded":  "已检查 2 个候选，未发现内藏压缩包；13 个候选未检查：受单次检查上限限制 13；未检查对象示例（共 13 个，仅列前 3 个）：clip03.mp4 2.0 KB（受单次检查上限限制）、clip04.mp4 2.0 KB（受单次检查上限限制）、clip05.mp4 2.0 KB（受单次检查上限限制）",
         "Tree":  "inner-many.zip,clip01.mp4,clip02.mp4,clip03.mp4,clip04.mp4,clip05.mp4,clip06.mp4,clip07.mp4,clip08.mp4,clip09.mp4,clip10.mp4,clip11.mp4,clip12.mp4,clip13.mp4,clip14.mp4,clip15.mp4",
         "TempDirsAfterClose":  0,
-        "Ms":  11932,
+        "Ms":  11849,
         "Note":  ""
     },
     {
@@ -253,7 +253,7 @@
         "Ok":  true,
         "Embedded":  "本次没有实际检查内藏候选；1 个候选未检查：解出超时 1；未检查对象：movie.mp4 64.0 MB（解出超时）",
         "TempDirsAfterClose":  0,
-        "Ms":  11251,
+        "Ms":  11263,
         "Note":  ""
     },
     {
@@ -268,7 +268,7 @@
         "ProbeRedacted":  true,
         "ProbeHasPlaintext":  false,
         "IniHasPlaintext":  false,
-        "Ms":  3855,
+        "Ms":  3771,
         "Note":  ""
     },
     {
@@ -278,7 +278,7 @@
         "CancelText":  "已取消密码库尝试，继续只读预览。",
         "DialogSeen":  false,
         "NoChoiceUI":  true,
-        "Ms":  5301,
+        "Ms":  5288,
         "Note":  ""
     },
     {
@@ -288,7 +288,7 @@
         "Shot":  "C:\\SmartZipTest\\out\\shots\\c31-select-light.png",
         "BluePixels":  0,
         "NoChoiceUI":  true,
-        "Ms":  3261,
+        "Ms":  3218,
         "Note":  ""
     },
     {
@@ -298,7 +298,7 @@
         "Shot":  "C:\\SmartZipTest\\out\\shots\\c31-select-dark.png",
         "BluePixels":  0,
         "NoChoiceUI":  true,
-        "Ms":  3204,
+        "Ms":  3367,
         "Note":  ""
     },
     {
@@ -315,7 +315,7 @@
         "AlphaOk":  true,
         "BetaExists":  false,
         "AfterExtractEnabled":  true,
-        "Ms":  4094,
+        "Ms":  4278,
         "Note":  ""
     },
     {
@@ -329,7 +329,7 @@
         "ClearedEnabled":  false,
         "AlphaOk":  true,
         "BetaOk":  true,
-        "Ms":  4501,
+        "Ms":  4549,
         "Note":  ""
     },
     {
@@ -342,7 +342,7 @@
         "BtnEnabled":  true,
         "Extracted":  true,
         "TempDirsAfterClose":  0,
-        "Ms":  13328,
+        "Ms":  13287,
         "Note":  ""
     },
     {
@@ -355,7 +355,7 @@
         "AfterEnabled":  true,
         "ConfirmSeen":  false,
         "Tree":  "big_inner.zip,big_payload.txt",
-        "Ms":  4056,
+        "Ms":  4041,
         "Note":  ""
     }
 ]
