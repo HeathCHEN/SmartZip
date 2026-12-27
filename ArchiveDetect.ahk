@@ -54,15 +54,40 @@ class ArchiveDetect
         return ""
     }
 
+    static IsZipSplitPart(path)
+    {
+        return EmbeddedArchive.IsSplitZipPart(path)
+    }
+
+    static ZipMainLooksSplit(path)
+    {
+        if !path || !FileExist(path)
+            return false
+        content := EmbeddedArchive.SplitVolumeInfo(path)
+        return content.detected && content.kind = "zip-split"
+    }
+
     ; 收集同目录下与 base 精确匹配的 .z01/.z02… 分卷（不包含主卷 .zip）。
+    ; 必须校验 .z01 是真正的分卷头且不是完整单包；否则 h(01).zip + 无关 h.z01
+    ; （文本或另一合法单包）会被误判为完整分卷组。
     static CollectZipParts(dir, base)
     {
         found := Map()
         loop files dir "\*.z*", "F"
         {
-            if RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f)
-                && StrLower(f[1]) = StrLower(base)
-                found[Integer(f[2])] := A_LoopFileFullPath
+            if !RegExMatch(A_LoopFileName, "i)^(.*)\.z(\d\d)$", &f)
+                continue
+            if StrLower(f[1]) != StrLower(base)
+                continue
+            part := Integer(f[2])
+            if part = 1
+            {
+                if !this.IsZipSplitPart(A_LoopFileFullPath)
+                    continue
+            }
+            else if EmbeddedArchive.ZipTailInfoFile(A_LoopFileFullPath) != ""
+                continue
+            found[part] := A_LoopFileFullPath
         }
         return found
     }
@@ -230,16 +255,23 @@ class ArchiveDetect
         }
 
         ; 3) 资料.zip + 资料.z01 / 资料.z02
-        if low ~= "\.zip$" || RegExMatch(name, "i)^(.*)\.z\d\d$", &zm)
+        isZipMain := low ~= "\.zip$"
+        hasZipPartName := RegExMatch(name, "i)^(.*)\.z\d\d$", &zm)
+        ; 传入 .z01 时必须自证是分卷头（不是文本/完整单包），否则不按分卷处理。
+        if isZipMain || (hasZipPartName && this.IsZipSplitPart(path))
         {
-            isZipMain := low ~= "\.zip$"
             base := isZipMain ? SubStr(name, 1, -4) : zm[1]
             canonical := base
             found := this.CollectZipParts(dir, base)
             first := ""
+            canGroup := true
             if isZipMain
             {
                 first := path
+                ; 主卷内容必须确实带分卷标记（EOCD 磁盘号或中央目录条目跨卷），
+                ; 才能与同名 .z01 归组；完整单包 name(01).zip + 无关 name.z01 不归组。
+                if found.Count && !this.ZipMainLooksSplit(path)
+                    found := Map()
                 ; 主卷被浏览器重命名为 name(01).zip / name(1).zip，而分卷仍是 name.z01：
                 ; 仅当精确基名没有分卷、且不存在同名规范主卷 name.zip 时，才按去掉重名后缀的基名归组。
                 if !found.Count
@@ -248,13 +280,14 @@ class ArchiveDetect
                     if stripped != "" && stripped != base && !FileExist(dir "\" stripped ".zip")
                     {
                         altFound := this.CollectZipParts(dir, stripped)
-                        if altFound.Count
+                        if altFound.Count && this.ZipMainLooksSplit(path)
                         {
                             canonical := stripped
                             found := altFound
                         }
                     }
                 }
+                canGroup := found.Count > 0
             }
             else
             {
@@ -266,8 +299,11 @@ class ArchiveDetect
                     if mains.Length = 1
                         first := mains[1]
                 }
+                ; 若找到了主卷但主卷其实是完整单包，则这不是同一分卷组。
+                if FileExist(first) && !this.ZipMainLooksSplit(first)
+                    canGroup := false
             }
-            if isZipMain ? found.Count : true
+            if canGroup
             {
                 if !isZipMain
                 {
@@ -305,7 +341,14 @@ class ArchiveDetect
         ; 4) 老式 RAR：资料.rar + 资料.r00、资料.r01…（必要时 s00…）
         ; 老式 .r00/.r01/…/.r32 是 RAR4 专用卷命名；若内容实际是 RAR5（例如把单卷 RAR5
         ; 改成了 .r32 等后缀），不能按老式 RAR4 卷组判断，否则会被误判为缺三十多个老卷。
-        if (low ~= "\.rar$" || RegExMatch(name, "i)^(.*)\.([r-z])\d\d$", &rm)) && !this.HasFileMagic(path, "rar5")
+        ; .z01/.z02 优先属于 ZIP 分卷；没有同基名 .rar 主卷时不能按老式 RAR 卷组处理
+        ; （否则完整单包 h(01).zip 旁的无关 h.z01 文本会被当成第 800 多个 RAR 卷）。
+        isRarOldPart := RegExMatch(name, "i)^(.*)\.([r-z])\d\d$", &rm)
+        if low ~= "\.rar$"
+            isRarOldPart := true
+        else if isRarOldPart && StrLower(rm[2]) = "z" && !FileExist(dir "\" rm[1] ".rar")
+            isRarOldPart := false
+        if isRarOldPart && !this.HasFileMagic(path, "rar5")
         {
             base := low ~= "\.rar$" ? SubStr(name, 1, -4) : rm[1]
             found := Map()
@@ -817,43 +860,40 @@ class ArchiveDetect
             expectedBytes: expectedBytes }
     }
 
+    ; 把“文件名分卷组”与“单卷文件名但内容带分卷标记（含仅主卷缺 .z01）”统一为可规划/可列目录的组信息。
+    static GroupInfo(path)
+    {
+        vol := this.Volumes(path)
+        if vol.kind = "single"
+        {
+            content := EmbeddedArchive.SplitVolumeInfo(path)
+            if content.detected && content.kind = "zip-split"
+            {
+                split := this.InspectSplit(path)
+                volumes := (IsObject(split.vol) && split.vol.HasOwnProp("volumes")) ? split.vol.volumes : [path]
+                return { first: split.first, firstExists: split.firstExists, volumes: volumes,
+                    missing: split.missing, zero: split.zero, kind: split.kind, zipBase: split.vol.zipBase }
+            }
+        }
+        return vol
+    }
+
     ; 原 SmartZip.BuildVolumeGroups：把输入路径按分卷组归一，同组只保留第一卷。
     static BuildVolumeGroups(arr)
     {
         groups := [], byFirst := Map()
         for path in arr
         {
-            vol := this.Volumes(path)
-            kind := vol.kind
+            vol := this.GroupInfo(path)
             first := vol.first
-            firstExists := vol.firstExists
-            volumes := vol.volumes
-            missing := vol.missing
-            zero := vol.zero
-            ; 单卷文件名（如仅选 .zip 主卷）再按内容分卷标记确认缺卷，供 plan/x 提前归组/阻塞。
-            if kind = "single"
-            {
-                content := EmbeddedArchive.SplitVolumeInfo(path)
-                if content.detected && content.kind = "zip-split"
-                {
-                    split := this.InspectSplit(path)
-                    kind := split.kind
-                    first := split.first
-                    firstExists := split.firstExists
-                    missing := split.missing
-                    zero := split.zero
-                    if IsObject(split.vol) && split.vol.HasOwnProp("volumes")
-                        volumes := split.vol.volumes
-                }
-            }
             key := StrLower(first)
             if byFirst.Has(key)
             {
                 byFirst[key].selected.Push(path)
                 continue
             }
-            group := { first: first, firstExists: firstExists, selected: [path],
-                volumes: volumes, missing: missing, zero: zero, kind: kind,
+            group := { first: first, firstExists: vol.firstExists, selected: [path],
+                volumes: vol.volumes, missing: vol.missing, zero: vol.zero, kind: vol.kind,
                 isFirstSelected: false }
             byFirst[key] := group
             groups.Push(group)

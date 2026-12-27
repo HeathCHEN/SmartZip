@@ -1,0 +1,13 @@
+CASE|p1_main_only_missing_z01_detect_plan_list_x|PASS|detect=1/zip-split/aligned.z01 plan=1/0 list=1/failed x=1/分卷不齐全，停止解压：缺少 aligned.z01
+CASE|p1_browser_renamed_main_only_missing_z01|PASS|detect=1/zip-split/name.z01 plan=1/0
+CASE|p1_nonstandard_zero_eocd_disk_still_reports_missing_z01|PASS|detect=1/zip-split/aligned.z01 plan=1
+CASE|p1_browser_renamed_real_split_still_grouped_and_extracted|PASS|detect=0/True plan=1/1 x=0/ok
+CASE|p1_nonstandard_split_groups_with_real_z01|PASS|detect=0/complete=True/exp2
+CASE|p2_complete_single_plus_text_z01_not_overgrouped|PASS|detect=0/single/False plan=blocked0 x=0/ok
+CASE|p2_complete_single_plus_other_single_z01_not_overgrouped|PASS|detect=0/single/single plan=blocked0 x=0/ok
+CASE|p6_no_input_args_exit2_with_clear_stderr|PASS|detect=2/stderr[SmartZip: 缺少输入路径或输入路径不存在。]; plan=2/stderr[SmartZip: 缺少输入路径或输入路径不存在。]; list=2/stderr[SmartZip: 缺少输入路径或输入路径不存在。]; x=2/stderr[SmartZip: 缺少输入路径或输入路径不存在。]; x-option-only=2/stderr[SmartZip: 缺少输入路径或输入路径不存在。]
+CASE|p7_locked_source_reports_sharing_or_permission|PASS|code=1 msg=无法读取源压缩包：文件正被其他程序占用或权限不足
+CASE|p7_directory_input_reports_folder_not_archive|PASS|code=1 msg=输入是文件夹，不支持直接解压；请选择压缩包文件
+CASE|p7_nonwritable_output_reports_friendly_reason|PASS|code=1 msg=无法写入输出文件夹（拒绝访问，权限不足或目标为只读）：C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\quick-41554-final\suites\fixes-41554\work\out-ro
+CASE|p8_failed_x_cleans_stale_cache_tmp_preserves_live_pid|PASS|code=1 deadGone=True liveKept=True
+CASE|p3_stale_temp_reclaim_dead_pid_and_legacy_safe|PASS|info=0 staleGone=True liveKept=True legacyOldGone=True legacyFreshKept=True unrelatedKept=True

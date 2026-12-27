@@ -120,3 +120,45 @@
 
     IsSingleOutput(topLevelCount, fileCount) => topLevelCount = 1 || fileCount = 1
 
+    ; 解压前确认源文件可读（共享冲突/权限不足时给出准确原因，而不是误报“格式不支持/已损坏”）。
+    PathReadable(path)
+    {
+        try
+        {
+            if !path || !FileExist(path) || DirExist(path)
+                return false
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            f.Close()
+            return true
+        }
+        catch
+            return false
+    }
+
+    ; 把未捕获的系统异常转换为用户可读的场景原因（保留原异常文本便于排查）。
+    FriendlyExecutionError(err)
+    {
+        msg := ""
+        try msg := err.Message
+        catch
+        {
+            try msg := String(err)
+            catch
+                msg := "未知错误"
+        }
+        low := StrLower(msg)
+        dir := this.HasProp("defaultDir") && this.defaultDir ? "：" this.defaultDir : ""
+        if InStr(msg, "拒绝访问") || InStr(low, "access is denied") || InStr(msg, "(5)")
+            return "无法写入输出文件夹（拒绝访问，权限不足或目标为只读）" dir
+        if InStr(msg, "另一个程序正在使用") || InStr(low, "being used by another process")
+            || InStr(low, "sharing violation") || InStr(msg, "(32)")
+            return "文件正被其他程序占用，无法访问" dir
+        if InStr(msg, "磁盘空间不足") || InStr(low, "not enough space") || InStr(low, "disk full") || InStr(msg, "(112)")
+            return "磁盘空间不足，无法写入输出文件夹" dir
+        if InStr(msg, "找不到路径") || InStr(low, "cannot find the path") || InStr(msg, "(3)")
+            return "找不到输出路径或父文件夹不存在" dir
+        return "程序异常：" msg
+    }
+

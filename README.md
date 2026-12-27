@@ -2,7 +2,7 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-当前 `main` 对应 **4.15.53（build 168）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.15.54（build 169）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -122,7 +122,7 @@ Windows 11 新右键菜单必须由带包身份的 COM 服务器提供，不能�
   - 也可用 `--folder-name=名称` 指定结果文件夹名。
 - **自动改名与同名项**：目标名称被占用时自动追加 `_1`、`_2` 等编号；解压 20 MB 以上压缩包前会检查目标盘和临时盘剩余空间（可在「常规」页关闭），并提示同名项会自动编号。
 - **大文件反馈**：64 MB 以上的单文件解压会在识别、预检和结构扫描阶段先显示「SmartZip - 正在准备」，避免长时间没有反馈。
-- **删除原始压缩包**：「常规」页的「删除所有解压成功的原压缩包」（`delSource`，可折叠收纳子选项）下的「仅删除含密码压缩包」（`delWhenHasPass`）与「仅删除中间产物」（`delIntermediate`）只在整次任务无错误、无跳过、无取消且复制正常完成时，把外层成功解压的单卷原包移入回收站；出现任何失败都会保留原包。嵌套中间层压缩包默认（`delIntermediate=1`）在成功解开后回收，不受 `delSource` 限制；关闭 `delIntermediate` 后中间层压缩包会保留在解压结果中。
+- **删除原始压缩包**：「常规」页的「删除源压缩包」是清晰的三选一单选，只决定最外层原压缩包：① 不删除原压缩包（`delSource=0, delWhenHasPass=0`）；② 删除所有成功解压的原压缩包（`delSource=1, delWhenHasPass=0`）；③ 仅删除用密码解压成功的原压缩包（`delSource=0, delWhenHasPass=1`）。只在整次任务无错误、无跳过、无取消且复制正常完成时删除；出现任何失败都会保留原包。旧配置 `delSource=1, delWhenHasPass=1` 显示为 ②，行为仍为删除全部。嵌套中间压缩包由独立开关「删除嵌套中间压缩包」（`delIntermediate`，默认开启）控制：开 = 嵌套解出的中间压缩包在成功解压后回收；关 = 保留在解压结果中；与是否删除外层原压缩包互不影响。
 
 ![常规设置，开启同名文件夹和自动解压嵌套压缩包，并保留原始压缩包](pic/smartzip-general.png)
 
@@ -391,7 +391,8 @@ SmartZip.exe a --format=zip --exclude-name=node_modules --output=D:\Archive "D:\
 | 解压行为 | `nesting` / `nestingMuilt` | `1` / `0` | 继续解单个内层包 / 继续解结果文件夹顶层包；设置页合并为「自动解压嵌套压缩包」一个开关，同时写入两项 |
 | 解压行为 | `embeddedAuto` | `1` | 按内容识别伪装后缀和内嵌压缩包 |
 | 解压行为 | `extractPrecheck` | `1` | 20 MB 以上包解压前检查目标盘和临时盘空间 |
-| 解压行为 | `delSource` / `delWhenHasPass` | `0` / `0` | 全部成功后删除原包 / 成功后删除用过密码的原包（移入回收站） |
+| 解压行为 | `delSource` / `delWhenHasPass` | `0` / `0` | 设置页三选一映射：① 0/0 不删除；② 1/0 删除所有成功解压的原包；③ 0/1 仅删除密码解压成功的原包（移入回收站）；旧配置 1/1 仍按删除全部显示与执行 |
+| 解压行为 | `delIntermediate` | `1` | 独立开关：回收嵌套解压产生的中间压缩包（不影响外层原包是否删除） |
 | 通知/打开 | `resultNotify` / `openFolderAfter` | `1` / `0` | 解压摘要弹窗 / 成功后打开结果文件夹 |
 | 复制 | `copyTo` / `copyToDir` | `0` / 空 | 自动复制解压结果及复制目标文件夹 |
 | 复制 | `delAfterCopy` / `copyCancelCleanup` | `0` / `1` | 复制成功后删除原解压结果只保留复制副本 / 取消时回滚复制 |

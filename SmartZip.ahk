@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.53.0
-;@Ahk2Exe-SetProductVersion 4.15.53
+;@Ahk2Exe-SetFileVersion 4.15.54.0
+;@Ahk2Exe-SetProductVersion 4.15.54
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 168
-MainVersion := "4.15.53"
+buildVersion := 169
+MainVersion := "4.15.54"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/27 18:00:00"
+buileTime := "2026/12/27 19:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -86,6 +86,8 @@ ini.Init(A_ScriptDir "\" app ".ini")
 ini.WithWriteLock(IniCreate)
 CleanOldBackups()
 CleanupStaleTempDirs()
+; 启动时即清理上次异常退出遗留的预览缓存临时写入文件（含 PID 复用留下的本进程名临时文件）。
+PreviewCacheCleanupTemp(true)
 RepairPasswordDatabase()
 
 ;目录监视：由设置页或登录启动项拉起同一个程序，进入后台后不再打开设置窗口

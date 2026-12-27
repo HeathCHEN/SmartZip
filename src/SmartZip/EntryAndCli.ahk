@@ -100,13 +100,19 @@
             i--
         }
         if !argsArr.Length
+        {
+            try FileAppend("SmartZip: 缺少输入路径。用法：SmartZip.exe <x|xhere|xto|plan|list|detect|...> [选项] <文件路径>`n", "**", "UTF-8-RAW")
             ExitApp(2)
+        }
 
         interactiveCodePage := argsArr[1] = "xc"
         if interactiveCodePage
             argsArr.RemoveAt(1)
         if !argsArr.Length
+        {
+            try FileAppend("SmartZip: 缺少输入路径。用法：SmartZip.exe xc [选项] <文件路径>`n", "**", "UTF-8-RAW")
             ExitApp(2)
+        }
 
         if RegExMatch(argsArr[1], "^(?:[xoa]|copy|preview|t|xto|xhere|plan|list|detect)$")
             this.to := argsArr[1], argsArr.RemoveAt(1)	;根据第一个传入参数决定动作
@@ -141,7 +147,12 @@
         this.arr := []
         for i in argsArr
         {
-            if FileExist(i)
+            if DirExist(i) && (this.to = "x" || this.to = "xto" || this.to = "xhere")
+            {
+                ; 解压命令不接受文件夹作为压缩包输入；保留路径交给 Unzip 给出结构化失败原因。
+                this.arr.Push(i)
+            }
+            else if FileExist(i)
             {
                 loop files RTrim(i, "\"), "DF"
                     this.arr.Push(A_LoopFileFullPath)
@@ -154,7 +165,10 @@
         }
 
         if !this.arr.Length
+        {
+            try FileAppend("SmartZip: 缺少输入路径或输入路径不存在。`n", "**", "UTF-8-RAW")
             ExitApp(2)
+        }
         this.isRunning := true
         this.muilt := this.arr.Length > 1	;多文件
 
@@ -569,11 +583,13 @@
         {
             ToolTip()
             this.PassGuiClose()
-            this.AddFailure("", "程序异常：" err.Message)
-            executionError := err.Message
+            friendly := this.FriendlyExecutionError(err)
+            this.AddFailure("", friendly)
+            executionError := friendly
         }
         finally
         {
+            try PreviewCacheCleanupTemp(true)
             this.ClosePrepStatus()
             this.FinishTask()
         }
@@ -857,7 +873,7 @@
         tasks := [], okCount := 0, partialCount := 0, uniqueStatus := "", seenTargets := Map()
         for path in this.arr
         {
-            vol := ArchiveDetect.Volumes(path)
+            vol := ArchiveDetect.GroupInfo(path)
             target := vol.first ? vol.first : path
             seenKey := StrLower(target)
             if seenTargets.Has(seenKey)

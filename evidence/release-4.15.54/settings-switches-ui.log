@@ -1,0 +1,22 @@
+CASE|settings_window_opens|PASS|
+CASE|switch_roundtrip_extractToSameNameFolder|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_nesting|PASS|before=0 toggled=1 toOk=True backOk=True now=0 also=0
+CASE|switch_roundtrip_delIntermediate|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_extractPrecheck|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_embeddedAuto|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_copyTo|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_delAfterCopy|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_previewCache|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_partSkip|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_watchShowChain|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|delete_source_three_way_loads_keep|PASS|keep=True all=False pass=False
+CASE|delete_intermediate_standalone_switch_and_old_card_removed|PASS|oldHeader=False oldMid=False midOn=True
+CASE|delete_source_mode_all_maps_1_0|PASS|delSource=1 delWhenHasPass=0
+CASE|delete_intermediate_toggle_independent_of_source_mode|PASS|midOff=True midBack=True src=1/0
+CASE|delete_source_mode_pass_and_keep_map_ini|PASS|m1=True m2=True m3=True now=0/0
+CASE|delete_source_legacy_1_1_shows_all_without_rewriting_ini|PASS|all=True midOff=True ini=1/1/0
+CASE|switch_effect_same_name_on_via_ui|PASS|exit=0 files=multi,multi\a.txt,multi\b.txt
+CASE|switch_persists_after_reopen|PASS|
+CASE|switch_effect_same_name_off_via_ui|PASS|exit=0
+CASE|switch_effect_embedded_off_via_ui|PASS|exit=1
+CASE|switch_effect_embedded_on_via_ui|PASS|exit=0

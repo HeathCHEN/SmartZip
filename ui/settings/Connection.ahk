@@ -99,7 +99,7 @@ class SmartZipWindowConnection
         }
     }
 
-    Stop()
+    Stop(force := false)
     {
         if this.handle
             DllCall("CloseHandle", "Ptr", this.handle), this.handle := 0
@@ -108,6 +108,9 @@ class SmartZipWindowConnection
             pid := this.pid
             this.pid := 0
             ProcessWaitClose(pid, 2)
+            ; 取消预览密码弹窗时，关掉管道后若子窗口仍残留则终止，避免宿主/设置进程悬挂。
+            if force && ProcessExist(pid)
+                try ProcessClose(pid)
         }
     }
 

@@ -5,10 +5,15 @@
 `docs/testing-rules.md`（通用测试约定）配合使用：真实素材测试**不是**日常回归的一部分，而是受控人工执行的独立层；
 通用红线以 `docs/testing-rules.md` 为准，本文件补充真实素材场景的具体步骤。
 
-最近一次执行：4.15.48（build 163），匿名报告与证据见
-[`evidence/realdata-test-4.15.48/report.md`](../evidence/realdata-test-4.15.48/report.md)。
-4.15.49（build 164）已修复该报告 P1–P6（含 `SMARTZIP_TEST_PERMANENT_DELETE=1` 测试删除模式避免污染回收站），
-对应合成回归与部署证据见 [`evidence/release-4.15.49/`](../evidence/release-4.15.49/)。原有回收站 311 项历史测试残留仍未清理，留主人决定。
+最近一次执行：第一轮 4.15.48（build 163），匿名报告与证据见
+[`evidence/realdata-test-4.15.48/report.md`](../evidence/realdata-test-4.15.48/report.md)；
+第二轮 4.15.52（build 167），匿名报告与证据见
+[`evidence/realdata-test-4.15.52/report.md`](../evidence/realdata-test-4.15.52/report.md)。
+4.15.49（build 164）已修复 4.15.48 报告 P1–P6（含 `SMARTZIP_TEST_PERMANENT_DELETE=1` 测试删除模式避免污染回收站）；
+4.15.54（build 169）已修复 4.15.52 报告 P1–P8（分卷仅主卷缺 `.z01`、分卷内容误归组、中断临时目录回收、英文密码提示、
+预览关闭进程回收、无参数错误、错误文案、缓存 `.tmp` 清理）并梳理删除源压缩包设置，
+对应合成回归与部署证据见 [`evidence/release-4.15.54/`](../evidence/release-4.15.54/)。
+回收站历史测试残留（4.15.52 实测 131 项 = 真实 50 + 残留 81，测试期间外部清理后残留 81→53）不清空、不代主人清理，留主人决定。
 
 ## 1. 定位与触发
 
@@ -25,6 +30,7 @@
 - [ ] 用 Shell COM `Namespace(10)`（回收站）只读枚举，记录每项的 `Name`、原位置、删除日期、大小、类型与回收站内实际 `Path`。
 - [ ] 按原位置过滤测试残留：`*orca\workspaces*`、`*\Temp\*` 等（历史回归测试删除的夹具）。
 - [ ] 真实项与测试残留**分开统计**（数量、文件/目录、总大小）；残留单独记录为流程问题，不当作真实素材。
+- [ ] 对 0–1 万字节、原位置在盘符根目录且删除时间聚集的 zip 标为「存疑」单独列出，不直接当真实素材；不得为减少残留清空或批量清理回收站，只按“测试自身记录的路径”处理自己产生的残留。
 - [ ] 选取代表样本并分配中性编号 `S01`、`S02`…；编号与真实名的映射表只放临时目录（如 `E:\sz-realdata-test\mapping.txt`），**不进仓库**。
 - [ ] 先看魔数/嵌套结构再判类别，不要仅凭后缀假设“纯负例”（例如 `.exe` 可能是 WinRAR SFX，`.jpg` 可能是 PNG+尾部 ZIP，`.zip` 可能是 MP4+尾部 ZIP64）。
 

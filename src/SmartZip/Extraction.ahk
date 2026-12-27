@@ -7,9 +7,10 @@
         base := RTrim(A_Temp, "\")
         if !base
             return ""
+        pid := DllCall("GetCurrentProcessId", "UInt")
         loop 20
         {
-            root := base "\SmartZip-" A_TickCount "-" Random(100000, 999999)
+            root := base "\SmartZip-" pid "-" A_TickCount "-" Random(100000, 999999)
             try DirCreate(root)
             catch
                 continue
@@ -102,7 +103,23 @@
             this.BeginFlowTrace()
             frames := []
             for item in this.arr
+            {
+                if DirExist(item)
+                {
+                    reason := "输入是文件夹，不支持直接解压；请选择压缩包文件"
+                    this.AddFailure(item, reason)
+                    this.AddStep("失败: " reason "：" item)
+                    continue
+                }
+                if FileExist(item) && !this.PathReadable(item)
+                {
+                    reason := "无法读取源压缩包：文件正被其他程序占用或权限不足"
+                    this.AddFailure(item, reason)
+                    this.AddStep("失败: " reason "：" item)
+                    continue
+                }
                 frames.Push(this.NewExtractionFrame(item, "", 0, A_Index, false))
+            }
             this.RunExtractionFrames(frames)
             this.EndFlowTrace()
             return

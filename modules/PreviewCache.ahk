@@ -197,6 +197,38 @@ PreviewCacheTempResidual(path)
     return Integer(m[1]) != DllCall("GetCurrentProcessId", "UInt")
 }
 
+; 清理本进程/崩溃进程留下的预览缓存临时写入文件。
+; 不传 includeCurrent 时保留当前进程正在写的临时文件；其它仍在运行的进程（PID 存活）
+; 的临时文件默认跳过，避免误删并发预览正在写入的数据。
+PreviewCacheCleanupTemp(includeCurrent := false)
+{
+    dir := PreviewCacheDir()
+    if !DirExist(dir)
+        return 0
+    cur := DllCall("GetCurrentProcessId", "UInt")
+    removed := 0
+    loop files dir "\preview_*.cache.tmp.*"
+    {
+        SplitPath(A_LoopFilePath, &name)
+        if !RegExMatch(name, "i)\.tmp\.(\d+)$", &m)
+            continue
+        pid := Integer(m[1])
+        if pid = cur
+        {
+            if !includeCurrent
+                continue
+        }
+        else if pid > 0 && ProcessExist(pid)
+            continue
+        try
+        {
+            FileDelete(A_LoopFilePath)
+            removed++
+        }
+    }
+    return removed
+}
+
 PreviewCacheTrim()
 {
     dir := PreviewCacheDir()
@@ -206,10 +238,8 @@ PreviewCacheTrim()
     maxMB := Max(0, IniIntDefault("previewCacheMaxMB", 200))
     maxDays := Max(0, IniIntDefault("previewCacheMaxDays", 30))
     maxFiles := Max(0, IniIntDefault("previewCacheMaxFiles", 200))
-    ; 顺手清掉异常退出留下的临时写入文件（非当前进程）。
-    loop files dir "\preview_*.cache.tmp.*"
-        if PreviewCacheTempResidual(A_LoopFilePath)
-            try FileDelete(A_LoopFilePath)
+    ; 顺手清掉异常退出留下的临时写入文件（保留当前/仍在运行的其它进程）。
+    PreviewCacheCleanupTemp(false)
     arr := []
     loop files dir "\preview_*.cache"
         arr.Push({ path: A_LoopFilePath, time: FileGetTime(A_LoopFilePath, "M"), size: FileGetSize(A_LoopFilePath) })
@@ -244,15 +274,6 @@ PreviewCacheClear()
         }
     }
     ; 同时清理崩溃/中断遗留的临时写入文件，避免清理后仍残留 preview_*.cache.tmp.*。
-    loop files dir "\preview_*.cache.tmp.*"
-    {
-        if !PreviewCacheTempResidual(A_LoopFilePath)
-            continue
-        try
-        {
-            FileDelete(A_LoopFilePath)
-            count++
-        }
-    }
+    count += PreviewCacheCleanupTemp(false)
     return count
 }

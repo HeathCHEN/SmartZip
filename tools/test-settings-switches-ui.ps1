@@ -35,6 +35,7 @@ $uia = [Windows.Automation.AutomationElement]
 $invoke = [Windows.Automation.InvokePattern]::Pattern
 $toggle = [Windows.Automation.TogglePattern]::Pattern
 $expand = [Windows.Automation.ExpandCollapsePattern]::Pattern
+$selectItem = [Windows.Automation.SelectionItemPattern]::Pattern
 $failed = 0
 function Report([string]$name, [bool]$ok, [string]$detail = '') {
     if (!$ok) { $script:failed++ }
@@ -95,7 +96,18 @@ function Select-Page($window, [string]$page, [string]$group = '') {
 }
 function Read-IniKey([string]$key) {
     if (!(Test-Path -LiteralPath $iniPath)) { return $null }
-    $text = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
+    $text = ''
+    for ($attempt = 0; $attempt -lt 10 -and $text -eq ''; $attempt++) {
+        try {
+            $fs = [IO.File]::Open($iniPath, 'Open', 'Read', 'ReadWrite')
+            try {
+                $reader = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
+                try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $fs.Dispose() }
+        } catch {
+            Start-Sleep -Milliseconds 60
+        }
+    }
     $m = [regex]::Match($text, '(?m)^' + [regex]::Escape($key) + '=([^\r\n]*)')
     if (!$m.Success) { return $null }
     return $m.Groups[1].Value.Trim()
@@ -127,10 +139,31 @@ function Invoke-WorkspaceCli([string]$name, [string[]]$extra) {
     if (Test-Path -LiteralPath $resultFile) { try { $json = Get-Content -LiteralPath $resultFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { } }
     return [pscustomobject]@{ Code = $p.ExitCode; OutDir = $outDir; Json = $json }
 }
+function Find-Radio($window, [string]$name) {
+    return Wait-Ui { Find-Element $window $name 'RadioButton' } "找不到单选项 $name"
+}
+function Get-RadioSelected($window, [string]$name) {
+    $radio = Find-Radio $window $name
+    try { return [bool]$radio.GetCurrentPattern($selectItem).Current.IsSelected } catch { return $false }
+}
+function Select-Radio($window, [string]$name) {
+    $radio = Find-Radio $window $name
+    $radio.GetCurrentPattern($selectItem).Select()
+    Start-Sleep -Milliseconds 250
+}
+function Set-IniValue([string]$key, [string]$value) {
+    $text = [IO.File]::ReadAllText($iniPath, [Text.Encoding]::UTF8)
+    if ($text -match ('(?m)^' + [regex]::Escape($key) + '=')) {
+        $text = [regex]::Replace($text, ('(?m)^' + [regex]::Escape($key) + '=.*$'), ($key + '=' + $value))
+    } else {
+        $text = $text.Replace('[set]', ("[set]`r`n" + $key + '=' + $value))
+    }
+    [IO.File]::WriteAllText($iniPath, $text, (New-Object Text.UTF8Encoding($false)))
+}
 
 $baseline = @(
     '[set]', ('zipDir=' + (Join-Path $packagePath '7-zip')), 'appearance=light', 'autoUpdate=0', 'resultNotify=0', 'openFolderAfter=0',
-    'extractToSameNameFolder=0', 'nesting=0', 'nestingMuilt=0', 'delSource=0', 'delWhenHasPass=0', 'extractPrecheck=0',
+    'extractToSameNameFolder=0', 'nesting=0', 'nestingMuilt=0', 'delSource=0', 'delWhenHasPass=0', 'delIntermediate=1', 'extractPrecheck=0',
     'embeddedAuto=1', 'copyTo=0', 'delAfterCopy=0', 'previewCache=0', 'partSkip=1', 'watchShowChain=0', 'watchEnabled=0',
     'mojibakeFix=0', 'winrarFallback=0', 'bsdtarFallback=0', 'cmdLog=0', 'logLevel=0'
 ) -join "`r`n"
@@ -151,9 +184,7 @@ try {
     $switches = @(
         @{ Key = 'extractToSameNameFolder'; Label = '解压到同名文件夹'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'nesting'; AlsoKey = 'nestingMuilt'; Label = '自动解压嵌套压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delSource'; Label = '删除所有解压成功的原压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delWhenHasPass'; Label = '仅删除含密码压缩包'; Page = '常规'; Group = '解压设置' },
-        @{ Key = 'delIntermediate'; Label = '仅删除中间产物'; Page = '常规'; Group = '解压设置' },
+        @{ Key = 'delIntermediate'; Label = '删除嵌套中间压缩包'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'extractPrecheck'; Label = '解压前检查磁盘空间'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'embeddedAuto'; Label = '自动识别压缩包格式（忽略扩展名）'; Page = '常规'; Group = '解压设置' },
         @{ Key = 'copyTo'; Label = '自动复制解压结果'; Page = '常规'; Group = '解压设置' },
@@ -173,13 +204,7 @@ try {
                     [void](Wait-IniKey 'watchEnabled' '1')
                 }
             }
-            if ($key -in @('delSource','delWhenHasPass','delIntermediate')) {
-                $delHeader = Wait-Ui { Find-Element $window '删除源压缩包设置' } '找不到删除源压缩包展开区域'
-                if ($delHeader.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
-                    $delHeader.GetCurrentPattern($toggle).Toggle()
-                    Start-Sleep -Milliseconds 400
-                }
-            }
+
             if ($key -eq 'delAfterCopy') {
                 $copyMaster = Wait-Ui { Find-Element $window '自动复制解压结果' 'CheckBox' } '找不到自动复制解压结果开关'
                 if ($copyMaster.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
@@ -217,6 +242,66 @@ try {
         } catch {
             Report ('switch_roundtrip_' + $key) $false $_.Exception.Message
         }
+    }
+
+    # 删除源压缩包三选一单选 + 删除嵌套中间压缩包独立开关（映射 delSource/delWhenHasPass/delIntermediate）
+    Select-Page $window '常规' '解压设置'
+    $modeKeep = '不删除原压缩包'
+    $modeAll = '删除所有成功解压的原压缩包'
+    $modePass = '仅删除用密码解压成功的原压缩包'
+    try {
+        $keepSel = Get-RadioSelected $window $modeKeep
+        $allSel = Get-RadioSelected $window $modeAll
+        $passSel = Get-RadioSelected $window $modePass
+        Report 'delete_source_three_way_loads_keep' ($keepSel -and !$allSel -and !$passSel) "keep=$keepSel all=$allSel pass=$passSel"
+        $oldHeader = Find-Element $window '删除源压缩包设置'
+        $oldMidLabel = Find-Element $window '仅删除中间产物' 'CheckBox'
+        $midBox = Wait-Ui { Find-Element $window '删除嵌套中间压缩包' 'CheckBox' } '找不到删除嵌套中间压缩包独立开关'
+        $midDefaultOn = $midBox.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        Report 'delete_intermediate_standalone_switch_and_old_card_removed' ((-not $oldHeader) -and (-not $oldMidLabel) -and $midDefaultOn) "oldHeader=$([bool]$oldHeader) oldMid=$([bool]$oldMidLabel) midOn=$midDefaultOn"
+
+        Select-Radio $window $modeAll
+        $m2 = (Wait-IniKey 'delSource' '1') -and (Wait-IniKey 'delWhenHasPass' '0') -and (Get-RadioSelected $window $modeAll) -and !(Get-RadioSelected $window $modeKeep) -and !(Get-RadioSelected $window $modePass)
+        Report 'delete_source_mode_all_maps_1_0' ([bool]$m2) ("delSource=" + (Read-IniKey 'delSource') + " delWhenHasPass=" + (Read-IniKey 'delWhenHasPass'))
+
+        $midBox = Wait-Ui { Find-Element $window '删除嵌套中间压缩包' 'CheckBox' } '找不到删除嵌套中间压缩包独立开关'
+        $midBox.GetCurrentPattern($toggle).Toggle()
+        $midOff = Wait-IniKey 'delIntermediate' '0'
+        $independent = $midOff -and ((Read-IniKey 'delSource') -eq '1') -and ((Read-IniKey 'delWhenHasPass') -eq '0') -and (Get-RadioSelected $window $modeAll)
+        $midBox = Wait-Ui { Find-Element $window '删除嵌套中间压缩包' 'CheckBox' } '找不到删除嵌套中间压缩包独立开关'
+        $midBox.GetCurrentPattern($toggle).Toggle()
+        $midBack = Wait-IniKey 'delIntermediate' '1'
+        Report 'delete_intermediate_toggle_independent_of_source_mode' ($independent -and $midBack) ("midOff=$midOff midBack=$midBack src=" + (Read-IniKey 'delSource') + "/" + (Read-IniKey 'delWhenHasPass'))
+
+        Select-Radio $window $modePass
+        $m3 = (Wait-IniKey 'delSource' '0') -and (Wait-IniKey 'delWhenHasPass' '1') -and (Get-RadioSelected $window $modePass) -and !(Get-RadioSelected $window $modeAll)
+        Select-Radio $window $modeKeep
+        $m1 = (Wait-IniKey 'delSource' '0') -and (Wait-IniKey 'delWhenHasPass' '0') -and (Get-RadioSelected $window $modeKeep) -and !(Get-RadioSelected $window $modePass)
+        Report 'delete_source_mode_pass_and_keep_map_ini' ([bool]($m1 -and $m2 -and $m3)) ("m1=$m1 m2=$m2 m3=$m3 now=" + (Read-IniKey 'delSource') + '/' + (Read-IniKey 'delWhenHasPass'))
+
+        # 旧配置 1+1 显示为 ②（删除全部），打开设置不得改写既有 ini 值
+        Close-Settings $window; $window = $null
+        Set-IniValue 'delSource' '1'; Set-IniValue 'delWhenHasPass' '1'; Set-IniValue 'delIntermediate' '0'
+        $window = Open-Settings
+        Select-Page $window '常规' '解压设置'
+        $legacyAll = Wait-Ui { $r = Find-Element $window $modeAll 'RadioButton'; if ($r -and $r.GetCurrentPattern($selectItem).Current.IsSelected) { $r } } '旧配置 delSource=1,delWhenHasPass=1 未显示为删除全部'
+        $legacyKeepOff = !(Get-RadioSelected $window $modeKeep)
+        $legacyMid = Wait-Ui { Find-Element $window '删除嵌套中间压缩包' 'CheckBox' } '找不到删除嵌套中间压缩包独立开关'
+        $legacyMidOff = $legacyMid.GetCurrentPattern($toggle).Current.ToggleState -eq [Windows.Automation.ToggleState]::Off
+        Start-Sleep -Milliseconds 900
+        $legacyIniKept = ((Read-IniKey 'delSource') -eq '1') -and ((Read-IniKey 'delWhenHasPass') -eq '1') -and ((Read-IniKey 'delIntermediate') -eq '0')
+        Report 'delete_source_legacy_1_1_shows_all_without_rewriting_ini' (([bool]$legacyAll) -and $legacyKeepOff -and $legacyMidOff -and $legacyIniKept) ("all=$([bool]$legacyAll) midOff=$legacyMidOff ini=" + (Read-IniKey 'delSource') + '/' + (Read-IniKey 'delWhenHasPass') + '/' + (Read-IniKey 'delIntermediate'))
+
+        # 从旧配置选回①并重新开启中间包，恢复基线供后续行为联动用例使用
+        Select-Radio $window $modeKeep
+        [void](Wait-IniKey 'delSource' '0'); [void](Wait-IniKey 'delWhenHasPass' '0')
+        $legacyMid = Wait-Ui { Find-Element $window '删除嵌套中间压缩包' 'CheckBox' } '找不到删除嵌套中间压缩包独立开关'
+        if ($legacyMid.GetCurrentPattern($toggle).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+            $legacyMid.GetCurrentPattern($toggle).Toggle()
+            [void](Wait-IniKey 'delIntermediate' '1')
+        }
+    } catch {
+        Report 'delete_source_three_way_ui_error' $false ($_.Exception.Message + ' @' + $_.InvocationInfo.ScriptLineNumber)
     }
 
     # 行为联动 1：UI 打开同名文件夹 -> CLI 输出应套压缩包名文件夹

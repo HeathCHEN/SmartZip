@@ -1231,6 +1231,93 @@ class EmbeddedArchive
         return ""
     }
 
+    ; 分卷 ZIP 的 .z01 第一分卷（WinRAR/Info-ZIP 等）：以本地文件头或数据描述符开头，
+    ; 且不是可独立读取的完整 ZIP（没有有效 EOCD 中央目录）。用于校验同名 .z01 是否真的
+    ; 属于该分卷组，避免完整单包 name(01).zip + 无关 name.z01 文本/另一单包被误归组。
+    static IsSplitZipPart(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return false
+        try
+        {
+            if FileGetSize(path) < 4
+                return false
+            f := FileOpen(path, "r")
+            if !f
+                return false
+            try head := this.ReadAt(f, 0, 4)
+            finally f.Close()
+            if head.len < 4
+                return false
+            isLocal := NumGet(head.buf, 0, "UInt") = 0x04034B50
+            isDataDescriptor := NumGet(head.buf, 0, "UInt") = 0x08074B50
+            if !isLocal && !isDataDescriptor
+                return false
+            ; 完整单卷 ZIP 自带 EOCD，不是分卷成员。
+            return this.ZipTailInfoFile(path) = ""
+        }
+        catch
+            return false
+    }
+
+    ; 判断中央目录首条目是否显示数据跨卷：分卷 ZIP 末卷的中央目录条目
+    ; “起始磁盘号”>0，或条目压缩数据长度超出当前单卷文件大小（含 ZIP64 扩展字段）。
+    ; 兼容部分写入器 EOCD 磁盘号字段仍写 0 的真实分卷包。
+    static ZipEntrySpansVolumes(f, size, info)
+    {
+        if !IsObject(info) || info.cdAbs < 0 || info.cdAbs + 46 > size
+            return false
+        hdr := this.ReadAt(f, info.cdAbs, 46)
+        if (hdr.len != 46 || NumGet(hdr.buf, 0, "UInt") != 0x02014B50)
+            return false
+        compSize := NumGet(hdr.buf, 20, "UInt")
+        uncompSize := NumGet(hdr.buf, 24, "UInt")
+        nameLen := NumGet(hdr.buf, 28, "UShort")
+        extraLen := NumGet(hdr.buf, 30, "UShort")
+        diskStart := NumGet(hdr.buf, 34, "UShort")
+        localOff := NumGet(hdr.buf, 42, "UInt")
+        if diskStart > 0 && diskStart != 0xFFFF
+            return true
+        if (extraLen > 0 && info.cdAbs + 46 + nameLen + extraLen <= size)
+        {
+            extra := this.ReadAt(f, info.cdAbs + 46 + nameLen, Min(extraLen, 65535))
+            pos := 0
+            while pos + 4 <= extra.len
+            {
+                id := NumGet(extra.buf, pos, "UShort")
+                len := NumGet(extra.buf, pos + 2, "UShort")
+                pos += 4
+                if pos + len > extra.len
+                    break
+                if id = 0x0001
+                {
+                    p := pos
+                    if uncompSize = 0xFFFFFFFF && p + 8 <= pos + len
+                        uncompSize := NumGet(extra.buf, p, "Int64"), p += 8
+                    if compSize = 0xFFFFFFFF && p + 8 <= pos + len
+                        compSize := NumGet(extra.buf, p, "Int64"), p += 8
+                    if localOff = 0xFFFFFFFF && p + 8 <= pos + len
+                        localOff := NumGet(extra.buf, p, "Int64"), p += 8
+                    if diskStart = 0xFFFF && p + 4 <= pos + len
+                        diskStart := NumGet(extra.buf, p, "UInt")
+                    break
+                }
+                pos += len
+            }
+        }
+        if diskStart > 0 && diskStart != 0xFFFF
+            return true
+        if (compSize != 0xFFFFFFFF && localOff != 0xFFFFFFFF)
+        {
+            try
+            {
+                if localOff + 30 + nameLen + compSize > size
+                    return true
+            }
+        }
+        return false
+    }
+
     static ZipSplitInfo(f, size)
     {
         result := { detected: false, kind: "", format: "ZIP", volumeIndex: -1, totalVolumes: 0
@@ -1243,14 +1330,23 @@ class EmbeddedArchive
         entDisk := info.entDisk
         entTotal := info.entTotal
         isSplit := (disk > 0) || (cdDisk > 0) || (entTotal > 0 && entDisk != entTotal)
+        spans := false
+        if !isSplit
+        {
+            spans := this.ZipEntrySpansVolumes(f, size, info)
+            isSplit := spans
+        }
         if !isSplit
             return result
         result.detected := true
         result.kind := "zip-split"
         result.isVolume := true
-        result.volumeIndex := disk > 0 ? disk : (cdDisk > 0 ? cdDisk : 0)
+        fracIndex := disk > 0 ? disk : (cdDisk > 0 ? cdDisk : 0)
+        if fracIndex < 1 && spans
+            fracIndex := 1
+        result.volumeIndex := fracIndex
         maxDisk := Max(disk, cdDisk)
-        result.totalVolumes := maxDisk + 1
+        result.totalVolumes := Max(maxDisk + 1, fracIndex + 1)
         result.needsMoreVolumes := result.volumeIndex > 0
         return result
     }

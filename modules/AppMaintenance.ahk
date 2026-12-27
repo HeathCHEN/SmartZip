@@ -26,30 +26,57 @@ CleanOldBackups()
     }
 }
 
-;清理本程序留下的过期临时目录；只处理符合自身命名格式且足够旧的目录，避免误删用户文件。
+;清理本程序留下的过期临时目录：只处理符合自身命名格式的目录，避免误删其它 Temp 内容。
+;新格式目录名带创建进程 PID：进程已退出（中断/崩溃）立即回收；PID 仍存活（并发任务）跳过。
+;旧格式 SmartZip-<tick>-<rand> 不带 PID，保守按 60 分钟未修改超时回收。
 CleanupStaleTempDirs()
 {
     cutoff := DateAdd(A_Now, -7, "Days")
+    legacyCutoff := DateAdd(A_Now, -60, "Minutes")
+    curPid := DllCall("GetCurrentProcessId", "UInt")
     base := RTrim(A_Temp, "\")
     if base
     {
         loop files base "\SmartZip-*", "D"
         {
-            if !RegExMatch(A_LoopFileName, "^SmartZip-\d+-\d+$")
+            name := A_LoopFileName
+            ownerPid := 0
+            hasPid := false
+            if RegExMatch(name, "^SmartZip-(\d+)-(\d+)-(\d+)$", &m)
+                || RegExMatch(name, "^SmartZip-split-(\d+)-(\d+)-(\d+)$", &m)
+                || RegExMatch(name, "^SmartZip-nested-[A-Za-z0-9_]+-(\d+)-(\d+)-(\d+)$", &m)
+            {
+                ownerPid := Integer(m[1]), hasPid := true
+            }
+            else if RegExMatch(name, "^SmartZip-(?:archive|extract|open|pass)-(\d+)-(\d+)$", &m)
+                ownerPid := Integer(m[1]), hasPid := true
+            else if !RegExMatch(name, "^SmartZip-\d+-\d+$")
                 continue
             try
-                if FileGetTime(A_LoopFilePath, "M") < cutoff
+            {
+                if hasPid
+                {
+                    if ownerPid = curPid || (ownerPid > 0 && ProcessExist(ownerPid))
+                        continue
                     DirDelete(A_LoopFilePath, 1)
+                }
+                else if FileGetTime(A_LoopFilePath, "M") < legacyCutoff
+                    DirDelete(A_LoopFilePath, 1)
+            }
         }
     }
-    ;兼容旧版本留在 C:\ 根目录的 SZ_<时间>_<pid>_<tick> 目录。
+    ;兼容旧版本留在 C:\ 根目录的 SZ_<时间>_<pid>_<tick> 目录（超 7 天且进程不在）。
     loop files "C:\SZ_*", "D"
     {
-        if !RegExMatch(A_LoopFileName, "^SZ_\d{14}_\d+_\d+$")
+        if !RegExMatch(A_LoopFileName, "^SZ_\d{14}_(\d+)_\d+$", &sm)
             continue
         try
+        {
+            if ProcessExist(Integer(sm[1]))
+                continue
             if FileGetTime(A_LoopFilePath, "M") < cutoff
                 DirDelete(A_LoopFilePath, 1)
+        }
     }
 }
 

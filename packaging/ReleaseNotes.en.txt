@@ -2,6 +2,18 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.54
+==================================================
+[Second-round recycled-real-sample test fixes and delete-source settings cleanup]
+- Split archives with only the main `.zip` present and `.z01` missing are now reported as `zip-split` with missing volumes by `detect`/`plan`/`list`/`x` (blocked/immediate stop instead of entering the password flow); `.z01` header/content validation prevents complete single archive `name(01).zip` + unrelated `name.z01` from being mis-grouped.
+- Interrupted/killed extraction temp directories (`SmartZip-<pid>-<tick>-<rand>`) are safely reclaimed on the next launch only when the name matches this app's format and the owning PID is gone; legacy PID-less dirs use a timeout and other Temp contents are never touched.
+- English preview password-library prompt is fully translated and other preview password branches received English resources; closing a preview window now cancels/closes an independent password dialog and reclaims the host/settings processes instead of leaving them running.
+- Commands `detect`/`plan`/`list`/`x` without input now print a clear missing-input error to stderr (exit code 2); locked source files, directory inputs and non-writable output folders report accurate reasons.
+- Preview cache `preview_*.cache.tmp.<pid>` files are cleaned at startup and on failure/exception exits without deleting temp files of other live processes.
+- "Delete source archives" is now a clear three-way single-choice (① do not delete; ② delete all successfully extracted original archives; ③ delete only original archives extracted with a password), mapped compatibly to `delSource`/`delWhenHasPass` (legacy 1+1 still displays and behaves as ②); "Delete nested intermediate archives" is an independent switch with no effect on outer archive deletion; UI matches backend behavior and deployment preserves existing ini values.
+[Verification]
+- Built 4.15.54 (build 169); host quick, new regression, test-detect, test-cli-agent, VM preview/settings UI suites and deploy verification.
+==================================================
 SmartZip 4.15.53
 ==================================================
 [Preview keeps only "Planned extraction structure"]

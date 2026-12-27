@@ -140,6 +140,7 @@
         this.previewFlowNote := "预览窗口已关闭"
         try this.WritePreviewFlow()
         this.connection.Stop()
+        try PreviewCacheCleanupTemp(true)
         for dir in this.openTempDirs
             try DirDelete(dir, 1)
         for dir in this.previewTempDirs
@@ -295,6 +296,11 @@
 
     PollControl()
     {
+        if this.connection && this.connection.pid && !ProcessExist(this.connection.pid)
+        {
+            this.probeAbort := true
+            return true
+        }
         loop
         {
             state := this.connection.Receive(&args)
@@ -315,6 +321,60 @@
                     this.ProbeLog("poll abort " args[1])
                     return true
             }
+        }
+    }
+
+    ; 等待独立密码弹窗时，同时监听预览主窗口是否已关闭/已发出切换操作；
+    ; 主窗口关闭时立刻取消弹窗，避免宿主进程与密码弹窗残留。
+    PreviewShouldCancelPrompt()
+    {
+        if !this.connection
+            return true
+        if this.connection.pid && !ProcessExist(this.connection.pid)
+            return true
+        loop
+        {
+            state := this.connection.Receive(&msg)
+            if state = -1
+                return true
+            if state = 0
+                return false
+            this.deferred.Push(msg)
+            switch msg[1]
+            {
+                case "close", "select", "unlock", "ask-password":
+                    return true
+            }
+        }
+    }
+
+    PromptPasswordDialog(title, description)
+    {
+        channel := 0
+        try
+        {
+            channel := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "password", ini.appearance, ini.language)
+            channel.Send("prompt", title, description)
+            loop
+            {
+                state := channel.Receive(&response)
+                if state = 1
+                    return (response.Length >= 2 && response[1] = "ok") ? response : []
+                if state = -1
+                    return []
+                if this.PreviewShouldCancelPrompt()
+                    return []
+                Sleep(25)
+            }
+        }
+        catch
+        {
+            return []
+        }
+        finally
+        {
+            if channel
+                try channel.Stop(true)
         }
     }
 

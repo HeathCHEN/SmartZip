@@ -549,7 +549,7 @@
         cancelCall := this.probeActive ? ObjBindMethod(this, "ProbeCancelled") : 0
         loop 3
         {
-            input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 输入压缩包密码", description)
+            input := this.PromptPasswordDialog("SmartZip - 输入压缩包密码", description)
             if !input.Has(2) || input[1] != "ok"
             {
                 this.MarkPasswordSkipped(target, isOuter)
@@ -1225,7 +1225,7 @@
                     return true
             }
         }
-        input := SmartZipWindowConnection.Prompt("password", "prompt", "SmartZip - 输入密码", "此压缩包已加密，请输入密码以解压所选文件。")
+        input := this.PromptPasswordDialog("SmartZip - 输入密码", "此压缩包已加密，请输入密码以解压所选文件。")
         if !input.Has(2) || input[1] != "ok"
         {
             this.TrySend("status", "已取消。")

@@ -239,6 +239,30 @@ namespace SmartZip.Settings
             AddPattern(list, @"^复制$", "Copy");
             AddPattern(list, @"^日志$", "Log");
             AddPattern(list, @"^选择 (.+)$", "Select $1");
+            // 预览密码阶段动态计数文案（英文预览不得混入中文）。
+            AddPattern(list, @"^正在尝试密码库（第 (\d+)/(\d+) 条）$", "Trying password library ($1/$2)");
+            AddPattern(list, @"^正在尝试用内层压缩包密码（第 (\d+)/(\d+) 条）…$", "Trying inner archive password ($1/$2)…");
+            AddPattern(list, @"^正在尝试用密码（第 (\d+)/(\d+) 条）…$", "Trying password ($1/$2)…");
+            AddPattern(list, @"^密码库校验超时，已试 (\d+) 条$", "Password library check timed out after $1 attempt(s)");
+            AddPattern(list, @"^密码库没有解开（已试 (\d+) 条）$", "Password library could not unlock the archive ($1 tried)");
+            AddPattern(list, @"^密码库没有解开内层压缩包（已试 (\d+) 条）$", "Password library could not unlock the inner archive ($1 tried)");
+            AddPattern(list, @"^密码库没有解开(.+?)（已试 (\d+) 条）$", "Password library could not unlock $1 ($2 tried)");
+            AddPattern(list, @"^已知密码没有解开（已试 (\d+) 条）$", "Known passwords could not unlock the archive ($1 tried)");
+            AddPattern(list, @"^已知密码没有解开内层压缩包（已试 (\d+) 条）$", "Known passwords could not unlock the inner archive ($1 tried)");
+            AddPattern(list, @"^已知密码没有解开(.+?)（已试 (\d+) 条）$", "Known passwords could not unlock $1 ($2 tried)");
+            AddPattern(list, @"^没有可用密码解开内层压缩包$", "No available password could unlock the inner archive");
+            AddPattern(list, @"^没有可用密码解开$", "No available password could unlock the archive");
+            AddPattern(list, @"^没有可用密码解开(.+)$", "No available password could unlock $1");
+            AddPattern(list, @"^密码库未确认（已试 (\d+) 条，其中 (\d+) 条大条目无法快速校验）$", "Password library unconfirmed ($1 tried; $2 large entries could not be verified quickly)");
+            AddPattern(list, @"^密码库未命中（已试 (\d+) 条）$", "No match in the password library ($1 tried)");
+            AddPattern(list, @"^密码库没有解开内层压缩包（已试 (\d+) 条）。请输入这个压缩包的密码；取消可继续只读预览。$", "Password library could not unlock the inner archive ($1 tried). Enter the password for this archive; cancel to continue with read-only preview.");
+            AddPattern(list, @"^已知密码没有解开内层压缩包（已试 (\d+) 条）。请输入这个压缩包的密码；取消可继续只读预览。$", "Known passwords could not unlock the inner archive ($1 tried). Enter the password for this archive; cancel to continue with read-only preview.");
+            AddPattern(list, @"^已解压 (\d+) 个文件到 (.+)$", "Extracted $1 file(s) to $2");
+            AddPattern(list, @"^解压此文件失败。\n(.*)$", "Failed to extract this file.\n$1");
+            AddPattern(list, @"^批量解压失败。\n(.*)$", "Batch extraction failed.\n$1");
+            AddPattern(list, @"^打开文件失败。\n(.*)$", "Failed to open file.\n$1");
+            AddPattern(list, @"^无法启动智能解压。\n(.*)$", "Could not start Smart Extract.\n$1");
+            AddPattern(list, @"^程序异常：(.*)$", "Program error: $1");
             return list;
         }
 
