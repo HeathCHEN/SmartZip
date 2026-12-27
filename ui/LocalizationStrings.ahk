@@ -954,6 +954,7 @@ LocMap := Map(
     "已选择文件夹：", "Folder selected: ",
     "已验证密码", "Verified password",
     "已应用改名", "Rename applied",
+    "已有解压任务正在运行，已取消自动解压并跳过", "Another extraction task is running; auto-extraction was cancelled and skipped",
     "已暂停扫描", "Scanning paused",
     "已展开内层压缩包。", "Inner archive expanded.",
     "已找到 7z.exe、7zG.exe、7zFM.exe。", "Found 7z.exe, 7zG.exe, 7zFM.exe.",

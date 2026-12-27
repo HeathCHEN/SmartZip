@@ -27,6 +27,47 @@ WithNamedMutex(mutexName, timeoutMs, timeoutMessage, action)
     }
 }
 
+; 全局解压互斥锁：主动智能解压与下载监视自动解压共用，保证同一时间只有一个任务在解压。
+ExtractionLockName()
+{
+    return "Local\SmartZip.Extract"
+}
+
+; 非阻塞获取；成功返回互斥量句柄（需要 ReleaseExtractionLock 释放），被占用返回 0。
+TryAcquireExtractionLock()
+{
+    mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", ExtractionLockName(), "Ptr")
+    if !mutex
+        return 0
+    state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", 0, "UInt")
+    if state = 0 || state = 0x80
+        return mutex
+    DllCall("CloseHandle", "Ptr", mutex)
+    return 0
+}
+
+; 阻塞获取（timeoutMs 默认无限等待）；成功返回句柄，失败返回 0。
+AcquireExtractionLock(timeoutMs := 0xFFFFFFFF)
+{
+    mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", ExtractionLockName(), "Ptr")
+    if !mutex
+        return 0
+    state := DllCall("WaitForSingleObject", "Ptr", mutex, "UInt", timeoutMs, "UInt")
+    if state = 0 || state = 0x80
+        return mutex
+    DllCall("CloseHandle", "Ptr", mutex)
+    return 0
+}
+
+ReleaseExtractionLock(mutex)
+{
+    if mutex
+    {
+        try DllCall("ReleaseMutex", "Ptr", mutex)
+        DllCall("CloseHandle", "Ptr", mutex)
+    }
+}
+
 ; 路径前后空白按与设置窗口一致的规则去掉：除了 ASCII 空格/制表符，也包括
 ; 中文输入法或网页复制常见的全角空格、NBSP 和零宽空白。
 PathWhitespaceChars()

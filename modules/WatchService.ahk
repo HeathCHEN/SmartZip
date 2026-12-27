@@ -1802,6 +1802,38 @@ class WatchService
             return
         if !item || !item.path || !FileExist(item.path) || DirExist(item.path)
             return
+        ; 主动智能解压持有全局解压锁时，下载监视不排队等待：直接取消自动解压并记为跳过，
+        ; 源文件保持原样，之后由用户自己决定是否手动解压/重试。
+        lock := TryAcquireExtractionLock()
+        if !lock
+        {
+            this.SkipForExtractionBusy(item)
+            return
+        }
+        try this.ProcessWithLock(item)
+        finally ReleaseExtractionLock(lock)
+    }
+
+    static SkipForExtractionBusy(item)
+    {
+        reason := LocTr("已有解压任务正在运行，已取消自动解压并跳过")
+        WatchFlowSet("watch-dispatch", "跳过")
+        WatchFlowMetaSet("跳过自动解压: " WatchNotifySummary(item.path, 60))
+        WatchLog("检测到已有解压任务正在运行，跳过自动解压: " item.path)
+        this.Mark(item, "failed")
+        this.Record(item, "跳过", reason, "", WatchModeName(), "")
+        WatchFlowSet("watch-record", "完成")
+        WatchFlowSet("watch-notify-chain", "已跳过")
+        WatchFlowSet("watch-dispatch", "完成")
+        WatchFlowMetaSet("等待下一次扫描")
+    }
+
+    static ProcessWithLock(item)
+    {
+        if this.ctx.extracting
+            return
+        if !item || !item.path || !FileExist(item.path) || DirExist(item.path)
+            return
         WatchFlowSet("watch-dispatch", "执行中")
         WatchFlowMetaSet("正在解压: " WatchNotifySummary(item.path, 60))
         silent := WatchSilent()
@@ -2350,13 +2382,22 @@ class WatchService
         zip.watchCopyFailureStart := 0
         ; 下载监视链路/进度与嵌套当前层 .解压中 标记由 SmartZip 实例在执行期维护。
         zip.WatchPrepare(originalPath ? originalPath : path, path)
-        try zip.Exec()
-        catch as err
+        ; 监视进程已持有全局解压锁，Exec 内不再重复获取，避免同进程互斥死锁。
+        zip.extractionLockHeld := true
+        try
         {
-            zip.WatchCleanup()
-            return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy, chain: zip.watchChainLayers.Clone(),
-                pendingVolumes: zip.HasProp("watchPendingVolumes") ? zip.watchPendingVolumes.Clone() : [],
-                completedVolumes: zip.HasProp("watchCompletedVolumes") ? zip.watchCompletedVolumes.Clone() : [] }
+            try zip.Exec()
+            catch as err
+            {
+                zip.WatchCleanup()
+                return { ok: false, reason: "解压异常：" err.Message, outputs: [], deleteFailures: [], copy: 0, extractNotified: zip.watchNotifyExtract, copyNotified: zip.watchNotifyCopy, chain: zip.watchChainLayers.Clone(),
+                    pendingVolumes: zip.HasProp("watchPendingVolumes") ? zip.watchPendingVolumes.Clone() : [],
+                    completedVolumes: zip.HasProp("watchCompletedVolumes") ? zip.watchCompletedVolumes.Clone() : [] }
+            }
+        }
+        finally
+        {
+            zip.extractionLockHeld := false
         }
         zip.WatchCleanup()
         ; 嵌套续解会删除中间层压缩包，只保留仍然存在的最终产物路径；

@@ -49,6 +49,8 @@
         this.watchVaultPrompt := false
         ; 下载监视分阶段通知：解压完成/复制完成分别触发时使用的当前监视项与一次性标记。
         this.watchNotifyItem := 0
+        ; 下载监视进程在调用 Exec 前已持有全局解压锁；此时 Exec 不再重复获取。
+        this.extractionLockHeld := false
         this.watchNotifyExtract := false
         this.watchNotifyCopy := false
         this.watchCopyFailureStart := 0
@@ -555,8 +557,25 @@
             this.BeginLog()
 
         executionError := ""
+        extractionLock := 0
         try
         {
+            ; 所有主动智能解压（含多选由父进程统一持有）共享同一把全局解压锁；
+            ; 多选并行子进程（--sz-report 子任务）由父进程持锁，不再重复加锁；监视进程在 Exec 前已持锁。
+            childTask := this.HasOwnProp("childReportPath") && this.childReportPath != ""
+            if this.to = "x" && !this.worker && !childTask && !(this.HasOwnProp("extractionLockHeld") && this.extractionLockHeld)
+            {
+                extractionLock := TryAcquireExtractionLock()
+                if !extractionLock
+                {
+                    if !this.SilentMode()
+                        try this.ShowPrepStatus("其他解压任务正在进行，等待完成…")
+                    extractionLock := AcquireExtractionLock()
+                    try this.ClosePrepStatus()
+                }
+                if !extractionLock
+                    throw Error("无法获取全局解压互斥锁")
+            }
             if this.to = "x"
             {
                 this.parallel := Max(0, Integer(ini.parallel || 0))
@@ -589,9 +608,17 @@
         }
         finally
         {
-            try PreviewCacheCleanupTemp(true)
-            this.ClosePrepStatus()
-            this.FinishTask()
+            try
+            {
+                try PreviewCacheCleanupTemp(true)
+                this.ClosePrepStatus()
+                this.FinishTask()
+            }
+            finally
+            {
+                if extractionLock
+                    ReleaseExtractionLock(extractionLock)
+            }
         }
         commandExit := reportsResult ? this.WriteCommandReport() : 0
         if this.to = "copy" && !this.commandReportPath && (!this.completedEntry || this.completedEntry.result != "成功")

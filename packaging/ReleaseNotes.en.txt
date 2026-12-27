@@ -1,6 +1,16 @@
-SmartZip release notes
+﻿SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
+==================================================
+SmartZip 4.15.58
+==================================================
+[Add global extraction mutex]
+- Interactive SmartZip extraction and download-watch auto extraction now share a global named mutex Local\SmartZip.Extract so only one extraction task runs at a time, preventing concurrent writes to the same output names/files.
+- Before auto extraction, the watcher tries the mutex without blocking: if an interactive extraction (context menu, drag/drop, CLI/settings, including the parent owner of a multi-select batch) is running, it cancels this auto extraction and records "Skipped" immediately without waiting, renaming the source, or adding .解压中; it is marked failed/skipped so it does not auto-retry continuously.
+- If download-watch is already extracting, interactive extraction waits for it to finish and then continues. Multi-select parallel jobs are still owned by the parent process with workers skipping the lock; the watcher holds the lock before calling Exec to avoid same-process re-entry deadlock.
+- Added localized skip reason and documentation.
+[Verification]
+- Built 4.15.58 (build 173); quick, watcher skip while locked, manual wait for lock release, parallel multi-select extraction, watcher regression and deploy.
 ==================================================
 SmartZip 4.15.57
 ==================================================
