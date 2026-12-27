@@ -2,6 +2,15 @@
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.16.0
+==================================================
+[Stable archive release / maintenance paused]
+- This is the final stable archive release for the current stage; feature work and regular updates are paused.
+- Consolidates all 4.15.x fixes and enhancements, including the global extraction mutex, final-output rename rules, cleared/migrated default rename rules, automatic 7-Zip warning dismissal, the in-progress suffix marker switch, and more.
+- Use this release tag and package as the long-term stable baseline.
+[Verification]
+- Built 4.16.0 (build 174); quick regression and deployment verification.
+==================================================
 SmartZip 4.15.58
 ==================================================
 [Add global extraction mutex]
