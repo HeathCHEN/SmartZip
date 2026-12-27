@@ -14,7 +14,7 @@
 #Include ..\PasswordVault.ahk
 #Include ..\modules\PreviewCache.ahk
 
-if (A_Args.Length < 2)
+if (A_Args.Length < 1)
 {
     FileAppend("usage: test-result-cache-vault.ahk <mode> ...`n", "*", "UTF-8")
     ExitApp(2)
@@ -92,6 +92,21 @@ if mode = "forget-vault"
     catch as err
     {
         Fail("forget-vault: " err.Message)
+    }
+    ExitApp(0)
+}
+
+if mode = "clear-cache"
+{
+    ; 与设置页「清理预览缓存」相同入口：PreviewCacheClear 删除全部 preview_*.cache（r1/r2/t2）。
+    try
+    {
+        count := PreviewCacheClear()
+        FileAppend("CLEARED|" count "`n", "*", "UTF-8")
+    }
+    catch as err
+    {
+        Fail("clear-cache: " err.Message)
     }
     ExitApp(0)
 }
@@ -348,6 +363,27 @@ if mode = "unit-tests"
         }
         Report("preview_cache_trim_handles_mixed_r1_r2", kept = 3 && hasR1 && hasR2 && oldRemoved,
             "kept=" kept " hasR1=" hasR1 " hasR2=" hasR2 " oldRemoved=" oldRemoved)
+
+        ; 设置页「清理预览缓存」入口 PreviewCacheClear 必须删除全部 preview_*.cache（含 r2 结果缓存与树/目录缓存）。
+        loop files cacheDir "\preview_*.cache"
+            try FileDelete(A_LoopFilePath)
+        mixed := [
+            "r1`npath=" CacheEncode(source) "`nhash=" hash "`ntask=t`ntime=2026-12-27 15:00:00`nrules=r`ntruncated=0`n",
+            sealed,
+            "t2`nprobe=1`npath=" CacheEncode(source) "`nhash=" hash "`nnodes`nF`t0`t" CacheEncode(token) "`t1`tt`t0`t0`t-`n",
+            "v2`npath=" CacheEncode(source) "`nhash=" hash "`nF`t" CacheEncode(token) "`t1`t0`t`n"]
+        idx := 0
+        for item in mixed
+        {
+            idx++
+            WriteTextAtomic(cacheDir "\preview_0000C00" idx ".cache", item, "UTF-8")
+        }
+        cleared := PreviewCacheClear()
+        remain := 0
+        loop files cacheDir "\preview_*.cache"
+            remain++
+        Report("preview_cache_clear_removes_r1_r2_tree_listing_caches", cleared = 4 && remain = 0,
+            "cleared=" cleared " remain=" remain)
     }
     catch as err
     {

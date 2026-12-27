@@ -181,6 +181,8 @@ LocMap := Map(
     "当前使用外部密码/字典文件（明文保存）。开启保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表（外部文件本身不会被删除）。", "Currently using external password/dictionary files (stored in plain text). Enabling protection migrates passwords into the built-in encrypted password library and clears the `"Password / dictionary files`" list (the external files themselves are not deleted).",
     "当前使用外部密码/字典文件（明文保存）。开启保护后会将密码迁入内置加密密码库，并清空文件列表（外部文件本身不会被删除）。", "Currently using external password/dictionary files (stored in plain text). Enabling protection migrates passwords into the built-in encrypted password library and clears the file list (the external files themselves are not deleted).",
     "当前使用外部密码/字典文件（明文保存）。开启密码库保护后会将密码迁入内置加密密码库，并清空「密码 / 字典文件」列表；外部文件本身不会被删除。是否继续？", "Currently using external password/dictionary files (stored in plain text). Enabling password library protection migrates passwords into the built-in encrypted password library and clears the `"Password / dictionary files`" list; the external files themselves are not deleted. Continue?",
+    "当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。", "This is the live projected extraction structure calculated from current settings, not the last actual extraction result.",
+    "当前为实时读取的包内目录，不是上次实际解压结果。", "This is the live archive listing, not the last actual extraction result.",
     "导出 SmartZip 配置", "Export SmartZip settings",
     "导出密码", "Export passwords",
     "导出密码字典表", "Export password dictionary",

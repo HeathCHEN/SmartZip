@@ -1,4 +1,10 @@
-﻿[15:11:44.455] CASE|ui_encrypted_result_cache_is_sealed_on_disk|PASS|cache=preview_2892AEFC.cache format=r2
-[15:11:48.529] CASE|ui_encrypted_cache_prompts_unlock_wrong_password_and_shows_result|PASS|
-[15:11:59.932] CASE|ui_encrypted_cache_cancel_keeps_hidden_with_unlock_guidance|PASS|noLeak=True hint=True
-[15:12:10.540] CASE|ui_session_unlocked_cache_auto_decrypts_without_prompt|PASS|shown=True noPrompt=True view=True
+﻿[15:26:02.292] CASE|ui_encrypted_result_cache_is_sealed_on_disk|PASS|cache=preview_C7D1A809.cache format=r2
+[15:26:07.864] CASE|ui_encrypted_cache_prompts_unlock_wrong_password_and_shows_result|PASS|
+[15:26:20.788] CASE|ui_encrypted_cache_cancel_keeps_hidden_with_unlock_guidance|PASS|noLeak=True hint=True
+[15:26:31.209] CASE|ui_session_unlocked_cache_auto_decrypts_without_prompt|PASS|shown=True noPrompt=True view=True
+[15:26:42.384] CASE|ui_protected_extract_r2_cache_preview_defaults_to_last_actual_result|PASS|
+[15:26:42.392] CASE|ui_protected_preview_writes_no_plaintext_tree_or_listing_cache|PASS|
+[15:26:50.515] CASE|ui_clear_preview_cache_removes_r2_result_cache|PASS|
+[15:26:51.456] CASE|ui_after_clear_shows_live_projected_structure_with_clear_wording|PASS|
+[15:26:51.456] CASE|ui_protected_encrypted_preview_after_clear_writes_no_plaintext_tree_cache|PASS|
+[15:27:01.772] CASE|ui_unprotected_encrypted_preview_no_plaintext_tree_cache_and_live_wording|PASS|

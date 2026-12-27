@@ -1,18 +1,14 @@
 Deploy pre-state (4.15.51)
-time=2026-12-27T15:20:07.9359600+08:00
+time=2026-12-27T15:30:57.5475168+08:00
 package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.51
-zip_sha256=115CDB81BFB1E8BE1D489C29EF39099A75704CA0164DD7683C04FA32FD2660F2
-package_SmartZip.exe_sha256=AC2210C31269667F1CFE8744A051930739F371D34DD7EA5F4ACE97E09458E552
-package_SmartZip.Settings.exe_sha256=0E9D6723AE1990459E4ACAE0EF2AA113A7883FFF5EDF5D04789C93B45DB90816
+zip_sha256=E4F60A7D64781FC52DB676E33A8AFA7EA036ACE6BE2251B0B55CA66E36775EB5
+package_SmartZip.exe_sha256=994C3BF0870C8147FE1210BF8912B13772FE9B3064482A3D5988AB9D4E565C33
+package_SmartZip.Settings.exe_sha256=996DB5D214DA45BFFCA09232C38E1B475C9ED1C6512929D20E88790C5DFA19D6
 package_Contextmenu.exe_sha256=B0AA467084A206BA0063E55677FE8ECB00D237B4CB1B38AD719230F7B8C54736
-proc pid=1096 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
-proc pid=25016 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" preview -- "<redacted-user-download>"
-proc pid=47288 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" 
-proc pid=40468 name=SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.25016.1695771920 25016 preview light
-proc pid=50284 name=SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.47288.1764891439 47288 settings light zh-CN
-owner_ini_sha256_before=2C0B2B0DBE79821AD186EFF342BEDE666D5EC1F5C8A853390D5707D8266416F5
+proc pid=55196 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+owner_ini_sha256_before=E6CA0B7AB1E31117BC3115E6D1E64CD6571E68599CB62C5970BF4A9D2BB7DABF
 owner_ini_key_count_before=129
-owner_ini_temp_version_before=165
+owner_ini_temp_version_before=166
 watch-state_sha256_before=9DE208F5F22C55EC714D5748AAE533DDD5B10642EBE9FF79DBAEFF46AC8200FD
 watch-records_sha256_before=7339091A5A25A8B01C7C5A471BEF65D4D61E9A5216A588277C70F4EE247EDB5A
 watcher_running_before=True

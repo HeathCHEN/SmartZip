@@ -1,8 +1,8 @@
 Result cache disk scan evidence (isolated synthetic test data)
-cache_dir=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-41551\result-cache-vault\la-protected\SmartZip\PreviewCache
+cache_dir=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-41551b\result-cache-vault\la-protected\SmartZip\PreviewCache
 file_count=1
-file=preview_5D142263.cache size=798 sha256=25C2BFD937C27CC023DE88ACC26A68EF689F66104ADB49DD0C57CB90E370A0D0
-first_lines=r2 | hash=45383AB4DB4DF3A560E01A9864442324FA3E043108B4583506BA6D90B99974BD | [passwordVault] | version=1
+file=preview_83D5F5F1.cache size=802 sha256=5C327ABDE5091683A2BBA2D4B5FC4FD81478322EA54B2583676790B8F19D11E0
+first_lines=r2 | hash=6FE85A90D4F252F820BCEA40112ADB2E6A7DDDC06375DBFDD2FC791F253ECC9F | [passwordVault] | version=1
 plaintext_token_hits=0
 scanned_tokens_utf8_and_utf16le=SZVAULTCACHE_SECRET_FILE_417a.txt,SZVAULTCACHE_SECRET_DIR_51,SZVAULTCACHE_ARCHIVE_417a,VaultMaster51!,ArchivePass51!
 result=NO_PLAINTEXT_FOUND

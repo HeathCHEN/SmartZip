@@ -282,6 +282,75 @@ function Start-Preview([string]$ws, [string]$archive) {
     Place-Window $h
     return $h
 }
+function Invoke-Exe([string]$file, [string[]]$arguments, [string]$workDir, [int]$timeoutMs = 60000) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $file
+    $psi.WorkingDirectory = $workDir
+    $psi.Arguments = (@($arguments | ForEach-Object { Quote-Arg $_ }) -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    $p = [Diagnostics.Process]::Start($psi)
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
+    if (!$p.WaitForExit($timeoutMs)) { try { $p.Kill() } catch { }; return [pscustomobject]@{ Code = -1; Out = ''; Err = 'TIMEOUT' } }
+    $out = ''; $err = ''
+    try { $out = $outTask.GetAwaiter().GetResult() } catch { }
+    try { $err = $errTask.GetAwaiter().GetResult() } catch { }
+    return [pscustomobject]@{ Code = $p.ExitCode; Out = $out; Err = $err }
+}
+function Find-Bytes([byte[]]$haystack, [byte[]]$needle) {
+    if ($needle.Length -eq 0 -or $haystack.Length -lt $needle.Length) { return $false }
+    $limit = $haystack.Length - $needle.Length
+    $first = $needle[0]
+    for ($i = 0; $i -le $limit; $i++) {
+        if ($haystack[$i] -ne $first) { continue }
+        $match = $true
+        for ($j = 1; $j -lt $needle.Length; $j++) {
+            if ($haystack[$i + $j] -ne $needle[$j]) { $match = $false; break }
+        }
+        if ($match) { return $true }
+    }
+    return $false
+}
+function Get-PreviewCacheFiles([string]$ws) {
+    $dir = Join-Path $ws 'AppData\SmartZip\PreviewCache'
+    if (!(Test-Path -LiteralPath $dir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $dir -File -Filter 'preview_*.cache' -ErrorAction SilentlyContinue)
+}
+function Scan-PreviewCache([string]$ws, [string[]]$tokens) {
+    $files = @(Get-PreviewCacheFiles $ws)
+    $hits = @()
+    $scanned = 0
+    foreach ($f in $files) {
+        $bytes = [IO.File]::ReadAllBytes($f.FullName)
+        $scanned++
+        foreach ($tok in $tokens) {
+            if ((Find-Bytes $bytes ([Text.Encoding]::UTF8.GetBytes($tok))) -or
+                (Find-Bytes $bytes ([Text.Encoding]::Unicode.GetBytes($tok)))) {
+                $hits += ($f.Name + ':' + $tok)
+            }
+        }
+    }
+    return [pscustomobject]@{ Scanned = $scanned; Hits = $hits; Files = $files }
+}
+function Wait-TextLike([string]$ws, [string]$pattern, [int]$seconds = 25) {
+    $until = (Get-Date).AddSeconds($seconds)
+    $last = ''
+    do {
+        Assert-NoAhkError
+        $w = Get-Window (Get-PreviewWindow)
+        if ($w) {
+            $last = (@(Get-Texts $w) -join "`n")
+            if ($last -match $pattern) { return $last }
+        }
+        Start-Sleep -Milliseconds 150
+    } while ((Get-Date) -lt $until)
+    return $last
+}
 function Write-ResultCache([string]$sourceArchive, [string]$master, [string]$mode, [string]$fileToken, [string]$vaultFile) {
     $entriesFile = Join-Path $OutDir ('entries-' + [guid]::NewGuid().ToString('N') + '.txt')
     Write-Utf8 $entriesFile ("F`t" + $fileToken + "`t1234`nF`tsecond-cache-only-51.txt`t99`n")
@@ -324,10 +393,12 @@ try {
 
     $vaultAsk = Join-Path $fx 'vault-ask.section'
     $vaultRestart = Join-Path $fx 'vault-restart.section'
+    $vaultUnprotected = Join-Path $fx 'vault-unprotected.section'
     $vaultFiles.Add($vaultAsk); $vaultFiles.Add($vaultRestart)
     $mk1 = Invoke-Ahk @('make-vault', $vaultAsk, $master, 'ask', $archivePassword)
     $mk2 = Invoke-Ahk @('make-vault', $vaultRestart, $master, 'restart', $archivePassword)
     if ($mk1.Code -ne 0 -or $mk2.Code -ne 0) { throw ('make-vault failed: ' + $mk1.Out + $mk1.Err + $mk2.Out + $mk2.Err) }
+    Write-Utf8 $vaultUnprotected ("[password]`r`n1=$archivePassword`r`n[passwordSort]`r`n1=1`r`n[temp]`r`nlastPass=$archivePassword`r`n")
 
     # ---------- Case 1: 加密包 + r2 缓存 + 密码库未解锁(ask)：提示解锁、错密码重试、正确密码后显示上次实际结果 ----------
     $ws1 = New-Workspace 'prompt-encrypted'
@@ -458,6 +529,110 @@ try {
         Report 'ui_session_unlocked_cache_auto_decrypts_without_prompt' $false $_.Exception.Message
     } finally {
         Stop-Workspace $ws3
+    }
+
+    # ---------- Case 4: 真实解压写出 r2 缓存 -> 预览默认「上次实际结果」；清理缓存后不再显示旧结果，改为实时「预计解压结构」并明确提示 ----------
+    $ws4 = New-Workspace 'e2e-protected'
+    $workspaces.Add($ws4)
+    Write-WorkspaceIni $ws4 $vaultRestart
+    $sample4 = Join-Path $ws4 'e2e-encrypted.7z'
+    Copy-Item -LiteralPath $encArchive $sample4 -Force
+    $out4 = Join-Path $ws4 'out4'
+    New-Item -ItemType Directory -Path $out4 -Force | Out-Null
+    $res4 = Join-Path $ws4 'x-result.json'
+    $rem4 = Invoke-Ahk @('remember-vault', $vaultRestart, $master)
+    $extracted4 = Join-Path $out4 (Join-Path $archiveDirToken $archiveFileToken)
+    $extCode = -1
+    if ($rem4.Code -eq 0) {
+        $ex = Invoke-Exe (Join-Path $ws4 'SmartZip.exe') @('x', '--notify=off', '--open-folder=off', '--mojibake=off', '--layout=direct', ('--output=' + $out4), ('--result=' + $res4), $sample4) $ws4 90000
+        $extCode = $ex.Code
+    }
+    $cacheFiles4 = @(Get-PreviewCacheFiles $ws4)
+    $cacheLine4 = ''
+    if ($cacheFiles4.Count -eq 1) { $cacheLine4 = (([IO.File]::ReadAllText($cacheFiles4[0].FullName, [Text.Encoding]::UTF8)) -split "`r?`n")[0] }
+    $tokens4 = @($archiveDirToken, $archiveFileToken, 'e2e-encrypted', $sample4, $master, $archivePassword, $vaultRestart)
+    $scan4a = Scan-PreviewCache $ws4 $tokens4
+    $e2eExtractOk = ($rem4.Code -eq 0) -and ($extCode -eq 0) -and (Test-Path -LiteralPath $extracted4) -and ($cacheFiles4.Count -ge 1) -and ($cacheLine4 -eq 'r2') -and (@($cacheFiles4 | Where-Object { $_.Name -notmatch '^preview_[0-9A-F]{8}\.cache$' }).Count -eq 0) -and ($scan4a.Hits.Count -eq 0)
+    try {
+        $h = Start-Preview $ws4 $sample4
+        $shownResult = $false; $noPrompt = $false; $treeOk = $false
+        try {
+            $names = Wait-TreeContains $ws4 ([regex]::Escape($archiveDirToken)) 45 $true 'SmartZip - 解锁密码库'
+            $treeOk = (@($names | Where-Object { [string]$_ -match [regex]::Escape($archiveDirToken) }).Count -gt 0)
+            $noPrompt = $true
+        } catch { Log ('case4 preview wait error: ' + $_.Exception.Message) }
+        $texts4 = Wait-TextLike $ws4 '上次实际解压产物' 10
+        $viewResult = ($texts4 -match '上次实际解压产物')
+        $shownResult = $noPrompt -and $treeOk -and $viewResult
+        $liveNoteShown = ($texts4 -match '不是上次实际解压结果')
+        Save-WindowShot (Get-PreviewWindow) 'ui-e2e-protected-result' | Out-Null
+        Report 'ui_protected_extract_r2_cache_preview_defaults_to_last_actual_result' ($e2eExtractOk -and $shownResult -and (-not $liveNoteShown))
+            ("extract=$extCode file=$(Test-Path -LiteralPath $extracted4) cacheCount=$($cacheFiles4.Count) fmt=$cacheLine4 scanHits=$($scan4a.Hits.Count) noPrompt=$noPrompt tree=$treeOk view=$viewResult")
+        $scan4b = Scan-PreviewCache $ws4 $tokens4
+        $nonResult4 = @($scan4b.Files | Where-Object {
+            $txt = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8)
+            -not ($txt.StartsWith("r2`n") -or $txt.StartsWith("r2`r`n"))
+        })
+        Report 'ui_protected_preview_writes_no_plaintext_tree_or_listing_cache' ($scan4b.Hits.Count -eq 0 -and $nonResult4.Count -eq 0)
+            ("files=" + ((@($scan4b.Files | ForEach-Object Name)) -join ',') + " scanHits=$($scan4b.Hits.Count) nonR2=$($nonResult4.Count)")
+        Close-PreviewWindow
+        # 设置页「清理预览缓存」同一入口 PreviewCacheClear：必须删除全部 preview_*.cache（含 r2 结果缓存）
+        $clear = Invoke-Ahk @('clear-cache')
+        $clearedCount = 0
+        if ($clear.Out -match 'CLEARED\|(\d+)') { $clearedCount = [int]$Matches[1] }
+        $afterClearFiles = @(Get-PreviewCacheFiles $ws4)
+        Report 'ui_clear_preview_cache_removes_r2_result_cache' ($clear.Code -eq 0 -and $clearedCount -ge 1 -and $afterClearFiles.Count -eq 0)
+            ("exit=$($clear.Code) cleared=$clearedCount remain=$($afterClearFiles.Count)")
+        # 清理后重开同一加密包：不再显示旧结果，显示实时「预计解压结构」并明确说明非上次实际结果
+        $h = Start-Preview $ws4 $sample4
+        $liveTreeOk = $false; $liveNoteOk = $false; $notResultView = $false; $noPrompt2 = $false
+        try {
+            $names2 = Wait-TreeContains $ws4 ([regex]::Escape($archiveDirToken)) 45 $true 'SmartZip - 解锁密码库'
+            $liveTreeOk = (@($names2 | Where-Object { [string]$_ -match [regex]::Escape($archiveDirToken) }).Count -gt 0)
+            $noPrompt2 = $true
+        } catch { Log ('case4 after-clear preview wait error: ' + $_.Exception.Message) }
+        $textsLive = Wait-TextLike $ws4 '不是上次实际解压结果' 15
+        $liveNoteOk = ($textsLive -match '不是上次实际解压结果') -and ($textsLive -match '预计解压结构')
+        $notResultView = ($textsLive -notmatch '上次实际解压产物')
+        Save-WindowShot (Get-PreviewWindow) 'ui-e2e-live-projected-structure' | Out-Null
+        Report 'ui_after_clear_shows_live_projected_structure_with_clear_wording' ($liveTreeOk -and $liveNoteOk -and $notResultView -and $noPrompt2)
+            ("tree=$liveTreeOk note=$liveNoteOk notResult=$notResultView noPrompt=$noPrompt2")
+        $scan4c = Scan-PreviewCache $ws4 $tokens4
+        Report 'ui_protected_encrypted_preview_after_clear_writes_no_plaintext_tree_cache' ($scan4c.Scanned -eq 0 -and $scan4c.Hits.Count -eq 0)
+            ("cacheFiles=$($scan4c.Scanned) hits=$($scan4c.Hits.Count)")
+        Close-PreviewWindow
+    } catch {
+        Report 'ui_protected_e2e_and_clear_flow' $false $_.Exception.Message
+    } finally {
+        Stop-Workspace $ws4
+    }
+
+    # ---------- Case 5: 未开启密码库保护（明文密码库配置）：加密包预览仍不写明文树/目录缓存 ----------
+    $ws5 = New-Workspace 'unprotected-preview'
+    $workspaces.Add($ws5)
+    Write-WorkspaceIni $ws5 $vaultUnprotected
+    $sample5 = Join-Path $ws5 'unprotected-encrypted.7z'
+    Copy-Item -LiteralPath $encArchive $sample5 -Force
+    $tokens5 = @($archiveDirToken, $archiveFileToken, 'unprotected-encrypted', $sample5, $archivePassword)
+    try {
+        $h = Start-Preview $ws5 $sample5
+        $tree5 = $false; $note5 = $false; $notResult5 = $false
+        try {
+            $names5 = Wait-TreeContains $ws5 ([regex]::Escape($archiveDirToken)) 45 $true 'SmartZip - 输入压缩包密码'
+            $tree5 = (@($names5 | Where-Object { [string]$_ -match [regex]::Escape($archiveDirToken) }).Count -gt 0)
+        } catch { Log ('case5 preview wait error: ' + $_.Exception.Message) }
+        $texts5 = Wait-TextLike $ws5 '不是上次实际解压结果' 15
+        $note5 = ($texts5 -match '不是上次实际解压结果')
+        $notResult5 = ($texts5 -notmatch '上次实际解压产物')
+        $scan5 = Scan-PreviewCache $ws5 $tokens5
+        Save-WindowShot (Get-PreviewWindow) 'ui-unprotected-live-structure' | Out-Null
+        Report 'ui_unprotected_encrypted_preview_no_plaintext_tree_cache_and_live_wording' ($tree5 -and $note5 -and $notResult5 -and $scan5.Scanned -eq 0 -and $scan5.Hits.Count -eq 0)
+            ("tree=$tree5 note=$note5 notResult=$notResult5 cacheFiles=$($scan5.Scanned) hits=$($scan5.Hits.Count)")
+        Close-PreviewWindow
+    } catch {
+        Report 'ui_unprotected_encrypted_preview_flow' $false $_.Exception.Message
+    } finally {
+        Stop-Workspace $ws5
     }
 } catch {
     Report 'ui_unexpected_error' $false $_.Exception.Message

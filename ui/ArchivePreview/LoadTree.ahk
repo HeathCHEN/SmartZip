@@ -349,6 +349,14 @@
         {
             if this.actualResultNotice != "" && !InStr(this.hint, this.actualResultNotice)
                 this.hint := this.actualResultNotice (this.hint ? " " : "") this.hint
+            ; 没有可用的「上次实际结果」时，明确说明当前是实时计算/实时读取的视图，避免被误当成上次解压结果。
+            if !this.lastResult
+            {
+                liveNote := this.viewMode = 2 ? LocTr("当前为实时读取的包内目录，不是上次实际解压结果。")
+                    : this.viewMode = 1 ? LocTr("当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。") : ""
+                if liveNote != "" && !InStr(this.hint, liveNote)
+                    this.hint .= (this.hint ? " " : "") liveNote
+            }
             this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
         }
         this.connection.Send("tree", destination, placeholder)

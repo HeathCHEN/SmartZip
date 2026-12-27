@@ -189,3 +189,5 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 解锁密码不正确，请重试；取消后不显示加密的上次实际结果。	Incorrect unlock password. Try again, or cancel to keep the encrypted last actual result hidden.
 上次实际结果已加密保存，解锁密码库后可查看。	The last actual result is stored encrypted. Unlock the password library to view it.
 上次实际结果已加密保存，但当前密码库保护未开启，无法解密。	The last actual result is stored encrypted, but password-library protection is currently off, so it cannot be decrypted.
+当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。	This is the live projected extraction structure calculated from current settings, not the last actual extraction result.
+当前为实时读取的包内目录，不是上次实际解压结果。	This is the live archive listing, not the last actual extraction result.
