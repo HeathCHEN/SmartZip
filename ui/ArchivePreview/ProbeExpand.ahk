@@ -5,7 +5,7 @@
         {
             this.directFail := "limit"
             this.probeLimit++
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
+            if this.embeddedAuto
                 this.NoteEmbeddedSkip("limit", node)
             return ""
         }
@@ -13,7 +13,7 @@
         {
             this.directFail := "size"
             this.probeSkipBig++
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
+            if this.embeddedAuto
                 this.NoteEmbeddedSkip("size", node)
             return ""
         }

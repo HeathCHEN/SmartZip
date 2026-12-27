@@ -2,6 +2,21 @@ SmartZip 更新说明
 最新版本在上，旧版本说明保留，不删除历史记录。
 
 ==================================================
+SmartZip 4.15.52
+==================================================
+【预览 / 缓存 / 上次实际结果 12 项复查修复】
+- 下载监视自动解压的结果缓存键/正文改记还原后的原始路径（剥离 .解压中 临时后缀），还原原名后预览可命中「上次实际结果」。
+- 预览指纹覆盖整组分卷：任一后续分卷内容、大小、修改时间变化或缺失都会使目录/树/结果缓存失效，不再显示旧树。
+- 预览缓存上限三项（文件数/保留天数/占用 MB）填 0 真正表示不限制；空值才回退默认；清理与裁剪同时删除中断残留的 preview_*.cache.tmp.<pid>。
+- 展开树缓存（t2）把 previewAutoProbe/previewMaxNested/previewMaxProbeCandidates/previewMaxEmbeddedProbes/previewMaxProbeMB/previewPasswordBudgetSec/previewPageSize/previewMaxTreeCacheNodes 纳入头与命中校验；达到嵌套/候选上限、截断、跳过超大/损坏/超时/解出失败等不完整树不再写长期缓存。
+- 预览窗口跟随 language 设置显示英文；补齐预览 AHK 动态摘要/提示/探测状态/菜单/按钮词条的英文资源。
+- 切换顶部压缩包后按新包重置视图偏好（无上次实际结果时回落到预计解压结构）；「上次实际结果」视图保留「智能解压」可用，「全选」在无可勾选条目时禁用。
+- r2 结果缓存头绑定当前密码库标识 vault=；主密码轮换（新盐/新 vault id）后旧 r2 直接判失效并提示重新解压，不再把当前主密码判错或允许旧主密码解密。
+- 超大 r2 清单写入前按密码库 base64 读取上限裁剪条目并置 truncated=1，保证写出必可读；PasswordVault.Seal 超限拒绝写出；PasswordVault.Parse 改为逐行扫描避免大清单正则执行错误。
+- 「包内目录」视图中的内层压缩包可正常「预览内层」/双击预览内层；取消 r2 缓存解锁后同一窗口不再立即二次弹出同一密码库解锁框；达到嵌套上限时状态明确给出「超过嵌套上限」计数与对象示例，并把未完全展开摘要写入主提示区。
+【验证】
+- 构建 4.15.52（build 167）；quick（含新增 test-preview-cache-fixes）、test-result-cache-vault、test-cli-agent、VM test-preview-cache-fixes-ui / test-result-cache-vault-ui / test-preview-auto / test-preview-layout 与部署校验。
+==================================================
 SmartZip 4.15.51
 ==================================================
 【开启密码库保护时加密缓存「上次实际结果」】

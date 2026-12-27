@@ -532,18 +532,18 @@ namespace SmartZip.Settings
                 selectedNode = null;
                 archive.IsEnabled = view.IsEnabled = extract.IsEnabled = false;
                 unlock.Visibility = Visibility.Collapsed;
-                summary.Text = "正在读取压缩包目录…";
+                summary.Text = Localization.T("正在读取压缩包目录…");
                 detail.Text = hint.Text = destination.Text = "";
-                fileStatus.Text = "正在读取压缩包目录…";
-                embeddedStatus.Text = "正在准备只读预览…";
+                fileStatus.Text = Localization.T("正在读取压缩包目录…");
+                embeddedStatus.Text = Localization.T("正在准备只读预览…");
                 embeddedStatus.ToolTip = null;
                 passwordRow.Visibility = Visibility.Collapsed;
                 passwordHint.Text = "";
                 ClearFoundPasswordTag();
                 ClearTree();
                 // 首次列表返回前明确显示加载状态；真实条目到达时由 tree 消息替换。
-                var loadingItem = new TreeViewItem { Header = TreeText("正在读取压缩包目录…") };
-                AutomationProperties.SetName(loadingItem, "正在读取压缩包目录");
+                var loadingItem = new TreeViewItem { Header = TreeText(Localization.T("正在读取压缩包目录…")) };
+                AutomationProperties.SetName(loadingItem, Localization.T("正在读取压缩包目录"));
                 tree.Items.Add(loadingItem);
             }
 
@@ -809,7 +809,17 @@ namespace SmartZip.Settings
                 // 只由「有没有选中条目」决定是否可用；读取目录/展开内层完成后会立刻恢复，
                 // 不再因为 loading 或 fileActionPending 长时间保持禁用。
                 extractChecked.IsEnabled = count > 0;
-                selectAll.IsEnabled = nodes.Count > 0;
+                bool anyCheckable = false;
+                foreach (var item in nodes.Values)
+                {
+                    var node = item.Tag as PreviewNode;
+                    if (node != null && node.EntryPath.Length > 0)
+                    {
+                        anyCheckable = true;
+                        break;
+                    }
+                }
+                selectAll.IsEnabled = anyCheckable;
                 clearChecked.IsEnabled = checkedNodes.Count > 0;
             }
 
@@ -920,8 +930,8 @@ namespace SmartZip.Settings
                 bool archive = leaf && selectedNode.IsArchive;
                 if (leaf)
                     fileStatus.Text = archive
-                        ? "已选择：" + selectedNode.DisplayName + "（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）"
-                        : "已选择：" + selectedNode.DisplayName + "（可用「解压选中」或「解压此文件」解压，也可直接打开）";
+                        ? Tr("已选择：", "Selected: ") + selectedNode.DisplayName + Tr("（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）", " (preview inner archive, extract with \"Extract selected\" or \"Extract this file\", or open directly)")
+                        : Tr("已选择：", "Selected: ") + selectedNode.DisplayName + Tr("（可用「解压选中」或「解压此文件」解压，也可直接打开）", " (extract with \"Extract selected\" or \"Extract this file\", or open directly)");
                 else if (selectedNode != null && selectedNode.IsNested)
                 {
                     fileStatus.Text = Tr("已选择嵌套压缩包：", "Selected nested archive: ") + selectedNode.DisplayName
@@ -932,14 +942,14 @@ namespace SmartZip.Settings
                 }
                 else if (selectedNode != null && selectedNode.IsFolder)
                 {
-                    fileStatus.Text = "已选择文件夹：" + selectedNode.DisplayName + "（可解压其中的文件，展开或勾选可指定范围）";
+                    fileStatus.Text = Tr("已选择文件夹：", "Selected folder: ") + selectedNode.DisplayName + Tr("（可解压其中的文件，展开或勾选可指定范围）", " (expand or check items to extract)");
                     // 选中文件夹时按需展开，让「解压选中」能拿到下面的文件条目。
                     var folderItem = nodes.Values.FirstOrDefault(entry => entry.Tag == selectedNode);
                     if (folderItem != null && !folderItem.IsExpanded)
                         folderItem.IsExpanded = true;
                 }
                 else
-                    fileStatus.Text = "单击文件后可单独解压或直接打开";
+                    fileStatus.Text = Tr("单击文件后可单独解压或直接打开", "Select a file to extract it alone or open it directly");
                 UpdateFileButtons();
             }
 
@@ -949,7 +959,7 @@ namespace SmartZip.Settings
                     return;
                 fileActionPending = true;
                 UpdateFileButtons();
-                fileStatus.Text = action == "open-file" ? "正在打开…" : "正在解压…";
+                fileStatus.Text = action == "open-file" ? Tr("正在打开…", "Opening…") : Tr("正在解压…", "Extracting…");
                 send(new[] { action, node.EntryPath, node.DisplayName, node.ArchivePath });
             }
 
@@ -959,7 +969,7 @@ namespace SmartZip.Settings
                     return;
                 fileActionPending = true;
                 UpdateFileButtons();
-                fileStatus.Text = "正在读取内层压缩包…";
+                fileStatus.Text = Tr("正在读取内层压缩包…", "Reading inner archive…");
                 send(new[] { "expand-node", node.Id });
             }
 
@@ -977,7 +987,7 @@ namespace SmartZip.Settings
                     return (bytes / 1048576.0).ToString("0.0") + " MB";
                 if (bytes >= 1024L)
                     return (bytes / 1024.0).ToString("0.0") + " KB";
-                return bytes + " 字节";
+                return bytes + (Localization.IsEnglish ? " B" : " 字节");
             }
 
             // 只显示探测自己报告的真实字节/处理量；没有总量时只写活动状态，不伪造百分比。
@@ -993,10 +1003,11 @@ namespace SmartZip.Settings
                 {
                     long current = Math.Max(0, Math.Min(done, total));
                     int percent = (int)(current * 100 / total);
-                    text = fields[1] + "：" + FormatBytes(current) + " / " + FormatBytes(total) + "（" + percent + "%）";
+                    text = fields[1] + (Localization.IsEnglish ? ": " : "：") + FormatBytes(current) + " / " + FormatBytes(total)
+                        + (Localization.IsEnglish ? " (" + percent + "%)" : "（" + percent + "%）");
                 }
                 else if (fields[5] == "activity")
-                    text = fields[1] + "…（进行中）";
+                    text = fields[1] + (Localization.IsEnglish ? "… (in progress)" : "…（进行中）");
                 else
                     return;
                 embeddedStatus.Text = text;

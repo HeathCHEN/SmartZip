@@ -22,9 +22,9 @@
         this.cacheTreeState := cache.state
         this.cacheTreeText := cache.text
         when := cache.time != "" ? cache.time : "上次"
-        this.EmbeddedStatus(cache.state, "来自预览缓存（" when "）：" cache.text)
-        if !InStr(this.hint, "预览缓存")
-            this.hint .= (this.hint ? " " : "") "内层结构来自预览缓存（" when "），本次未重新解析。"
+        this.EmbeddedStatus(cache.state, LocTrFormat("来自预览缓存（{1}）：{2}", when, cache.text))
+        if !InStr(this.hint, LocTr("预览缓存"))
+            this.hint .= (this.hint ? " " : "") LocTrFormat("内层结构来自预览缓存（{1}），本次未重新解析。", when)
         return true
     }
 
@@ -76,8 +76,15 @@
             return ""
         if Integer(header.Get("embeddedAuto", "-1")) != this.embeddedAuto
             return ""
+        if header.Get("partial", "0") = "1"
+            return ""
         if Integer(header.Get("view", "0")) != viewMode
             return ""
+        ; 探测上限/预算/分页等设置变化必须让旧展开树缓存失效。
+        probeSettings := this.TreeCacheProbeSettings()
+        for key, value in probeSettings
+            if header.Get(key, "") != String(value)
+                return ""
         text := CacheDecode(header.Get("text", ""))
         if text = ""
             return ""
@@ -143,6 +150,42 @@
     }
 
 
+    TreeCacheProbeSettings()
+    {
+        return Map(
+            "previewAutoProbe", this.previewAutoProbe ? 1 : 0,
+            "previewMaxNested", this.maxNested,
+            "previewMaxProbeCandidates", this.maxProbeCandidates,
+            "previewMaxEmbeddedProbes", this.maxEmbeddedProbes,
+            "previewMaxProbeBytes", this.HasOwnProp("maxProbeBytes") ? this.maxProbeBytes : 0,
+            "previewPasswordBudgetSec", this.HasOwnProp("previewPasswordBudgetSec") ? this.previewPasswordBudgetSec : 0,
+            "previewPageSize", this.HasOwnProp("pageSize") ? this.pageSize : 0,
+            "previewMaxTreeCacheNodes", this.HasOwnProp("maxTreeCacheNodes") ? this.maxTreeCacheNodes : 0)
+    }
+
+
+    ; 达到嵌套/候选上限、跳过超大/损坏/超时/解出失败等都会留下不完整树，不写长期缓存。
+    TreeCacheProbePartial()
+    {
+        if this.HasOwnProp("probeLimit") && this.probeLimit > 0
+            return true
+        if this.HasOwnProp("probeTruncated") && this.probeTruncated
+            return true
+        if this.HasOwnProp("probeSkipBig") && this.probeSkipBig > 0
+            return true
+        if this.HasOwnProp("probeDamaged") && this.probeDamaged > 0
+            return true
+        for name in ["probeEmbeddedTimeoutSkipped", "probeEmbeddedAuthFailed", "probeEmbeddedExtractFailed"
+            , "probeEmbeddedUnreadable", "probeEmbeddedBudgetSkipped", "probeEmbeddedLimitSkipped"
+            , "probeEmbeddedSizeSkipped", "probeEmbeddedDamagedSkipped", "probeEmbeddedDiskSkipped"]
+        {
+            if this.HasOwnProp(name) && this.%name% > 0
+                return true
+        }
+        return false
+    }
+
+
     WriteTreeCache()
     {
         if !ini.previewCache || this.fileHash = "" || this.statusOnly
@@ -152,9 +195,9 @@
         ; 主包或内层使用过密码的预览结构不写明文缓存。
         if this.encrypted || this.password != "" || this.recentPasswords.Length || this.archivePasswords.Count
             return false
-        ; 密码未解开、临时盘不足这类暂时性结果不写缓存，下次打开仍应重新尝试。
+        ; 密码未解开、临时盘不足、达到探测上限/截断/损坏等不完整结果不写缓存，下次打开仍应重新尝试。
         if this.historyEvidenceUsed || this.probePasswordBlocked || this.probeEmbeddedPasswordSkipped
-            || this.probeDiskSkipped
+            || this.probeDiskSkipped || this.TreeCacheProbePartial()
             return false
         model := this.viewMode = 2 ? this.source : this.output
         if !IsObject(model) || !model.items.Length
@@ -169,7 +212,7 @@
         for note in ["；密码来自密码库", "；密码由你输入", "; Password from password library", "; Password entered by you"]
             text := StrReplace(text, note, "")
         if text = ""
-            text := "已缓存上次预览结构"
+            text := LocTr("已缓存上次预览结构")
         time := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
         file := PreviewCacheFile(this.path, "tree" this.viewMode, this.fileHash)
         if !file
@@ -177,7 +220,11 @@
         nl := Chr(10)
         out := "t2" nl "probe=1" nl "path=" CacheEncode(this.path) nl "hash=" this.fileHash
             . nl "rules=" this.zip.PreviewRulesKey() nl "embeddedAuto=" this.embeddedAuto
-            . nl "view=" this.viewMode nl "encrypted=0" nl "time=" time nl "state=" state nl "text=" CacheEncode(text)
+            . nl "view=" this.viewMode nl "encrypted=0" nl "partial=0"
+        probeSettings := this.TreeCacheProbeSettings()
+        for key, value in probeSettings
+            out .= nl key "=" value
+        out .= nl "time=" time nl "state=" state nl "text=" CacheEncode(text)
             . nl "nodes" nl
         for line in lines
             out .= line nl
@@ -244,11 +291,34 @@
             return ""
         ; r1 旧缓存直接校验读取；r2 密封缓存先尝试当前会话已解锁的密码库凭据，
         ; 没有可用凭据时再提示输入密码库解锁密码（每个预览窗口、每个源包只提示一次）。
-        res := PreviewActualResultLoad(file, this.path, hash, this.UnlockedVaultCredential())
+        vaultId := ""
+        try
+        {
+            if this.zip.IsVaultProtectedNow()
+            {
+                currentVault := PasswordVault.Read()
+                if currentVault
+                    vaultId := currentVault.id
+            }
+        }
+        catch
+            vaultId := ""
+        res := PreviewActualResultLoad(file, this.path, hash, this.UnlockedVaultCredential(), "", vaultId)
+        if res.status = "stale-vault"
+        {
+            ; r2 绑定密码库标识：主密码轮换后的旧缓存直接判失效，不拿当前密码库提示框误导尝试。
+            this.actualResultNotice := LocTr("此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。")
+            return ""
+        }
         if res.status = "need-unlock" && this.actualResultPromptedPath != this.path
         {
             this.actualResultPromptedPath := this.path
             res := this.UnlockActualResultCache(file, hash)
+        }
+        if res.status = "stale-vault"
+        {
+            this.actualResultNotice := LocTr("此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。")
+            return ""
         }
         if res.status = "need-unlock" || res.status = "wrong-password"
         {
@@ -318,8 +388,12 @@
         {
             input := SmartZipWindowConnection.Prompt("password", "prompt", LocTr("SmartZip - 解锁密码库"), description)
             if !input.Has(2) || input[1] != "ok"
+            {
+                ; 用户已在本窗口拒绝解锁同一密码库：后续密码阶段不再重复弹同一个解锁框。
+                this.zip.vaultPrompted := true
                 return { status: "need-unlock" }
-            res := PreviewActualResultLoad(file, this.path, hash, 0, input[2])
+            }
+            res := PreviewActualResultLoad(file, this.path, hash, 0, input[2], vault.id)
             if res.status = "ok"
             {
                 if res.HasProp("credential") && res.credential
@@ -336,8 +410,10 @@
                 description := LocTr("解锁密码不正确，请重试；取消后不显示加密的上次实际结果。")
                 continue
             }
+            this.zip.vaultPrompted := true
             return res
         }
+        this.zip.vaultPrompted := true
         return { status: "wrong-password" }
     }
 

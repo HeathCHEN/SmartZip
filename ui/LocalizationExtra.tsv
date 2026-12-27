@@ -191,3 +191,132 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 上次实际结果已加密保存，但当前密码库保护未开启，无法解密。	The last actual result is stored encrypted, but password-library protection is currently off, so it cannot be decrypted.
 当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。	This is the live projected extraction structure calculated from current settings, not the last actual extraction result.
 当前为实时读取的包内目录，不是上次实际解压结果。	This is the live archive listing, not the last actual extraction result.
+压缩包	Archive
+正在校验文件指纹…	Verifying file fingerprint…
+正在应用解压规则…	Applying extraction rules…
+准备检查内藏压缩包…	Preparing to check embedded archives…
+预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。	Planned structure is calculated from current extraction settings; nested archives expand progressively in the background, and rename rules are applied.
+预览后台自动探测已关闭（设置 → 解压设置 → 预览设置）	Background auto-probe for preview is off (Settings → Extraction → Preview)
+已缓存上次预览结构	Cached last preview structure
+此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。	This cache was encrypted by an old password vault and is no longer valid; extract again to create a new last actual result.
+已检查 {1} 个候选，仍有候选未检查	Checked {1} candidate(s); some candidates remain unchecked
+内藏压缩包未完全检查	Embedded archive check incomplete
+展开嵌套 {1} 个	Expanded {1} nested archive(s)
+识别内藏 {1} 个	Detected {1} embedded archive(s)
+有加密内层需要密码	Encrypted inner archive requires a password
+跳过 {1} 个较大文件	Skipped {1} large file(s)
+{1} 个候选结构损坏	{1} candidate(s) have damaged structure
+达到嵌套上限（上限 {1} 个）	Nesting limit reached (limit {1})
+临时盘空间不足，跳过 {1} 个	Insufficient temp disk space; skipped {1}
+仅检查前 {1} 个候选	Checked only the first {1} candidate(s)
+未发现可继续展开的嵌套或内藏压缩包	No further nested or embedded archives to expand
+本次预览未完全展开：	Not fully expanded in this preview: 
+已展开内层压缩包。	Inner archive expanded.
+未能展开内层压缩包。	Could not expand inner archive.
+预览已刷新，请重新选择文件。	Preview refreshed; select a file again.
+暂无上次实际解压记录	No last actual extraction result
+暂无上次实际解压记录。	No last actual extraction result.
+上次实际结果（条目过多，仅显示部分）	Last actual result (too many entries; showing only part)
+上次实际结果为空	Last actual result is empty
+这是上次实际解压产物；规则变化或产物被移动时仅供参考。	This is the last actual extraction result; for reference only if rules changed or outputs were moved.
+这是上次实际解压产物，但当前改名/排除规则已变化，仅供参考。	This is the last actual extraction result, but current rename/exclusion rules have changed; for reference only.
+压缩包可能不完整。以上统计和目录来自已读取的条目。	Archive may be incomplete. The statistics and listing above come from entries that could be read.
+压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。	Archive is incomplete. Check that the download completed and all volumes are present.
+无法读取压缩包目录。文件可能已损坏，或格式不受支持。	Cannot read archive listing. The file may be damaged or the format is not supported.
+无法预览应用排除规则后的目录。可切换到「包内目录」。	Cannot preview the listing after exclusion rules; switch to Archive contents.
+无法预览	Cannot preview
+无法预览此结构	Cannot preview this structure
+按当前设置预计没有解压产物	No extraction output is expected with current settings
+压缩包中没有条目	Archive has no entries
+请选择要预览的压缩包。	Select an archive to preview.
+这是后续分卷。请从第一卷打开预览。	This is a later volume; open the first volume to preview.
+已加密 · 目录需要密码	Encrypted · Password required for listing
+密码未能打开目录，请检查密码后重试。	The password could not open the listing; check it and try again.
+密码未能打开目录，请重新输入。	The password could not open the listing; enter it again.
+将自动尝试密码库，命中后查看文件数、大小和结构。	SmartZip will try the password library; on a match you can view file count, size, and structure.
+此处输入的密码仅用于预览。	A password entered here is used for preview only.
+目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。	Listing is projected; nested archives, renames, and name conflicts depend on actual results.
+目录为预计结果。需读取文件内容的改名、嵌套解压及同名冲突以实际结果为准。	Listing is projected; renames that require reading contents, nested extraction, and name conflicts depend on actual results.
+这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。	Polyglot archive: ZIP appended after leading data; read the trailing listing directly.
+加密状态未知	Encryption status unknown
+未加密	Not encrypted
+未知	Unknown
+预览已关闭。	Preview closed.
+预览已取消。	Preview cancelled.
+读取压缩包目录超时。文件可能不是压缩包，或体积过大。	Timed out reading archive listing. The file may not be an archive or may be too large.
+内藏识别已关闭（设置 → 自动识别），本次未扫描	Embedded archive detection is off (Settings → Auto-detect); skipped this time
+内藏压缩包识别已取消（切换视图或关闭预览）	Embedded archive check cancelled (view switched or preview closed)
+部分内藏候选仍加密：请输入密码后重试。	Some embedded candidates are still encrypted; enter the password and try again.
+部分内藏候选已加密，输入密码后可重新探测。	Some embedded candidates are encrypted; enter the password to probe again.
+部分内藏候选已加密：请输入密码后重新探测。	Some embedded candidates are encrypted; enter the password to probe again.
+部分内层或内藏压缩包已加密，输入密码后可预览内层。	Some inner or embedded archives are encrypted; enter the password to preview inner contents.
+没有可继续展开的嵌套压缩包	No more nested archives to expand
+没有可扫描的包内目录，本次未扫描内藏压缩包	No archive listing to scan; embedded archives were not checked this time
+无法读取压缩包目录，本次未扫描内藏压缩包	Cannot read archive listing; embedded archives were not checked this time
+无法为后缀规则创建预览临时文件。	Cannot create a temporary preview file for the extension rule.
+已按当前嵌套设置跳过自动展开	Auto-expansion skipped by current nesting settings
+已按当前嵌套设置跳过自动展开，本次未扫描内藏压缩包	Auto-expansion skipped by current nesting settings; embedded archives were not checked this time
+已关闭预览后台自动探测	Background auto-probe for preview is off
+预览检查已取消	Preview check cancelled
+请输入这个压缩包的密码；取消可继续只读预览。	Enter the password for this archive; cancel to continue with read-only preview.
+密码库没有命中。	No match in the password library.
+密码库没有可用密码（未解锁、为空或读取失败）	No password available in the library (locked, empty, or unreadable)
+密码探测已关闭。	Password probing is off.
+密码探测已关闭	Password probing is off
+正在读取密码库（若开启保护会先请求解锁）…	Reading password library (will ask to unlock first if protection is on)…
+已取消密码库尝试，继续只读检查	Password-library attempt cancelled; continuing read-only check
+已取消密码库尝试，继续只读预览。	Password-library attempt cancelled; continuing read-only preview.
+已取消密码尝试，继续只读检查	Password attempt cancelled; continuing read-only check
+已取消密码尝试，继续只读预览。	Password attempt cancelled; continuing read-only preview.
+已跳过密码，继续只读检查	Password skipped; continuing read-only check
+已跳过密码，保持只读预览。可点「输入密码」重试。	Password skipped; staying in read-only preview. Click "Enter password" to try again.
+需要密码，已跳过并保持只读预览。可点「输入密码」重试。	Password required; skipped and staying in read-only preview. Click "Enter password" to try again.
+密码不正确，请重试；取消可继续只读预览。	Incorrect password; try again or cancel to continue with read-only preview.
+密码不正确，已停止尝试；可点「输入密码」重试。	Incorrect password; stopped trying. Click "Enter password" to try again.
+已加密，需要密码	Encrypted; password required
+已加密，需要密码。	Encrypted; password required.
+已解开	Unlocked
+已解压	Extracted
+已解压此文件：	Extracted this file: 
+已打开：	Opened: 
+已取消。	Cancelled.
+已取消打开。	Open cancelled.
+智能解压	Smart Extract
+SmartZip - 直接打开	SmartZip - Open directly
+正在读取内层压缩包…	Reading inner archive…
+正在打开…	Opening…
+正在解压…	Extracting…
+，点击复制	, click to copy
+，点击可再次复制	, click to copy again
+点击复制密码	Click to copy password
+复制到剪贴板失败，请重试	Failed to copy to clipboard; try again
+复制失败	Copy failed
+来自密码库	From password library
+密码：	Password: 
+内藏压缩包	Embedded archive
+内层压缩包	Inner archive
+手动输入	Entered manually
+外层压缩包	Outer archive
+已复制：	Copied: 
+已复制到剪贴板	Copied to clipboard
+已选择嵌套压缩包：	Selected nested archive: 
+已验证密码	Verified password
+解压勾选的条目；没有勾选时解压当前选中的条目	Extract checked items; if none are checked, extract the currently selected item
+按名称搜索已加载的条目	Search loaded entries by name
+选择	Select
+{1} 个文件    ·    解压后 {2}    ·    {3}	{1} file(s)    ·    Extracted size {2}    ·    {3}
+包内顶层 {1} 项（{2} 个文件夹、{3} 个文件）	{1} item(s) at archive root ({2} folder(s), {3} file(s))
+无法计算预计解压结构：{1}	Cannot calculate planned extraction structure: {1}
+双击显示更多（剩余 {1} 项）	Double-click to show more ({1} remaining)
+上次实际结果 · {1}	Last actual result · {1}
+任务时间 {1}	Task time {1}
+来自预览缓存（{1}）：{2}	From preview cache ({1}): {2}
+内层结构来自预览缓存（{1}），本次未重新解析。	Inner structure from preview cache ({1}); not re-parsed this time.
+预览缓存	preview cache
+无法计算预计解压结构：	Cannot calculate planned extraction structure: 
+预览已关闭	Preview closed
+正在读取压缩包目录	Reading archive listing
+正在读取压缩包目录…	Reading archive listing…
+{1} 个文件    ·    {2}	{1} file(s)    ·    {2}
+减少	Decrease
+增加	Increase

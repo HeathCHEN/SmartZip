@@ -357,6 +357,16 @@
         source := entry.sources.Length ? entry.sources[1] : entry.file
         if !FileExist(source)
             return
+        ; 下载监视解压期间源文件临时改名为「原名.解压中」：结果缓存键与正文都记录还原后的原始路径，
+        ; 否则还原原名后预览端按原路径查找永远命中不了。
+        cacheSource := source
+        try cacheSource := this.DisplayArchivePath(source)
+        catch
+            cacheSource := source
+        if !cacheSource
+            cacheSource := source
+        if WatchIsInProgressPath(cacheSource)
+            cacheSource := WatchStripInProgressSuffix(cacheSource)
         hash := PreviewFileHash(source)
         if !hash
             return
@@ -387,10 +397,9 @@
         }
         if !entries.Length
             return
-        file := PreviewCacheFile(source, "result", hash)
+        file := PreviewCacheFile(cacheSource, "result", hash, true)
         if !file
             return
-        text := PreviewActualResultText(source, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
         if passwordUsed
         {
             ; 开启密码库保护：使用过密码的任务缓存必须用当前解锁的密码库凭据密封；
@@ -401,10 +410,17 @@
             credential := this.TaskResultVaultCredential(vault)
             if !credential
                 return
+            ; 先按密文读取上限裁剪条目，保证写出的 r2 一定能被 PasswordVault.Parse 读回。
+            fit := PreviewActualResultFitText(cacheSource, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
+            if !fit.text
+                return
+            text := fit.text
             try text := PreviewActualResultSeal(text, hash, credential, vault.mode)
             catch
                 return
         }
+        else
+            text := PreviewActualResultText(cacheSource, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
         try
         {
             dir := PreviewCacheDir()

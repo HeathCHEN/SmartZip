@@ -1,0 +1,59 @@
+[1/7] Graceful stop...
+BEFORE:
+AFTER remaining=0
+
+[2/7] Backup...
+[3/7] Copy files...
+[4/7] Migrate owner ini...
+[5/7] Start watcher if needed and verify...
+[6/7] Write verification...
+Deploy verification (4.15.52)
+time=2026-12-27T17:02:38.9600131+08:00
+package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.52
+package_zip_sha256=DB351B1036B7FFFE6C3B81A0CBDBAA14C51BD1F952841E5395D528E06D13D20C
+deployed_dir=F:\系统软件\SmartZip
+backup=F:\系统软件\SmartZip\backup_before_4.15.52_20261227_170229
+backup_ini_sha256=B23E5F07708B61D41D2857A2BA3BCD628603FF0E90323F63FFEAD481CF206108
+ini_migrate_exit=2
+deployed|SmartZip.exe|82E701FEF1C125C051901779B923878759A3E18B460CEAA4FEA38BA07EEB5894|package_match=True
+deployed|SmartZip.Settings.exe|22E0F87D33655F866FEB4585EF99A0216AB65CC5A8ECE1A4D9AA63A31AA85E10|package_match=True
+deployed|Contextmenu.exe|B0AA467084A206BA0063E55677FE8ECB00D237B4CB1B38AD719230F7B8C54736|package_match=True
+deployed|SmartZip-Agent.md|B4044971196E0D6CC1D61AC4FEFEC92C3815F6E9F090398D83E0BF08876C4F74|package_match=True
+deployed|README.md|6A83F9839898DAD17F71A5A20F157C40C00BE5C7922AFAEF51A3F86358A1F524|package_match=True
+deployed|ini.md|E455286E60E697A4B5FA76ABF9B3988BAF2BF65FFFD5BB2B65A0032C021E2883|package_match=True
+deployed|功能说明.md|8C9BDBAF7A104B553F71CADFC60D45393F19810BEE949A004ECA9CB8F2FBD486|package_match=True
+deployed_version|SmartZip.exe|FileVersion=4.15.52.0|ProductVersion=4.15.52
+deployed_version|Contextmenu.exe|FileVersion=3.5.0.0|ProductVersion=4.15.0
+owner_ini_changed_keys=temp|version
+owner_ini_missing_old_keys=
+owner_ini_added_keys=
+owner_ini_key_count_after=129
+owner_ini_temp_version_after=167
+owner_ini_sha256_after=1C2ECA62C0B9A1DB46778BE0D319CB267F0FF110FF1BF91DDF6C3ADF7B400D54
+watch-state_sha256_before=9DE208F5F22C55EC714D5748AAE533DDD5B10642EBE9FF79DBAEFF46AC8200FD
+watch-state_sha256_after=9DE208F5F22C55EC714D5748AAE533DDD5B10642EBE9FF79DBAEFF46AC8200FD
+watch-records_sha256_before=7339091A5A25A8B01C7C5A471BEF65D4D61E9A5216A588277C70F4EE247EDB5A
+watch-records_sha256_after=7339091A5A25A8B01C7C5A471BEF65D4D61E9A5216A588277C70F4EE247EDB5A
+watcher_was_running_before=False
+watcher_pid=26920
+watcher_alive=True
+watch-mode=version=1 mode=realtime realtime=2 polling=0 degraded=
+preview_cache_file_count_before=0
+preview_cache_file_count_after=0
+exe_marker|PreviewActualResultLoad|count=3
+exe_marker|PreviewActualResultSeal|count=2
+exe_marker|PreviewActualResultText|count=3
+exe_marker|TaskResultVaultCredential|count=2
+exe_marker|PreviewCacheTrim|count=5
+exe_marker|PreviewActualResultParseBody|count=3
+exe_marker|PreviewActualResultFitText|count=2
+exe_marker|TreeCacheProbeSettings|count=3
+exe_marker|PreviewCacheTempResidual|count=3
+settings_exe_marker|SmartZip 4.15.52|count=2
+settings_exe_marker|上次实际结果已加密保存|count=4
+settings_exe_marker|此缓存由旧密码库加密|count=1
+deployed_info_exit=0
+deployed_info={"version":"4.15.52","build":167,"buildTime":"2026/12/27 16:55:00","app":"SmartZip","executable":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptPath":"F:\\系统软件\\SmartZip\\SmartZip.exe","scriptDir":"F:\\系统软件\\SmartZip","iniPath":"F:\\系统软件\\SmartZip\\SmartZip.ini","iniExists":true,"sevenZipDir":"C:\\Program Files\\7-Zip\\","sevenZipExe":"C:\\Program Files\\7-Zip\\\\7z.exe","sevenZipExists":true,"sevenZipVersion":"19.00","bundledSevenZipVersion":"26.05 ZS v1.5.7 R1","vaultProtected":false,"resultVersion":1,"commands":["x","a","copy","t","list","plan","info","detect","xhere","preview","xc","xto","o"],"headlessCommands":["x","a","copy","t","list","plan","info","detect","xhere"]}
+deployed_process_count=1
+visible_deployed_windows=0
+deployed_proc pid=26920 name=SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch

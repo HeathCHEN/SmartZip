@@ -1,0 +1,27 @@
+[RUN ] pipeline-unit ...
+[DONE] pipeline-unit PASS pass=9 fail=0 skip=0 sec=1
+[RUN ] settings-contract ...
+[DONE] settings-contract PASS pass=31 fail=0 skip=0 sec=1
+[RUN ] pipeline-matrix ...
+[DONE] pipeline-matrix PASS pass=42 fail=0 skip=0 sec=33
+[RUN ] probe-policy ...
+[DONE] probe-policy PASS pass=11 fail=0 skip=0 sec=0
+[RUN ] result-cache-vault ...
+[DONE] result-cache-vault PASS pass=24 fail=0 skip=0 sec=6
+[RUN ] preview-cache-fixes ...
+[DONE] preview-cache-fixes PASS pass=26 fail=0 skip=0 sec=6
+
+=== REGRESSION SUMMARY ===
+
+name                status exit pass fail skip sec detail
+----                ------ ---- ---- ---- ---- --- ------
+pipeline-unit       PASS      0    9    0    0   1 
+settings-contract   PASS      0   31    0    0   1 
+pipeline-matrix     PASS      0   42    0    0  33 
+probe-policy        PASS      0   11    0    0   0 
+result-cache-vault  PASS      0   24    0    0   6 
+preview-cache-fixes PASS      0   26    0    0   6 
+
+
+SUITES=6 FAILED=0 PASS=143 FAIL=0 SKIP=0
+JSON=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\run-41552-final-quick\regression-summary.json

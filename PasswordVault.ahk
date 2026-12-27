@@ -68,18 +68,43 @@ class PasswordVault
 
     static HasSection(text) => RegExMatch(text, "im)^[ \t]*\[passwordVault\][ \t]*\r?$") != 0
 
+    ; 读写两侧共用的密文 base64 上限，防止写出 Parse 永远读不回的密封缓存。
+    static MaxEncodedLength() => 4000000
+
     static Parse(text)
     {
-        if !RegExMatch(text, "ims)^[ \t]*\[passwordVault\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)", &section)
+        ; 逐行扫描 [passwordVault] 段：避免在 4MB 级大清单上使用跨段正则导致 PCRE 执行错误。
+        inSection := false, versionOk := false, vmode := ""
+        parts := [], encodedLen := 0
+        for line in StrSplit(text, "`n", "`r")
+        {
+            if !inSection
+            {
+                if Trim(line, " `t") = "[passwordVault]"
+                    inSection := true
+                continue
+            }
+            if RegExMatch(line, "^[ \t]*\[")
+                break
+            if RegExMatch(line, "^version=1\s*$")
+                versionOk := true
+            else if RegExMatch(line, "^mode=(ask|restart)\s*$", &m)
+                vmode := m[1]
+            else if RegExMatch(line, "^data\d+=([A-Za-z0-9+/=]+)\s*$", &part)
+            {
+                parts.Push(part[1])
+                encodedLen += StrLen(part[1])
+            }
+        }
+        if !inSection
             return 0
-        if !RegExMatch(section[1], "m)^version=1\r?$") || !RegExMatch(section[1], "m)^mode=(ask|restart)\r?$", &mode)
+        if !versionOk || vmode = ""
             throw Error("密码库加密格式无法读取。")
-        encoded := ""
-        for line in StrSplit(section[1], "`n", "`r")
-            if RegExMatch(line, "^data\d+=([A-Za-z0-9+/=]+)$", &part)
-                encoded .= part[1]
-        if !encoded || StrLen(encoded) > 4000000
+        if !parts.Length || encodedLen > this.MaxEncodedLength()
             throw Error("加密的密码库数据不完整。")
+        encoded := ""
+        for part in parts
+            encoded .= part
         if !DllCall("crypt32\CryptStringToBinaryW", "Str", encoded, "UInt", 0, "UInt", 1,
             "Ptr", 0, "UInt*", &size := 0, "Ptr", 0, "Ptr", 0) || size <= 44
             throw Error("加密的密码库数据不完整。")
@@ -89,7 +114,7 @@ class PasswordVault
             throw Error("加密的密码库数据无法读取。")
         salt := Buffer(16)
         DllCall("ntdll\RtlMoveMemory", "Ptr", salt, "Ptr", data, "UPtr", salt.Size)
-        return { mode: mode[1], data: data, salt: salt, id: this.Id(salt) }
+        return { mode: vmode, data: data, salt: salt, id: this.Id(salt) }
     }
 
     static Id(salt)
@@ -195,7 +220,10 @@ class PasswordVault
     {
         plain := Buffer(StrPut(text, "UTF-8"))
         StrPut(text, plain, "UTF-8")
-        data := Buffer(44 + plain.Size - 1)
+        plainBytes := plain.Size - 1
+        if Ceil((44 + plainBytes) / 3) * 4 > this.MaxEncodedLength()
+            throw Error("加密数据超出上限，无法安全保存。")
+        data := Buffer(44 + plainBytes)
         DllCall("ntdll\RtlMoveMemory", "Ptr", data, "Ptr", credential.salt, "UPtr", 16)
         this.RandomBytes(data.Ptr + 16, 12)
         try this.Crypt(true, credential.key, plain, data.Ptr + 44, plain.Size - 1, data.Ptr + 16, data.Ptr + 28, mode)

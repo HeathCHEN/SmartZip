@@ -16,7 +16,7 @@
         if frame.depth > 4 || this.nestedCount >= this.maxNested
         {
             this.probeLimit++
-            if this.embeddedAuto && this.IsEmbeddedShape(node)
+            if this.embeddedAuto
                 this.NoteEmbeddedSkip("limit", node)
             if this.embeddedAuto && !this.IsArchiveNode(node) && this.IsEmbeddedShape(node)
             {

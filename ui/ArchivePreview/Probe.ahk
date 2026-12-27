@@ -19,15 +19,15 @@
         ; 预览展开树缓存命中：直接显示上次解析好的内层结构，不重新解析/扫描/走密码阶段。
         if this.cacheTreeUsed && this.cacheTreeView = this.viewMode
         {
-            when := this.cacheTreeTime != "" ? this.cacheTreeTime : "上次"
-            this.EmbeddedStatus(this.cacheTreeState, "来自预览缓存（" when "）：" this.cacheTreeText)
-            this.SendProbeDone("内层结构来自预览缓存")
+            when := this.cacheTreeTime != "" ? this.cacheTreeTime : LocTr("上次")
+            this.EmbeddedStatus(this.cacheTreeState, LocTrFormat("来自预览缓存（{1}）：{2}", when, this.cacheTreeText))
+            this.SendProbeDone(LocTr("内层结构来自预览缓存"))
             return
         }
         if (this.viewMode = 1 || this.viewMode = 2) && this.TryApplyCachedTree(this.viewMode)
         {
             this.ShowTree()
-            this.SendProbeDone("内层结构来自预览缓存")
+            this.SendProbeDone(LocTr("内层结构来自预览缓存"))
             return
         }
         ; 发现需要密码且本次还没试过：先把密码库/主人密码作为探测的第一个阶段，
@@ -39,7 +39,7 @@
         }
         if !this.canView
         {
-            this.EmbeddedStatus("unavailable", "无法读取压缩包目录，本次未扫描内藏压缩包")
+            this.EmbeddedStatus("unavailable", LocTr("无法读取压缩包目录，本次未扫描内藏压缩包"))
             return
         }
         resultView := this.viewMode = 3
@@ -63,16 +63,16 @@
             : this.viewMode = 2 ? this.source : this.output
         if !IsObject(model)
         {
-            this.EmbeddedStatus("unavailable", "没有可扫描的包内目录，本次未扫描内藏压缩包")
+            this.EmbeddedStatus("unavailable", LocTr("没有可扫描的包内目录，本次未扫描内藏压缩包"))
             return
         }
         if !this.previewAutoProbe
         {
-            this.EmbeddedStatus("skipped", "预览后台自动探测已关闭（设置 → 解压设置 → 预览设置）")
+            this.EmbeddedStatus("skipped", LocTr("预览后台自动探测已关闭（设置 → 解压设置 → 预览设置）"))
             this.previewFlowState := "done"
             this.previewFlowNote := "自动探测已关闭"
             this.WritePreviewFlow()
-            this.SendProbeDone("已关闭预览后台自动探测")
+            this.SendProbeDone(LocTr("已关闭预览后台自动探测"))
             return
         }
         items := model.items
@@ -82,10 +82,10 @@
             if (items[1].folder && !this.nestingMuilt) || (!items[1].folder && !this.nesting)
             {
                 if this.embeddedAuto
-                    this.EmbeddedStatus("skipped", "已按当前嵌套设置跳过自动展开，本次未扫描内藏压缩包")
+                    this.EmbeddedStatus("skipped", LocTr("已按当前嵌套设置跳过自动展开，本次未扫描内藏压缩包"))
                 else
                     this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-                this.SendProbeDone("已按当前嵌套设置跳过自动展开")
+                this.SendProbeDone(LocTr("已按当前嵌套设置跳过自动展开"))
                 return
             }
         }
@@ -152,10 +152,10 @@
         if !candidates.Length
         {
             if this.embeddedAuto
-                this.EmbeddedStatus("none", "未发现内藏压缩包")
+                this.EmbeddedStatus("none", LocTr("未发现内藏压缩包"))
             else
                 this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-            this.SendProbeDone("没有可继续展开的嵌套压缩包")
+            this.SendProbeDone(LocTr("没有可继续展开的嵌套压缩包"))
             return
         }
         if candidates.Length >= this.maxProbeCandidates
@@ -169,9 +169,9 @@
                 if this.IsEmbeddedShape(node) && node.HasOwnProp("encrypted") && node.encrypted
                 {
                     this.canUnlock := true
-                    if !InStr(this.hint, "密码")
-                        this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
-                    text := this.passwordNotice != "" ? this.passwordNotice : "部分内藏候选已加密：请输入密码后重新探测。"
+                    if !InStr(this.hint, "密码") && !InStr(this.hint, "password")
+                        this.hint .= (this.hint ? " " : "") LocTr("部分内藏候选已加密，输入密码后可重新探测。")
+                    text := this.passwordNotice != "" ? this.passwordNotice : LocTr("部分内藏候选已加密：请输入密码后重新探测。")
                     this.ShowPasswordEntry(text)
                     try this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
                     break
@@ -190,7 +190,7 @@
         this.previewFlowState := "running"
         this.previewFlowNote := "阶段 " this.probeStage " · 候选 " this.probeNodes.Length
         this.WritePreviewFlow()
-        this.SendProgress("正在识别内藏压缩包", 0, this.probeNodes.Length, false)
+        this.SendProgress(LocTr("正在识别内藏压缩包"), 0, this.probeNodes.Length, false)
     }
 
     ; 内藏识别状态与阶段/结果共用同一套探测回调，不另起扫描。
@@ -199,7 +199,7 @@
     {
         this.embeddedState := state
         this.embeddedStatusText := text
-        if state = "found" || state = "none" || state = "history"
+        if state = "found" || state = "none" || state = "history" || state = "partial"
         {
             this.embeddedLastState := state
             this.embeddedLastText := text
@@ -247,44 +247,62 @@
         return EmbeddedSkipDetailBrief(item)
     }
 
+    ; 内藏状态里展示的未检查分类：把通用嵌套上限/超大/损坏计数并入，
+    ; 否则达到嵌套上限时仍写成「未发现内藏压缩包」。
+    EmbeddedSkipCounts()
+    {
+        limit := this.probeEmbeddedLimitSkipped
+        if this.HasOwnProp("probeLimit") && this.probeLimit > limit
+            limit := this.probeLimit
+        size := this.probeEmbeddedSizeSkipped
+        if this.HasOwnProp("probeSkipBig") && this.probeSkipBig > size
+            size := this.probeSkipBig
+        damaged := this.probeEmbeddedDamagedSkipped
+        if this.HasOwnProp("probeDamaged") && this.probeDamaged > damaged
+            damaged := this.probeDamaged
+        return Map(
+            "encrypted", this.probeEmbeddedPasswordSkipped
+            , "size", size
+            , "limit", limit
+            , "budget", this.probeEmbeddedBudgetSkipped
+            , "damaged", damaged
+            , "disk", this.probeEmbeddedDiskSkipped
+            , "timeout", this.probeEmbeddedTimeoutSkipped
+            , "extract", this.probeEmbeddedExtractFailed
+            , "auth", this.probeEmbeddedAuthFailed
+            , "unreadable", this.probeEmbeddedUnreadable)
+    }
+
+
     EmbeddedSkipText()
     {
-        return EmbeddedSkipStatusSuffix(this.embeddedSkipDetails,
-            Map("encrypted", this.probeEmbeddedPasswordSkipped
-                , "size", this.probeEmbeddedSizeSkipped
-                , "limit", this.probeEmbeddedLimitSkipped
-                , "budget", this.probeEmbeddedBudgetSkipped
-                , "damaged", this.probeEmbeddedDamagedSkipped
-                , "disk", this.probeEmbeddedDiskSkipped
-                , "timeout", this.probeEmbeddedTimeoutSkipped
-                , "extract", this.probeEmbeddedExtractFailed
-                , "auth", this.probeEmbeddedAuthFailed
-                , "unreadable", this.probeEmbeddedUnreadable),
-            Map("truncated", false, "maxCandidates", this.maxProbeCandidates),
+        return EmbeddedSkipStatusSuffix(this.embeddedSkipDetails, this.EmbeddedSkipCounts(),
+            Map("truncated", this.HasOwnProp("probeTruncated") ? this.probeTruncated : false
+                , "maxCandidates", this.maxProbeCandidates),
             ObjBindMethod(this.zip, "SizeText"))
     }
 
 
     EmbeddedDisabledText()
     {
-        return "内藏识别已关闭（设置 → 自动识别），本次未扫描"
+        return LocTr("内藏识别已关闭（设置 → 自动识别），本次未扫描")
     }
 
 
     EmbeddedScanText(stage, done, total)
     {
-        return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
+        return LocIsEnglish() ? "Checking embedded archives… (" done "/" total ")" : "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
     }
 
     ; 中途状态跟随当前步骤的真实类型，避免把「展开嵌套」说成「识别内藏」。
 
     EmbeddedStepText(label, done, total)
     {
-        if InStr(label, "内藏")
-            return "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
-        if InStr(label, "展开嵌套")
-            return "正在展开嵌套压缩包…（第 " done "/" total " 个候选）"
-        return "正在检查内藏候选…（第 " done "/" total " 个候选）"
+        if InStr(label, "内藏") || InStr(label, "embedded") || InStr(label, "Embedded")
+            return LocIsEnglish() ? "Checking embedded archives… (" done "/" total ")" : "正在检查内藏压缩包…（第 " done "/" total " 个候选）"
+        if InStr(label, "展开嵌套") || InStr(label, "Expanding nested")
+            return LocIsEnglish() ? "Expanding nested archives… (" done "/" total ")" : "正在展开嵌套压缩包…（第 " done "/" total " 个候选）"
+        return LocIsEnglish() ? "Checking embedded candidates… (" done "/" total ")" : "正在检查内藏候选…（第 " done "/" total " 个候选）"
     }
 
     ; 完成后按真实扫描计数给出结果：先给「已检查 N 个候选，发现/未发现」，再按
@@ -297,27 +315,30 @@
             this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
             return
         }
-        ; 分类计数只统计本次内藏候选真正遇到的跳过原因，不把后缀/普通嵌套阶段的跳过算进来。
-        counts := Map(
-            "encrypted", this.probeEmbeddedPasswordSkipped
-            , "size", this.probeEmbeddedSizeSkipped
-            , "limit", this.probeEmbeddedLimitSkipped
-            , "budget", this.probeEmbeddedBudgetSkipped
-            , "damaged", this.probeEmbeddedDamagedSkipped
-            , "disk", this.probeEmbeddedDiskSkipped
-            , "timeout", this.probeEmbeddedTimeoutSkipped
-            , "extract", this.probeEmbeddedExtractFailed
-            , "auth", this.probeEmbeddedAuthFailed
-            , "unreadable", this.probeEmbeddedUnreadable)
+        ; 分类计数：内藏候选自身跳过原因 + 通用探测上限/超大/损坏/截断计数。
+        counts := this.EmbeddedSkipCounts()
         skipTotal := 0
         for kind, n in counts
             skipTotal += n
+        truncated := this.HasOwnProp("probeTruncated") && this.probeTruncated
+        ; 只有嵌套上限/体积/损坏/截断属于「没有检查完整」的结构性原因，才改变基础文案；
+        ; 预算/超时等仍沿用「已检查 N 个候选，未发现…」+ 未检查分类后缀。
+        partial := truncated || (counts.Has("limit") && counts["limit"] > 0)
+            || (counts.Has("size") && counts["size"] > 0)
+            || (counts.Has("damaged") && counts["damaged"] > 0)
         examined := this.probeEmbeddedExamined
         checkedCount := this.probeEmbeddedChecked
-        state := this.probeEmbeddedFound > 0 ? "found" : "none"
+        state := this.probeEmbeddedFound > 0 ? "found" : partial ? "partial" : "none"
         text := ""
         if this.probeEmbeddedFound > 0
             text := Format(LocTr("已检查 {1} 个候选，发现 {2} 个内藏压缩包"), checkedCount, this.probeEmbeddedFound)
+        else if partial
+        {
+            if checkedCount > 0
+                text := Format(LocTr("已检查 {1} 个候选，仍有候选未检查"), checkedCount)
+            else
+                text := LocTr("内藏压缩包未完全检查")
+        }
         else if checkedCount = 0 && examined > 0
             text := LocTr("本次没有实际检查内藏候选")
         else if checkedCount = 0 && examined = 0
@@ -326,7 +347,7 @@
             text := Format(LocTr("已检查 {1} 个候选，未发现内藏压缩包"), checkedCount)
         ; 分类计数 + 最多 3 个对象示例；不再重复写总数或「其余 N 个候选未完成检查」。
         suffix := EmbeddedSkipStatusSuffix(this.embeddedSkipDetails, counts,
-            Map("truncated", this.probeTruncated, "maxCandidates", this.maxProbeCandidates
+            Map("truncated", truncated, "maxCandidates", this.maxProbeCandidates
                 , "foundPending", this.probeEmbeddedFound > this.probeEmbeddedOK ? this.probeEmbeddedFound - this.probeEmbeddedOK : 0),
             ObjBindMethod(this.zip, "SizeText"))
         text .= suffix
@@ -340,9 +361,9 @@
             if this.password = "" && this.passwordSkipped
             {
                 this.canUnlock := true
-                if !InStr(this.hint, "密码")
-                    this.hint .= (this.hint ? " " : "") "部分内藏候选已加密，输入密码后可重新探测。"
-                text := this.passwordNotice != "" ? this.passwordNotice : "部分内藏候选仍加密：请输入密码后重试。"
+                if !InStr(this.hint, "密码") && !InStr(this.hint, "password")
+                    this.hint .= (this.hint ? " " : "") LocTr("部分内藏候选已加密，输入密码后可重新探测。")
+                text := this.passwordNotice != "" ? this.passwordNotice : LocTr("部分内藏候选仍加密：请输入密码后重试。")
                 this.ShowPasswordEntry(text)
             }
             if this.probeEmbeddedFound = 0
@@ -543,7 +564,7 @@
 
     SetProbePhase(label, node)
     {
-        this.probeProgressLabel := label "：" (node.HasOwnProp("name") ? node.name : "候选")
+        this.probeProgressLabel := label (LocIsEnglish() ? ": " : "：") (node.HasOwnProp("name") ? node.name : LocTr("候选"))
         this.probeProgressTick := 0
         this.probeActivityTick := 0
     }
@@ -612,9 +633,9 @@
         this.ProbeLog("step begin " node.name)
         key := this.ProbeKey(node)
         this.ProbeLog("step flags archive=" (this.IsArchiveNode(node) ? 1 : 0))
-        label := this.IsArchiveNode(node) ? "正在展开嵌套压缩包"
-            : this.IsEmbeddedCandidate(node) ? "正在识别内藏压缩包" : "正在检查候选文件"
-        this.SendProgress(label "：" node.name, this.probeIndex - 1, this.probeNodes.Length, false)
+        label := this.IsArchiveNode(node) ? LocTr("正在展开嵌套压缩包")
+            : this.IsEmbeddedCandidate(node) ? LocTr("正在识别内藏压缩包") : LocTr("正在检查候选文件")
+        this.SendProgress(label (LocIsEnglish() ? ": " : "：") node.name, this.probeIndex - 1, this.probeNodes.Length, false)
         this.SetProbePhase(label, node)
         ; 测试用慢速档：只由环境变量启用，方便截取阶段提示；生产默认不等待。
         delay := EnvGet("SMARTZIP_PREVIEW_STEP_DELAY")
@@ -642,7 +663,7 @@
             }
             this.SendProgress("预览检查已取消", "0", "0", true, "")
             if this.embeddedAuto
-                this.EmbeddedStatus("cancelled", "内藏压缩包识别已取消（切换视图或关闭预览）")
+                this.EmbeddedStatus("cancelled", LocTr("内藏压缩包识别已取消（切换视图或关闭预览）"))
             return
         }
         this.probed[key] := true
@@ -673,25 +694,25 @@
         try this.WritePreviewFlow()
         parts := []
         if this.probeDirectOK
-            parts.Push("展开嵌套 " this.probeDirectOK " 个")
+            parts.Push(Format(LocTr("展开嵌套 {1} 个"), this.probeDirectOK))
         if this.probeEmbeddedOK
-            parts.Push("识别内藏 " this.probeEmbeddedOK " 个")
+            parts.Push(Format(LocTr("识别内藏 {1} 个"), this.probeEmbeddedOK))
         if this.probePasswordBlocked
-            parts.Push("有加密内层需要密码")
+            parts.Push(LocTr("有加密内层需要密码"))
         if this.probeSkipBig
-            parts.Push("跳过 " this.probeSkipBig " 个较大文件")
+            parts.Push(Format(LocTr("跳过 {1} 个较大文件"), this.probeSkipBig))
         if this.probeDamaged
-            parts.Push(this.probeDamaged " 个候选结构损坏")
+            parts.Push(Format(LocTr("{1} 个候选结构损坏"), this.probeDamaged))
         if this.probeLimit
-            parts.Push("达到嵌套上限 " this.maxNested " 个")
+            parts.Push(Format(LocTr("达到嵌套上限（上限 {1} 个）"), this.maxNested))
         if this.probeDiskSkipped
-            parts.Push("临时盘空间不足，跳过 " this.probeDiskSkipped " 个")
+            parts.Push(Format(LocTr("临时盘空间不足，跳过 {1} 个"), this.probeDiskSkipped))
         if this.probeTruncated
-            parts.Push("仅检查前 " this.maxProbeCandidates " 个候选")
-        detail := parts.Length ? parts[1] : "未发现可继续展开的嵌套或内藏压缩包"
+            parts.Push(Format(LocTr("仅检查前 {1} 个候选"), this.maxProbeCandidates))
+        detail := parts.Length ? parts[1] : LocTr("未发现可继续展开的嵌套或内藏压缩包")
         for i, text in parts
             if i > 1
-                detail .= "；" text
+                detail .= (LocIsEnglish() ? "; " : "；") text
         this.SendProgress("预览检查完成", "0", "0", true, detail)
         this.SendEmbeddedResult()
         ; 记录本次实际展开好的树，下次打开预览直接复用，不再重复解析和扫描。
@@ -702,6 +723,11 @@
         {
             if this.historyEvidenceUsed && !InStr(this.hint, "内藏层级来自")
                 this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
+            ; 越限/截断/跳过摘要也写进主提示区（progress detail 在界面里不会常驻显示）。
+            if (this.probeLimit || this.probeSkipBig || this.probeDamaged || this.probeTruncated)
+                && detail != ""
+                && !InStr(this.hint, detail)
+                this.hint .= (this.hint ? " " : "") LocTr("本次预览未完全展开：") detail
             this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
         }
     }
@@ -710,8 +736,6 @@
     AddDeeperCandidates(node, expanded, depth)
     {
         if !IsObject(expanded)
-            return
-        if depth > 4 || this.nestedCount >= this.maxNested
             return
         found := []
         if !expanded.folder
@@ -725,6 +749,25 @@
         }
         else if expanded.HasOwnProp("items")
             this.CollectDeeperCandidates(expanded.items, depth, found)
+        ; 达到嵌套上限时不再入队，但必须记入越限计数并给出对象，否则状态仍写成「未发现」。
+        if depth > 4 || this.nestedCount >= this.maxNested
+        {
+            for child in found
+            {
+                key := this.ProbeKey(child)
+                if this.probed.Has(key) || this.QueueHas(child)
+                    continue
+                this.probeLimit++
+                if this.embeddedAuto
+                    this.NoteEmbeddedSkip("limit", child)
+                if this.embeddedAuto && !this.IsArchiveNode(child) && this.IsEmbeddedShape(child)
+                {
+                    this.probeEmbeddedExamined++
+                    this.probeEmbeddedLimitSkipped++
+                }
+            }
+            return
+        }
         for child in found
         {
             key := this.ProbeKey(child)
@@ -948,7 +991,7 @@
         id := String(++this.nodeSerial)
         expandable := node.folder && node.items.Length
         nestedArchive := expandable && node.HasOwnProp("nestedArchive") && node.nestedArchive
-        isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
+        isArchive := !node.folder && this.viewMode != 3 && this.IsArchiveNode(node)
         type := expandable ? (nestedArchive ? "nested" : "folder") : isArchive ? "archive" : "leaf"
         entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
         archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""

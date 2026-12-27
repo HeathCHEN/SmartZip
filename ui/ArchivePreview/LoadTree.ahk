@@ -72,7 +72,7 @@
         this.polyglotParsed := false
         if ini.previewCache
         {
-            this.TrySend("status", "正在校验文件指纹…")
+            this.TrySend("status", LocTr("正在校验文件指纹…"))
             this.fileHash := PreviewFileHash(this.path)
             this.lastResult := this.ReadActualResult(this.fileHash)
         }
@@ -86,16 +86,16 @@
         }
         ; 先给树旁状态区一个本次预览的真实起点；只读预览不会在后台展开嵌套或内藏压缩包。
         if !this.embeddedAuto
-            this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
+            this.EmbeddedStatus("disabled", LocTr(this.EmbeddedDisabledText()))
         else
-            this.EmbeddedStatus("pending", "准备检查内藏压缩包…")
-        this.TrySend("status", "正在读取压缩包目录…")
+            this.EmbeddedStatus("pending", LocTr("准备检查内藏压缩包…"))
+        this.TrySend("status", LocTr("正在读取压缩包目录…"))
         try
         {
             if DirExist(this.path)
-                throw Error("请选择要预览的压缩包。")
+                throw Error(LocTr("请选择要预览的压缩包。"))
             if ini.partSkip && !this.zip.IsPart(this.path)
-                throw Error("这是后续分卷。请从第一卷打开预览。")
+                throw Error(LocTr("这是后续分卷。请从第一卷打开预览。"))
 
             listing := this.LoadListing(password, "", true)
             if !listing.readable && !listing.locked
@@ -113,38 +113,38 @@
             {
                 this.encrypted := true
                 this.passwordHeaderLocked := true
-                this.summary := "已加密 · 目录需要密码"
-                this.detail := password != "" ? "密码未能打开目录，请检查密码后重试。" : "将自动尝试密码库，命中后查看文件数、大小和结构。"
-                this.hint := "此处输入的密码仅用于预览。"
+                this.summary := LocTr("已加密 · 目录需要密码")
+                this.detail := LocTr(password != "" ? "密码未能打开目录，请检查密码后重试。" : "将自动尝试密码库，命中后查看文件数、大小和结构。")
+                this.hint := LocTr("此处输入的密码仅用于预览。")
                 this.canUnlock := password != ""
                 this.canExtract := true
                 if password != ""
-                    this.ShowPasswordEntry("密码未能打开目录，请重新输入。")
+                    this.ShowPasswordEntry(LocTr("密码未能打开目录，请重新输入。"))
                 return
             }
             this.passwordHeaderLocked := false
             if !listing.readable
-                throw Error(listing.incomplete ? "压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。"
-                    : "无法读取压缩包目录。文件可能已损坏，或格式不受支持。")
+                throw Error(LocTr(listing.incomplete ? "压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。"
+                    : "无法读取压缩包目录。文件可能已损坏，或格式不受支持。"))
 
             this.encrypted := listing.encrypted || password != ""
             if this.password != "" && this.passwordSource != ""
                 this.SetFoundPassword(this.password, this.passwordSource = "library" ? "library" : "user", "outer")
             this.source := listing.root
             this.AttachArchiveContext(this.source.items, this.path)
-            size := listing.root.unknown && !listing.root.bytes ? "未知"
-                : (listing.root.unknown ? "至少 " : "") this.zip.SizeText(listing.root.bytes)
-            this.summary := listing.root.files " 个文件    ·    解压后 " size
-                . "    ·    " (listing.encrypted || password != "" ? "已加密" : listing.incomplete ? "加密状态未知" : "未加密")
+            size := listing.root.unknown && !listing.root.bytes ? LocTr("未知")
+                : (listing.root.unknown ? LocTr("至少 ") : "") this.zip.SizeText(listing.root.bytes)
+            this.summary := LocTrFormat("{1} 个文件    ·    解压后 {2}    ·    {3}", listing.root.files, size,
+                LocTr(listing.encrypted || password != "" ? "已加密" : listing.incomplete ? "加密状态未知" : "未加密"))
             top := listing.root.items.Length
-            this.detail := "包内顶层 " top " 项（" listing.root.dirs.Count " 个文件夹、" (top - listing.root.dirs.Count) " 个文件）"
+            this.detail := LocTrFormat("包内顶层 {1} 项（{2} 个文件夹、{3} 个文件）", top, listing.root.dirs.Count, top - listing.root.dirs.Count)
             this.canExtract := true
-            this.hint := "预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。"
+            this.hint := LocTr("预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。")
             if listing.incomplete
-                this.hint := "压缩包可能不完整。以上统计和目录来自已读取的条目。"
+                this.hint := LocTr("压缩包可能不完整。以上统计和目录来自已读取的条目。")
             else
             {
-                this.TrySend("status", "正在应用解压规则…")
+                this.TrySend("status", LocTr("正在应用解压规则…"))
                 filtered := this.PolyglotListing(this.excludeArgs)
                 if !filtered
                     filtered := this.excludeArgs ? this.LoadListing(password, this.excludeArgs) : listing
@@ -155,15 +155,15 @@
                     {
                         this.AttachArchiveContext(this.output.items, this.path)
                         if this.planConditional
-                            this.hint := "目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。"
+                            this.hint := LocTr("目录为预计结果。嵌套包、改名和同名冲突以实际结果为准。")
                         this.AppendRenameHint()
                     }
                 }
                 else
-                    this.hint := "无法预览应用排除规则后的目录。可切换到「包内目录」。"
+                    this.hint := LocTr("无法预览应用排除规则后的目录。可切换到「包内目录」。")
             }
             if this.polyglot
-                this.hint := "这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。" (this.hint ? " " this.hint : "")
+                this.hint := LocTr("这是复合压缩包：前置数据后附带的 ZIP，已直接读取尾部目录。") . (this.hint ? " " this.hint : "")
             if !this.output && this.viewMode != 3
                 this.viewMode := 2
             this.TryApplyCachedTree(this.viewMode)
@@ -174,7 +174,7 @@
         {
             if this.source
             {
-                this.hint := "无法计算预计解压结构：" err.Message
+                this.hint := LocTrFormat("无法计算预计解压结构：{1}", err.Message)
                 if this.viewMode != 3
                     this.viewMode := 2
                 this.canView := true
@@ -182,7 +182,7 @@
             }
             else
             {
-                this.summary := "无法预览"
+                this.summary := LocTr("无法预览")
                 this.hint := err.Message
             }
         }
@@ -191,9 +191,9 @@
             ; 命中密码后，状态区写明密码来源，方便主人确认这次是谁提供的密码。
             if this.password != "" && this.passwordSource != "" && this.canView
             {
-                note := this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入"
+                note := LocTr(this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入")
                 if !InStr(this.hint, note)
-                    this.hint := note "。" (this.hint ? this.hint : "")
+                    this.hint := note (LocIsEnglish() ? ". " : "。") (this.hint ? this.hint : "")
             }
             ; 已经不需要密码（没加密或已有密码）时收起状态区的密码入口。
             if !this.encrypted || this.password != ""
@@ -251,7 +251,7 @@
         }
         this.output := { items: items }
         if this.planConditional
-            this.hint := "目录为预计结果。需读取文件内容的改名、嵌套解压及同名冲突以实际结果为准。"
+            this.hint := LocTr("目录为预计结果。需读取文件内容的改名、嵌套解压及同名冲突以实际结果为准。")
     }
 
 
@@ -317,33 +317,33 @@
         archiveView := this.viewMode = 2
         resultView := this.viewMode = 3
         model := resultView ? (this.lastResult ? this.lastResult.root : "") : archiveView ? this.source : this.output
-        destination := resultView ? (this.lastResult ? "上次实际结果 · " this.lastResult.time : "上次实际结果")
+        destination := resultView ? (this.lastResult ? LocTrFormat("上次实际结果 · {1}", this.lastResult.time) : LocTr("上次实际结果"))
             : archiveView ? this.path : model ? this.target : ""
         placeholder := resultView ? (!this.lastResult ? (this.actualResultLocked && this.actualResultNotice != ""
-                ? this.actualResultNotice : "暂无上次实际解压记录")
-            : model.items.Length ? (this.lastResult.truncated ? "上次实际结果（条目过多，仅显示部分）" : "") : "上次实际结果为空")
-            : !model ? "无法预览此结构" : model.items.Length ? "" : archiveView ?
-            "压缩包中没有条目" : "按当前设置预计没有解压产物"
+                ? this.actualResultNotice : LocTr("暂无上次实际解压记录"))
+            : model.items.Length ? (this.lastResult.truncated ? LocTr("上次实际结果（条目过多，仅显示部分）") : "") : LocTr("上次实际结果为空"))
+            : !model ? LocTr("无法预览此结构") : model.items.Length ? "" : archiveView ?
+            LocTr("压缩包中没有条目") : LocTr("按当前设置预计没有解压产物")
         if resultView
         {
-            summary := "上次实际结果"
+            summary := LocTr("上次实际结果")
             detail := ""
-            hint := "暂无上次实际解压记录。"
+            hint := LocTr("暂无上次实际解压记录。")
             if !this.lastResult && this.actualResultNotice != ""
                 hint := this.actualResultNotice
             if this.lastResult
             {
-                summary := this.lastResult.root.files " 个文件    ·    " this.zip.SizeText(this.lastResult.root.bytes)
-                detail := "任务时间 " this.lastResult.time
+                summary := LocTrFormat("{1} 个文件    ·    {2}", this.lastResult.root.files, this.zip.SizeText(this.lastResult.root.bytes))
+                detail := LocTrFormat("任务时间 {1}", this.lastResult.time)
                 if this.lastResult.task != ""
-                    detail .= "    ·    任务 " this.lastResult.task
+                    detail .= (LocIsEnglish() ? "    ·    Task " : "    ·    任务 ") this.lastResult.task
                 if this.lastResult.truncated
-                    detail .= "    ·    条目过多，仅显示部分"
-                hint := "这是上次实际解压产物；规则变化或产物被移动时仅供参考。"
+                    detail .= (LocIsEnglish() ? "    ·    Too many entries; showing only part" : "    ·    条目过多，仅显示部分")
+                hint := LocTr("这是上次实际解压产物；规则变化或产物被移动时仅供参考。")
                 if this.lastResult.stale
-                    hint := "这是上次实际解压产物，但当前改名/排除规则已变化，仅供参考。"
+                    hint := LocTr("这是上次实际解压产物，但当前改名/排除规则已变化，仅供参考。")
             }
-            this.connection.Send("state", summary, detail, hint, 3, true, false, false)
+            this.connection.Send("state", summary, detail, hint, 3, true, false, this.canExtract)
         }
         else
         {
@@ -375,7 +375,7 @@
             id := String(++this.nodeSerial)
             expandable := node.folder && node.items.Length
             nestedArchive := expandable && node.HasOwnProp("nestedArchive") && node.nestedArchive
-            isArchive := !node.folder && this.viewMode = 1 && this.IsArchiveNode(node)
+            isArchive := !node.folder && this.viewMode != 3 && this.IsArchiveNode(node)
             type := expandable ? (nestedArchive ? "nested" : "folder") : isArchive ? "archive" : "leaf"
             entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
             archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
@@ -394,7 +394,7 @@
             id := String(++this.nodeSerial)
             this.more[id] := [items, parent, start + count]
             ;条目字段固定为 8 项（id、类型、显示名、条目路径、所在压缩包、大小、时间、嵌套密码），分页条也要补齐。
-            fields.Push(id, "more", "双击显示更多（剩余 " (items.Length - start - count + 1) " 项）", "", "", "", "", "")
+            fields.Push(id, "more", LocTrFormat("双击显示更多（剩余 {1} 项）", items.Length - start - count + 1), "", "", "", "", "")
         }
         this.connection.Send(fields*)
     }
@@ -472,17 +472,17 @@
                 if this.connection && this.connection.pid && !ProcessExist(this.connection.pid)
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
-                    throw Error("预览已关闭。")
+                    throw Error(LocTr("预览已关闭。"))
                 }
                 if IsObject(cancel) && cancel.Call()
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
-                    throw Error("预览已取消。")
+                    throw Error(LocTr("预览已取消。"))
                 }
                 if A_TickCount > deadline
                 {
                     DllCall("TerminateProcess", "Ptr", this.process, "UInt", 1)
-                    throw Error("读取压缩包目录超时。文件可能不是压缩包，或体积过大。")
+                    throw Error(LocTr("读取压缩包目录超时。文件可能不是压缩包，或体积过大。"))
                 }
                 Sleep(35)
             }

@@ -1,0 +1,29 @@
+--- helper fingerprint-tests ---
+CASE|multi_volume_second_volume_change_invalidates|PASS|h1=DA75C8A6E77E h2=E8BD3B280E31
+CASE|multi_volume_second_volume_mtime_change_invalidates|PASS|h2=E8BD3B280E31 h3=E76AEB068453
+CASE|multi_volume_missing_volume_invalidates|PASS|h3=E76AEB068453 h4=6ED50A3753D5
+CASE|multi_volume_third_volume_change_invalidates|PASS|h4=6ED50A3753D5 h5=8A3968DAA62B
+CASE|single_volume_fingerprint_unchanged|PASS|hash=168E2B7EE997
+CASE|multi_volume_hash_from_member_covers_group|PASS|vol2Before=76D3AD54171B vol2After=AD70B857E911
+--- helper cache-tests ---
+CASE|trim_maxFiles_zero_unlimited|PASS|maxFiles=0 kept=205 expected=205
+CASE|trim_maxDays_zero_unlimited|PASS|maxDays=0 kept=3 expected=3
+CASE|trim_maxMB_zero_unlimited|PASS|maxMB=0 kept=3 expected=3
+CASE|trim_blank_maxFiles_falls_back_to_default|PASS|blank kept=200 expected=200
+CASE|trim_positive_maxFiles_works|PASS|maxFiles=2 kept=2
+CASE|trim_positive_maxDays_works|PASS|maxDays=3 old10d kept=0
+CASE|clear_removes_tmp_residue_and_counts_it|PASS|cleared=2 tmpLeft=0
+CASE|trim_removes_stale_tmp_and_keeps_current_pid_and_cache|PASS|staleRemoved=1 cacheKept=A currentPidKept=A
+--- helper result-tests ---
+CASE|r2_header_binds_vault_id|PASS|vaultId=51B6C031 header=1
+CASE|r2_same_vault_unlock_and_wrong_password_still_work|PASS|pwd=ok cred=ok wrong=wrong-password
+CASE|r2_rotated_vault_old_cache_stale_and_not_decryptable|PASS|oldPwd=stale-vault newPwd=stale-vault newCred=stale-vault
+CASE|legacy_r2_without_vault_header_same_vault_ok_rotated_stale|PASS|same=ok rotated=stale-vault
+CASE|oversize_fit_truncates_under_limit|PASS|entries=3769 truncated=1 bytes=2998222
+CASE|oversize_r2_write_then_read_ok|PASS|sealErr=[] status=ok entries=3769 bytes=4040709
+CASE|oversize_seal_rejects_unreadable_payload|PASS|rejected=1 msg=加密数据超出上限，无法安全保存。
+CASE|probe_limit_status_reports_limit_and_examples|PASS|；2 个候选未检查：超过嵌套上限 2；未检查对象：twoA.zip 1000 B（超过嵌套上限）、twoB.zip 2000 B（超过嵌套上限）
+CASE|probe_size_skip_status_reports_size_limit|PASS|；1 个候选未检查：超过体积上限 1；未检查对象：big.mp4 4096 B（超过体积上限）
+CASE|localization_templates_for_new_wording_present|PASS|keys=11
+CASE|marked_source_extract_writes_r1_cache_under_original_key|PASS|exit=0 cacheCount=1 cacheIsExpected=True bodyPathOk=True bodyHasMarked=False
+CASE|real_preview_cache_untouched|PASS|before=0 after=0

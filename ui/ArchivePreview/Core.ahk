@@ -126,7 +126,7 @@
 
     PreviewSession_ConnectDown(frame)
     {
-        this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview", ini.appearance)
+        this.connection := SmartZipWindowConnection(SmartZipWindowConnection.ExecutablePath(), "preview", ini.appearance, ini.language)
         choices := []
         for path in this.zip.arr
         {
@@ -207,6 +207,8 @@
             case "select":
                 this.ResetPasswordFlow()
                 this.selected := Integer(args[2])
+                ; 切换源包后按新包重新选择默认视图（有上次实际结果则默认结果视图，否则回落预计结构）。
+                this.userChoseView := false
                 this.AbortProbe()
                 this.deferred := []
                 this.Load()

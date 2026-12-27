@@ -238,6 +238,7 @@ namespace SmartZip.Settings
             AddPattern(list, @"^压缩$", "Compress");
             AddPattern(list, @"^复制$", "Copy");
             AddPattern(list, @"^日志$", "Log");
+            AddPattern(list, @"^选择 (.+)$", "Select $1");
             return list;
         }
 

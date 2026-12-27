@@ -2,6 +2,21 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.52
+==================================================
+[Preview / cache / last actual result: 12 audit fixes]
+- Watcher auto-extraction result caches now record the restored original source path (stripping the `.extracting` temporary suffix) as key and body, so previewing the restored filename reaches the "Last actual result".
+- Preview fingerprint covers the whole split-volume set: changes to any volume's content, size or mtime, or a missing volume, invalidate listing/tree/result caches instead of showing a stale tree.
+- Preview cache limits (max files / max days / max MB) treat 0 as truly unlimited; only blank values fall back to defaults; clear and trim also remove interrupted `preview_*.cache.tmp.<pid>` residues.
+- The expanded tree cache (t2) includes preview probe settings in its header and hit check (previewAutoProbe/previewMaxNested/previewMaxProbeCandidates/previewMaxEmbeddedProbes/previewMaxProbeMB/previewPasswordBudgetSec/previewPageSize/previewMaxTreeCacheNodes); incomplete trees caused by nesting/candidate limits, truncation, skipped large candidates, damage, timeouts or extraction failures are not cached long-term.
+- The preview window follows the `language` setting and shows English; added English resources for preview AHK dynamic summaries, hints, probe states, menus and buttons.
+- Switching the archive in the top combo resets the per-archive view preference (falling back to the planned structure when no last actual result exists); "Smart Extract" stays enabled in the "Last actual result" view, and "Select all" is disabled when there are no checkable entries.
+- r2 result caches bind the current password-vault id via `vault=` in the header; after master-password rotation (new salt/vault id) old r2 caches are reported stale and ignored with a re-extract hint, instead of rejecting the current master password or letting the old master decrypt them.
+- Oversized r2 result lists are trimmed before sealing to fit the password-vault base64 read limit with `truncated=1`, guaranteeing anything written can be read back; `PasswordVault.Seal` rejects over-limit payloads and `PasswordVault.Parse` scans lines to avoid regex failures on large lists.
+- Inner archives in the "Archive contents" view can use "Preview inner archive"/double-click preview; cancelling the r2 cache unlock no longer immediately re-prompts the same password-vault unlock dialog; reaching the nesting limit now reports an explicit "exceeds nesting limit" count and example objects in the status and appends the incomplete-expansion summary to the main hint.
+[Verification]
+- Built 4.15.52 (build 167); quick (including new test-preview-cache-fixes), test-result-cache-vault, test-cli-agent, VM test-preview-cache-fixes-ui / test-result-cache-vault-ui / test-preview-auto / test-preview-layout and deploy verification.
+==================================================
 SmartZip 4.15.51
 ==================================================
 [Encrypt the cached "last actual result" when password-library protection is on]

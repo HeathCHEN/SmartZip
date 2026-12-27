@@ -258,3 +258,21 @@ SmartZip.ahk                入口：版本、组装 #Include、启动流程（v
 - 预览树/目录缓存评估（原 spec 第 5 条）：`WriteCache`（v2）与 `WriteTreeCache`（t2）已对加密/用过密码的包拒绝写入（保护开/关都不写明文树/目录缓存），旧 t1/encrypted v2 读取即清理忽略；开启保护时只写 r2 密封结果缓存，后续可按同一密封/解锁机制扩展 `t3/v3`（需在密码阶段验证后命中，避免绕过密码）。VM 端扫描验证：保护开加密包预览后缓存目录只有 r2 结果缓存、无 t2/v2/明文 token；清理后与保护关加密包预览缓存目录 0 文件、无明文 token。
 - 测试：新增 `tools/test-result-cache-vault.ahk`/`.ps1`（quick/headless/full，24 CASE：合成加密包密码库命中+保护开 → r2、磁盘 UTF-8/UTF-16 扫描无明文文件名/源路径/密码、解锁读回；保护开无凭据跳过；保护关不写；普通任务 r1；无凭据/错密码/损坏/篡改/r1 兼容/trim/清理缓存）与 `tools/test-result-cache-vault-ui.ps1`（ui/full，VM 10 CASE：解锁提示/错密码重试/自动解锁密码阶段并显示、取消引导、会话记住自动解密、真实解压 r2→预览默认上次实际结果、清理缓存后显示实时预计结构与文案、保护开/关加密包预览无明文树缓存）。所有入口走 `tools/isolate-test-env.ps1`；宿主 quick **5 suites PASS=117 FAIL=0**，`test-cli-agent` 10/10（version 4.15.51 build 166），`test-vault-priority` 4/4；VM `SmartZipTest11` 新 UI 10/10、`test-preview-auto` 25/25、`test-preview-layout` 5/5。证据见 `evidence/release-4.15.51/`。
 - 构建与部署（follow-up 最终重建）：`Releases\SmartZip_4.15.51`，zip SHA-256 `E4F60A7D64781FC52DB676E33A8AFA7EA036ACE6BE2251B0B55CA66E36775EB5`；`SmartZip.exe` `994C3BF0...`（4.15.51.0/4.15.51）、`SmartZip.Settings.exe` `996DB5D2...`。部署 `F:\系统软件\SmartZip`：备份 `backup_before_4.15.51_20261227_153101`；主人 ini 129 键不变、无键值变化（version 已为 166）；watcher 恢复 PID 26916（realtime、alive），watch-state/records 哈希前后一致；PreviewCache 0→0。
+
+## 4.15.52（build 167）：预览 / 缓存 /「上次实际结果」12 项复查修复
+
+- 修复 `evidence/audit-4.15.51/report.md` 确认的 12 项问题：
+  1. `RecordTaskResult` 取 `DisplayArchivePath` 并剥离 `.解压中` 后缀，结果缓存键与正文 `path=` 落到还原后的原路径；`PreviewCacheFile` 支持原路径暂时不存在时按已知指纹定键。
+  2. `PreviewFileHash` 经 `ArchiveDetect.Volumes` 覆盖分卷整组（后续卷大小/mtime/首尾抽样、缺失/空卷），单卷保持旧算法；任一成员变化/缺失都使树/结果缓存失效。
+  3. `PreviewCacheTrim` 上限用 `IniIntDefault`，0 真正不限制，仅空值回退默认 200/30/200。
+  4. t2 头加入 `previewAutoProbe/previewMaxNested/previewMaxProbeCandidates/previewMaxEmbeddedProbes/previewMaxProbeBytes/previewPasswordBudgetSec/previewPageSize/previewMaxTreeCacheNodes` 与 `partial=0` 并参与命中校验；嵌套/候选上限、截断、超大跳过、损坏、超时、解出失败等不完整探测结果不写 t2。
+  5. 预览连接传 `ini.language`；补齐预览 AHK 动态摘要/提示/进度/状态/缓存文案英文资源与 `LocTrFormat`；`SizeText/FormatBytes` 英文用 `B`；隐藏控件自动化名 `减少/增加` 入词表；VM `language=en` 普通/后台探测预览 CJK=0。
+  6. 切换源包重置 `userChoseView`，无上次结果回落预计结构；结果视图保留「智能解压」可用；无可勾选条目时禁用「全选」。
+  7. r2 头绑定 `vault=<当前密码库 id>`，读取按当前 vault id 校验；主密码轮换后旧 r2 返回 `stale-vault`，预览提示旧缓存失效并回落实时结构，不再误判当前主密码/不再允许旧主密码解密；同 vault 旧 r2 兼容。
+  8. 「包内目录」视图内层压缩包按 `viewMode != 3 && IsArchiveNode(node)` 标记 archive，可「预览内层」/双击预览内层。
+  9. 取消/失败 r2 解锁置 `zip.vaultPrompted=true`，`PreparePreviewPasswordLibrary` 不再覆盖已有状态，后续密码阶段不二次弹同解锁框。
+  10. 新增 `PreviewActualResultFitText` 在 r2 封存前按 2,999,000 UTF-8 字节上限裁剪并置 `truncated=1`（4000 条样本→3770 条可读回）；`PasswordVault.Seal` 超限拒绝；`PasswordVault.Parse` 改逐行扫描避免大清单 PCRE 错误并保留 4,000,000 base64 上限。
+  11. `PreviewCacheClear/Trim` 额外清理非当前进程的 `preview_*.cache.tmp.*`，Clear 计数包含残留。
+  12. `EmbeddedSkipCounts` 合并 `probeLimit/probeSkipBig/probeDamaged` 计数；`AddDeeperCandidates` 越限记数与对象示例；结构性未检查改为「内藏压缩包未完全检查」/「仍有候选未检查」+ 原因/对象；`FinishProbe` 摘要写入主提示区。
+- 测试：新增 `tools/test-preview-cache-fixes.ahk/.ps1`（quick/headless/full，26 CASE）与 `tools/test-preview-cache-fixes-ui.ps1`（ui/full，10 CASE）。宿主 quick **6 suites PASS=143 FAIL=0**，`test-cli-agent` 10/10（version 4.15.52 build 167），`test-vault-priority` 4/4；VM `SmartZipTest11` 新 UI 10/10、`test-result-cache-vault-ui` 10/10、`test-preview-auto` 25/25、`test-preview-layout` 5/5；真实 PreviewCache 宿主 0→0、VM 483→483。
+- 构建与部署：`Releases\SmartZip_4.15.52`，zip SHA-256 `DB351B1036B7FFFE6C3B81A0CBDBAA14C51BD1F952841E5395D528E06D13D20C`；`SmartZip.exe` `82E701FE...`（4.15.52.0/4.15.52）、`SmartZip.Settings.exe` `22E0F87D...`。部署 `F:\系统软件\SmartZip`：备份 `backup_before_4.15.52_20261227_170229`；主人 ini 129 键不变、仅 `temp|version` 166→167；部署前 watcher 未运行（残留 pid 26916 失效），按 `watchEnabled` 启动 watcher PID **26920**（realtime、alive），watch-state/records 哈希前后一致；PreviewCache 0→0。证据见 `evidence/release-4.15.52/`。

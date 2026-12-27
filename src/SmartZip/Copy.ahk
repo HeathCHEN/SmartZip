@@ -512,7 +512,7 @@
             return Round(bytes / 1048576, 1) " MB"
         if (bytes >= 1024)
             return Round(bytes / 1024, 1) " KB"
-        return bytes " 字节"
+        return bytes (LocIsEnglish() ? " B" : " 字节")
     }
 
     CopyGuiShow(dest, totalFiles, totalBytes)

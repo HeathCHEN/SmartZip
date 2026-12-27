@@ -31,3 +31,12 @@ LocTr(text)
         return text
     return LocMap.Has(text) ? LocMap[text] : text
 }
+
+; 带占位符模板的本地化：模板与参数都来自本文件/TSV，非英文环境原样拼回中文。
+LocTrFormat(text, args*)
+{
+    translated := LocTr(text)
+    for i, arg in args
+        translated := StrReplace(translated, "{" i "}", arg)
+    return translated
+}

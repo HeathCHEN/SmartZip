@@ -1,0 +1,32 @@
+OBS|package_hash|package=994C3BF0870C8147FE1210BF8912B13772FE9B3064482A3D5988AB9D4E565C33 deployed=994C3BF0870C8147FE1210BF8912B13772FE9B3064482A3D5988AB9D4E565C33 match=True
+--- H1 PreviewCacheTrim 0=unlimited ---
+CASE|trim_maxFiles_zero_unlimited|FAIL|maxFiles=0 kept=200 expected=205 (actual default 200 applied)
+CASE|trim_maxDays_zero_unlimited|FAIL|maxDays=0 kept=0 expected=3 (actual default 30 days applied)
+CASE|trim_maxMB_zero_unlimited|FAIL|maxMB=0 kept=2 expected=3 (actual default 200MB applied)
+CASE|trim_positive_maxFiles_works|PASS|maxFiles=2 kept=2
+CASE|trim_positive_maxDays_works|PASS|maxDays=3 old10d kept=0
+OBS|clear_leaves_tmp_residue|cleared=1 tmpLeft=1 tmpName=preview_*.cache.tmp.<pid>
+SUMMARY|done=1
+--- H2 multi-volume fingerprint ---
+OBS|split_files|splitvol.7z.001,splitvol.7z.002,splitvol.7z.003
+HASH|663C7E8AF2106A9A82036E9E3968C1FACFF0270649152AD0FD1F9F4099118327|TREE|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\trim\localappdata\SmartZip\PreviewCache\preview_82B5AEC1.cache|RESULT|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\trim\localappdata\SmartZip\PreviewCache\preview_432F9661.cache
+HASH|663C7E8AF2106A9A82036E9E3968C1FACFF0270649152AD0FD1F9F4099118327|TREE|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\trim\localappdata\SmartZip\PreviewCache\preview_82B5AEC1.cache|RESULT|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\trim\localappdata\SmartZip\PreviewCache\preview_432F9661.cache
+CASE|multi_volume_second_volume_change_invalidates_fingerprint|FAIL|vol1Untouched=True hashBefore=663C7E8AF210 hashAfter=663C7E8AF210 sameCache=True
+--- H3 result cache normal closed loop ---
+HASH|FE0A5F57401A66AE851361798F88D3BDC91CE5AB9605F00CD9D466A03FF65E0F|TREE|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\ws\AppData\SmartZip\PreviewCache\preview_C9893661.cache|RESULT|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\ws\AppData\SmartZip\PreviewCache\preview_13FC7AC2.cache
+CASE|normal_extract_writes_r1_matching_outputs|PASS|exit=0 cache=preview_13FC7AC2.cache format=r1 hasFiles=True taskInLog=True
+--- H4 watcher .解压中 result cache key ---
+HASH|FE0A5F57401A66AE851361798F88D3BDC91CE5AB9605F00CD9D466A03FF65E0F|TREE|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\ws\AppData\SmartZip\PreviewCache\preview_C9D8BB76.cache|RESULT|C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\evidence\audit-4.15.51\harness\out-host\ws\AppData\SmartZip\PreviewCache\preview_85760198.cache
+CASE|watcher_marked_source_cache_mismatch_after_restore|FAIL|exit=0 cacheWritten=1 bodyHasMarkedName=True cacheKeyMatchesOriginal=False
+--- H5 r2 rotation / oversize ---
+OBS|rotation_session_credential_status|need-unlock
+OBS|rotation_current_master_password_status|wrong-password
+OBS|rotation_old_master_password_status|ok entries=1
+CASE|rotation_current_master_rejected_old_master_decrypts|PASS|newCred=need-unlock newPwd=wrong-password oldPwd=ok oldEntries=1
+SUMMARY|done=1
+OBS|oversize_body_chars|1102063
+OBS|oversize_cache_file_bytes|4288492
+OBS|oversize_load_status|corrupt
+CASE|oversize_r2_written_but_unreadable|PASS|sealErr=[] fileBytes=4288492 loadStatus=corrupt expected=ok-after-write
+SUMMARY|done=1
+OBS|real_preview_cache_untouched|before=0 after=0
