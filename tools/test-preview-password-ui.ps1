@@ -43,7 +43,7 @@ function Quote-Arg([string]$v) {
     return $v
 }
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
 using System.Text;
@@ -81,13 +81,6 @@ function Get-WindowOfElement($element) {
     } catch { }
     return $null
 }
-function Get-PreviewWindowElement {
-    try {
-        $label = $uia::RootElement.FindFirst($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::AutomationIdProperty, 'PreviewViewLabel'))
-        if ($label) { return Get-WindowOfElement $label }
-    } catch { }
-    return $null
-}
 function Get-WorkspaceWindows([string]$ws) {
     $pids = @(Get-WorkspaceProcesses $ws | ForEach-Object { $_.Id })
     if ($pids.Count -eq 0) { return @() }
@@ -101,6 +94,26 @@ function Get-WorkspaceWindows([string]$ws) {
         }
     } catch { }
     return $result
+}
+function Get-PreviewWindowElement([string]$ws) {
+    # 只在本测试工作区自己的窗口里找预览窗，避免顺序执行时命中其它套件残留窗口。
+    foreach ($w in @(Get-WorkspaceWindows $ws)) {
+        try {
+            $label = $w.FindFirst($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::AutomationIdProperty, 'PreviewViewLabel'))
+            if ($label) { return $w }
+        } catch { }
+    }
+    return $null
+}
+function Get-WorkspaceAllNames([string]$ws) {
+    $texts = @()
+    foreach ($w in @(Get-WorkspaceWindows $ws)) { $texts += @(Get-WindowAllNames $w) }
+    return @($texts)
+}
+function Clear-Clipboard {
+    # 产品会把剪贴板中的“上次密码”当作候选；清空剪贴板，避免前序套件残留导致密码库分支变化。
+    try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+    try { if ([System.Windows.Forms.Clipboard]::ContainsText()) { [System.Windows.Forms.Clipboard]::SetText('') } } catch { }
 }
 function Get-WindowAllNames($window) {
     if (!$window) { return @() }
@@ -144,6 +157,7 @@ function Write-WorkspaceIni([string]$ws, [hashtable]$extra = @{}) {
     Write-Utf8 (Join-Path $ws 'SmartZip.ini') (($lines -join "`r`n") + "`r`n")
 }
 function New-Workspace([string]$name, [hashtable]$extra = @{}) {
+    Clear-Clipboard
     $ws = Join-Path $script:workRoot ('ws-' + $name)
     if (Test-Path -LiteralPath $ws) { Remove-Item -LiteralPath $ws -Recurse -Force }
     foreach ($d in @($ws, (Join-Path $ws 'AppData'), (Join-Path $ws 'Temp'))) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
@@ -195,35 +209,38 @@ try {
 
     # ---------- P4：英文加密预览密码库无可用密码提示 + 独立密码弹窗全部英文 ----------
     try {
+        Clear-Clipboard
         $wsEnc = New-Workspace 'enc-en' @{ language = 'en'; previewAutoProbe = '0' }
         $workspaces.Add($wsEnc)
         $zipEnc = Join-Path $wsEnc 'enc.zip'; Copy-Item -LiteralPath (Join-Path $fx 'enc.zip') -Destination $zipEnc -Force
         Start-PreviewProcess $wsEnc $zipEnc
-        $windowReady = Wait-Until { [bool](Get-PreviewWindowElement) } 20
+        $windowReady = Wait-Until { [bool](Get-PreviewWindowElement $wsEnc) } 30
         if (!$windowReady) { throw 'preview window did not appear' }
         $allTexts = ''
+        $sawLibraryEmpty = $false
+        $sawDialogMiss = $false
         $bothBranches = Wait-Until {
-            $texts = @()
-            foreach ($w in @(Get-WorkspaceWindows $wsEnc)) {
-                $texts += @(Get-WindowAllNames $w)
-            }
+            $texts = @(Get-WorkspaceAllNames $wsEnc)
             $script:allTexts = ($texts -join "`n")
-            return ($script:allTexts -match 'No password available in the library') -and ($script:allTexts -match 'No match in the password library')
-        } 15
-        Start-Sleep -Milliseconds 500
-        $texts = @()
-        foreach ($w in @(Get-WorkspaceWindows $wsEnc)) { $texts += @(Get-WindowAllNames $w) }
+            if ($script:allTexts -match 'No password available in the library') { $script:sawLibraryEmpty = $true }
+            if ($script:allTexts -match 'No match in the password library') { $script:sawDialogMiss = $true }
+            return $script:sawLibraryEmpty -and $script:sawDialogMiss
+        } 30
+        if (!$bothBranches) { Start-Sleep -Milliseconds 800 }
+        $texts = @(Get-WorkspaceAllNames $wsEnc)
         $allTexts = ($texts -join "`n")
+        $finalHasLibraryEmpty = $allTexts -match 'No password available in the library'
+        $finalHasDialogMiss = $allTexts -match 'No match in the password library'
+        $bothBranches = $finalHasLibraryEmpty -and $finalHasDialogMiss
         $hasMixedToken = $allTexts -match '请手动输入' -or $allTexts -match '请在' -or $allTexts -match '密码库'
         $hasCjk = [regex]::IsMatch($allTexts, '[\u4e00-\u9fff]')
         $hasPromptSuffix = $allTexts -match 'enter it manually or cancel' -or $allTexts -match 'Enter it manually or cancel'
-        $p4Ok = $bothBranches -and ($allTexts -match 'No password available in the library') -and
-            ($allTexts -match 'No match in the password library') -and (-not $hasCjk) -and (-not $hasMixedToken) -and $hasPromptSuffix
+        $p4Ok = $bothBranches -and (-not $hasCjk) -and (-not $hasMixedToken) -and $hasPromptSuffix
         Report 'p4_english_encrypted_preview_and_password_dialog_no_cjk' ([bool]$p4Ok) (
-            "windowReady=$windowReady bothBranches=$bothBranches cjk=$hasCjk suffix=$hasPromptSuffix windows=$(@(Get-WorkspaceWindows $wsEnc).Count) sample=" + (($allTexts -replace "`r?`n", ' | ').Substring(0, [Math]::Min(300, $allTexts.Length))))
+            "windowReady=$windowReady bothBranches=$bothBranches cjk=$hasCjk suffix=$hasPromptSuffix windows=$(@(Get-WorkspaceWindows $wsEnc).Count) hasLibraryEmpty=$finalHasLibraryEmpty hasDialogMiss=$finalHasDialogMiss sawBoth=$($sawLibraryEmpty -and $sawDialogMiss) sample=" + (($allTexts -replace "`r?`n", ' | ').Substring(0, [Math]::Min(300, $allTexts.Length))))
 
         # ---------- P5：加密预览（独立密码弹窗仍开着）关闭主窗口后宿主与设置进程及时退出 ----------
-        $previewWindow = Get-PreviewWindowElement
+        $previewWindow = Get-PreviewWindowElement $wsEnc
         $beforeProcs = @(Get-WorkspaceProcesses $wsEnc)
         Close-WindowElement $previewWindow
         $ms = Measure-ProcessExit $wsEnc 8000
@@ -244,8 +261,8 @@ try {
         $workspaces.Add($wsPlain)
         $zipPlain = Join-Path $wsPlain 'plain.zip'; Copy-Item -LiteralPath $plainZip -Destination $zipPlain -Force
         Start-PreviewProcess $wsPlain $zipPlain
-        $windowReady = Wait-Until { $w = Get-PreviewWindowElement; if (!$w) { return $false }; $names = @(Get-WindowAllNames $w); return ($names -match 'a\.txt').Count -gt 0 -or ($names -match 'b\.txt').Count -gt 0 } 20
-        $previewWindow = Get-PreviewWindowElement
+        $windowReady = Wait-Until { $w = Get-PreviewWindowElement $wsPlain; if (!$w) { return $false }; $names = @(Get-WindowAllNames $w); return ($names -match 'a\.txt').Count -gt 0 -or ($names -match 'b\.txt').Count -gt 0 } 20
+        $previewWindow = Get-PreviewWindowElement $wsPlain
         if (!$previewWindow) { throw 'plain preview window did not appear' }
         $beforeProcs = @(Get-WorkspaceProcesses $wsPlain)
         Close-WindowElement $previewWindow

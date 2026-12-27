@@ -1,0 +1,4 @@
+CASE|vault_first_hits_before_dictionary|PASS|exit=0 extracted=True probeCmds=3 dictStarted=False
+CASE|dictionary_only_after_vault|PASS|exit=0 extracted=True order=1481,1771,2064,2357,4145
+CASE|probe_cache_never_skips_vault|PASS|exit=0 extracted=True vaultTried=True
+CASE|dictionary_resume_after_vault|PASS|exit=0 extracted=True resumeLog=True firstDictSkipped=True

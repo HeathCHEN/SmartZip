@@ -1,0 +1,7 @@
+Realdata evidence anonymization scan (4.15.56 worker re-check)
+dirs=evidence\realdata-test-4.15.52,evidence\realdata-test-4.15.55
+files=28
+issues=0
+realdata-test-4.15.52|tester_clean_lines=12
+realdata-test-4.15.55|tester_clean_lines=14
+result=CLEAN

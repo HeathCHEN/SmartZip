@@ -269,6 +269,39 @@ try {
     Copy-Item $splitBase.Zip (Join-Path $splitOnlyAligned 'aligned.zip') -Force
     $splitOnlyBrowser = Join-Path $fx 'split-only-browser'; $null = New-Item -ItemType Directory -Path $splitOnlyBrowser -Force
     Copy-Item $splitBase.Zip (Join-Path $splitOnlyBrowser 'name(01).zip') -Force
+    # 4.15.56 O1：孤儿/损坏分卷快速拒绝夹具（PK\x07\x08 数据描述符/未知头 + 32MB 填充，
+    # 旧实现会走整文件内嵌扫描；真实 4GB 孤儿 .z01 约 60 秒）。填充避免意外构成合法压缩包头。
+    $emptySplitDir = Join-Path $fx 'split-orphan-isolated'; $null = New-Item -ItemType Directory -Path $emptySplitDir -Force
+    $nearMainDir = Join-Path $fx 'split-orphan-near-main'; $null = New-Item -ItemType Directory -Path $nearMainDir -Force
+    $badSplitDir = Join-Path $fx 'split-damaged'; $null = New-Item -ItemType Directory -Path $badSplitDir -Force
+    $fillBlock = New-Object byte[] (1024 * 1024)
+    for ($i = 0; $i -lt $fillBlock.Length; $i += 8) {
+        [Array]::Copy([byte[]](0x50, 0x4B, 0x07, 0x08, 0x50, 0x31, 0x32, 0x33), 0, $fillBlock, $i, 8)
+    }
+    function New-DamagedSplitFile([string]$path, [byte[]]$prefix, [int]$totalBytes) {
+        $fs = [IO.File]::Open($path, [IO.FileMode]::Create)
+        try {
+            $fs.Write($prefix, 0, $prefix.Length)
+            $written = $prefix.Length
+            while ($written -lt $totalBytes) {
+                $want = [Math]::Min($fillBlock.Length, $totalBytes - $written)
+                $fs.Write($fillBlock, 0, $want)
+                $written += $want
+            }
+        } finally { $fs.Dispose() }
+    }
+    $pk0708 = [byte[]](0x50, 0x4B, 0x07, 0x08)
+    $unknownHead = [byte[]](0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77)
+    $nearMainPrefix = New-Object byte[] (4 + [Math]::Min($zipBytes.Length, 64))
+    [Array]::Copy($pk0708, 0, $nearMainPrefix, 0, 4)
+    [Array]::Copy($zipBytes, 0, $nearMainPrefix, 4, [Math]::Min($zipBytes.Length, 64))
+    $nearMainZip = Join-Path $nearMainDir 'solo.zip'; Copy-Item (Join-Path $fx 'plain.zip') $nearMainZip -Force
+    $nearMainZ01 = Join-Path $nearMainDir 'solo.z01'; New-DamagedSplitFile $nearMainZ01 $nearMainPrefix (32 * 1024 * 1024)
+    $orphanIsoZ01 = Join-Path $emptySplitDir 'orphan.z01'; New-DamagedSplitFile $orphanIsoZ01 $pk0708 (32 * 1024 * 1024)
+    $badZ01 = Join-Path $badSplitDir 'badhead.z01'; New-DamagedSplitFile $badZ01 $unknownHead (32 * 1024 * 1024)
+    $badPartRar = Join-Path $badSplitDir 'broken.part01.rar'; New-DamagedSplitFile $badPartRar $unknownHead (32 * 1024 * 1024)
+    $badNumeric = Join-Path $badSplitDir 'broken.7z.001'; New-DamagedSplitFile $badNumeric $unknownHead (32 * 1024 * 1024)
+    $renamedCompleteZ01 = Join-Path $emptySplitDir 'complete-renamed.z01'; Copy-Item (Join-Path $fx 'plain.zip') $renamedCompleteZ01 -Force
     # P4：最小原生 RAR5 头加密（-hp）夹具：标记 + CRC32 头 + 类型 4 头，无真实数据。
     $rar5Body = New-Object byte[] 34
     $rar5Body[0] = 33; $rar5Body[1] = 4; $rar5Body[2] = 0
@@ -569,6 +602,75 @@ try {
         "alignedDetect=$($rOnlyA.Code)/$($jOnlyA.items[0].split.missing -join ',') plan=$($rPlanOnlyA.blockedGroups)/$($jPlanOnlyA.expectedTasks) " +
         "browserDetect=$($rOnlyB.Code)/$($jOnlyB.items[0].split.missing -join ',') plan=$($rPlanOnlyB.blockedGroups)/$($jPlanOnlyB.expectedTasks) " +
         "xMiss=$($rMissX1.Code)/$($rMissX2.Code) outFiles=$((@(Get-ChildItem -LiteralPath $missOut1 -Recurse -File -Force -ErrorAction SilentlyContinue).Count))")
+
+    # ---------- O1（4.15.56）：孤儿/损坏分卷快速拒绝，不做整文件内嵌扫描 ----------
+    $swO1 = [Diagnostics.Stopwatch]::StartNew()
+    $rO1Near = Invoke-Cli $ws @('detect', '--verify=off', $nearMainZ01)
+    $msO1Near = $swO1.ElapsedMilliseconds
+    $jO1Near = Parse-Json $rO1Near.Out
+    $o1Near = if ($jO1Near) { $jO1Near.items[0] } else { $null }
+    $swO1Pair = [Diagnostics.Stopwatch]::StartNew()
+    $rO1Pair = Invoke-Cli $ws @('detect', '--verify=off', $nearMainZip, $nearMainZ01)
+    $msO1Pair = $swO1Pair.ElapsedMilliseconds
+    $jO1Pair = Parse-Json $rO1Pair.Out
+    $o1PairMain = if ($jO1Pair) { $jO1Pair.items[0] } else { $null }
+    $o1PairZ01 = if ($jO1Pair) { $jO1Pair.items[1] } else { $null }
+    $rO1Plan = Invoke-Cli $ws @('plan', $nearMainZip, $nearMainZ01)
+    $jO1Plan = Parse-Json $rO1Plan.Out
+    $o1NearOk = $rO1Near.Code -eq 1 -and $o1Near -and $o1Near.status -eq 'partial' -and
+        $o1Near.split.isVolume -eq $false -and $o1Near.split.kind -eq 'single' -and
+        $o1Near.embedded.failure -eq 'split-part' -and $o1Near.embedded.offset -eq 0 -and $o1Near.embedded.candidates -eq 0 -and
+        $o1Near.reason -match '缺少主卷|损坏|分卷不齐全' -and
+        $rO1Pair.Code -eq 1 -and $o1PairMain -and $o1PairMain.status -eq 'ok' -and $o1PairMain.split.kind -eq 'single' -and
+        $o1PairZ01 -and $o1PairZ01.status -eq 'partial' -and $o1PairZ01.embedded.failure -eq 'split-part' -and
+        $o1PairZ01.embedded.candidates -eq 0 -and $o1PairZ01.split.isVolume -eq $false -and
+        $rO1Plan.Code -eq 0 -and $jO1Plan.groups -eq 2 -and
+        $msO1Near -lt 3000 -and $msO1Pair -lt 3000
+    Report 'detect_orphan_z01_pk0708_near_complete_main_fast_reject' ([bool]$o1NearOk) (
+        "ms=$msO1Near/${msO1Pair} code=$($rO1Near.Code)/$($rO1Pair.Code) z01=$($o1Near.status)/$($o1Near.split.kind)/$($o1Near.embedded.failure)/off$($o1Near.embedded.offset)/cand$($o1Near.embedded.candidates) pairMain=$($o1PairMain.status)/$($o1PairMain.split.kind) planGroups=$($jO1Plan.groups) reason=$($o1Near.reason)")
+
+    $swO1Iso = [Diagnostics.Stopwatch]::StartNew()
+    $rO1Iso = Invoke-Cli $ws @('detect', '--verify=off', $orphanIsoZ01)
+    $msO1Iso = $swO1Iso.ElapsedMilliseconds
+    $jO1Iso = Parse-Json $rO1Iso.Out
+    $o1Iso = if ($jO1Iso) { $jO1Iso.items[0] } else { $null }
+    $o1IsoOk = $rO1Iso.Code -eq 1 -and $o1Iso -and $o1Iso.status -eq 'partial' -and
+        $o1Iso.split.isVolume -eq $true -and $o1Iso.split.kind -eq 'zip-split' -and $o1Iso.split.complete -eq $false -and
+        ($o1Iso.split.missing -contains 'orphan.zip') -and $o1Iso.embedded.failure -eq 'skipped-volume' -and
+        $o1Iso.reason -match '找不到第一卷' -and $msO1Iso -lt 3000
+    Report 'detect_orphan_z01_isolated_missing_main_still_fast' ([bool]$o1IsoOk) (
+        "ms=$msO1Iso code=$($rO1Iso.Code) status=$($o1Iso.status) kind=$($o1Iso.split.kind) missing=$($o1Iso.split.missing -join ',') emb=$($o1Iso.embedded.failure) reason=$($o1Iso.reason)")
+
+    $swO1Bad = [Diagnostics.Stopwatch]::StartNew()
+    $rO1Bad = Invoke-Cli $ws @('detect', '--verify=off', $badZ01, $badPartRar, $badNumeric, $renamedCompleteZ01)
+    $msO1Bad = $swO1Bad.ElapsedMilliseconds
+    $jO1Bad = Parse-Json $rO1Bad.Out
+    $o1BadZ01 = if ($jO1Bad) { $jO1Bad.items[0] } else { $null }
+    $o1BadRar = if ($jO1Bad) { $jO1Bad.items[1] } else { $null }
+    $o1BadNum = if ($jO1Bad) { $jO1Bad.items[2] } else { $null }
+    $o1Renamed = if ($jO1Bad) { $jO1Bad.items[3] } else { $null }
+    $o1BadOk = $rO1Bad.Code -eq 1 -and $msO1Bad -lt 3000 -and
+        $o1BadZ01 -and $o1BadZ01.status -eq 'partial' -and $o1BadZ01.embedded.failure -eq 'split-part' -and $o1BadZ01.reason -match '缺少主卷|损坏|分卷不齐全' -and
+        $o1BadRar -and $o1BadRar.status -eq 'partial' -and $o1BadRar.split.kind -eq 'rar-part' -and $o1BadRar.split.complete -eq $false -and $o1BadRar.reason -match '缺少主卷|损坏' -and
+        $o1BadNum -and $o1BadNum.status -eq 'partial' -and $o1BadNum.split.kind -eq 'numeric' -and $o1BadNum.split.complete -eq $false -and $o1BadNum.reason -match '缺少主卷|损坏' -and
+        $o1Renamed -and $o1Renamed.status -eq 'ok' -and $o1Renamed.isArchive -eq $true -and $o1Renamed.format -eq 'ZIP' -and
+        $o1Renamed.renamed -eq $true -and $o1Renamed.embedded.failure -eq 'none'
+    Report 'detect_damaged_split_parts_quick_reject_keeps_renamed_zip' ([bool]$o1BadOk) (
+        "ms=$msO1Bad code=$($rO1Bad.Code) z01=$($o1BadZ01.status)/$($o1BadZ01.embedded.failure) rar=$($o1BadRar.status)/$($o1BadRar.split.kind)/complete$($o1BadRar.split.complete) num=$($o1BadNum.status)/$($o1BadNum.split.kind)/complete$($o1BadNum.split.complete) renamedZip=$($o1Renamed.status)/$($o1Renamed.format)/renamed$($o1Renamed.renamed)/emb$($o1Renamed.embedded.failure)")
+
+    $o1XOut = Join-Path $OutDir 'x-o1-orphan'; $null = New-Item -ItemType Directory -Path $o1XOut -Force
+    $o1XRes = Join-Path $OutDir 'x-o1-orphan.json'
+    $swO1X = [Diagnostics.Stopwatch]::StartNew()
+    $rO1X = Invoke-Cli $ws @('x', '--layout=direct', '--notify=off', '--open-folder=off', '--mojibake=off',
+        ('--output=' + $o1XOut), ('--result=' + $o1XRes), $nearMainZ01)
+    $msO1X = $swO1X.ElapsedMilliseconds
+    $jO1X = if (Test-Path -LiteralPath $o1XRes) { Parse-Json ([IO.File]::ReadAllText($o1XRes, [Text.Encoding]::UTF8)) } else { $null }
+    $o1XMsg = if ($jO1X -and $jO1X.tasks[0].errors.Count -ge 1) { $jO1X.tasks[0].errors[0].message } else { '' }
+    $o1XOk = $rO1X.Code -eq 1 -and $msO1X -lt 5000 -and $jO1X -and $jO1X.status -eq 'failed' -and
+        $o1XMsg -match '缺少主卷|损坏|分卷不齐全' -and $jO1X.tasks[0].outputs.Count -eq 0 -and
+        (@(Get-ChildItem -LiteralPath $o1XOut -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0)
+    Report 'x_orphan_z01_fast_fail_no_outputs' ([bool]$o1XOk) (
+        "ms=$msO1X code=$($rO1X.Code) status=$($jO1X.status) msg=$o1XMsg outFiles=$((@(Get-ChildItem -LiteralPath $o1XOut -Recurse -File -Force -ErrorAction SilentlyContinue).Count))")
 
     # P4：原生 RAR5（含 -hp 头加密）embedded.found=false；改错后缀 .r32 同样不误报内嵌
     $rRar = Invoke-Cli $ws @('detect', '--verify=off', $rar5Path)

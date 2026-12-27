@@ -1,0 +1,17 @@
+[17:42:43.403] CASE|ui_encrypted_result_cache_is_sealed_on_disk|PASS|cache=preview_4434354D.cache format=r2
+[17:42:47.217] CASE|ui_encrypted_cache_prompts_unlock_wrong_password_and_shows_result|PASS|
+prompt=True noLeak=True wrong=True shown=True noArchivePrompt=True view=True desc=[SmartZip - 解锁密码库 ? 上次实际结果已加密保存，请输入密码库解锁密码后查看。 密码 取消 确定]
+[17:42:59.095] CASE|ui_encrypted_cache_cancel_keeps_hidden_with_unlock_guidance|PASS|noLeak=True hint=True
+[17:43:09.678] CASE|ui_session_unlocked_cache_auto_decrypts_without_prompt|PASS|shown=True noPrompt=True view=True
+[17:43:20.733] CASE|ui_protected_extract_r2_cache_preview_defaults_to_last_actual_result|PASS|
+extract=0 file=True cacheCount=1 fmt=r2 scanHits=0 noPrompt=True tree=True view=True
+[17:43:20.747] CASE|ui_protected_preview_writes_no_plaintext_tree_or_listing_cache|PASS|
+files=preview_E3C1F2B4.cache scanHits=0 nonR2=0
+[17:43:28.804] CASE|ui_clear_preview_cache_removes_r2_result_cache|PASS|
+exit=0 cleared=1 remain=0
+[17:43:29.769] CASE|ui_after_clear_shows_live_projected_structure_with_clear_wording|PASS|
+tree=True note=True notResult=True noPrompt=True
+[17:43:29.769] CASE|ui_protected_encrypted_preview_after_clear_writes_no_plaintext_tree_cache|PASS|
+cacheFiles=0 hits=0
+[17:43:40.114] CASE|ui_unprotected_encrypted_preview_no_plaintext_tree_cache_and_live_wording|PASS|
+tree=True note=True notResult=True cacheFiles=0 hits=0

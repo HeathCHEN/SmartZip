@@ -1,0 +1,8 @@
+O1 before/after comparison on identical 32MB orphan/near-main fixture
+fixture: 32MB synthetic orphan .z01 (starts PK\x07\x08 data descriptor + truncated ZIP local header at offset 4 + repetitive fill), placed beside a complete standalone solo.zip (same base)
+command: SmartZip.exe detect --verify=off <fixture>  (isolated workspace LOCALAPPDATA, synthetic ini)
+
+old|4.15.55 build 170|ms=13385|code=1|status=partial|embedded.failure=damaged|reason=发现疑似内嵌压缩包头但结构损坏或截断（ZIP 偏移 4）
+new|4.15.56 build 171|ms=333|code=1|status=partial|embedded.failure=split-part|reason=分卷不齐全，停止解压：缺少主卷或分卷已损坏（solo.z01 头部不是有效的本地文件头/主卷结构，疑似孤儿或损坏分卷；已跳过整文件内嵌扫描）
+
+note: 32MB fixture scales the real 4.17GB orphan .z01 observation (~60s slow scan in Tester report O1); new path rejects from header bytes only, no full-file scan. Synthetic timing <400ms; real 4GB path is bounded by constant-size header/tail reads.

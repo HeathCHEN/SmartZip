@@ -1,0 +1,24 @@
+CASE|synthetic_vault_remembered_for_session|PASS|exit=0
+CASE|protected_vault_hit_extracts_encrypted_archive|PASS|exit=0 extracted=True
+CASE|protected_task_writes_r2_encrypted_result_cache|PASS|cacheCount=1 firstLine=r2
+CASE|protected_result_cache_disk_scan_no_plaintext|PASS|scanned=1 files=preview_3D0AA10A.cache hits=
+CASE|result_file_matches_source_and_hash|PASS|hash=73CF3A731F0CDA7642B41B646880E81B9E463988D859A625A679622CA63B1928 expected=E:\sz2-test\vault-host\la-protected\SmartZip\PreviewCache\preview_3D0AA10A.cache actual=E:\sz2-test\vault-host\la-protected\SmartZip\PreviewCache\preview_3D0AA10A.cache
+CASE|result_cache_has_no_plaintext_before_unlock|PASS|format=r2 hasName=0 hasSource=0
+CASE|result_cache_locked_requires_unlock_without_leak|PASS|status=need-unlock meta=empty
+CASE|result_cache_wrong_password_rejected|PASS|status=wrong-password meta=empty
+CASE|result_cache_unlocked_reads_expected_entries|PASS|status=ok entries=3 found=1 detail=D:SZVAULTCACHE_SECRET_DIR_51:0;F:SZVAULTCACHE_SECRET_DIR_51\second-entry-51.txt:7;F:SZVAULTCACHE_SECRET_DIR_51\SZVAULTCACHE_SECRET_FILE_417a.txt:28
+CASE|result_cache_session_credential_auto_decrypts|PASS|ok=1
+CASE|protected_locked_task_never_writes_plaintext_cache|PASS|exit=0 extracted=True cacheCount=0
+CASE|unprotected_password_task_writes_no_result_cache|PASS|exit=0 extracted=True cacheCount=0
+CASE|protected_plain_task_still_writes_r1_cache|PASS|exit=0 cacheCount=1 firstLine=r1
+CASE|r2_sealed_format_no_plaintext|PASS|format=r2 freshNonce=1 hasSource=0 hasName=0
+CASE|r2_locked_returns_need_unlock_without_meta|PASS|status=need-unlock meta=empty
+CASE|r2_wrong_password_returns_wrong_password|PASS|status=wrong-password meta=empty
+CASE|r2_correct_password_reads_full_meta_and_entries|PASS|status=ok entriesOk=1 task=task-51
+CASE|r2_session_credential_auto_decrypts|PASS|ok=1
+CASE|r2_wrong_source_or_hash_ignored|PASS|status=mismatch
+CASE|legacy_r1_plaintext_still_readable|PASS|status=ok format=r1 entries=2
+CASE|corrupt_and_tampered_r2_ignored_gracefully|PASS|badVault=corrupt unknown=corrupt empty=corrupt tamper=corrupt
+CASE|preview_cache_trim_handles_mixed_r1_r2|PASS|kept=3 hasR1=1 hasR2=1 oldRemoved=1
+CASE|preview_cache_clear_removes_r1_r2_tree_listing_caches|PASS|cleared=4 remain=0
+CASE|real_preview_cache_untouched|PASS|before=0 after=0

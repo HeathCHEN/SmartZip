@@ -1,0 +1,144 @@
+INFO|code=0|sec=0.12|version=4.15.52|build=167|ini=True|7z=True|7zVer=26.05 ZS v1.5.7 R1
+CASE|info_41552_headless|PASS|version=4.15.52 build=167
+DET-DIR|S34|code=1|json=True|topStatus=failed|itemStatus=failed|isDir=True|hasStruct=True|errN=1|err=仅支持检测文件路径（输入是文件夹）|stderr=|sec=0.1
+CASE|detect_dir_structured_S34|PASS|code=1 status=failed struct=True
+DET-DIR|S42|code=1|json=True|topStatus=failed|itemStatus=failed|isDir=True|hasStruct=True|errN=1|err=仅支持检测文件路径（输入是文件夹）|stderr=|sec=0.11
+CASE|detect_dir_structured_S42|PASS|code=1 status=failed struct=True
+DET-DIR|S21|code=1|json=True|topStatus=failed|itemStatus=failed|isDir=True|hasStruct=True|errN=1|err=仅支持检测文件路径（输入是文件夹）|stderr=|sec=0.07
+CASE|detect_dir_structured_S21|PASS|code=1 status=failed struct=True
+DET-RAR5|S06.rar|code=0|sec=0.08|status=ok|fmt=RAR5|isArchive=True|renamed=False|mismatch=False|embFound=False|embFmt=RAR5|embOffset=0|splitVol=False|kind=<real-sample>
+CASE|detect_rar5_fast_no_embedded_S06.rar|PASS|sec=0.08 embFound=False
+DET-RAR5|S18.rar|code=0|sec=0.09|status=ok|fmt=RAR5|isArchive=True|renamed=False|mismatch=False|embFound=False|embFmt=RAR5|embOffset=0|splitVol=False|kind=<real-sample>
+CASE|detect_rar5_fast_no_embedded_S18.rar|PASS|sec=0.09 embFound=False
+DET-RAR5|S17.r32|code=0|sec=0.07|status=ok|fmt=RAR5|isArchive=True|renamed=True|mismatch=True|embFound=False|embFmt=RAR5|embOffset=0|splitVol=False|kind=<real-sample>
+CASE|detect_rar5_fast_no_embedded_S17.r32|PASS|sec=0.07 embFound=False
+DET-RAR5|S19.r32|code=0|sec=0.08|status=ok|fmt=RAR5|isArchive=True|renamed=True|mismatch=True|embFound=False|embFmt=RAR5|embOffset=0|splitVol=False|kind=<real-sample>
+CASE|detect_rar5_fast_no_embedded_S19.r32|PASS|sec=0.08 embFound=False
+DET-RAR5|trunc20m.rar|code=0|sec=0.09|status=ok|fmt=RAR5|isArchive=True|renamed=False|mismatch=False|embFound=False|embFmt=RAR5|embOffset=0|splitVol=False|kind=<real-sample>
+CASE|detect_trunc_rar5_no_embedded|PASS|status=ok sec=0.09
+CASE|detect_r32_renamed_S17.r32|PASS|renamed=True mismatch=True
+CASE|detect_r32_renamed_S19.r32|PASS|renamed=True mismatch=True
+DET-S14|code=0|sec=0.1|status=ok|fmt=ZIP|embFound=True|embOff=10074319|embEnd=4184675755|renamed=False|mismatch=False
+CASE|detect_mp4zip64_fast|PASS|sec=0.1 off=10074319 end=4184675755
+LIST-S14|code=0|sec=0.2|status=ok|readable=True|<real-sample>=False|locked=False|files=1|folders=0|bytes=4173332480|total=1|errs=0|err=
+CASE|list_mp4zip64_readable|PASS|files=1 bytes=4173332480
+DET-SPLIT|orig-both#0|code=1|status=ok|fmt=ZIP|isVol=False|complete=|kind=<real-sample>|exp=|pres=1|miss=0|first=True|err=
+DET-SPLIT|orig-both#1|code=1|status=partial|fmt=|isVol=True|complete=False|kind=zip-split|exp=2|pres=1|miss=1|first=False|err=分卷不齐全，停止解压：找不到第一卷（<recycle>.zip）
+DET-SPLIT|orig-mainonly#0|code=0|status=ok|fmt=ZIP|isVol=False|complete=|kind=<real-sample>|exp=|pres=1|miss=0|first=True|err=
+DET-SPLIT|orig-z01only#0|code=1|status=partial|fmt=|isVol=True|complete=False|kind=zip-split|exp=2|pres=1|miss=1|first=False|err=分卷不齐全，停止解压：找不到第一卷（<recycle>.zip）
+DET-SPLIT|aligned-both#0|code=0|status=ok|fmt=ZIP|isVol=True|complete=True|kind=zip-split|exp=2|pres=2|miss=0|first=True|err=
+DET-SPLIT|aligned-both#1|code=0|status=ok|fmt=|isVol=True|complete=True|kind=zip-split|exp=2|pres=2|miss=0|first=True|err=
+PLAN-SPLIT|orig-both|code=0|sel=2|groups=2|expected=1|blocked=1|kind=<real-sample>|firstExists=True|isFirstSel=True|volCount=1|miss=0
+CASE|plan_split_grouped_orig-both|FAIL|groups=2 expected=1 blocked=1
+PLAN-SPLIT|orig-mainonly|code=0|sel=1|groups=1|expected=1|blocked=0|kind=<real-sample>|firstExists=True|isFirstSel=True|volCount=1|miss=0
+CASE|plan_split_mainonly_blocked_orig-mainonly|FAIL|expected=1 blocked=0 kind=<real-sample> missing=0
+PLAN-SPLIT|orig-z01only|code=0|sel=1|groups=1|expected=0|blocked=1|kind=zip-split|firstExists=False|isFirstSel=False|volCount=1|miss=1
+PLAN-SPLIT|aligned-both|code=0|sel=2|groups=1|expected=1|blocked=0|kind=zip-split|firstExists=True|isFirstSel=True|volCount=2|miss=0
+CASE|plan_split_grouped_aligned-both|PASS|groups=1 expected=1 blocked=0
+PLAN-SPLIT|aligned-mainonly|code=0|sel=1|groups=1|expected=1|blocked=0|kind=<real-sample>|firstExists=True|isFirstSel=True|volCount=1|miss=0
+CASE|plan_split_mainonly_blocked_aligned-mainonly|FAIL|expected=1 blocked=0 kind=<real-sample> missing=0
+CASE|detect_split_mainonly_reports_missing|PASS|see DET-SPLIT orig-mainonly
+LIST-SPLIT|orig-both|code=1|status=partial|tasks=2|task0=ok|f0=1|b0=4185772652|task1=failed|err1=缺少分卷：<recycle>.zip
+LIST-SPLIT|orig-mainonly|code=0|status=ok|tasks=1|task0=ok|f0=1|b0=4185772652|task1=|err1=
+LIST-SPLIT|aligned-both|code=0|status=ok|tasks=1|task0=ok|f0=1|b0=4185772652|task1=|err1=
+PATTERN|a(01).zip|files=2|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,exp=2,miss=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,miss=0
+PATTERN|b(1).zip|files=2|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,exp=2,miss=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,miss=0
+PATTERN|c(001).zip|files=2|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,exp=2,miss=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,miss=0
+PATTERN|d(02).zip|files=2|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,exp=2,miss=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,miss=0
+PATTERN|f.zip|files=1|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,exp=2,miss=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,miss=0
+PATTERN|e(01).zip|files=1|det0:fmt=ZIP,isVol=False,complete=,kind=<real-sample>,exp=,miss=0|plan:groups=1,expected=1,blocked=0,kind=<real-sample>,miss=0
+PATTERN|g(01).zip|files=2|det0:fmt=ZIP,isVol=True,complete=False,kind=zip-split,exp=3,miss=1|plan:groups=1,expected=0,blocked=1,kind=zip-split,miss=1
+OVERGROUP|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,errors=0|det1:status=ok,isVol=True,complete=True,fmt=,errors=0|plan:groups=1,expected=1,blocked=0,kind=zip-split,missing=0
+RENAMED|S07|det:code=0,sec=0.09,status=ok,fmt=ZIP,renamed=True,mismatch=True,embFound=False|list:code=0,status=ok,readable=True,<real-sample>=True,files=431,folders=29,bytes=3505723690,total=460
+CASE|detect_renamed_zip_S07|PASS|fmt=ZIP named=True emb=False sec=0.09
+RENAMED|S08|det:code=0,sec=0.08,status=ok,fmt=ZIP,renamed=True,mismatch=True,embFound=False|list:code=0,status=ok,readable=True,<real-sample>=True,files=1,folders=0,bytes=3193051726,total=1
+CASE|detect_renamed_zip_S08|PASS|fmt=ZIP named=True emb=False sec=0.08
+RENAMED|S15|det:code=0,sec=0.08,status=ok,fmt=ZIP,renamed=True,mismatch=True,embFound=False|list:code=0,status=ok,readable=True,<real-sample>=True,files=1,folders=0,bytes=4184692154,total=1
+CASE|detect_renamed_zip_S15|PASS|fmt=ZIP named=True emb=False sec=0.08
+SFX|code=0,sec=0.13,fmt=RAR5,sfx=True,embOff=483840,embEnd=323135316|list:code=0,readable=True,<real-sample>=True,files=34,folders=8,bytes=539031808
+CASE|detect_sfx_recognized|PASS|sec=0.13 off=483840
+TRUNC|detect:code=1,status=partial,isArchive=True,embFailure=damaged,damaged=1,errN=1|list:code=1,status=partial,readable=True,incomplete=True,err=压缩包不完整，以下目录可能缺项
+CASE|detect_truncated_zip_partial|PASS|status=partial failure=damaged
+TINY|S01.zip|size=164|det:code=0,status=ok,isArchive=True,fmt=ZIP|list:code=0,status=ok,readable=True,files=1,folders=0,bytes=14,total=1,<real-sample>=False
+TINY|S04.zip|size=220|det:code=0,status=ok,isArchive=True,fmt=ZIP|list:code=0,status=ok,readable=True,files=1,folders=0,bytes=16,total=1,<real-sample>=True
+NONARCH|code=0|status=ok|items=2|i0:archive=False,status=ok,embFailure=no-candidate|i1:archive=False,status=ok,fakeExt=True,embFailure=no-candidate
+DET-ALL|code=0|status=ok|verifyChecked=True,verifyOk=True|<real-sample>Checked=True,<real-sample>Readable=True|deepChecked=True,deepCount=0|preChecked=True,preEnough=True|sec=0.21
+CASE|detect_optional_objects|PASS|v=True e=True d=True p=True
+ERR|detect-noargs|code=2|hasJson=False|stderr=|stdoutLen=0|errOut=
+ERR|detect-missing|code=2|hasJson=False|stderr=SmartZip: 输入路径不存在：E:\sz2-test\nope-does-not-exist.zip |stdoutLen=0|errOut=
+ERR|detect-badopt|code=2|hasJson=False|stderr=SmartZip: 无效的命令参数：--bogus=on |stdoutLen=0|errOut=
+ERR|detect-result-exists|code=2|hasJson=False|stderr=SmartZip: --result 需要尚不存在的 .json 绝对路径，且父目录须已存在。 |stdoutLen=0|errOut=
+ERR|detect-result-relative|code=2|hasJson=False|stderr=SmartZip: --result 需要尚不存在的 .json 绝对路径，且父目录须已存在。 |stdoutLen=0|errOut=
+ERR|plan-noargs|code=2|hasJson=False|stderr=|stdoutLen=0|errOut=
+ERR|plan-missing|code=2|hasJson=False|stderr=SmartZip: 输入路径不存在：E:\sz2-test\nope-plan.zip |stdoutLen=0|errOut=
+ERR|list-noargs|code=2|hasJson=False|stderr=|stdoutLen=0|errOut=
+ERR|list-missing|code=2|hasJson=False|stderr=SmartZip: 输入路径不存在：E:\sz2-test\nope-list.zip |stdoutLen=0|errOut=
+ERR|list-dir|code=1|hasJson=True|stderr=|stdoutLen=259|errOut=
+ERR|list-nonarch|code=1|hasJson=True|stderr=|stdoutLen=276|errOut=
+ERR|info-extra|code=2|hasJson=False|stderr=SmartZip: info 不接受位置参数或无效参数：extraarg |stdoutLen=0|errOut=
+ERR|x-badoutput|code=2|hasJson=False|stderr=SmartZip: 无效的命令参数：--output= |stdoutLen=0|errOut=
+ERR|x-conflict-layout|code=2|hasJson=False|stderr=SmartZip: 无效的命令参数：--output= |stdoutLen=0|errOut=
+ERR|x-noinput|code=2|hasJson=False|stderr=|stdoutLen=0|errOut=
+ERR|x-options-after-path|code=2|hasJson=False|stderr=SmartZip: 选项应写在文件路径之前：--notify=off |stdoutLen=0|errOut=
+DET-MIXED|code=1|topStatus=partial|i0=ok|i1=failed
+CASE|detect_mixed_exit1_partial|PASS|code=1 top=partial
+SHAPE|detect-shape|code=0|json=True|bom=False|stdoutLen=841|keys=version,command,status,items
+CASE|json_shape_detect-shape|PASS|bom=False stdout=True
+SHAPE|list-shape|code=0|json=True|bom=False|stdoutLen=493|keys=version,command,status,tasks
+CASE|json_shape_list-shape|PASS|bom=False stdout=True
+SHAPE|plan-shape|code=0|json=True|bom=False|stdoutLen=257|keys=selected,groups,expectedTasks,blockedGroups,items
+CASE|json_shape_plan-shape|PASS|bom=False stdout=True
+NAME|len=39|detectCode=2|listCode=0|listStatus=ok|readable=True|err=
+NAME|len=32|detectCode=2|listCode=0|listStatus=ok|readable=True|err=
+NAME|len=192|detectCode=2|listCode=0|listStatus=ok|readable=True|err=
+NAME|len=233|detectCode=2|listCode=0|listStatus=ok|readable=True|err=
+X-NAME-ZH|code=0|status=ok|outputs=1|err=
+CASE|x_chinese_space_path|PASS|status=ok
+X-LONGPATH|code=0|status=ok|outputs=1|err=
+
+--- follow-up a2 ---
+DET-SPLIT|orig-both#0|code=0|status=ok|fmt=ZIP|isVol=True|complete=True|kind=zip-split|exp=2|pres=2|miss=0|firstExists=True|err=
+DET-SPLIT|orig-both#1|code=0|status=ok|fmt=|isVol=True|complete=True|kind=zip-split|exp=2|pres=2|miss=0|firstExists=True|err=
+PLAN-SPLIT|orig-both#0|code=0|sel=2|groups=1|expected=1|blocked=0|kind=zip-split|firstExists=True|isFirstSel=True|volCount=2|miss=0|firstLeaf=<name-stripped>
+CASE|p3_plan_both_grouped_original|PASS|groups=1 expected=1 blocked=0
+DET-SPLIT|orig-mainonly#0|code=0|status=ok|fmt=ZIP|isVol=False|complete=|kind=<real-sample>|exp=|pres=1|miss=0|firstExists=True|err=
+PLAN-SPLIT|orig-mainonly#0|code=0|sel=1|groups=1|expected=1|blocked=0|kind=<real-sample>|firstExists=True|isFirstSel=True|volCount=1|miss=0|firstLeaf=<name-stripped>
+CASE|p3_plan_mainonly_missing_original_orig-mainonly|FAIL|expected=1 blocked=0 kind=<real-sample> missing=0
+DET-SPLIT|orig-z01only#0|code=1|status=partial|fmt=|isVol=True|complete=False|kind=zip-split|exp=2|pres=1|miss=1|firstExists=False|err=分卷不齐全，停止解压：找不到第一卷（<real-sample>.zip）
+PLAN-SPLIT|orig-z01only#0|code=0|sel=1|groups=1|expected=0|blocked=1|kind=zip-split|firstExists=False|isFirstSel=False|volCount=1|miss=1|firstLeaf=<name-stripped>
+DET-SPLIT|orig-full-main-by-name#0|code=0|status=ok|fmt=ZIP|isVol=True|complete=True|kind=zip-split|exp=2|pres=2|miss=0|firstExists=True|err=
+PLAN-SPLIT|orig-full-main-by-name#0|code=0|sel=1|groups=1|expected=1|blocked=0|kind=zip-split|firstExists=True|isFirstSel=True|volCount=2|miss=0|firstLeaf=<name-stripped>
+CASE|p3_plan_mainonly_missing_original_orig-full-main-by-name|FAIL|expected=1 blocked=0 kind=zip-split missing=0
+X|orig-mainonly-x|code=1|sec=0.38|status=failed|outputs=0|errN=1|err=压缩包已加密，密码库中没有可用密码
+X-ORIG-MAINONLY|before=1|after=1|status=failed|outputs=0|err=压缩包已加密，密码库中没有可用密码
+CASE|p3_x_mainonly_stops_missing_no_outputs|FAIL|status=failed err=压缩包已加密，密码库中没有可用密码
+X|orig-full-x|code=1|sec=0.39|status=failed|outputs=0|errN=1|err=压缩包已加密，密码库中没有可用密码
+X-ORIG-FULL|before=2|after=2|status=failed|outputs=0|err=压缩包已加密，密码库中没有可用密码
+CASE|p3_x_full_original_no_alias_leftover|PASS|before=2 after=2 status=failed
+TEMP-AFTER-ORIG-FULL|entries=1
+X|overgroup-x|code=0|sec=0.39|status=ok|outputs=1|errN=0|err=
+X-OVERGROUP|status=ok|code=0|outputs=1|err=
+OVERGROUP2|det0:fmt=ZIP,isVol=True,complete=True,kind=zip-split,errors=0,isArchive=True|det1:status=ok,isVol=True,complete=True,fmt=ZIP,errors=0
+LIST-OVER2|code=0|status=ok|files=1|err=
+DET-NAME|len=39|code=0|json=True|status=ok|fmt=ZIP|err=
+CASE|detect_name_39|PASS|code=0 fmt=ZIP
+DET-NAME|len=32|code=0|json=True|status=ok|fmt=ZIP|err=
+CASE|detect_name_32|PASS|code=0 fmt=ZIP
+DET-NAME|len=192|code=0|json=True|status=ok|fmt=ZIP|err=
+CASE|detect_name_192|PASS|code=0 fmt=ZIP
+DET-NAME|len=233|code=0|json=True|status=ok|fmt=ZIP|err=
+CASE|detect_name_233|PASS|code=0 fmt=ZIP
+ERR|x-badoutput-real|code=2|stderr=SmartZip: 输出文件夹不存在：E:\sz2-test\no-such-out |stdoutLen=0
+ERR|x-conflict-layout-real|code=2|stderr=SmartZip: --folder-name 已指定结果文件夹名称。 |stdoutLen=0
+ERR|x-output-is-file|code=2|stderr=SmartZip: 输出文件夹不存在：E:\sz2-test\out-is-file.txt |stdoutLen=0
+ERR|x-input-is-dir|code=0|stderr=|stdoutLen=0
+X-GOOD|code=0|status=ok|outputs=1|err=
+
+--- direct checks ---
+X|split-miss-middle|code=1|jsonStatus=failed|err=分卷不齐全，停止解压：vol.zip.001 之后缺少后续分卷|outputs=0
+X|split-only2|code=1|jsonStatus=failed|err=分卷不齐全，停止解压：找不到第一卷|outputs=0
+X|real-z01-only|code=1|jsonStatus=failed|err=分卷不齐全，停止解压：找不到第一卷|outputs=0
+LIST-MAINONLY|code=0|status=ok|files=1|bytes=4185772652|err=
+NOARGS|plan-noargs|code=2|outLen=0|errLen=0
+NOARGS|x-noargs|code=2|outLen=0|errLen=0
+XHERE|code=0|status=ok|sourceKept=True|hashMatch=True

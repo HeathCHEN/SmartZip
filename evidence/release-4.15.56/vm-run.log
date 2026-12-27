@@ -1,0 +1,145 @@
+[1/5] Zip payload
+      C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\cleanup-vm\payload-run-41556.zip (11.8 MB)
+[2/5] Clean guest test dirs
+[3/5] Copy payload and expand
+guest version: FileVersion=4.15.56.0 ProductVersion=4.15.56
+[4/5] Register scheduled task for run-41556.cmd (tester interactive)
+      waiting 0.1 min
+      waiting 0.2 min
+      waiting 0.3 min
+      waiting 0.3 min
+      waiting 0.4 min
+      waiting 0.5 min
+      waiting 0.6 min
+      waiting 0.7 min
+      waiting 0.8 min
+      waiting 0.9 min
+      waiting 1.0 min
+      waiting 1.0 min
+      waiting 1.1 min
+      waiting 1.2 min
+      waiting 1.3 min
+      waiting 1.4 min
+      waiting 1.5 min
+      waiting 1.6 min
+      waiting 1.6 min
+      waiting 1.7 min
+      waiting 1.8 min
+      waiting 1.9 min
+      waiting 2.0 min
+      waiting 2.1 min
+      waiting 2.2 min
+      waiting 2.3 min
+      waiting 2.3 min
+      waiting 2.4 min
+      waiting 2.5 min
+      waiting 2.6 min
+      waiting 2.7 min
+      waiting 2.8 min
+      waiting 2.9 min
+      waiting 2.9 min
+      waiting 3.0 min
+      waiting 3.1 min
+      waiting 3.2 min
+      waiting 3.3 min
+      waiting 3.4 min
+      waiting 3.5 min
+      waiting 3.5 min
+      waiting 3.6 min
+      waiting 3.7 min
+      waiting 3.8 min
+      waiting 3.9 min
+      waiting 4.0 min
+      waiting 4.1 min
+      waiting 4.2 min
+      waiting 4.2 min
+      waiting 4.3 min
+      waiting 4.4 min
+      waiting 4.5 min
+      waiting 4.6 min
+      waiting 4.7 min
+      waiting 4.8 min
+      waiting 4.8 min
+      waiting 4.9 min
+      waiting 5.0 min
+      waiting 5.1 min
+      waiting 5.2 min
+      waiting 5.3 min
+      waiting 5.4 min
+      waiting 5.4 min
+      waiting 5.5 min
+      waiting 5.6 min
+      waiting 5.7 min
+      waiting 5.8 min
+      waiting 5.9 min
+      waiting 6.0 min
+      waiting 6.0 min
+      waiting 6.1 min
+      waiting 6.2 min
+      waiting 6.3 min
+      waiting 6.4 min
+      waiting 6.5 min
+      waiting 6.6 min
+      waiting 6.6 min
+      waiting 6.7 min
+      waiting 6.8 min
+      waiting 6.9 min
+      waiting 7.0 min
+      waiting 7.1 min
+      waiting 7.2 min
+      waiting 7.3 min
+      waiting 7.3 min
+      waiting 7.4 min
+      waiting 7.5 min
+      waiting 7.6 min
+      waiting 7.7 min
+      waiting 7.8 min
+      waiting 7.9 min
+      waiting 7.9 min
+      waiting 8.0 min
+      waiting 8.1 min
+      waiting 8.2 min
+      waiting 8.3 min
+      waiting 8.4 min
+      waiting 8.5 min
+      waiting 8.5 min
+      waiting 8.6 min
+      waiting 8.7 min
+      waiting 8.8 min
+      waiting 8.9 min
+      waiting 9.0 min
+      waiting 9.1 min
+      waiting 9.1 min
+      waiting 9.2 min
+      waiting 9.3 min
+      waiting 9.4 min
+      waiting 9.5 min
+      waiting 9.6 min
+      waiting 9.7 min
+      waiting 9.8 min
+      waiting 9.8 min
+      waiting 9.9 min
+      elapsed 10.0 min, done=True
+[5/5] Copy results back
+
+Name                               Length
+----                               ------
+dismiss.log                           524
+done.txt                                6
+exit-i18n-ui.txt                        4
+exit-preview-cache-fixes-ui.txt         4
+exit-preview-password-ui-1.txt          4
+exit-preview-password-ui-2.txt          4
+exit-preview-password-ui-3.txt          4
+exit-preview.txt                        4
+exit-selftest-ui.txt                    4
+i18n-ui-console.log                  3558
+preview-cache-fixes-ui-console.log   3939
+preview-console.log                  1613
+preview-password-ui-1-console.log     844
+preview-password-ui-2-console.log     844
+preview-password-ui-3-console.log     844
+selftest-ui-console.log              1179
+SmartZip.log                         2979
+
+

@@ -2,6 +2,18 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.56
+==================================================
+[Fast rejection of orphaned/damaged split volumes, preview accessible name and stable tests]
+- Files with obvious split-volume extensions (`.z01/.z02...`, `.partN.rar`, `.NNN` numeric volumes, legacy `.r00`, etc.) whose header is not a valid local file header/main-volume structure (for example an orphan `.z01` starting with the `PK\x07\x08` data descriptor or a damaged split volume) now quickly return the incomplete-split "missing main volume or damaged volume" result in `detect` instead of running the generic whole-file embedded scan: 4 GB orphan/damaged volumes drop from about 60 seconds to sub-second/seconds, while real valid split volumes, browser-renamed split volumes, compound archives and ordinary complete ZIPs with a changed extension keep their existing recognition/extraction behavior.
+- Extraction preflight/failure classification preserves the same split-volume damage reason (no misleading "no candidate/embedded archive damaged"), and failures leave no outputs.
+- Fixed the English preview tree UI Automation accessible name still using the removed `Archive contents` view name; it now uses the only current view name `Planned extraction structure` (matching the Chinese preview label), removed leftover `Archive contents` localization entries in the Chinese/English tables, and added UI assertions to prevent regressions.
+- Stabilized the preview password-branch UI regression test: clipboard is cleared before launch so text left by previous suites is not treated by the product as a "last password" candidate that changes the password-library branch; preview/password dialog lookup is restricted to this test workspace's own windows; waits collect both branch messages independently with diagnostics preserved.
+[Scope]
+- CLI error messages remain Chinese-only (no `--lang` switch); documented as current behavior, unchanged in this release.
+[Verification]
+- Built 4.15.56 (build 171); host quick, test-detect (including new fast-reject and renamed-extension regressions), test-embedded, test-rar-fallback, test-4.15.54-fixes, test-cli-agent, test-vault-priority; VM SmartZipTest11 preview password/cache contract/auto preview/UI selftest/i18n and sequential repeat runs; deploy verification.
+==================================================
 SmartZip 4.15.55
 ==================================================
 [Download-watch notifications open the task list]

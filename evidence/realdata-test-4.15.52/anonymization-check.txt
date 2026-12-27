@@ -1,0 +1,12 @@
+CLEAN|cases-areaA.txt
+CLEAN|cases-areaB.txt
+CLEAN|cases-extras.txt
+CLEAN|cases-VM.txt
+CLEAN|host-preview-cache-fixes.log
+CLEAN|host-result-cache-vault.log
+CLEAN|quick-regression-rerun.json
+CLEAN|report.md
+CLEAN|snapshot-after.json
+CLEAN|snapshot-before.json
+CLEAN|vm-ui-preview-cache-fixes.log
+CLEAN|vm-ui-result-cache-vault.log

@@ -1,0 +1,36 @@
+SmartZip 4.15.52 (build 167) real-data test - VM (SmartZipTest11) anonymous observations
+NOTE|2026-12-27: owner decided 4.15.53 preview keeps only 预计解压结构 and removes 包内目录/上次实际结果 (r1/r2 result cache, result unlock prompts). This run is on 4.15.52 (deployed F: still 82E701FE..., not 4.15.53). Items below solely about 包内目录/上次实际结果/r1/r2 result-cache/unlock are 【属将移除视图，可忽略】; preview default 预计解压结构 open/close/tmp, watcher extraction/records/copy/no-residue, cache cleanup, and P4/P5 notes remain in scope. See report.md §9.
+VM: Hyper-V SmartZipTest11 (Win11 26300, 4 vCPU/8GB); isolated ini + isolated LOCALAPPDATA per script; real VM preview cache count before/after = 483/483 (UI suites OBS; untouched). No real names/screenshots copied to host/evidence. 4.18GB sample S14 transfer was too slow (~3MB/s) and cancelled; instead VM received real SFX S05.exe (308MB) and a 335MB archive R1 built from real folder S21 (34 files/539,031,808B, renamed .zKiQp). All synthetic vault/UI cases used isolated synthetic fixtures/passwords.
+
+Area C - preview (real samples; neutral IDs)
+P|S05|zh-CN|window=1.10s|firstTree=5.4s|treeItems=2|buttons=21|enabled=15|peakMB=84.6|closeOk=True|flags=加密,密码; default view=预计解压结构; liveWording=True; cacheFiles total after runs=2 tmp=0
+P|S05|en|window=0.48s|firstTree=4.7s|treeItems=2|buttons=21|enabled=15|peakMB=80.9|closeOk=True|flags=Encrypted,Password; cjk UI tokens=1 untranslated UI string (see report P4); archive content names excluded
+P|R1|zh-CN|window=0.45s|firstTree=4.62s|treeItems=3|buttons=22|enabled=16|peakMB=80.9|closeOk=True; default view=预计解压结构; liveWording=True; view options=[预计解压结构,包内目录,上次实际结果]; cache tmp=0
+P|R1|zh-CN|earlyClose(250ms)|window=0.42s|closeOk=True|leftoverProcs=0|tmpLeft=0
+P|close|lingering: after WindowPattern.Close, SmartZip.exe + SmartZip.Settings.exe remained for >7s (observed 2 processes after 1s/2s/4s for encrypted S05 zh/en; 2-3 after 1.8s for R1; early close before load left 0) and had to be killed; not confirmed whether an idle timeout would later exit.
+CASE|preview_real_open_speed|PASS|S05 ~1.1s/R1 ~0.45s window; first tree ~5s; no hang
+CASE|preview_real_views_and_live_wording|PASS|default 预计解压结构; 3 view options; liveWording hint present when no last result; synthetic UI suite verified switching/view behavior
+CASE|preview_english_untranslated_string|FAIL|encrypted SFX English preview shows mixed-language prompt: "No password available in the library (locked, empty, or unreadable), 请手动输入或取消。" （only untranslated UI token; see report P4）
+CASE|preview_close_process_lingering|FAIL|2 host processes (SmartZip.exe + SmartZip.Settings.exe) remain >7s after window closed on S05/R1; killed manually; see report P5
+CASE|preview_cache_tmp_residue|PASS|isolated preview cache tmp count=0 after all preview runs; early close left 0 tmp
+CASE|preview_synthetic_ui_pc_suite|PASS|tools/test-preview-cache-fixes-ui.ps1: 10/10 CASE PASS (view reset/buttons/inner preview enabled; tree cache limit change invalidation+no partial cache; cancel r2 unlock no re-prompt; rotated vault old r2 stale notice; protection-off r2 locked notice; english preview+probe CJK=0; watcher cache reachable default last-actual; multivolume cache invalidation; OBS real_preview_cache_untouched before=483 after=483)
+CASE|preview_synthetic_ui_vault_suite|PASS|tools/test-result-cache-vault-ui.ps1: 10/10 CASE PASS (r2 sealed on disk format=r2; unlock prompt wrong pass; cancel hidden hint; session unlocked auto decrypt; protected extract r2 default last-actual; no plaintext tree/listing cache; clear cache removes r2; after clear live projected structure wording; unprotected encrypted no plaintext cache)
+
+Area D - watcher (VM isolated watch dir; delSource=0; watchAuto=1; watchSilent=1; notifications off; copyTo=1 copyToDir set; watchInterval=3/watchStable=3)
+W|S05.exe(real SFX encrypted)|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0
+W|S01.zip(real tiny zip)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|S02.zip(real tiny zip)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|S03.zip(real tiny zip)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|S04.zip(real tiny encrypted zip)|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0
+W|ok.zip(synthetic)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|outer.zip(synthetic nested)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|inner.zip(synthetic)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|split.zip.001(synthetic 2-vol split)|state=done|result=done|srcKept=True|outExists=True|outFiles=1
+W|meta|watchPid=8684|waitSec=15.1|settled=True|stateItems=10|records=9|inProgressLeft=0|cacheFiles=7|copyFiles=10|copyBytes=1580303
+W|preview-cache-hit|S01|destClass=last-actual|winMs=3.39
+CASE|watch_real_encrypted_fail_clean|PASS|S05 real SFX + S04 real tiny encrypted zip: state/record failed encrypted_no_password, source kept, no output, no .解压中 residue
+CASE|watch_real_tiny_zips_extract|PASS|S01/S02/S03 real tiny zips extracted; source kept (delSource=0); outputs present
+CASE|watch_synthetic_ok/nested/split|PASS|ok.zip, outer.zip, inner.zip, split.zip.001 done; copy step produced 10 files/1,580,303B in isolated copy dir; no .解压中 residue
+CASE|watch_result_cache_hit_real|PASS|after watcher extraction, preview of restored S01.zip defaulted to last-actual (winMs=3.39)
+CASE|watch_state_records|PASS|stateItems=10, records=9 (encrypted failures recorded; source kept), watcher pid alive during run, killed after
+Note: watch copyFiles measurement in script printed 1 due harness Measure-Object object count bug; direct guest count = 10 files/1,580,303B in copy dir. Outer nested expansion not independently asserted in state outputs (outer done; inner.zip was also separately present as fixture).

@@ -1,0 +1,4 @@
+[20:29:36.655] CASE|p4_english_encrypted_preview_and_password_dialog_no_cjk|PASS|windowReady=True bothBranches=True cjk=False suffix=True windows=2 sample=SmartZip - Enter archive password | SmartZip - Enter archive password | Close | ? | No match in the password library. Enter the password for this archive; cancel to continue with read-only preview. | Password | Password | Increase | Decrease | Cancel | Cancel | OK | OK | SmartZip - Preview before ex
+[20:29:38.086] CASE|p5_close_encrypted_preview_reclaims_host_and_password_dialog|PASS|before=SmartZip:9680,SmartZip.Settings:5540,SmartZip.Settings:6388 exitMs=553 leftover=0
+[20:29:39.823] CASE|p5_close_plain_preview_reclaims_processes|PASS|before=SmartZip:2960,SmartZip.Settings:3340 exitMs=224 leftover=0
+[20:29:39.826] OBS|real_preview_cache_untouched|before=483 after=483

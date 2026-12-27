@@ -299,6 +299,13 @@ $corrupt = New-Object byte[] ($corruptPrefix.Length + $cut.Length + $tail.Length
 [Array]::Copy($cut, 0, $corrupt, $corruptPrefix.Length, $cut.Length)
 [Array]::Copy($tail, 0, $corrupt, $corruptPrefix.Length + $cut.Length, $tail.Length)
 [IO.File]::WriteAllBytes((Join-Path $fix 'corrupt_zip.mp4'), $corrupt)
+# 4.15.56 O1：孤儿分卷（PK\x07\x08 数据描述符起头）Probe 快速拒绝，不走整文件扫描。
+$orphanZ01Bytes = New-Object byte[] 65536
+[Array]::Copy([byte[]](0x50, 0x4B, 0x07, 0x08), 0, $orphanZ01Bytes, 0, 4)
+for ($i = 4; $i + 4 -le $orphanZ01Bytes.Length; $i += 4) {
+    $orphanZ01Bytes[$i] = 0x50; $orphanZ01Bytes[$i + 1] = 0x4B; $orphanZ01Bytes[$i + 2] = 0x07; $orphanZ01Bytes[$i + 3] = 0x08
+}
+[IO.File]::WriteAllBytes((Join-Path $fix 'orphan_split.z01'), $orphanZ01Bytes)
 # 截断的 RAR5 / 7z
 $rp = New-Prefix 'pdf' 800000 306
 $rarHead = New-Object byte[] 12
@@ -354,6 +361,7 @@ Add-Case 'plain.pdf' '-' 0 -1 'no-candidate'
 Add-Case 'empty.zip' '-' 0 -1 'no-candidate'
 Add-Case 'fake_pk.bin' '-' 0 -1 'no-candidate'
 Add-Case 'corrupt_zip.mp4' '-' 1300000 -1 'damaged'
+Add-Case 'orphan_split.z01' '-' 0 -1 'split-part' -1 3000
 if ($hasRar) { Add-Case 'truncated_rar5.pdf' '-' 0 -1 'no-candidate' }
 Add-Case 'truncated_7z.jpg' '-' 0 -1 'no-candidate'
 Add-Case 'unity_real_embedded.assets' 'ZIP' $assetRealPrefix.Length ($assetRealPrefix.Length + $zip.Length) '' 1

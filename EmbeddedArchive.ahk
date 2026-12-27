@@ -35,7 +35,7 @@ class EmbeddedArchive
     static Probe(path, cancel := 0, progress := 0)
     {
         result := { found: false, format: "", ext: "", offset: 0, end: 0, candidates: 0, damaged: 0
-            , failure: "no-candidate", encrypted: false, cancelled: false, endKnown: true, error: "" }
+            , failure: "no-candidate", encrypted: false, cancelled: false, endKnown: true, error: "", reason: "" }
         if !path || !FileExist(path) || DirExist(path)
             return result
         try size := FileGetSize(path)
@@ -61,6 +61,18 @@ class EmbeddedArchive
             if IsObject(cancel) && cancel.Call()
             {
                 result.failure := "cancelled", result.cancelled := true
+                return result
+            }
+            ; 明显是分卷扩展名但头部不是有效本地文件头/主卷结构（例如 .z01 以 PK\x07\x08
+            ; 数据描述符开头、或损坏分卷）：快速返回缺主卷/损坏结果，不对大文件做整文件内嵌扫描。
+            reject := this.SplitPartRejectInfo(path, f, size)
+            if IsObject(reject)
+            {
+                result.failure := "split-part"
+                result.format := reject.format
+                result.offset := 0
+                result.splitPart := reject.kind
+                result.reason := reject.reason
                 return result
             }
             ; 大文件先走 ZIP 尾部索引快路径（MP4+ZIP / PNG+ZIP 等复合包），不用整文件扫签名。
@@ -1229,6 +1241,65 @@ class EmbeddedArchive
                 , endKnown: true, cancelled: false }
         }
         return ""
+    }
+
+    ; 分卷扩展名识别：.z01/.z02…、.partN.rar、.NNN 数字序号卷、老式 RAR .r00/.s00…。
+    static SplitPartNameKind(name)
+    {
+        if RegExMatch(name, "i)\.z\d\d$")
+            return "zip-split"
+        if RegExMatch(name, "i)\.part\d+\.rar$")
+            return "rar-part"
+        if RegExMatch(name, "i)\.0\d{2,}$")
+            return "numeric"
+        if RegExMatch(name, "i)\.[r-z]\d\d$")
+            return "rar-old"
+        return ""
+    }
+
+    ; 分卷成员头部是否是合法本地文件头/主卷结构（ZIP 本地头/EOCD/ZIP64、RAR4/5、7z）。
+    ; PK\x07\x08 数据描述符只用于数据段，不是合法起点；未知头同样不算主卷结构。
+    static SplitPartHeadValid(f, size)
+    {
+        if !f || size < 4
+            return false
+        h := this.ReadAt(f, 0, Min(size, 8))
+        if h.len < 4
+            return false
+        magic := NumGet(h.buf, 0, "UInt")
+        if magic = 0x04034B50 || magic = 0x06054B50 || magic = 0x06064B50 || magic = 0x07064B50
+            return true
+        if h.len >= 8 && this.Matches(h.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00])
+            return true
+        if h.len >= 8 && this.Matches(h.buf, 0, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00])
+            return true
+        if h.len >= 6 && this.Matches(h.buf, 0, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])
+            return true
+        return false
+    }
+
+    ; 明显是分卷扩展名但头部不是有效本地文件头/主卷结构的文件（缺主卷的孤儿分卷或损坏分卷）：
+    ; 返回快速拒绝信息；真实有效分卷（PK 本地头/RAR/7z 主卷结构）、浏览器重命名分卷、
+    ; 完整改后缀 zip（0 偏移原生整包）仍走原有识别流程。
+    static SplitPartRejectInfo(path, f, size)
+    {
+        SplitPath(path, &name)
+        kind := this.SplitPartNameKind(name)
+        if kind = ""
+            return ""
+        if this.SplitPartHeadValid(f, size)
+            return ""
+        if kind = "zip-split"
+        {
+            ; .z01/.z02：PK 前缀但不是合法本地头（如 PK\x07\x08 数据描述符）按孤儿/损坏分卷快速拒绝；
+            ; 非 PK 的未知头小文件（例如 P2 回归里与完整单包同目录的无关文本 .z01）保持原有普通文件判定。
+            h := this.ReadAt(f, 0, 2)
+            isPk := h.len = 2 && NumGet(h.buf, 0, "UShort") = 0x4B50
+            if !isPk && size < 1048576
+                return ""
+        }
+        return { kind: kind, offset: 0, format: ""
+            , reason: "分卷不齐全，停止解压：缺少主卷或分卷已损坏（" name " 头部不是有效的本地文件头/主卷结构，疑似孤儿或损坏分卷；已跳过整文件内嵌扫描）" }
     }
 
     ; 分卷 ZIP 的 .z01 第一分卷（WinRAR/Info-ZIP 等）：以本地文件头或数据描述符开头，

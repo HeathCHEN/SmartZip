@@ -127,6 +127,14 @@ function Get-ComboNames($w) {
             ForEach-Object { [string]$_.Current.Name } | Where-Object { $_ })
     } catch { return @() }
 }
+function Get-TreeControlName($w) {
+    if (!$w) { return '' }
+    try {
+        $tree = $w.FindFirst($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Tree))
+        if ($tree) { return [string]$tree.Current.Name }
+    } catch { }
+    return ''
+}
 function Get-AhkErrorText {
     $h = [Em51]::FindExact('SmartZip.exe')
     if ($h -eq [IntPtr]::Zero) { return '' }
@@ -480,6 +488,7 @@ try {
         $comboNames = @(Get-ComboNames $w)
         $label = Find-ById $w 'PreviewViewLabel'
         $labelName = if ($label) { [string]$label.Current.Name } else { '' }
+        $treeName = Get-TreeControlName $w
         $extractBtn = Find-Button $w '智能解压'
         $extractEnabled = if ($extractBtn) { $extractBtn.Current.IsEnabled } else { $false }
         $hasBatchButtons = [bool](Find-Button $w '全选') -and [bool](Find-Button $w '清除选择') -and [bool](Find-Button $w '解压选中')
@@ -487,11 +496,12 @@ try {
         $dest = Find-Element $w '目标路径' 'Edit'
         $destValue = if ($dest) { $dest.GetCurrentPattern($valuePattern).Current.Value } else { '' }
         $noOldEntry = ($null -eq $viewCombo) -and (-not ($comboNames -contains '目录视图')) -and ($labelName -eq '预计解压结构') `
+            -and ($treeName -eq '预计解压结构') -and (-not ($treeName -match 'Archive contents|压缩包目录')) `
             -and ($texts -match '预计解压结构') -and (-not ($texts -match '包内目录')) -and (-not ($texts -match '上次实际结果')) `
             -and (-not ($texts -match '目录视图')) -and (-not ($texts -match '不是上次实际解压结果')) -and (-not ($texts -match '暂无上次实际解压记录'))
         $okA = $noOldEntry -and $extractEnabled -and $hasBatchButtons -and [bool]$search -and ($destValue.Length -gt 0) -and (@($tree | Where-Object { [string]$_ -match 'a\.txt' }).Count -gt 0)
         Save-WindowShot (Get-PreviewWindow) 'fix-53-viewonly' | Out-Null
-        Report 'ui_only_projected_view_no_dropdown_and_no_old_entries' $okA ("comboNames=[" + ($comboNames -join ',') + "] viewCombo=$([bool]$viewCombo) label=[$labelName] tree=[" + ($tree -join ',') + "] extractEnabled=$extractEnabled batchButtons=$hasBatchButtons search=$([bool]$search) dest=[$destValue] noOldEntry=$noOldEntry texts=[" + (($texts -replace "`r?`n", ' / ')) + "]")
+        Report 'ui_only_projected_view_no_dropdown_and_no_old_entries' $okA ("comboNames=[" + ($comboNames -join ',') + "] viewCombo=$([bool]$viewCombo) label=[$labelName] treeControlName=[$treeName] tree=[" + ($tree -join ',') + "] extractEnabled=$extractEnabled batchButtons=$hasBatchButtons search=$([bool]$search) dest=[$destValue] noOldEntry=$noOldEntry texts=[" + (($texts -replace "`r?`n", ' / ')) + "]")
         Close-PreviewWindow
     } catch { try { Close-PreviewWindow } catch { }; Report 'ui_only_projected_view_no_dropdown_and_no_old_entries' $false $_.Exception.Message }
 
@@ -522,13 +532,14 @@ try {
         $textsB = @(Get-Texts $w) -join "`n"
         $labelB = Find-ById $w 'PreviewViewLabel'
         $labelNameB = if ($labelB) { [string]$labelB.Current.Name } else { '' }
+        $treeNameB = Get-TreeControlName $w
         $extractBtn = Find-Button $w '智能解压'
         $extractEnabledB = if ($extractBtn) { $extractBtn.Current.IsEnabled } else { $false }
-        $okB = $sw -and ($labelNameB -eq '预计解压结构') -and (@($treeB | Where-Object { [string]$_ -match 'b\.txt' }).Count -gt 0) `
+        $okB = $sw -and ($labelNameB -eq '预计解压结构') -and ($treeNameB -eq '预计解压结构') -and (@($treeB | Where-Object { [string]$_ -match 'b\.txt' }).Count -gt 0) `
             -and $extractEnabledB -and (-not ($textsB -match '暂无上次实际解压记录')) -and (-not ($textsB -match '包内目录')) `
             -and (-not ($textsB -match '上次实际结果')) -and ($null -eq (Find-Combo $w '目录视图'))
         Save-WindowShot (Get-PreviewWindow) 'fix-53-switch-B' | Out-Null
-        Report 'ui_archive_switch_keeps_projected_structure' $okB ("treeA=[" + ($treeA -join ',') + "] switched=$sw label=[$labelNameB] treeB=[" + ($treeB -join ',') + "] extractEnabled=$extractEnabledB")
+        Report 'ui_archive_switch_keeps_projected_structure' $okB ("treeA=[" + ($treeA -join ',') + "] switched=$sw label=[$labelNameB] treeControlName=[$treeNameB] treeB=[" + ($treeB -join ',') + "] extractEnabled=$extractEnabledB")
         Close-PreviewWindow
     } catch { try { Close-PreviewWindow } catch { }; Report 'ui_archive_switch_keeps_projected_structure' $false $_.Exception.Message }
 
@@ -658,14 +669,17 @@ try {
         $wF = Get-Window (Get-PreviewWindow)
         $labelF = Find-ById $wF 'PreviewViewLabel'
         $labelNameF = if ($labelF) { [string]$labelF.Current.Name } else { '' }
+        $treeNameF = Get-TreeControlName $wF
         $uiStrings = @(Get-AllUiStrings)
         $cjk = @($uiStrings | Where-Object { $_ -match '[\u4e00-\u9fff]' })
         $oldCombo = Find-Combo $wF 'Directory view'
         $comboNamesF = @(Get-ComboNames $wF)
         $textsF = @(Get-Texts $wF)
-        $okF = ($cjk.Count -eq 0) -and ($labelNameF -eq 'Planned extraction structure') -and (-not $oldCombo) -and (-not ($comboNamesF -contains 'Directory view')) -and (-not ($textsF -match '^(Archive contents|Last actual result)$'))
+        $okF = ($cjk.Count -eq 0) -and ($labelNameF -eq 'Planned extraction structure') -and ($treeNameF -eq 'Planned extraction structure') `
+            -and (-not ($treeNameF -match 'Archive contents|压缩包目录')) -and (-not $oldCombo) `
+            -and (-not ($comboNamesF -contains 'Directory view')) -and (-not ($textsF -match '^(Archive contents|Last actual result)$'))
         Save-WindowShot (Get-PreviewWindow) 'fix-53-english-preview' | Out-Null
-        Report 'ui_english_preview_has_no_untranslated_chinese' $okF ("cjkCount=$($cjk.Count) label=[$labelNameF] comboNames=[" + ($comboNamesF -join ',') + "] samples=[" + (($cjk | Select-Object -First 16) -join ' | ') + "] texts=[" + (($textsF -join ' / ')) + "]")
+        Report 'ui_english_preview_has_no_untranslated_chinese' $okF ("cjkCount=$($cjk.Count) label=[$labelNameF] treeControlName=[$treeNameF] comboNames=[" + ($comboNamesF -join ',') + "] samples=[" + (($cjk | Select-Object -First 16) -join ' | ') + "] texts=[" + (($textsF -join ' / ')) + "]")
         Close-PreviewWindow
     } catch { try { Close-PreviewWindow } catch { }; Report 'ui_english_preview_has_no_untranslated_chinese' $false $_.Exception.Message }
     try {

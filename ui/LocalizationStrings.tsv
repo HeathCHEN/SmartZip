@@ -5679,7 +5679,6 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
-压缩包目录	Archive contents
 
 
 
@@ -5687,7 +5686,7 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
-正在读取压缩包目录…	Reading archive contents…
+正在读取压缩包目录…	Reading archive listing…
 
 
 
@@ -5703,7 +5702,7 @@ SmartZip - 输入密码	SmartZip - Enter password
 
 
 
-正在读取压缩包目录	Reading archive contents
+正在读取压缩包目录	Reading archive listing
 
 
 
@@ -6439,7 +6438,7 @@ Star 收藏	Star
 
 
 
-正在读取压缩包目录…	Reading archive directory...
+正在读取压缩包目录…	Reading archive listing…
 
 
 

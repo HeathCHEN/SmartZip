@@ -1,0 +1,13 @@
+ 
+ 
+ 
+ 
+ 
+ 
+W|S05.exe|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0|outBytes=0
+W|S01.zip|state=done|result=other|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=14
+W|S02.zip|state=done|result=other|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=14
+W|S03.zip|state=done|result=other|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=12
+W|S04.zip|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0|outBytes=0
+W|realzip.zKiQp|state=done|result=other|reason=none|srcKept=True|outExists=True|outFiles=34|outBytes=539031808
+W|meta|watchPid=7928|waitSec=15.1|settled=True|stateItems=6|records=6|inProgressLeft=0|cacheFiles=0|copyFiles=37|copyBytes=539031848

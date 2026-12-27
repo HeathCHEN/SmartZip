@@ -743,6 +743,8 @@
             else
                 this.AddStep("内嵌压缩包扫描: 结构损坏或截断（可疑候选 " result.format " 偏移 " result.offset "，0 起算）")
         }
+        else if (result.failure = "split-part")
+            this.AddStep("分卷校验: " (result.HasOwnProp("reason") && result.reason != "" ? result.reason : "缺少主卷或分卷已损坏，跳过整文件内嵌扫描"))
         return result
     }
 
@@ -818,6 +820,13 @@
         probe := this.embeddedProbe
         if (probe.HasOwnProp("failure") && probe.failure = "error")
             return
+        if (probe.HasOwnProp("failure") && probe.failure = "split-part")
+        {
+            this.failReason := probe.HasOwnProp("reason") && probe.reason != ""
+                ? probe.reason : "分卷不齐全，停止解压：缺少主卷或分卷已损坏"
+            this.AddStep("分卷校验: " this.failReason)
+            return
+        }
         if probe.found
         {
             if RegExMatch(this.failReason, "密码|加密")

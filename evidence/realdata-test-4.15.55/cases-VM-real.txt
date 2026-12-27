@@ -1,0 +1,34 @@
+SmartZip 4.15.55 (build 170) real-data regression - VM (SmartZipTest11) anonymous observations
+VM: Hyper-V SmartZipTest11 (Win11 26300, 4 vCPU/8GB); isolated LOCALAPPDATA/TEMP per script; real VM PreviewCache 483 before/after (OBS in project suite logs and direct check); no real filenames/screenshots copied to host/evidence.
+Fixtures in VM: real S05.exe (308MB encrypted SFX), real S01-S04.zip tiny, R1=realzip.zKiQp built from real folder S45 (34 files/539,031,808B, 7z zip renamed .zKiQp). Project UI suites used synthetic fixtures only (isolated).
+
+1) Project UI suites (all run in interactive VM desktop, isolated; logs attached)
+- test-preview-password-ui.ps1: sequential run in run-ui-all: P4 FAIL (bothBranches=False; windowReady=True cjk=False suffix=True windows=2; dialog text English "No match in the password library. Enter the password for this archive; cancel to continue with read-only preview."); rerun alone: 3/3 PASS (P4 PASS bothBranches=True cjk=False suffix=True; P5 encrypted exitMs=553 leftover=0; P5 plain exitMs=224 leftover=0; OBS real_preview_cache_untouched before=483 after=483). Conclusion: P4 English password-prompt & dialog strings are fully English (CJK=0); first failure is a timing/order flake when run after prior suites, not a product CJK leak.
+- test-preview-cache-fixes-ui.ps1: 10/10 PASS + OBS real preview cache 483/483. Includes: only projected view/no view dropdown/no old entries (zh: comboNames=[压缩包], viewCombo=False, label=预计解压结构); archive switch keeps projected; preview inner; select-all/extract selected/single file actions; encrypted no result cache & no plaintext preview cache (cachesAfterExtract=0, cacheFiles=0, diskHits=[]); English preview + probe CJK=0; tree cache limit invalidation & partial not cached; tree cache reused on reopen (cacheHit=True); multivolume cache invalidation.
+- test-settings-switches-ui.ps1: 22/22 PASS (incl delete_source_three_way_loads_keep, delete_source_mode_all_maps_1_0, delete_source_mode_pass_and_keep_map_ini, legacy 1+1 shows all without rewriting ini=1/1/0, delete_intermediate standalone switch & old card removed, independent toggle, switch effect same-name/embedded on/off, persistence).
+- test-settings-deeplink-ui.ps1: 7/7 PASS (fresh --task-list first frame tasks, settingsProcs=1/windows=1; existing minimized restore+switch single window sameProc; other page switches to tasks; real notification-center click opens settings task list; watcher exit -> old notification click still opens (helperStill=True, watcherExited=True); --task-list without watcher works; SMARTZIP_WATCH_TEST_SILENCE=1 suppresses notifications and helperProcs=0). Hidden notify helper was observed to persist after watcher exit (helperAfter=True / helperStill=True) by design for old-notification clicks; no auto-exit verified in suite.
+
+2) Own real-sample preview/cache/close (run-preview55.ps1, run-cache55.ps1, run-check55.ps1; isolated previewws55)
+P|S05|zh-CN|winMs=1.7|comboCount=1(Archive/压缩包 only)|labelIdText=[预计解压结构]|treeItems=2|hasOldViews=False|hasProjectedLabel=True|closeOk=True|exitMs=632|leftoverProcs=0
+P|S05|en|winMs=0.62|comboCount=1(Archive only)|labelIdText=[Planned extraction structure]|treeItems=2|hasProjectedLabel=True|uiCjk=0 (UI names; 2 CJK archive content folder names omitted from evidence)|inline prompt full English: "No password available in the library (locked, empty, or unreadable), enter it manually or cancel."|closeOk=True|exitMs=631|leftoverProcs=0
+P|R1|zh-CN|winMs=0.42|comboCount=1|labelIdText=[预计解压结构]|treeItems=2|hasProjectedLabel=True|closeOk=True|exitMs=306|leftoverProcs=0; projects nested-skip hint because nested auto expansion skipped by settings
+P|meta|inProgressFixtures=0
+Cache per sample (isolated PreviewCache cleared before each; file name/size/magic only):
+C|S05|zh-CN|files=0
+C|S05|en|files=0
+C|R1|zh-CN|files=2 (preview_*.cache 4920B, magic v2, CJK listing expected for unencrypted real folder; no r1/r2 result cache)
+C|S01|zh-CN|files=2 (preview_*.cache 210B, magic v2, no CJK)
+=> encrypted SFX preview writes 0 cache files; unencrypted preview writes only v2 tree/listing caches; no result cache (.r1/r2) and tmp=0.
+Old-view token check (run-check55.ps1, English S05 preview, UIA tree):
+CHECK|tokensMatched=Archive contents|type=ControlType.Tree|id=|name=[Archive contents]|nameCount=44
+=> English UIA Tree control still carries Name "Archive contents" (removed 包内目录 term) while visible label is "Planned extraction structure"; visible UI names contain no old view entries/dropdowns (see preview55 output and project cacheui). zh preview matched none. Low accessibility/cosmetic residue (report O2).
+
+3) Own real-sample watcher (run-watch55.ps1; isolated watchws55/local-watch55/copy dir; delSource=0, watchAuto=1, watchSilent=1, notifications off, copyTo=1, watchInProgressMark=1)
+W|S05.exe(real encrypted SFX)|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0|outBytes=0
+W|S04.zip(real encrypted tiny zip)|state=failed|result=failed|reason=encrypted_no_password|srcKept=True|outExists=False|outFiles=0|outBytes=0
+W|S01.zip(real tiny)|state=done|result=success|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=14
+W|S02.zip(real tiny)|state=done|result=success|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=14
+W|S03.zip(real tiny)|state=done|result=success|reason=none|srcKept=True|outExists=True|outFiles=1|outBytes=12
+W|realzip.zKiQp(real folder archive, renamed)|state=done|result=success|reason=none|srcKept=True|outExists=True|outFiles=34|outBytes=539031808
+W|meta|waitSec=15.1|settled=True|stateItems=6|records=6|inProgressLeft=0|cacheFiles=0|copyFiles=37|copyBytes=539031848
+Note: script's self-copy of fixtures emitted harmless Copy-Item errors (same source/dest); watcher used existing fixtures and processed all 6 correctly; error lines stripped from evidence copy. No .解压中 leftovers; copy step copied 37 files/539,031,848B (34 extracted files + 3 tiny outputs/notes etc.); watcher result cache count 0 (4.15.53 removed result cache).

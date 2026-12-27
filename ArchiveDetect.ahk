@@ -59,6 +59,27 @@ class ArchiveDetect
         return EmbeddedArchive.IsSplitZipPart(path)
     }
 
+    static SplitPartRejectInfo(path)
+    {
+        if !path || !FileExist(path) || DirExist(path)
+            return ""
+        f := 0
+        try
+        {
+            f := FileOpen(path, "r")
+            if !f
+                return ""
+            return EmbeddedArchive.SplitPartRejectInfo(path, f, f.Length)
+        }
+        catch
+            return ""
+        finally
+        {
+            if IsObject(f)
+                try f.Close()
+        }
+    }
+
     static ZipMainLooksSplit(path)
     {
         if !path || !FileExist(path)
@@ -1369,6 +1390,13 @@ class ArchiveDetect
             result.offset := probe.offset
             result.reason := "发现疑似内嵌压缩包头但结构损坏或截断（" probe.format " 偏移 " probe.offset "）"
         }
+        else if probe.failure = "split-part"
+        {
+            result.failure := "split-part"
+            result.reason := probe.HasOwnProp("reason") && probe.reason != ""
+                ? probe.reason : "分卷不齐全，停止解压：缺少主卷或分卷已损坏（已跳过整文件内嵌扫描）"
+            result.damaged := 1
+        }
         else if probe.failure = "error"
         {
             result.reason := "内嵌扫描失败：" (probe.HasOwnProp("error") ? probe.error : "读取文件失败")
@@ -1817,6 +1845,17 @@ class ArchiveDetect
         magicFormat := this.MagicFormat(path)
 
         splitRaw := this.InspectSplit(path, zip)
+        ; 显式分卷扩展名但头部不是有效本地文件头/主卷结构：按缺主卷/损坏分卷处理，
+        ; 不等同于可启动的完整分卷（例如损坏的 .partN.rar / .7z.001）。孤儿 .z01 等已在
+        ; Volumes/InspectSplit 报缺卷的保持原缺卷原因；原生完整压缩包（改后缀 zip）不受影响。
+        splitReject := this.SplitPartRejectInfo(path)
+        ; 仅对分卷组第一卷（单卷组即自身）校验头部；后续卷是数据续段，本来就不是本地文件头。
+        if splitRaw.isVolume && splitRaw.complete && IsObject(splitReject) && !IsObject(native)
+            && splitRaw.first && StrLower(path) = StrLower(splitRaw.first)
+        {
+            splitRaw.complete := false
+            splitRaw.reason := splitReject.reason
+        }
         vol := splitRaw.vol
         isVol := splitRaw.isVolume ? true : false
         expectedVolumes := -1
@@ -1850,6 +1889,13 @@ class ArchiveDetect
                 endKnown: nativeEndKnown, encrypted: native.HasOwnProp("encrypted") ? native.encrypted : false,
                 candidates: 0, damaged: 0, failure: "none",
                 reason: "文件本身是完整压缩包（偏移 0），无额外内嵌压缩包", native: true }
+        }
+        else if IsObject(splitReject)
+        {
+            ; 缺主卷/损坏的分卷直接返回快速结果，不走整文件内嵌扫描（大文件慢扫）。
+            item.embedded := { found: false, format: "", offset: 0, end: 0, endKnown: true,
+                encrypted: false, candidates: 0, damaged: 1, failure: "split-part",
+                reason: splitReject.reason, native: false }
         }
         else
         {
@@ -1938,6 +1984,12 @@ class ArchiveDetect
                 reason .= "；后缀 ." item.extension " 与内容不符"
         }
         else if item.embedded.failure = "damaged"
+        {
+            status := "partial"
+            reason := item.embedded.reason
+            item.errors.Push({ path: path, message: reason })
+        }
+        else if item.embedded.failure = "split-part"
         {
             status := "partial"
             reason := item.embedded.reason

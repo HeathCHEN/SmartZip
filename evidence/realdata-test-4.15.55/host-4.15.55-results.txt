@@ -1,0 +1,108 @@
+P1-DETECT|orig-mainonly#0|code=0|status=ok|fmt=ZIP|isVol=False|complete=|kind=single|exp=|pres=1|miss=0|err=
+P1-PLAN|orig-mainonly|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|miss=0
+P1-DETECT|aligned-mainonly#0|code=0|status=ok|fmt=ZIP|isVol=False|complete=|kind=single|exp=|pres=1|miss=0|err=
+P1-PLAN|aligned-mainonly|code=0|sel=1|groups=1|expected=1|blocked=0|kind=single|miss=0
+P1-PLAN|orig-both|code=0|sel=2|groups=2|expected=2|blocked=0|kind=single|miss=0
+P1-PLAN|aligned-both|code=0|sel=2|groups=2|expected=2|blocked=0|kind=single|miss=0
+P1-DETECT|orig-z01only#0|code=1|status=partial|fmt=|isVol=True|complete=False|kind=zip-split|exp=2|pres=1|miss=1|err=分卷不齐全，停止解压：找不到第一卷（<real-sample>.zip）
+P1-PLAN|orig-z01only|code=0|sel=1|groups=1|expected=0|blocked=1|kind=zip-split|miss=1
+P1-REAL|mainKind=single,mainIsVol=False,mainComplete=,mainListCode=0,mainListStatus=ok,mainFiles=1,mainBytes=4185772652|z01Status=partial,z01IsVol=True,z01Err=分卷不齐全，停止解压：找不到第一卷（<real-sample>.zip）
+CASE|p2_real_pair_not_falsely_grouped_as_split|FAIL|mainKind=single z01Kind=zip-split z01Status=partial
+CASE|p1_real_main_is_complete_standalone_zip|PASS|listStatus=ok files=1 mainKind=single
+X|p1-real-main|code=1|sec=0.53|status=failed|outputs=0|errN=1|err=密码错误或压缩包已加密
+CASE|p1_real_main_x_not_missing_volume_because_standalone|PASS|status=failed err=密码错误或压缩包已加密
+CASE|p1_real_z01_only_not_grouped_no_output|FAIL|status=partial err=分卷不齐全，停止解压：找不到第一卷（<real-sample>.zip）
+P2-TEXT|det0:fmt=ZIP,isVol=False,complete=,kind=single,isArchive=True,errors=0|det1:status=ok,isVol=False,complete=,fmt=,errors=0|plan:groups=2,expected=2,blocked=0,kind=single,miss=0
+CASE|p2_complete_single_not_grouped_with_text_z01|PASS|kind=single isVol=False planGroups=2 planKind=single
+X|p2-overgroup-text|code=0|sec=0.35|status=ok|outputs=1|errN=0|err=
+CASE|p2_x_complete_single_ok|PASS|status=ok
+P2-ZIP|det0:fmt=ZIP,isVol=False,complete=,kind=single,errors=0|planGroups=2,planKind=single,blocked=0
+CASE|p2_complete_single_not_grouped_with_zip_z01|PASS|kind=single isVol=False
+P3-KILL|killed={0}|tempDirs={1}|name=SmartZip-N-N-N|files=1|bytes=2738880512
+CASE|p3_kill_leaves_pid_temp_dir|PASS|tempDirs=1
+X|p3-next-x|code=0|sec=0.48|status=ok|outputs=1|errN=0|err=
+P3-AFTER-NEXT|remainingSmartZipDirs=0
+CASE|p3_next_run_reclaims_dead_pid_temp|PASS|remaining=0
+X|p3-reclaim-rules|code=0|sec=0.32|status=ok|outputs=1|errN=0|err=
+P3-RULES|oldNoPidExists=True|freshNoPidExists=True|livePidExists=True|unrelatedExists=True
+CASE|p3_reclaims_old_nopid_keeps_fresh_live_and_unrelated|FAIL|old=True new=True live=True other=True
+P6|detect|code=2|stdoutLen=0|stderr=SmartZip: 缺少输入路径或输入路径不存在。 
+CASE|p6_noargs_detect|PASS|code=2 errLen=26 err=SmartZip: 缺少输入路径或输入路径不存在。 
+P6|plan|code=2|stdoutLen=0|stderr=SmartZip: 缺少输入路径或输入路径不存在。 
+CASE|p6_noargs_plan|PASS|code=2 errLen=26 err=SmartZip: 缺少输入路径或输入路径不存在。 
+P6|list|code=2|stdoutLen=0|stderr=SmartZip: 缺少输入路径或输入路径不存在。 
+CASE|p6_noargs_list|PASS|code=2 errLen=26 err=SmartZip: 缺少输入路径或输入路径不存在。 
+P6|x|code=2|stdoutLen=0|stderr=SmartZip: 缺少输入路径或输入路径不存在。 
+CASE|p6_noargs_x|PASS|code=2 errLen=26 err=SmartZip: 缺少输入路径或输入路径不存在。 
+X|p7-locked|code=1|sec=0.1|status=failed|outputs=0|errN=1|err=无法读取源压缩包：文件正被其他程序占用或权限不足
+CASE|p7_locked_message_accurate_zh|PASS|err=无法读取源压缩包：文件正被其他程序占用或权限不足
+X|p7-dir-input|code=1|sec=0.11|status=failed|outputs=0|errN=1|err=输入是文件夹，不支持直接解压；请选择压缩包文件
+CASE|p7_directory_input_message_zh|PASS|err=输入是文件夹，不支持直接解压；请选择压缩包文件
+X|p7-deny-out|code=0|sec=0.37|status=ok|outputs=1|errN=0|err=
+CASE|p7_nonwritable_output_message_friendly|FAIL|err=
+X|p7-locked-en|code=1|sec=0.15|status=failed|outputs=0|errN=1|err=无法读取源压缩包：文件正被其他程序占用或权限不足
+X|p7-dir-en|code=1|sec=0.09|status=failed|outputs=0|errN=1|err=输入是文件夹，不支持直接解压；请选择压缩包文件
+P7-EN|locked=[无法读取源压缩包：文件正被其他程序占用或权限不足]|dir=[输入是文件夹，不支持直接解压；请选择压缩包文件]|cjkLocked=23|cjkDir=21
+CASE|p7_english_error_messages_no_cjk|FAIL|cjkLocked=23 cjkDir=21
+X|p8-failed-x|code=1|sec=0.55|status=failed|outputs=0|errN=1|err=密码错误或压缩包已加密
+P8|failedStatus=failed|deadTmpExists=False|liveTmpExists=True|cacheFiles=0
+CASE|p8_failed_x_cleans_dead_tmp_keeps_live|PASS|dead=False live=True
+X|contract-x-unenc|code=0|sec=0.39|status=ok|outputs=1|errN=0|err=
+X|contract-x-enc|code=1|sec=0.57|status=failed|outputs=0|errN=1|err=密码错误或压缩包已加密
+CONTRACT-NO-RESULT-CACHE|before=0|after=0
+CASE|v53_no_result_cache_written|PASS|before=0 after=0
+C-FIXTURE|encZipExists=True|aCode=0
+X|del-plain-00|code=0|sec=0.41|status=ok|outputs=1|errN=0|err=
+DELMODE|plain-00|ds=0|dw=0|status=ok|sourceKept=True|outputs=1
+CASE|del_mode_00_keeps_outer|PASS|kept=True
+X|del-plain-10|code=0|sec=0.37|status=ok|outputs=1|errN=0|err=
+DELMODE|plain-10|ds=1|dw=0|status=ok|sourceKept=False|outputs=1
+CASE|del_mode_10_deletes_outer_all|PASS|kept=False
+X|del-plain-01|code=0|sec=0.37|status=ok|outputs=1|errN=0|err=
+DELMODE|plain-01|ds=0|dw=1|status=ok|sourceKept=True|outputs=1
+CASE|del_mode_01_keeps_plain_outer|PASS|kept=True
+X|del-enc-01-pass|code=0|sec=0.53|status=ok|outputs=1|errN=0|err=
+DELMODE|enc-01-pass|ds=0|dw=1|status=ok|sourceKept=False|outputs=1
+CASE|del_mode_01_deletes_password_outer|PASS|kept=False
+X|del-enc-01-nopass|code=1|sec=0.47|status=failed|outputs=0|errN=1|err=密码错误或压缩包已加密
+DELMODE|enc-01-nopass|ds=0|dw=1|status=failed|sourceKept=True|outputs=0
+CASE|del_mode_01_keeps_failed_password_outer|PASS|kept=True
+X|int-di1|code=0|sec=0.52|status=ok|outputs=1|errN=0|err=
+DELINT|int-di1|ds=0|di=1|status=ok|outerKept=True|innerZipLeft=0|inTxtCount=1|files=1
+CASE|delIntermediate_1_reclaims_inner_keeps_outer|PASS|innerLeft=0 inTxt=1 outerKept=True
+X|int-di0|code=0|sec=0.54|status=ok|outputs=1|errN=0|err=
+DELINT|int-di0|ds=0|di=0|status=ok|outerKept=True|innerZipLeft=1|inTxtCount=1|files=2
+CASE|delIntermediate_0_keeps_inner|PASS|innerLeft=1
+X|int-ds1-di0|code=0|sec=0.54|status=ok|outputs=1|errN=0|err=
+DELINT|int-ds1-di0|ds=1|di=0|status=ok|outerKept=False|innerZipLeft=1|inTxtCount=1|files=2
+CASE|delSource1_delIntermediate0_deletes_outer_keeps_inner|PASS|outerKept=False innerLeft=1
+E-REAL|S05|detect:code=0,sec=0.1,status=ok,fmt=RAR5,isArch=True,renamed=False,emb=True,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=34,folders=8,bytes=539031808,errc=0
+X|e-enc-S05|code=1|sec=0.38|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S05|PASS|status=failed outs=0 srcKept=True sec=0.38
+E-REAL|S06|detect:code=0,sec=0.1,status=ok,fmt=RAR5,isArch=True,renamed=False,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=1,status=failed,readable=,enc=,files=,folders=,bytes=,errc=1
+X|e-enc-S06|code=1|sec=0.52|status=failed|outputs=0|errN=1|err=密码错误或压缩包已加密
+CASE|e_real_encrypted_clean_fail_S06|PASS|status=failed outs=0 srcKept=True sec=0.52
+E-REAL|S07|detect:code=0,sec=0.09,status=ok,fmt=ZIP,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=431,folders=29,bytes=3505723690,errc=0
+X|e-enc-S07|code=1|sec=0.47|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S07|PASS|status=failed outs=0 srcKept=True sec=0.47
+E-REAL|S09|detect:code=0,sec=0.08,status=ok,fmt=ZIP,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=1,folders=0,bytes=3193051726,errc=0
+X|e-enc-S09|code=1|sec=0.44|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S09|PASS|status=failed outs=0 srcKept=True sec=0.44
+E-REAL|S10|detect:code=0,sec=0.09,status=ok,fmt=ZIP,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=1,folders=0,bytes=3310755471,errc=0
+X|e-enc-S10|code=1|sec=0.46|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S10|PASS|status=failed outs=0 srcKept=True sec=0.46
+E-REAL|S14|detect:code=0,sec=0.09,status=ok,fmt=ZIP,isArch=True,renamed=False,emb=True,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=False,files=1,folders=0,bytes=4173332480,errc=0
+E-REAL|S15|detect:code=0,sec=0.08,status=ok,fmt=ZIP,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=1,folders=0,bytes=4184692154,errc=0
+X|e-enc-S15|code=1|sec=0.42|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S15|PASS|status=failed outs=0 srcKept=True sec=0.42
+E-REAL|S16|detect:code=0,sec=0.09,status=ok,fmt=ZIP,isArch=True,renamed=False,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=0,status=ok,readable=True,enc=True,files=1,folders=0,bytes=4185772652,errc=0
+E-REAL|S17|detect:code=0,sec=0.08,status=ok,fmt=RAR5,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=1,status=failed,readable=,enc=,files=,folders=,bytes=,errc=1
+X|e-enc-S17|code=1|sec=0.53|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S17|PASS|status=failed outs=0 srcKept=True sec=0.53
+E-REAL|S21|detect:code=0,sec=0.07,status=ok,fmt=RAR5,isArch=True,renamed=True,emb=False,isVol=False,complete=,kind=single,miss=0|list:code=1,status=failed,readable=,enc=,files=,folders=,bytes=,errc=1
+X|e-enc-S21|code=1|sec=0.6|status=failed|outputs=0|errN=1|err=内嵌压缩包已加密，但没有可用密码
+CASE|e_real_encrypted_clean_fail_S21|PASS|status=failed outs=0 srcKept=True sec=0.6
+E-ROUNDTRIP|origFiles=34|origBytes=539031808|aCode=0|aStatus=ok|aSec=15.74|zipBytes=351318307
+X|e-rt-extract|code=0|sec=2.62|status=ok|outputs=1|errN=0|err=
+E-ROUNDTRIP-X|status=ok|sec=2.62|hashMatch=True|outputs=1
+CASE|e_real_folder_zip_roundtrip_hash|PASS|files=34 bytes=539031808 hashMatch=True

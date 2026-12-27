@@ -877,7 +877,6 @@ LocMap := Map(
     "压缩包结构缓存", "Archive structure cache",
     "压缩包结构缓存设置", "Archive structure cache settings",
     "压缩包可能不完整。以上统计和目录来自已读取的条目。", "Archive may be incomplete. The statistics and listing above come from entries that could be read.",
-    "压缩包目录", "Archive contents",
     "压缩包中没有条目", "Archive has no entries",
     "压缩成功后删除源文件", "Delete source files after successful compression",
     "压缩格式", "Archive format",

@@ -316,7 +316,7 @@ if mode = "status-tests"
             missing .= (missing != "" ? "," : "") k
     Report("localization_templates_for_new_wording_present", missing = "", missing = "" ? "keys=" keys.Length : "missing=" missing)
     obsolete := ""
-    for k in ["包内目录", "上次实际结果", "目录视图", "当前为实时读取的包内目录，不是上次实际解压结果。",
+    for k in ["包内目录", "上次实际结果", "目录视图", "压缩包目录", "当前为实时读取的包内目录，不是上次实际解压结果。",
         "当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。", "无法预览应用排除规则后的目录。可切换到「包内目录」。"]
         if LocMap.Has(k)
             obsolete .= (obsolete != "" ? "," : "") k

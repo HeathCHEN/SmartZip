@@ -1,0 +1,89 @@
+X|s14-default|code=0|sec=5.6|peakMB=26.1|status=ok|outputs=1|files=1|bytes=4173332480|errN=0|err=|tempDelta=0
+CASE|p5_s14_default_extract|PASS|status=ok files=1 bytes=4173332480 sec=5.6
+X|s14-asext-zip|code=0|sec=7.66|peakMB=26|status=ok|outputs=1|files=1|bytes=4173332480|errN=0|err=|tempDelta=0
+CASE|p5_s14_asext_matches_default|PASS|status=ok files=1 bytes=4173332480 sec=7.66
+X|S06-<real-sample>|code=1|sec=0.43|peakMB=25.1|status=failed|outputs=0|files=0|bytes=0|errN=1|err=压缩包已加密，密码库中没有可用密码|tempDelta=0
+ENC|S06-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.43|err=压缩包已加密，密码库中没有可用密码
+CASE|<real-sample>rypted_clean_fail_S06-<real-sample>|PASS|status=failed outs=0 sec=0.43 srcKept=True
+X|S18-<real-sample>|code=1|sec=0.39|peakMB=24.9|status=failed|outputs=0|files=0|bytes=0|errN=1|err=压缩包已加密，密码库中没有可用密码|tempDelta=0
+ENC|S18-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.39|err=压缩包已加密，密码库中没有可用密码
+CASE|<real-sample>rypted_clean_fail_S18-<real-sample>|PASS|status=failed outs=0 sec=0.39 srcKept=True
+X|S17-<real-sample>|code=1|sec=0.38|peakMB=25.1|status=failed|outputs=0|files=0|bytes=0|errN=1|err=内嵌压缩包已加密，但没有可用密码|tempDelta=0
+ENC|S17-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.38|err=内嵌压缩包已加密，但没有可用密码
+CASE|<real-sample>rypted_clean_fail_S17-<real-sample>|PASS|status=failed outs=0 sec=0.38 srcKept=True
+X|S07-<real-sample>|code=1|sec=0.39|peakMB=25.3|status=failed|outputs=0|files=0|bytes=0|errN=1|err=内嵌压缩包已加密，但没有可用密码|tempDelta=0
+ENC|S07-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.39|err=内嵌压缩包已加密，但没有可用密码
+CASE|<real-sample>rypted_clean_fail_S07-<real-sample>|PASS|status=failed outs=0 sec=0.39 srcKept=True
+X|S08-<real-sample>|code=1|sec=0.43|peakMB=24.9|status=failed|outputs=0|files=0|bytes=0|errN=1|err=内嵌压缩包已加密，但没有可用密码|tempDelta=0
+ENC|S08-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.43|err=内嵌压缩包已加密，但没有可用密码
+CASE|<real-sample>rypted_clean_fail_S08-<real-sample>|PASS|status=failed outs=0 sec=0.43 srcKept=True
+X|S15-<real-sample>|code=1|sec=0.38|peakMB=25.1|status=failed|outputs=0|files=0|bytes=0|errN=1|err=内嵌压缩包已加密，但没有可用密码|tempDelta=0
+ENC|S15-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.38|err=内嵌压缩包已加密，但没有可用密码
+CASE|<real-sample>rypted_clean_fail_S15-<real-sample>|PASS|status=failed outs=0 sec=0.38 srcKept=True
+X|S05-<real-sample>|code=1|sec=0.52|peakMB=25|status=failed|outputs=0|files=0|bytes=0|errN=1|err=内嵌压缩包已加密，但没有可用密码|tempDelta=0
+ENC|S05-<real-sample>|status=failed|outputs=0|srcKept=True|sec=0.52|err=内嵌压缩包已加密，但没有可用密码
+CASE|<real-sample>rypted_clean_fail_S05-<real-sample>|PASS|status=failed outs=0 sec=0.52 srcKept=True
+X|x-dir-input|code=1|sec=0.36|peakMB=24.9|status=failed|outputs=0|files=0|bytes=0|errN=1|err=解压失败（命令行参数错误）|tempDelta=0
+X-DIR|code=1|status=failed|outputs=0|err=解压失败（命令行参数错误）
+CASE|x_directory_clean_failure|PASS|code=1 status=failed
+RT-ORIG|files=34|dirs=9|bytes=539031808|hash=43B2606026834732D5322663C6B64565EA9EABD822C2EC7BA4DA72F97588F6B0
+A-ZIP|code=0|sec=12.85|peakMB=23.8|status=ok|zipExists=True|zipBytes=351318307
+CASE|roundtrip_zip_compress|PASS|sec=12.85 zipMB=335
+X|rt-zip-extract|code=0|sec=2.63|peakMB=25.1|status=ok|outputs=1|files=34|bytes=539031808|errN=0|err=|tempDelta=0
+RT-EXTRACT|status=ok|sec=2.63|peakMB=25.1|outputs=1|rootFound=True|hashMatch=True|files=34|bytes=539031808
+CASE|roundtrip_zip_extract_hash|PASS|files=34 hashMatch=True sec=2.63
+RT-CONFLICT|code=0|status=ok|outputs=1|leaf=<name-stripped>|sameAsFirst=False
+CASE|roundtrip_conflict_rename|PASS|leaf=<name-stripped>
+LAYOUT|direct|code=0|status=ok|rootFound=True|hashMatch=True|leaf=<name-stripped>
+CASE|layout_direct|PASS|status=ok
+LAYOUT|archive-file-name|code=0|status=ok|rootFound=True|hashMatch=True|leaf=<name-stripped>
+CASE|layout_archive-file-name|PASS|status=ok
+LAYOUT|custom|status=ok|rootFound=True|hashMatch=True|leaf=<name-stripped>
+XHERE|code=0|status=ok|rootFound=False|hashMatch=False|files=0
+CASE|xhere_roundtrip|FAIL|status=ok
+X|rt7-extract|code=0|sec=1.18|peakMB=24.8|status=ok|outputs=1|files=34|bytes=539031808|errN=0|err=|tempDelta=0
+RT7|aStatus=ok|aSec=0.81|7zExists=True|xStatus=ok|xSec=1.18|hashMatch=True
+CASE|roundtrip_7z_zstd|PASS|aSec=0.81 xSec=1.18
+NEST-CREATE|exists=True|bytes=351219853
+X|nest-off|code=0|sec=0.71|peakMB=25|status=ok|outputs=1|files=2|bytes=351318319|errN=0|err=|tempDelta=0
+NEST-OFF|status=ok|outputs=1|innerZipFiles=1|sec=0.71
+CASE|<real-sample>_off_extracts_outer_only|PASS|inner=1
+X|nest-all|code=0|sec=3.18|peakMB=24.9|status=ok|outputs=1|files=35|bytes=539031820|errN=0|err=|tempDelta=0
+NEST-ALL|status=ok|outputs=1|sec=3.18|hashMatch=False|files=0|inprogressLeft=0
+CASE|<real-sample>_all_expands_inner_real_zip|FAIL|status=ok hashMatch=False
+SPLIT7Z-CREATE|vols=3|first=vol.zip.001
+SPLIT7Z-DETECT|count=3|i0:fmt=ZIP,isVol=True,complete=True,kind=numeric,exp=3|code=0
+SPLIT7Z-PLAN|groups=1|expected=1|blocked=0|kind=numeric
+X|split7z-full|code=0|sec=0.29|peakMB=25.1|status=ok|outputs=1|files=1|bytes=2621440|errN=0|err=|tempDelta=0
+SPLIT7Z-FULL|status=ok|outputs=1|dataFound=1|hashMatch=True|sec=0.29
+CASE|synthetic_split_full_extract|PASS|status=ok hash=True
+SPLIT7Z-MISS|status=partial|isVol=True|complete=False|exp=3|pres=2|missing=1|kind=numeric
+SPLIT7Z-MISS-PLAN|groups=1|expected=0|blocked=1|missing=1
+X|split7z-miss|code=2|sec=0.07|peakMB=0|status=|outputs=0|files=0|bytes=0|errN=0|err=SmartZip: 输入路径不存在：E:\sz2-test\out\b\split7z-miss\vol.zip.001 |tempDelta=0
+SPLIT7Z-MISS-X|status=|outputs=0|err=|sec=0.07
+CASE|synthetic_split_missing_stops|FAIL|status= outs=0
+X|split7z-only2|code=2|sec=0.07|peakMB=0|status=|outputs=0|files=0|bytes=0|errN=0|err=SmartZip: 输入路径不存在：E:\sz2-test\out\b\split7z-only2\vol.zip.002 |tempDelta=0
+SPLIT7Z-ONLY2|status=|outputs=0|err=
+CASE|synthetic_split_only_later_volume|FAIL|status=
+X|readonly-src|code=0|sec=0.35|peakMB=25|status=ok|outputs=1|files=1|bytes=14|errN=0|err=|tempDelta=0
+CASE|readonly_source_extract|PASS|status=ok
+X|locked-src|code=1|sec=0.3|peakMB=25.1|status=failed|outputs=0|files=0|bytes=0|errN=1|err=无法读取压缩包（不是压缩包、格式不支持或文件已损坏）|tempDelta=0
+LOCKED|code=1|status=failed|outputs=0|sec=0.3|err=无法读取压缩包（不是压缩包、格式不支持或文件已损坏）
+CASE|locked_source_clean_behavior|PASS|status=failed outs=0 sec=0.3
+DENY-OUT|code=1|status=failed|outputs=0|err=程序异常：(5) 拒绝访问。
+CASE|nonwritable_output_clean_failure|PASS|code=1 status=failed
+LONG-OUT|pathLen=217|code=0|status=ok|outputs=1|err=
+INTERRUPT|killed=True|resultExists=False|partialFiles=0|partialBytes=0|tempEntries=1
+CASE|interrupt_x_no_crash|PASS|partialFiles=0 partialBytes=0
+BIGZIP|code=0|sec=4.75|status=ok|exists=True|zipBytes=5045909|err=
+BIGZIP-DET|code=0|status=ok|fmt=ZIP|embFound=False|sec=0.11|listCode=0|listStatus=ok|files=1|bytes=4300000000
+X|bigzip-extract|code=0|sec=3.28|peakMB=25.1|status=ok|outputs=1|files=1|bytes=4300000000|errN=0|err=|tempDelta=0
+BIGZIP-X|status=ok|outputs=1|sec=3.28|fileFound=1|size=4300000000
+CASE|zip64_over4g_create_verify|PASS|aSec=4.75 zipMB=4.8 xStatus=ok size=4300000000
+
+--- direct split-missing tests ---
+SPLIT7Z-MISS-X(direct): code=1 status=failed err=分卷不齐全，停止解压：vol.zip.001 之后缺少后续分卷 outputs=0 resultJSON=yes
+SPLIT7Z-ONLY2(direct): code=1 status=failed outputs=0 resultJSON=yes
+INTERRUPT-TEMP-RESIDUE: leftover SmartZip-<id> temp dir entries=2 dirs=1 bytes=3499098112 (3.5GB) in isolated TEMP; later x runs tempDelta=0 and did not remove it
+XHERE: xhere output total files=35 bytes=890350115 (source zip 351318307 + extracted 539031808); extracted subtree hash matches original S21
+P6-PERMDELETE: code=0 status=ok srcExists=False recycleBefore=131 recycleAfter=131 delta=0

@@ -1,0 +1,25 @@
+CACHE-X|c1|code=0|status=ok|cache=1|tmp=0
+CACHE-X|c2|code=0|status=ok|cache=2|tmp=0
+CACHE-X|c3|code=0|status=ok|cache=2|tmp=0
+CASE|cache_trim_maxFiles_2|PASS|after3 cache=2 tmp=0
+CACHE-X|c4|code=1|status=failed|cache=2|tmp=1
+TMP-RESIDUAL|stillExists=True|tmpCount=1
+CASE|cache_tmp_residual_cleaned|FAIL|stillExists=True
+CACHE-X|unl-S01|code=0|status=ok|cache=3|tmp=0
+CACHE-X|unl-S02|code=0|status=ok|cache=3|tmp=0
+CACHE-X|unl-S03|code=0|status=ok|cache=3|tmp=0
+CACHE-X|unl-S04|code=1|status=failed|cache=3|tmp=0
+CACHE-UNLIMITED|cache=3|tmp=0
+CASE|cache_maxFiles_0_unlimited|PASS|cache=3
+CACHE-X|cross-c|code=0|status=ok|cache=4|tmp=0
+CACHE-CROSSDRIVE|before=3|after=4
+CASE|cache_path_key_changes_on_move|PASS|before=3 after=4
+NOARGS|detect|code=2|stdoutLen=0|stderrLen=0
+CASE|missing_input_reports_error_message|FAIL|stderrLen=0
+NOARGS|list|code=2|stdoutLen=0|stderrLen=0
+
+--- quick regression ---
+suites=6 failedSuites=0 pass=143 fail=0 skip=0
+--- host targeted suites ---
+preview-cache-fixes: exit=0; CASES PASS count=26; FAIL count=0
+result-cache-vault: exit=0; PASS count=24; FAIL count=0

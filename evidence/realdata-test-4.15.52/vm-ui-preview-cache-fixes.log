@@ -1,0 +1,11 @@
+[17:40:15.750] CASE|ui_archive_switch_after_manual_view_falls_back_to_live_structure|PASS|archA_view=[上次实际结果] treeA=[DIRA\,a.txt,a2.txt] extractEnabledInResult=True selectAllEnabledInResult=False switch1=True switch2=True archiveSwitchB=True viewB=[预计解压结构] treeB=[b.txt] extractEnabledB=True placeholder=False
+[17:40:29.546] CASE|ui_preview_inner_enabled_in_archive_view|PASS|view1Tree=[one.zip] view1PreviewInner=True switchedView2=True view2Tree=[pack\,one.zip] foundInnerInView2=True view2PreviewInner=True fileStatus=[已选择：one.zip（可预览内层、用「解压选中」或「解压此文件」解压，也可直接打开）]
+[17:40:49.938] CASE|ui_tree_cache_invalidates_on_probe_limit_change_and_skips_partial|PASS|limitNotice=True partialNotCached=True t2Limit1Count=0 headerHasLimitFields=True nNodesLimit30=3 tree1HasDeep=False tree1=[one.zip,twoA.zip,twoB.zip] tree2HasDeep=True tree2=[one.zip,twoA.zip,deepA.txt,twoB.zip,deepB.txt]
+[17:41:01.644] CASE|ui_cancel_cache_unlock_does_not_reprompt_same_vault|PASS|firstSeen=True secondSeen=False secondDesc=[] nextDialog=[manual-archive-password] noLeak=True notice=True
+[17:41:15.494] CASE|ui_rotated_vault_old_r2_invalidated_with_notice|PASS|promptSeen=False staleNotice=True tokenShown=False view=[预计解压结构] liveNote=True tree=[DIRA\,a.txt,a2.txt]
+[17:41:26.290] CASE|ui_r2_cache_with_protection_off_shows_locked_notice|PASS|notice=True noLeak=True liveNote=True tree=[b.txt]
+[17:41:38.744] CASE|ui_english_preview_has_no_untranslated_chinese|PASS|cjkCount=0 samples=[]
+[17:41:51.894] CASE|ui_english_preview_probe_has_no_untranslated_chinese|PASS|cjkCount=0 samples=[]
+[17:42:09.048] CASE|ui_watcher_extract_result_cache_reachable_from_preview|PASS|extracted=True cacheCount=1 bodyHasInProgressSuffix=False pathEqualsOriginal=True view=[上次实际结果] liveNote=False cachePathField=[path=C:\SmartZipTest\out\ui-pc\work\ws-watcher\downloads\watchA.zip] tree=[DIRA\,a.txt,a2.txt]
+[17:42:30.328] CASE|ui_multivolume_cache_invalidated_when_second_volume_changes|PASS|vol1Untouched=True cachedNoticeAfterVol2Removed=False payloadStillShown=False cacheUnchanged=True treeBefore=[payload.bin] treeAfter=[正在读取压缩包目录] texts=[SmartZip - 解压前预览 / ? / ? / ? / 解压前预览 / 无法预览 / 搜索 / 无法读取压缩包目录，本次未扫描内藏压缩包 / 全选 / 清除选择 / 解压选中 / 压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。 / 智能解压 / 关闭 / 解压此文件 / 预览内层 / 直接打开 / 正在读取压缩包目录… / 正在读取压缩包目录…]
+[17:42:38.381] OBS|real_preview_cache_untouched|before=483 after=483

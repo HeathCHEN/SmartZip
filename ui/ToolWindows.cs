@@ -486,7 +486,8 @@ namespace SmartZip.Settings
                 };
                 // 让 Tab 能顺序走到目录里的圆形勾选框；整棵树仍然是一组，方向键行为不变。
                 KeyboardNavigation.SetTabNavigation(tree, KeyboardNavigationMode.Continue);
-                AutomationProperties.SetName(tree, "压缩包目录");
+                // 屏幕阅读器名称同步当前唯一视图，不再使用已移除的「压缩包目录 / Archive contents」旧词条。
+                AutomationProperties.SetName(tree, "预计解压结构");
                 // 密码标签叠在文件列表首行右侧空白处；没有找到密码时隐藏，不改变原有行高与按钮布局。
                 AutomationProperties.SetAutomationId(passwordTag, "PreviewFoundPassword");
                 Panel.SetZIndex(passwordTag, 10);
