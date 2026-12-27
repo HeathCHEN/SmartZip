@@ -1,4 +1,4 @@
-﻿# SmartZip 回归测试统一入口（重新设计后的分层回归）。
+# SmartZip 回归测试统一入口（重新设计后的分层回归）。
 # 设计文档见 docs/regression-test-plan.md。
 # Profiles:
 #   quick    : 管道单元/设置契约/解压行为矩阵（快速，覆盖步骤注册与开关矩阵）
@@ -50,6 +50,7 @@ $suites = @(
     @{ Name = 'settings-contract'; File = 'test-settings-contract.ps1'; Mode = 'contract'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'pipeline-matrix'; File = 'test-pipeline-matrix.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'probe-policy'; File = 'test-probe-policy.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
+    @{ Name = 'result-cache-vault'; File = 'test-result-cache-vault.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'selftest'; File = 'selftest.ps1'; Mode = 'selftest'; Profiles = @('headless', 'full') },
     @{ Name = 'detect'; File = 'test-detect.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },
     @{ Name = 'cli-agent'; File = 'test-cli-agent.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },
@@ -60,6 +61,7 @@ $suites = @(
     @{ Name = 'selftest-ui'; File = 'selftest-ui.ps1'; Mode = 'ui'; Profiles = @('ui', 'full') },
     @{ Name = 'preview-auto'; File = 'test-preview-auto.ps1'; Mode = 'preview'; Profiles = @('ui', 'full') },
     @{ Name = 'preview-layout'; File = 'test-preview-layout.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
+    @{ Name = 'result-cache-vault-ui'; File = 'test-result-cache-vault-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'i18n-ui'; File = 'test-i18n-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'theme-icons'; File = 'test-theme-icons.ps1'; Mode = 'theme'; Profiles = @('ui', 'full') },
     @{ Name = 'about-links-ui'; File = 'test-about-links-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },

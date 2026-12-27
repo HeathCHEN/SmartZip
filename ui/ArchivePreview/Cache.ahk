@@ -242,33 +242,35 @@
         file := PreviewCacheFile(this.path, "result", hash)
         if !file || !FileExist(file)
             return ""
-        try
-            lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
-        catch
-            return ""
-        if lines.Length < 7 || lines[1] != "r1"
-            return ""
-        source := CacheDecode(SubStr(lines[2], 6))
-        cachedHash := SubStr(lines[3], 6)
-        if StrLower(source) != StrLower(this.path) || cachedHash != hash
-            return ""
-        meta := { task: SubStr(lines[4], 6), time: SubStr(lines[5], 6),
-            rules: SubStr(lines[6], 7), truncated: SubStr(lines[7], 11) = "1" }
-        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: true, entries: [] }
-        for i, line in lines
+        ; r1 旧缓存直接校验读取；r2 密封缓存先尝试当前会话已解锁的密码库凭据，
+        ; 没有可用凭据时再提示输入密码库解锁密码（每个预览窗口、每个源包只提示一次）。
+        res := PreviewActualResultLoad(file, this.path, hash, this.UnlockedVaultCredential())
+        if res.status = "need-unlock" && this.actualResultPromptedPath != this.path
         {
-            if i <= 7 || line = ""
-                continue
-            parts := StrSplit(line, Chr(9))
-            if parts.Length < 2
-                continue
-            entryPath := CacheDecode(parts[2])
-            if parts[1] = "D"
-                entry := { path: entryPath, folder: true, size: 0, encrypted: false, anti: false }
-            else if parts[1] = "F" && parts.Length >= 3
-                entry := { path: entryPath, folder: false, size: Integer(parts[3]), encrypted: false, anti: false }
+            this.actualResultPromptedPath := this.path
+            res := this.UnlockActualResultCache(file, hash)
+        }
+        if res.status = "need-unlock" || res.status = "wrong-password"
+        {
+            this.actualResultLocked := true
+            this.actualResultNotice := LocTr("上次实际结果已加密保存，解锁密码库后可查看。")
+            return ""
+        }
+        if res.status = "locked"
+        {
+            this.actualResultNotice := LocTr("上次实际结果已加密保存，但当前密码库保护未开启，无法解密。")
+            return ""
+        }
+        if res.status != "ok"
+            return ""
+        meta := res.meta
+        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: true, entries: [] }
+        for item in meta.entries
+        {
+            if item.kind = "D"
+                entry := { path: item.path, folder: true, size: 0, encrypted: false, anti: false }
             else
-                continue
+                entry := { path: item.path, folder: false, size: item.size, encrypted: false, anti: false }
             this.AddEntry(listing, entry)
         }
         if !listing.root.items.Length
@@ -276,6 +278,67 @@
         meta.root := listing.root
         meta.stale := meta.rules != "" && meta.rules != this.zip.PreviewRulesKey()
         return meta
+    }
+
+
+    UnlockedVaultCredential()
+    {
+        if this.zip.HasOwnProp("vaultCredential") && this.zip.vaultCredential
+            return this.zip.vaultCredential
+        try
+        {
+            if !this.zip.IsVaultProtectedNow()
+                return 0
+            vault := PasswordVault.Read()
+            if vault
+                return PasswordVault.Remembered(vault)
+        }
+        catch
+        {
+        }
+        return 0
+    }
+
+
+    UnlockActualResultCache(file, hash)
+    {
+        vault := 0
+        try
+        {
+            if !this.zip.IsVaultProtectedNow()
+                return { status: "locked" }
+            vault := PasswordVault.Read()
+        }
+        catch
+            return { status: "locked" }
+        if !vault
+            return { status: "locked" }
+        description := LocTr("上次实际结果已加密保存，请输入密码库解锁密码后查看。")
+        loop 3
+        {
+            input := SmartZipWindowConnection.Prompt("password", "prompt", LocTr("SmartZip - 解锁密码库"), description)
+            if !input.Has(2) || input[1] != "ok"
+                return { status: "need-unlock" }
+            res := PreviewActualResultLoad(file, this.path, hash, 0, input[2])
+            if res.status = "ok"
+            {
+                if res.HasProp("credential") && res.credential
+                {
+                    ; 解锁成功后在本预览会话内复用，后续解压密码阶段不再重复弹密码库解锁框。
+                    this.zip.vaultCredential := res.credential
+                    if vault.mode = "restart"
+                        try PasswordVault.Cache(res.credential, true)
+                }
+                return res
+            }
+            if res.status = "wrong-password"
+            {
+                description := LocTr("解锁密码不正确，请重试；取消后不显示加密的上次实际结果。")
+                continue
+            }
+            return res
+        }
+        return { status: "wrong-password" }
     }
 
 

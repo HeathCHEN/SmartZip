@@ -66,6 +66,8 @@
         this.lastExtractDetail := ""
         this.fileHash := ""
         this.lastResult := ""
+        this.actualResultLocked := false
+        this.actualResultNotice := ""
         this.polyglot := false
         this.polyglotParsed := false
         if ini.previewCache
@@ -196,6 +198,8 @@
             ; 已经不需要密码（没加密或已有密码）时收起状态区的密码入口。
             if !this.encrypted || this.password != ""
                 this.TrySend("password", "0", "0", "0", "")
+            if this.actualResultNotice != "" && !InStr(this.hint, this.actualResultNotice)
+                this.hint := this.actualResultNotice (this.hint ? " " : "") this.hint
             ; 默认打开「上次实际结果」时，ShowTree() 已发送结果视图的 state；
             ; 不能再用预计结构的 hint 覆盖它。
             if !(this.viewMode = 3 && this.canView)
@@ -315,7 +319,8 @@
         model := resultView ? (this.lastResult ? this.lastResult.root : "") : archiveView ? this.source : this.output
         destination := resultView ? (this.lastResult ? "上次实际结果 · " this.lastResult.time : "上次实际结果")
             : archiveView ? this.path : model ? this.target : ""
-        placeholder := resultView ? (!this.lastResult ? "暂无上次实际解压记录"
+        placeholder := resultView ? (!this.lastResult ? (this.actualResultLocked && this.actualResultNotice != ""
+                ? this.actualResultNotice : "暂无上次实际解压记录")
             : model.items.Length ? (this.lastResult.truncated ? "上次实际结果（条目过多，仅显示部分）" : "") : "上次实际结果为空")
             : !model ? "无法预览此结构" : model.items.Length ? "" : archiveView ?
             "压缩包中没有条目" : "按当前设置预计没有解压产物"
@@ -324,6 +329,8 @@
             summary := "上次实际结果"
             detail := ""
             hint := "暂无上次实际解压记录。"
+            if !this.lastResult && this.actualResultNotice != ""
+                hint := this.actualResultNotice
             if this.lastResult
             {
                 summary := this.lastResult.root.files " 个文件    ·    " this.zip.SizeText(this.lastResult.root.bytes)
@@ -339,7 +346,11 @@
             this.connection.Send("state", summary, detail, hint, 3, true, false, false)
         }
         else
+        {
+            if this.actualResultNotice != "" && !InStr(this.hint, this.actualResultNotice)
+                this.hint := this.actualResultNotice (this.hint ? " " : "") this.hint
             this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        }
         this.connection.Send("tree", destination, placeholder)
         if model && model.items.Length
             this.RenderPage(model.items, "0", 1)

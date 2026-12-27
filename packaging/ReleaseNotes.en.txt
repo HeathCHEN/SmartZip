@@ -2,6 +2,16 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.51
+==================================================
+[Encrypt the cached "last actual result" when password-library protection is on]
+- With password-library protection enabled, encrypted archives extracted with a password (from the library or entered manually) now also record the "last actual result" cache. The cache is upgraded to a sealed r2 format: source path, task metadata and the archive's file-name listing are encrypted with the current password-library credential using PBKDF2 + AES-256-GCM (reusing the existing password-vault format); only the r2 version marker, source fingerprint hash and ciphertext block are stored on disk, with no plaintext archive file names or source paths.
+- Preview recognizes r2 caches: if the password library is already unlocked in this session/logon (remembered restart unlock or unlocked in this process) it decrypts and shows the result automatically; otherwise it prompts for the library unlock password, allows retrying a wrong password, and on cancel keeps the cache hidden while showing an unlock hint. Corrupted, tampered or source/fingerprint-mismatched caches are ignored gracefully without crashing.
+- Unprotected behavior is unchanged: tasks that used a password still write no plaintext result cache. When protection is on but no usable library credential is available (locked and not remembered), the cache is skipped and never falls back to plaintext.
+- Legacy r1 plaintext caches remain readable; PreviewCacheTrim applies the existing limits to r1/r2 alike; preview tree/listing caches (t2/v2) still refuse to cache encrypted or password-protected archives, so no plaintext is written there.
+[Verification]
+- Built 4.15.51 (build 166); quick, new test-result-cache-vault / test-result-cache-vault-ui, test-cli-agent, VM test-preview-auto and test-preview-layout, and deploy verification.
+==================================================
 SmartZip 4.15.50
 ==================================================
 [Preview embedded-candidate noise, extraction failure reasons and status wording]

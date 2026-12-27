@@ -1,0 +1,4 @@
+﻿[15:11:44.455] CASE|ui_encrypted_result_cache_is_sealed_on_disk|PASS|cache=preview_2892AEFC.cache format=r2
+[15:11:48.529] CASE|ui_encrypted_cache_prompts_unlock_wrong_password_and_shows_result|PASS|
+[15:11:59.932] CASE|ui_encrypted_cache_cancel_keeps_hidden_with_unlock_guidance|PASS|noLeak=True hint=True
+[15:12:10.540] CASE|ui_session_unlocked_cache_auto_decrypts_without_prompt|PASS|shown=True noPrompt=True view=True

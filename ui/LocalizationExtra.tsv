@@ -185,3 +185,7 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 未检查	Not checked
 内藏包需要密码	Embedded archive requires a password
 解密失败（密码错误或文件损坏）	Decryption failed (wrong password or damaged file)
+上次实际结果已加密保存，请输入密码库解锁密码后查看。	The last actual result is stored encrypted. Enter the password-library unlock password to view it.
+解锁密码不正确，请重试；取消后不显示加密的上次实际结果。	Incorrect unlock password. Try again, or cancel to keep the encrypted last actual result hidden.
+上次实际结果已加密保存，解锁密码库后可查看。	The last actual result is stored encrypted. Unlock the password library to view it.
+上次实际结果已加密保存，但当前密码库保护未开启，无法解密。	The last actual result is stored encrypted, but password-library protection is currently off, so it cannot be decrypted.

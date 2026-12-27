@@ -347,8 +347,10 @@
     {
         if !ini.previewCache || entry.action != "x" || (entry.result != "成功" && entry.result != "部分成功")
             return
-        ; 使用过密码的任务结果同样不写明文预览缓存。
-        if entry.HasProp("passwordUsed") && entry.passwordUsed
+        passwordUsed := entry.HasProp("passwordUsed") && entry.passwordUsed
+        vaultProtected := this.IsVaultProtectedNow()
+        ; 未开启密码库保护时保持原状：使用过密码的任务不写明文结果缓存。
+        if passwordUsed && !vaultProtected
             return
         if entry.sources.Length > 1 || !entry.outputs.Length
             return
@@ -388,11 +390,21 @@
         file := PreviewCacheFile(source, "result", hash)
         if !file
             return
-        nl := Chr(10)
-        text := "r1" nl "path=" CacheEncode(source) nl "hash=" hash nl "task=" entry.id
-            . nl "time=" entry.time nl "rules=" this.PreviewRulesKey() nl "truncated=" (truncated ? 1 : 0) nl
-        for item in entries
-            text .= item nl
+        text := PreviewActualResultText(source, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
+        if passwordUsed
+        {
+            ; 开启密码库保护：使用过密码的任务缓存必须用当前解锁的密码库凭据密封；
+            ; 没有可用凭据时直接跳过写入，绝不回退成明文。
+            vault := this.TaskResultVault()
+            if !vault
+                return
+            credential := this.TaskResultVaultCredential(vault)
+            if !credential
+                return
+            try text := PreviewActualResultSeal(text, hash, credential, vault.mode)
+            catch
+                return
+        }
         try
         {
             dir := PreviewCacheDir()
@@ -404,6 +416,32 @@
         catch
         {
         }
+    }
+
+    TaskResultVault()
+    {
+        try
+        {
+            if !this.IsVaultProtectedNow()
+                return 0
+            return PasswordVault.Read()
+        }
+        catch
+            return 0
+    }
+
+    ; 结果缓存加密凭据：优先用本次任务已解锁的密码库凭据，其次复用当前登录会话记住的凭据。
+    TaskResultVaultCredential(vault)
+    {
+        if !vault
+            return 0
+        credential := this.HasOwnProp("vaultCredential") ? this.vaultCredential : 0
+        if credential && PasswordVault.Matches(vault, credential)
+            return credential
+        try credential := PasswordVault.Remembered(vault)
+        catch
+            credential := 0
+        return credential && PasswordVault.Matches(vault, credential) ? credential : 0
     }
 
     FinishTask(result := "")

@@ -95,6 +95,123 @@ PreviewCacheDir()
     return base "\SmartZip\PreviewCache"
 }
 
+; ===== 上次实际结果缓存（r1 明文 / r2 密码库密封）=====
+; r1 继续用于未使用密码的任务；开启密码库保护且任务用过密码时写 r2：
+; 包内文件名清单、源路径等全部放在 PasswordVault.Seal 的 AES-256-GCM 密文里，
+; 磁盘上只保留 r2 版本号、指纹 hash 和加密块。读取端兼容旧 r1。
+
+PreviewActualResultText(source, hash, taskId, time, rules, truncated, entries)
+{
+    nl := Chr(10)
+    text := "r1" nl "path=" CacheEncode(source) nl "hash=" hash nl "task=" taskId
+        . nl "time=" time nl "rules=" rules nl "truncated=" (truncated ? 1 : 0) nl
+    for item in entries
+        text .= item nl
+    return text
+}
+
+; 用已解锁的密码库凭据密封 r1 正文，输出 r2 缓存文件文本（复用 PasswordVault.Seal 格式）。
+PreviewActualResultSeal(r1Text, hash, credential, mode)
+{
+    return "r2" Chr(10) "hash=" hash Chr(10) PasswordVault.Seal(r1Text, credential, mode)
+}
+
+; 解析 r1 正文 -> { source, hash, task, time, rules, truncated, entries: [{kind,path,size}] }
+PreviewActualResultParseBody(body)
+{
+    lines := StrSplit(body, "`n", "`r")
+    if lines.Length < 7 || lines[1] != "r1"
+        return ""
+    meta := { source: CacheDecode(SubStr(lines[2], 6)), hash: SubStr(lines[3], 6),
+        task: SubStr(lines[4], 6), time: SubStr(lines[5], 6), rules: SubStr(lines[6], 7),
+        truncated: SubStr(lines[7], 11) = "1", entries: [] }
+    loop lines.Length
+    {
+        i := A_Index
+        if i <= 7
+            continue
+        line := lines[i]
+        if line = ""
+            continue
+        parts := StrSplit(line, Chr(9))
+        if parts.Length < 2
+            continue
+        entryPath := CacheDecode(parts[2])
+        if parts[1] = "D"
+            meta.entries.Push({ kind: "D", path: entryPath, size: 0 })
+        else if parts[1] = "F" && parts.Length >= 3
+            meta.entries.Push({ kind: "F", path: entryPath, size: Integer(parts[3]) })
+    }
+    return meta
+}
+
+; 读取并校验一份上次实际结果缓存（r1 明文 / r2 密封）。
+; credential: 当前会话已解锁密码库的凭据（0 表示没有）；
+; password: 用户输入的主密码（0 或空表示未输入），仅用于本地派生后尝试解密 r2。
+; 返回 { status: ok|none|need-unlock|wrong-password|corrupt|mismatch, format, meta, credential? }
+; need-unlock/wrong-password 不返回任何 meta/文件名，避免把密文当命中或泄露内容。
+PreviewActualResultLoad(file, expectedSource, expectedHash, credential := 0, password := "")
+{
+    if !file || !FileExist(file)
+        return { status: "none", format: "", meta: "" }
+    try text := FileRead(file, "UTF-8")
+    catch
+        return { status: "corrupt", format: "", meta: "" }
+    lines := StrSplit(text, "`n", "`r")
+    if !lines.Length
+        return { status: "corrupt", format: "", meta: "" }
+    if lines[1] = "r1"
+    {
+        meta := PreviewActualResultParseBody(text)
+        if !meta
+            return { status: "corrupt", format: "r1", meta: "" }
+        if StrLower(meta.source) != StrLower(expectedSource) || meta.hash != expectedHash
+            return { status: "mismatch", format: "r1", meta: "" }
+        return { status: "ok", format: "r1", meta: meta }
+    }
+    if lines[1] != "r2"
+        return { status: "corrupt", format: "", meta: "" }
+    headerHash := ""
+    for line in lines
+    {
+        if SubStr(line, 1, 1) = "["
+            break
+        if RegExMatch(line, "^hash=(.*)$", &m)
+            headerHash := m[1]
+    }
+    if !headerHash
+        return { status: "corrupt", format: "r2", meta: "" }
+    if headerHash != expectedHash
+        return { status: "mismatch", format: "r2", meta: "" }
+    try vault := PasswordVault.Parse(text)
+    catch
+        return { status: "corrupt", format: "r2", meta: "" }
+    if !IsObject(vault)
+        return { status: "corrupt", format: "r2", meta: "" }
+    if !credential && password = ""
+        return { status: "need-unlock", format: "r2", meta: "", vault: vault }
+    if password != "" && !credential
+    {
+        try credential := PasswordVault.Derive(password, vault.salt)
+        catch
+            return { status: "wrong-password", format: "r2", meta: "", vault: vault }
+    }
+    if !credential || !PasswordVault.Matches(vault, credential)
+    {
+        ; 凭据不属于这一份密封缓存（例如密码库轮换后 salt 已变化），提示重新输入主密码。
+        return { status: "need-unlock", format: "r2", meta: "", vault: vault }
+    }
+    try body := PasswordVault.Open(vault, credential)
+    catch
+        return { status: password != "" ? "wrong-password" : "corrupt", format: "r2", meta: "", vault: vault }
+    meta := PreviewActualResultParseBody(body)
+    if !meta
+        return { status: "corrupt", format: "r2", meta: "", vault: vault }
+    if StrLower(meta.source) != StrLower(expectedSource) || meta.hash != expectedHash
+        return { status: "mismatch", format: "r2", meta: "", vault: vault }
+    return { status: "ok", format: "r2", meta: meta, credential: credential }
+}
+
 PreviewCacheTrim()
 {
     dir := PreviewCacheDir()

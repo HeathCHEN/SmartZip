@@ -166,7 +166,10 @@
 
     UnlockTaskPasswordLibrary(vault)
     {
-        credential := PasswordVault.Remembered(vault)
+        ; 本次会话/本进程已经解锁过同一密码库时直接复用，避免预览或任务里重复弹解锁框。
+        credential := this.vaultCredential && PasswordVault.Matches(vault, this.vaultCredential) ? this.vaultCredential : 0
+        if !credential
+            credential := PasswordVault.Remembered(vault)
         prompt := "解锁后，SmartZip 会尝试密码库中的记录。取消可跳过密码库。"
         loop
         {
