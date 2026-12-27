@@ -2,6 +2,15 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.57
+==================================================
+[Settings delete-source/intermediate archive option visual redesign]
+- The deletion settings under General -> Post-processing now use a themed structure matching the rest of the window: a master switch "Delete original archives and intermediate artifacts" with two granularity options below, "Keep intermediate archives" and "Keep original archives" (same switch-row style, font size, alignment and descriptions as other settings rows; sub-options are dimmed and disabled while the master switch is off).
+- Master switch off keeps everything (delSource=0, delWhenHasPass=0, delIntermediate=0); master switch on deletes both categories by default (delSource=1, delWhenHasPass=0, delIntermediate=1); checking "Keep intermediate archives" keeps nested intermediate archives, checking "Keep original archives" keeps the outermost original archives (the two keep options are mutually exclusive; turn off the master switch to keep everything).
+- Legacy configs with delWhenHasPass=1 (including old 1/1 and 0/1) load with the master switch on and "Keep original archives" off without rewriting existing ini values; backend deletion semantics and persistence are unchanged, and Chinese/English texts remain complete.
+[Verification]
+- Built 4.15.57 (build 172); host quick (settings-contract etc.), VM SmartZipTest11 settings-switches-ui and before/after Chinese/English settings-region screenshots; deploy verification.
+==================================================
 SmartZip 4.15.56
 ==================================================
 [Fast rejection of orphaned/damaged split volumes, preview accessible name and stable tests]

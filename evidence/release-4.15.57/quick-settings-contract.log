@@ -1,0 +1,12 @@
+[RUN ] settings-contract ...
+[DONE] settings-contract PASS pass=31 fail=0 skip=0 sec=1
+
+=== REGRESSION SUMMARY ===
+
+name              status exit pass fail skip sec detail
+----              ------ ---- ---- ---- ---- --- ------
+settings-contract PASS      0   31    0    0   1 
+
+
+SUITES=1 FAILED=0 PASS=31 FAIL=0 SKIP=0
+JSON=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\final-quick-41557\regression-summary.json

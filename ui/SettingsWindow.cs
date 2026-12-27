@@ -83,7 +83,10 @@ namespace SmartZip.Settings
         private bool nestedSyncUpdating;
         private CheckBox delSourceField;
         private CheckBox delWhenHasPassField;
-        private RadioButton[] deleteSourceRadios;
+        private CheckBox delIntermediateField;
+        private CheckBox deleteMasterToggle;
+        private CheckBox keepIntermediateToggle;
+        private CheckBox keepOriginalToggle;
         private bool deleteSourceSyncing;
         private readonly DataGrid logTable = new DataGrid();
         private readonly RichTextBox logDetail = new RichTextBox();
@@ -317,9 +320,10 @@ namespace SmartZip.Settings
             var delWhenHasPassField = new CheckBox { Visibility = Visibility.Collapsed };
             this.delWhenHasPassField = delWhenHasPassField;
             fields.Add("delWhenHasPass", delWhenHasPassField);
+            var delIntermediateField = new CheckBox { Visibility = Visibility.Collapsed };
+            this.delIntermediateField = delIntermediateField;
+            fields.Add("delIntermediate", delIntermediateField);
             var deleteSourceCard = DeleteSourceCard();
-            var delIntermediateToggle = (CheckBox)Check("delIntermediate", "删除嵌套中间压缩包",
-                "开启后，嵌套解压产生的中间压缩包在成功解压后回收（移入回收站）；关闭后中间压缩包保留在解压结果中。默认开启。只处理嵌套产生的中间压缩包，不删除最外层原压缩包；与上方是否删除外层原压缩包互不影响。");
             AddPage("常规", "解压设置", "\uE713",
                 Section("界面语言",
                     new StackPanel { Margin = new Thickness(0, 2, 0, 0), Children = { LanguageSwitchRow() } }),
@@ -348,7 +352,6 @@ namespace SmartZip.Settings
                         PathField("targetDir", "解压结果保存位置",
                             "选择用于存放解压结果的文件夹。留空或文件夹不存在时，保存到源压缩包所在目录。", Folder)),
                     deleteSourceCard,
-                    RowCard(delIntermediateToggle),
                     RowCard(
                         Check("resultNotify", "任务完成后显示结果摘要",
                             "任务完成后显示解压状态、生成的文件、复制位置和失败原因（手动/右键解压与下载监视的流程展示共用）。下载监视的系统通知请在「监听文件」页通过「解压完成时通知」单独设置。关闭后仍会提示失败及全部跳过的情况。"),
@@ -1860,82 +1863,139 @@ namespace SmartZip.Settings
             return check;
         }
 
-        // 外层原压缩包删除策略三选一：映射到现有兼容 ini 键 delSource / delWhenHasPass。
-        // ① 不删除 = 0/0；② 删除所有成功解压的原包 = 1/0；③ 仅删除密码解压成功的原包 = 0/1。
-        // 旧配置 1/1 仍显示为 ②，行为保持删除全部；切换选项时才写回规范组合。
+        // 删除策略：总开关「删除原压缩包和中间产物」+ 两个保留粒度选项，映射到兼容 ini 键
+        // delSource / delWhenHasPass / delIntermediate。总开关关闭时三项全部写 0（不删除任何东西）；
+        // 总开关开启时取消勾选「保留原压缩包」= delSource=1/0，勾选 = 0/0；
+        // 取消勾选「保留中间产物」= delIntermediate=1，勾选 = 0。
+        // 旧配置 delWhenHasPass=1（含 1/1、0/1）在总开关开启且「保留原压缩包」关闭时保持原值不改写。
         private FrameworkElement DeleteSourceCard()
         {
-            var body = new StackPanel();
-            var heading = SettingLabel("删除源压缩包",
-                "选择成功解压后如何处理最外层原压缩包（三选一）。只有整次任务无失败、跳过、取消或复制问题时才删除；出现任一问题则保留原压缩包。");
-            body.Children.Add(heading);
-            var labels = new[] {
-                "不删除原压缩包",
-                "删除所有成功解压的原压缩包",
-                "仅删除用密码解压成功的原压缩包"
-            };
-            var descriptions = new[] {
-                "成功解压后保留最外层原压缩包；嵌套中间压缩包是否回收由下方独立开关决定。",
-                "成功解压后把本次所有成功解压的外层单卷原压缩包移入回收站，无论是否加密。",
-                "仅将本次实际使用密码（密码库或手动输入）成功解压的外层单卷原压缩包移入回收站；未加密的保留。"
-            };
-            deleteSourceRadios = new RadioButton[labels.Length];
-            var group = new StackPanel();
-            for (int i = 0; i < labels.Length; i++)
+            deleteMasterToggle = CreateToggle("删除原压缩包和中间产物",
+                "开启后，成功解压后把最外层原压缩包和嵌套解压产生的中间压缩包移入回收站；可在下方分别保留其中一类。只有整次任务无失败、跳过、取消或复制问题时才删除；出现任一问题则保留原压缩包。");
+            keepIntermediateToggle = CreateToggle("保留中间产物",
+                "开启后，嵌套解压产生的中间压缩包保留在解压结果中，不回收；关闭时成功解压后回收中间压缩包。");
+            keepOriginalToggle = CreateToggle("保留原压缩包",
+                "开启后，最外层原压缩包保留不删除，只回收中间产物；关闭时回收成功解压的原压缩包。与「保留中间产物」不能同时开启；要全部保留请关闭上方总开关。");
+            deleteMasterToggle.Checked += (sender, args) =>
             {
-                var radio = new RadioButton {
-                    GroupName = "deleteSourceMode",
-                    Margin = new Thickness(0, i == 0 ? 10 : 7, 0, 0),
-                    VerticalContentAlignment = VerticalAlignment.Top
-                };
-                radio.Content = SettingLabel(labels[i], descriptions[i]);
-                AutomationProperties.SetName(radio, labels[i]);
-                AutomationProperties.SetHelpText(radio, descriptions[i]);
-                int mode = i;
-                radio.Checked += (sender, args) =>
-                {
-                    if (!deleteSourceSyncing)
-                        SelectDeleteSourceMode(mode);
-                };
-                deleteSourceRadios[i] = radio;
-                group.Children.Add(radio);
-            }
-            body.Children.Add(group);
+                if (!deleteSourceSyncing)
+                    ApplyDeleteSourceMaster(true);
+            };
+            deleteMasterToggle.Unchecked += (sender, args) =>
+            {
+                if (!deleteSourceSyncing)
+                    ApplyDeleteSourceMaster(false);
+            };
+            keepIntermediateToggle.Checked += (sender, args) => OnKeepOptionChanged(true);
+            keepIntermediateToggle.Unchecked += (sender, args) => OnKeepOptionChanged(true);
+            keepOriginalToggle.Checked += (sender, args) => OnKeepOptionChanged(false);
+            keepOriginalToggle.Unchecked += (sender, args) => OnKeepOptionChanged(false);
+            var options = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
+            options.Children.Add(keepIntermediateToggle);
+            keepOriginalToggle.Margin = new Thickness(0, 4, 0, 0);
+            options.Children.Add(keepOriginalToggle);
             RefreshDeleteSourceChoice();
-            return Card(SettingRows(body));
+            return Card(SettingRows(deleteMasterToggle, options));
         }
 
-        private void SelectDeleteSourceMode(int mode)
+        // 总开关切换：关闭时清空三个删除键（全部保留）；开启时按两个保留选项写回。
+        private void ApplyDeleteSourceMaster(bool on)
         {
-            if (delSourceField == null || delWhenHasPassField == null)
+            if (delSourceField == null || delWhenHasPassField == null || delIntermediateField == null)
                 return;
             deleteSourceSyncing = true;
             try
             {
-                delSourceField.IsChecked = mode == 1;
-                delWhenHasPassField.IsChecked = mode == 2;
+                if (!on)
+                {
+                    delSourceField.IsChecked = false;
+                    delWhenHasPassField.IsChecked = false;
+                    delIntermediateField.IsChecked = false;
+                    keepIntermediateToggle.IsChecked = false;
+                    keepOriginalToggle.IsChecked = false;
+                }
+                else
+                {
+                    delIntermediateField.IsChecked = keepIntermediateToggle.IsChecked != true;
+                    delSourceField.IsChecked = keepOriginalToggle.IsChecked != true;
+                    delWhenHasPassField.IsChecked = false;
+                }
+                UpdateDeleteSourceOptionState();
             }
             finally
             {
                 deleteSourceSyncing = false;
             }
-            RefreshDeleteSourceChoice();
             ScheduleSave();
+        }
+
+        // 两个「保留」选项互斥（总开关开启时至少删除一类）；按选项同步兼容 ini 键。
+        private void OnKeepOptionChanged(bool intermediate)
+        {
+            if (deleteSourceSyncing || deleteMasterToggle == null || deleteMasterToggle.IsChecked != true)
+                return;
+            if (delSourceField == null || delWhenHasPassField == null || delIntermediateField == null)
+                return;
+            deleteSourceSyncing = true;
+            try
+            {
+                if (intermediate)
+                {
+                    if (keepIntermediateToggle.IsChecked == true && keepOriginalToggle.IsChecked == true)
+                    {
+                        keepOriginalToggle.IsChecked = false;
+                        delSourceField.IsChecked = false;
+                        delWhenHasPassField.IsChecked = false;
+                    }
+                    delIntermediateField.IsChecked = keepIntermediateToggle.IsChecked != true;
+                }
+                else
+                {
+                    if (keepOriginalToggle.IsChecked == true && keepIntermediateToggle.IsChecked == true)
+                    {
+                        keepIntermediateToggle.IsChecked = false;
+                        delIntermediateField.IsChecked = true;
+                    }
+                    delSourceField.IsChecked = keepOriginalToggle.IsChecked != true;
+                    delWhenHasPassField.IsChecked = false;
+                }
+            }
+            finally
+            {
+                deleteSourceSyncing = false;
+            }
+            ScheduleSave();
+        }
+
+        private void UpdateDeleteSourceOptionState()
+        {
+            bool on = deleteMasterToggle != null && deleteMasterToggle.IsChecked == true;
+            if (keepIntermediateToggle != null)
+            {
+                keepIntermediateToggle.IsEnabled = on;
+                keepIntermediateToggle.Opacity = on ? 1.0 : 0.45;
+            }
+            if (keepOriginalToggle != null)
+            {
+                keepOriginalToggle.IsEnabled = on;
+                keepOriginalToggle.Opacity = on ? 1.0 : 0.45;
+            }
         }
 
         private void RefreshDeleteSourceChoice()
         {
-            if (deleteSourceRadios == null || delSourceField == null || delWhenHasPassField == null)
+            if (deleteMasterToggle == null || delSourceField == null || delWhenHasPassField == null || delIntermediateField == null)
                 return;
-            int mode = delSourceField.IsChecked == true ? 1 : (delWhenHasPassField.IsChecked == true ? 2 : 0);
             deleteSourceSyncing = true;
             try
             {
-                for (int i = 0; i < deleteSourceRadios.Length; i++)
-                {
-                    if (deleteSourceRadios[i] != null)
-                        deleteSourceRadios[i].IsChecked = i == mode;
-                }
+                bool delAllOriginals = delSourceField.IsChecked == true || delWhenHasPassField.IsChecked == true;
+                bool delIntermediate = delIntermediateField.IsChecked == true;
+                bool on = delAllOriginals || delIntermediate;
+                deleteMasterToggle.IsChecked = on;
+                keepIntermediateToggle.IsChecked = on && !delIntermediate;
+                keepOriginalToggle.IsChecked = on && !delAllOriginals;
+                UpdateDeleteSourceOptionState();
             }
             finally
             {
@@ -2443,7 +2503,7 @@ namespace SmartZip.Settings
                         {
                             OnLanguageSettingReceived(data[2]);
                         }
-                        else if (data[1] == "delSource" || data[1] == "delWhenHasPass")
+                        else if (data[1] == "delSource" || data[1] == "delWhenHasPass" || data[1] == "delIntermediate")
                         {
                             RefreshDeleteSourceChoice();
                         }

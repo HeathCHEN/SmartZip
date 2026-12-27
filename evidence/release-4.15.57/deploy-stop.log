@@ -1,0 +1,9 @@
+BEFORE:
+  PID 13484 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 33496 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --task-list
+  PID 47308 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch-notify "C:\Users\Administrator\AppData\Local\SmartZip\watch-notify\E314EB07"
+  PID 43636 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.33496.1324678696 33496 settings light zh-CN tasks
+closing settings PID 43636 hwnd=12459902
+closing notify host PID 47308 hwnd=3219240
+closing watcher PID 13484 hwnd=7675780
+AFTER remaining=0

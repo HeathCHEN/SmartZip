@@ -1,0 +1,26 @@
+CASE|settings_window_opens|PASS|
+CASE|switch_roundtrip_extractToSameNameFolder|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_nesting|PASS|before=0 toggled=1 toOk=True backOk=True now=0 also=0
+CASE|switch_roundtrip_extractPrecheck|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_embeddedAuto|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_copyTo|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_delAfterCopy|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_previewCache|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|switch_roundtrip_partSkip|PASS|before=1 toggled=0 toOk=True backOk=True now=1
+CASE|switch_roundtrip_watchShowChain|PASS|before=0 toggled=1 toOk=True backOk=True now=0
+CASE|delete_source_master_loads_default_granularity|PASS|master=True keepMid=False keepOrig=True ini=
+CASE|delete_source_old_cards_removed|PASS|oldHeader=False oldRadio=False oldMid=False
+CASE|delete_source_rows_and_descriptions_visible|PASS|row0 rowW=992 descW=939 descH=35; row1 rowW=992 descW=939 descH=17; row2 rowW=992 descW=939 descH=17
+CASE|delete_source_master_off_keeps_all_and_disables_options|PASS|offOk=True childrenDisabled=True childrenOff=True ini=0/0/0
+CASE|delete_source_master_on_deletes_both_by_default|PASS|onOk=True childrenEnabled=True childrenOff=True ini=1/0/1
+CASE|delete_source_keep_intermediate_granularity|PASS|keepMidOk=True keepOrigOff=True ini=1/0/0
+CASE|delete_source_keep_original_granularity_mutually_exclusive|PASS|keepOrigOk=True keepMidOff=True masterOn=True ini=0/0/1
+CASE|delete_source_uncheck_keep_original_deletes_originals|PASS|ini=1/0/1
+CASE|delete_source_legacy_1_1_shows_master_without_rewriting_ini|PASS|legacyOn=True iniKept=True ini=1/1/0
+CASE|delete_source_legacy_0_1_shows_master_without_rewriting_ini|PASS|legacyPassOn=True iniKept=True ini=0/1/0
+CASE|delete_source_restore_baseline_via_granularity|PASS|ini=0/0/1
+CASE|switch_effect_same_name_on_via_ui|PASS|exit=0 files=multi,multi\a.txt,multi\b.txt
+CASE|switch_persists_after_reopen|PASS|
+CASE|switch_effect_same_name_off_via_ui|PASS|exit=0
+CASE|switch_effect_embedded_off_via_ui|PASS|exit=1
+CASE|switch_effect_embedded_on_via_ui|PASS|exit=0

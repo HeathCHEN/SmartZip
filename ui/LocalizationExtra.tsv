@@ -349,3 +349,9 @@ SmartZip - 直接打开	SmartZip - Open directly
 磁盘空间不足，无法写入输出文件夹	Insufficient disk space; cannot write to the output folder
 找不到输出路径或父文件夹不存在	Output path or parent folder does not exist
 程序异常	Program error
+删除原压缩包和中间产物	Delete original archives and intermediate artifacts
+开启后，成功解压后把最外层原压缩包和嵌套解压产生的中间压缩包移入回收站；可在下方分别保留其中一类。只有整次任务无失败、跳过、取消或复制问题时才删除；出现任一问题则保留原压缩包。	When on, after a successful extraction, the outermost original archive and nested intermediate archives produced during extraction are moved to the Recycle Bin; you can keep either category below. Deletion happens only when the whole task has no failure, skip, cancellation or copy issue; the original archive is preserved if any issue occurs.
+保留中间产物	Keep intermediate archives
+开启后，嵌套解压产生的中间压缩包保留在解压结果中，不回收；关闭时成功解压后回收中间压缩包。	When on, intermediate archives produced by nested extraction are kept in the extraction result instead of being recycled; when off, intermediate archives are recycled after successful extraction.
+保留原压缩包	Keep original archives
+开启后，最外层原压缩包保留不删除，只回收中间产物；关闭时回收成功解压的原压缩包。与「保留中间产物」不能同时开启；要全部保留请关闭上方总开关。	When on, the outermost original archive is kept instead of deleted and only intermediate archives are recycled; when off, successfully extracted original archives are recycled. Cannot be enabled together with "Keep intermediate archives"; turn off the master switch above to keep everything.

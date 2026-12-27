@@ -1,0 +1,30 @@
+[2026-12-27 19:27:57] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\曹的16.r32 -> C:\Users\Administrator\Downloads\曹的16.r32.解压中
+[2026-12-27 19:28:28] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16.r32
+[2026-12-27 19:28:30] 已删除源文件: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 19:28:30] 自动解压完成: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 19:28:30] 清理失效处理标记: 1 项
+[2026-12-27 20:06:09] 清理失效处理标记: 2 项
+[2026-12-27 20:06:09] 目录监视已启动
+[2026-12-27 20:06:45] 开始自动解压: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 20:06:45] 解压方式: 静默解压（不显示进度/结果窗口）
+[2026-12-27 20:06:51] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 20:06:51] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\曹的16.r32 -> C:\Users\Administrator\Downloads\曹的16.r32.解压中
+[2026-12-27 20:07:23] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16.r32
+[2026-12-27 20:07:26] 已删除源文件: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 20:07:26] 自动解压完成: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 20:07:27] 清理失效处理标记: 1 项
+[2026-12-27 20:16:04] 目录监视已停止
+[2026-12-27 20:16:06] 目录监视已启动
+[2026-12-27 21:13:17] 目录监视已启动
+[2026-12-27 21:40:13] 清理失效处理标记: 2 项
+[2026-12-27 21:40:13] 目录监视已启动
+[2026-12-27 21:40:48] 开始自动解压: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 21:40:48] 解压方式: 静默解压（不显示进度/结果窗口）
+[2026-12-27 21:41:04] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 21:41:05] 嵌套层改名 .解压中: C:\Users\Administrator\Downloads\曹的16.r32 -> C:\Users\Administrator\Downloads\曹的16.r32.解压中
+[2026-12-27 21:41:56] 恢复 .解压中 文件名: C:\Users\Administrator\Downloads\曹的16.r32.解压中 -> C:\Users\Administrator\Downloads\曹的16.r32
+[2026-12-27 21:41:57] 已删除源文件: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 21:41:57] 自动解压完成: C:\Users\Administrator\Downloads\曹的16_1226_002932.r32
+[2026-12-27 21:41:57] 清理失效处理标记: 1 项
+[2026-12-27 22:14:38] 目录监视已停止
+[2026-12-27 22:14:40] 目录监视已启动

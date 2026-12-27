@@ -1,0 +1,7 @@
+VM cleanup after 4.15.57 UI tests
+guest_real_preview_cache_before=483
+guest_real_preview_cache_after=483
+guest_test_root_exists_after=False
+guest_test_procs_before=0
+guest_test_procs_after=0
+vm_state_after_stop=Saved
