@@ -1,0 +1,28 @@
+﻿[13:45:40.943] start c32 bin=C:\SmartZipTest\bin32 user=tester session=1
+[13:45:42.840] fixtures32 ready: outerAes=True nested=True innerMiss=True big=True bigInnerUnpacked=214958244 plain=True plainNested=True embeddedHidden=True locked7z=True zipCryptSample=True sevenC=44978 sevenS=209715362 rar5=8796 unityDisguised=True unityRar5=True budgetOuter=True timeoutOuter=True CfreeMB=27931
+[13:45:42.848] case outer-auto start
+[13:45:47.708] case zipcrypto-large-vault-hit start
+[13:45:51.505] case seven-compressed-large-vault-hit start
+[13:45:55.229] case seven-stored-large-vault-hit start
+[13:45:59.367] case rar5-large-vault-hit start
+[13:46:03.108] case unknown-budget-prompt start
+[13:46:06.630] case manual-wrong-large-stored-rejected start
+[13:46:12.279] case nested-auto-probe start
+[13:46:26.009] case miss-manual start
+[13:46:32.921] case inner-manual-explicit start
+[13:46:41.386] case big-inner-no-confirm start
+[13:46:45.557] case plain-no-password start
+[13:46:50.223] case embedded-auto-probe start
+[13:47:02.982] case unity-disguised-7z-filter start
+[13:47:15.795] case unity-disguised-rar5-filter start
+[13:47:28.453] case embedded-budget-wording start
+[13:47:40.894] case embedded-timeout-reason start
+[13:47:52.669] case unlock-button-redaction start
+[13:47:57.059] case cancel-trying start
+[13:48:02.897] case select-light start
+[13:48:06.678] case select-dark start
+[13:48:10.411] case single-select-extract start
+[13:48:15.034] case checkbox-all-extract start
+[13:48:20.065] case inner-subitem-extract start
+[13:48:33.900] case inner-reading-button start
+[13:48:38.486] done rows=25

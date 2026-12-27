@@ -1,0 +1,38 @@
+预览缓存目录调查与修复（item 329，4.15.50）
+==================================================
+调查对象：%LOCALAPPDATA%\SmartZip\PreviewCache（只读文件/元数据；未读取真实密码或压缩包内容）
+
+调查前统计（仅文件名/格式头/修改时间等元数据，不输出真实路径）：
+- 文件总数：2081（preview_XXXXXXXX.cache）
+- 内容格式：r1 结果缓存 1699；v2 列表缓存 382
+- 来源路径分类：Temp 下 1583；orca workspaces 下 198；其他 300
+- 修改日期范围：2026-12-09 ~ 2026-12-27
+
+根因：
+1) PreviewCacheTrim 失效（产品缺陷）：modules/PreviewCache.ahk:113 调用
+   DateDiff("D", item.time, A_Now)，AHK v2 的 DateDiff 实际签名为 DateDiff(Time1, Time2, TimeUnit)，
+   运行时抛「Parameter #1 of DateDiff is invalid」。该异常被 ArchivePreview.WriteCache /
+   WriteTreeCache / Tasks.RecordTaskResult 的 catch 静默吞掉，所以 maxFiles=200 / maxDays=30 /
+   maxMB=200 从未生效，缓存无限增长。
+   同类问题：modules/AppMaintenance.ahk:78 UpdateLockActive 的 DateDiff("S", mtime, A_Now) 同样参数顺序错误。
+2) 测试未隔离 LOCALAPPDATA：tools/test-embedded.ps1 与 tools/test-rar-fallback.ps1 未设置
+   $env:LOCALAPPDATA / $env:TEMP，端到端 SmartZip.exe x 用例把 Temp 下合成夹具的结果缓存（r1）
+   写进真实 LOCALAPPDATA，造成 1583 条 Temp 路径残留；其他多数 test-*.ps1 已设置 LOCALAPPDATA，
+   但很多没有显式隔离 TEMP（LOCALAPPDATA 已隔离时不会污染 PreviewCache，仍建议后续统一隔离 TEMP）。
+
+修复：
+- modules/PreviewCache.ahk：改为 DateDiff(A_Now, item.time, "Days")。
+- modules/AppMaintenance.ahk：改为 DateDiff(A_Now, FileGetTime(path,"M"), "Seconds")。
+- tools/test-embedded.ps1、tools/test-rar-fallback.ps1：在创建测试 root 后把 LOCALAPPDATA/TEMP/TMP
+  指向 root 下隔离目录。
+- tools/test-probe-policy.ps1：新增 PreviewCacheTrim 单测（210 个文件裁到 200；40 天过期文件被裁掉）。
+- 真实产品端到端验证（隔离 LOCALAPPDATA）：seed 261 个缓存文件后运行 SmartZip.exe 4.15.50 x，
+  裁剪到 200（保留最新 200，最旧文件删除），见 cache-trim-verify.txt。
+
+重要说明（透明记录）：
+- 在补齐 test-embedded.ps1 隔离前的一次主机 test-embedded 运行使用了 4.15.50 新包，向真实
+  LOCALAPPDATA 写入合成夹具结果缓存并触发已修复的 PreviewCacheTrim，使真实 PreviewCache 从
+  2081 自动裁剪到 200（保留最新 200 个；未手动删除/清空，也没有清理回收站）。随后已补齐测试隔离，
+  复跑 test-embedded 与部署前后缓存文件数保持 200；缓存是派生数据、可重新生成，但原 2081 个旧缓存
+  文件无法恢复。该事故已同步在报告中披露。
+- 本次没有手动删除任何 PreviewCache 文件，没有清空/修改回收站，没有读取真实密码库或真实压缩包内容。

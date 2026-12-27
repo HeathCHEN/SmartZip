@@ -35,7 +35,7 @@
         try
         {
             this.SetProbePhase("正在解出嵌套压缩包", node)
-            inner := this.ExtractNestedArchive(srcArchive, node.path, this.ProbeExtractTimeout(node), ObjBindMethod(this, "ProbeCancelled"),
+            inner := this.ExtractNestedArchive(srcArchive, node.path, this.ProbeExtractTimeout(node, srcArchive), ObjBindMethod(this, "ProbeCancelled"),
                 ObjBindMethod(this, "ProbeBytes"))
             if this.ProbeCancelled()
             {
@@ -129,7 +129,7 @@
             beforeDisk := this.probeDiskSkipped
             this.SetProbePhase("正在解出内藏候选", node)
             materialized := preparedPath != "" && FileExist(preparedPath) ? preparedPath
-                : this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node), this.ProbeExtractBudgetBytes(node), node)
+                : this.MaterializeProbeEntry(srcArchive, node.path, this.ProbeExtractTimeout(node, srcArchive), this.ProbeExtractBudgetBytes(node), node)
             if !materialized || this.ProbeCancelled()
             {
                 if !this.ProbeCancelled()
@@ -143,10 +143,36 @@
                     }
                     else
                     {
-                        this.probeEmbeddedUnreadable++
-                        this.NoteEmbeddedSkip("unreadable", node)
+                        failKind := this.lastMaterializeKind != "" ? this.lastMaterializeKind : "extract"
+                        if failKind = "timeout"
+                        {
+                            this.probeEmbeddedTimeoutSkipped++
+                            this.NoteEmbeddedSkip("timeout", node)
+                        }
+                        else if failKind = "auth"
+                        {
+                            this.probeEmbeddedAuthFailed++
+                            this.NoteEmbeddedSkip("auth", node)
+                        }
+                        else if failKind = "unreadable"
+                        {
+                            this.probeEmbeddedUnreadable++
+                            this.NoteEmbeddedSkip("unreadable", node)
+                        }
+                        else
+                        {
+                            this.probeEmbeddedExtractFailed++
+                            this.NoteEmbeddedSkip("extract", node)
+                        }
                     }
                 }
+                return ""
+            }
+            ext := StrLower(RegExMatch(node.path, "\.([^./\\]+)$", &em) ? em[1] : "")
+            ; 可执行文件只在确认是 PE + 尾部归档的自解压包时才继续扫描，普通程序直接视为已检查未发现。
+            if EmbeddedProbeSfxExt(ext) && !ArchiveDetect.SfxCandidate(materialized)
+            {
+                this.probeEmbeddedChecked++
                 return ""
             }
             this.SetProbePhase("正在扫描内藏签名", node)
@@ -165,7 +191,7 @@
                 else if probe.failure = "error"
                 {
                     this.probeEmbeddedUnreadable++
-                    this.NoteEmbeddedSkip("unreadable", node)
+                    this.NoteEmbeddedSkip("unreadable", node, probe.HasOwnProp("error") ? probe.error : "")
                 }
                 return ""
             }
@@ -305,7 +331,7 @@
                 this.RecordFoundPassword(parentPw, this.passwordSource, "outer")
             }
         }
-        timeout := Max(force ? 120 : 15, this.ProbeExtractTimeout(node))
+        timeout := Max(force ? 120 : 15, this.ProbeExtractTimeout(node, sourceArchive))
         if !this.ProbeDiskBudget(this.ProbeExtractBudgetBytes(node), node, "解出内层压缩包")
         {
             this.planConditional := true
@@ -398,12 +424,13 @@
     {
         if node.folder || !node.HasOwnProp("path") || node.path = ""
             return false
+        ; 后缀已覆盖的压缩包走 archive 分支，不再重复当内藏候选解出/扫描。
+        if this.IsArchiveNode(node)
+            return false
         if node.HasOwnProp("bytes") && node.bytes > 0 && node.bytes < 256
             return false
         ext := StrLower(RegExMatch(node.path, "\.([^./\\]+)$", &m) ? m[1] : "")
-        if ext != "" && InStr(" txt md json xml html htm css js ts cs ahk ps1 ini log csv yml yaml py java c h cpp go rs sh bat cmd ", " " ext " ")
-            return false
-        return true
+        return EmbeddedProbeCarrierExt(ext)
     }
 
 
@@ -423,17 +450,32 @@
     }
 
 
-    ProbeExtractTimeout(node)
+    ProbeExtractTimeout(node, archivePath := "")
     {
         size := node.HasOwnProp("bytes") ? node.bytes : 0
-        if size <= 0
-            return 15
-        return Max(15, Min(900, Ceil(size / (64 * 1048576))))
+        seconds := size <= 0 ? 15 : Max(15, Min(900, Ceil(size / (64 * 1048576))))
+        ; 固实/加密包解单条目可能要先把前面的块解完；按源包体积放宽超时上限，
+        ; 避免大固实包里的普通候选被误判为「无法读取」。
+        if archivePath != "" && FileExist(archivePath)
+        {
+            try archiveSize := FileGetSize(archivePath)
+            catch
+                archiveSize := 0
+            if archiveSize > 0
+                seconds := Max(seconds, Min(900, Ceil(archiveSize / (16 * 1048576))))
+        }
+        ; 测试用：用毫秒覆盖单次解出超时，验证超时原因文案。
+        overrideMs := EnvGet("SMARTZIP_PREVIEW_PROBE_TIMEOUT_MS")
+        if (overrideMs != "")
+            seconds := Max(0, Integer(overrideMs)) / 1000.0
+        return seconds
     }
 
 
     ExtractNestedArchive(archivePath, entryPath, timeout := 15, cancel := 0, progress := 0)
     {
+        this.lastExtractKind := ""
+        this.lastExtractDetail := ""
         entryName := RegExReplace(entryPath, "^.*[\\/]", "")
         tempDir := A_Temp "\SmartZip-nested-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" this.nestedCount
         this.EnsureDir(tempDir, "嵌套预览临时文件夹")
@@ -441,16 +483,42 @@
         meta := this.PolyglotEntry(archivePath, entryPath)
         if meta
             return this.ExtractPolyglotEntry(archivePath, entryPath, tempDir, meta, cancel, progress)
-        cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -o" this.QuoteArg(tempDir)
+        cmd := this.QuoteArg(this.zip.7z) " e -y -aoa -spd -sccUTF-8 -o" this.QuoteArg(tempDir)
         if this.zip.codePage
             cmd .= this.zip.codePage
         pw := this.ArchivePassword(archivePath)
         if pw != ""
             cmd .= " -p" this.QuoteArg(pw)
         cmd .= " -- " this.QuoteArg(archivePath) " " this.QuoteArg(entryPath)
-        this.Run7zWithTimeout(cmd, timeout, cancel, progress)
+        result := this.Run7zCaptureTimeout(cmd, timeout, cancel, progress)
+        if result.cancelled
+        {
+            this.lastExtractKind := "cancelled"
+            throw Error("预览已取消。")
+        }
+        if result.timedOut
+        {
+            this.lastExtractKind := "timeout"
+            this.lastExtractDetail := ""
+            throw Error("7-Zip 操作超时（" timeout " 秒），可能是文件过大、固实包需要先解出前序数据或需要密码。")
+        }
         nested := RTrim(tempDir, "\") "\" entryName
-        if !FileExist(nested)
+        if result.exitCode != 0 || !FileExist(nested)
+        {
+            verdict := EmbeddedProbeClassifyExtract(result.exitCode, result.output, false, false)
+            if verdict.kind != ""
+            {
+                this.lastExtractKind := verdict.kind
+                this.lastExtractDetail := verdict.detail
+            }
+            else
+            {
+                this.lastExtractKind := "extract"
+                this.lastExtractDetail := "未能解出条目"
+            }
+            if result.exitCode != 0
+                throw Error("未能解出嵌套压缩包（7-Zip 退出码 " result.exitCode "）。")
             throw Error("未能解出嵌套压缩包（可能不是压缩包或文件过大）。")
+        }
         return nested
     }

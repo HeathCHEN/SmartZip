@@ -102,10 +102,17 @@
         this.probeEmbeddedLimitSkipped := 0
         this.probeEmbeddedPasswordSkipped := 0
         this.probeEmbeddedDamagedSkipped := 0
+        this.probeEmbeddedTimeoutSkipped := 0
+        this.probeEmbeddedExtractFailed := 0
+        this.probeEmbeddedAuthFailed := 0
         this.probeEmbeddedUnreadable := 0
         this.probeEmbeddedExamined := 0
         this.probeEmbeddedChecked := 0
         this.probeEmbeddedDiskSkipped := 0
+        this.lastMaterializeKind := ""
+        this.lastMaterializeDetail := ""
+        this.lastExtractKind := ""
+        this.lastExtractDetail := ""
         this.historyEvidenceUsed := 0
         this.historyEvidenceCarrier := ""
         this.historyEvidenceSizeText := ""
@@ -229,60 +236,32 @@
 
     EmbeddedSkipReason(item)
     {
-        switch item.kind
-        {
-            case "size":
-                return "超过 " this.zip.SizeText(this.ProbeByteLimit()) " 体积上限，未检查"
-            case "encrypted":
-                return "已加密，未检查"
-            case "locked":
-                return "内藏包需要密码，未检查"
-            case "budget":
-                return "超过单次检查数量上限（" this.maxEmbeddedProbes " 个），未检查"
-            case "limit":
-                return "超过嵌套展开上限（" this.maxNested " 个），未检查"
-            case "damaged":
-                return "结构损坏，无法确认是否含内藏压缩包"
-            case "unreadable":
-                return "无法读取，无法确认是否含内藏压缩包"
-            case "disk":
-                return item.detail != "" ? item.detail : "临时盘空间不足，未检查"
-        }
-        return item.detail != "" ? item.detail "，未检查" : "未检查"
+        return EmbeddedProbeReasonLong(item.kind, item.HasOwnProp("detail") ? item.detail : "")
     }
 
-    ; 状态栏的「原因 + 对象」文字：最多列 3 个具体候选，其余只给数量，避免状态栏无限变长。
+    ; 状态栏的「原因 + 对象」文字：由 PreviewProbePolicy 统一生成，最多列 3 个对象示例，
+    ; 其余只说明未逐一列出，避免重复计数。
 
     EmbeddedSkipBriefReason(item)
     {
-        switch item.kind
-        {
-            case "size": return "超过体积上限"
-            case "encrypted": return "已加密"
-            case "locked": return "需要密码"
-            case "budget": return "超过单次检查数量上限"
-            case "limit": return "超过嵌套上限"
-            case "damaged": return "结构损坏"
-            case "unreadable": return "无法读取"
-            case "disk": return item.detail != "" ? item.detail : "临时盘空间不足"
-        }
-        return item.detail != "" ? item.detail : "未检查"
+        return EmbeddedSkipDetailBrief(item)
     }
 
     EmbeddedSkipText()
     {
-        text := ""
-        for index, item in this.embeddedSkipDetails
-        {
-            if index > 3
-            {
-                text .= "；其余 " (this.embeddedSkipDetails.Length - 3) " 个候选未完成检查"
-                break
-            }
-            size := item.size > 0 ? " " this.zip.SizeText(item.size) : ""
-            text .= (text ? "；" : "") item.name size "，" this.EmbeddedSkipBriefReason(item)
-        }
-        return text
+        return EmbeddedSkipStatusSuffix(this.embeddedSkipDetails,
+            Map("encrypted", this.probeEmbeddedPasswordSkipped
+                , "size", this.probeEmbeddedSizeSkipped
+                , "limit", this.probeEmbeddedLimitSkipped
+                , "budget", this.probeEmbeddedBudgetSkipped
+                , "damaged", this.probeEmbeddedDamagedSkipped
+                , "disk", this.probeEmbeddedDiskSkipped
+                , "timeout", this.probeEmbeddedTimeoutSkipped
+                , "extract", this.probeEmbeddedExtractFailed
+                , "auth", this.probeEmbeddedAuthFailed
+                , "unreadable", this.probeEmbeddedUnreadable),
+            Map("truncated", false, "maxCandidates", this.maxProbeCandidates),
+            ObjBindMethod(this.zip, "SizeText"))
     }
 
 
@@ -319,74 +298,41 @@
             return
         }
         ; 分类计数只统计本次内藏候选真正遇到的跳过原因，不把后缀/普通嵌套阶段的跳过算进来。
-        skipParts := []
+        counts := Map(
+            "encrypted", this.probeEmbeddedPasswordSkipped
+            , "size", this.probeEmbeddedSizeSkipped
+            , "limit", this.probeEmbeddedLimitSkipped
+            , "budget", this.probeEmbeddedBudgetSkipped
+            , "damaged", this.probeEmbeddedDamagedSkipped
+            , "disk", this.probeEmbeddedDiskSkipped
+            , "timeout", this.probeEmbeddedTimeoutSkipped
+            , "extract", this.probeEmbeddedExtractFailed
+            , "auth", this.probeEmbeddedAuthFailed
+            , "unreadable", this.probeEmbeddedUnreadable)
         skipTotal := 0
-        if this.probeEmbeddedPasswordSkipped
-        {
-            skipTotal += this.probeEmbeddedPasswordSkipped
-            skipParts.Push("加密 " this.probeEmbeddedPasswordSkipped)
-        }
-        if this.probeEmbeddedSizeSkipped
-        {
-            skipTotal += this.probeEmbeddedSizeSkipped
-            skipParts.Push("超体积 " this.probeEmbeddedSizeSkipped)
-        }
-        if this.probeEmbeddedLimitSkipped
-        {
-            skipTotal += this.probeEmbeddedLimitSkipped
-            skipParts.Push("超过嵌套上限 " this.probeEmbeddedLimitSkipped)
-        }
-        if this.probeEmbeddedBudgetSkipped
-        {
-            skipTotal += this.probeEmbeddedBudgetSkipped
-            skipParts.Push("超过单次检查上限 " this.probeEmbeddedBudgetSkipped)
-        }
-        if this.probeEmbeddedDamagedSkipped
-        {
-            skipTotal += this.probeEmbeddedDamagedSkipped
-            skipParts.Push("损坏 " this.probeEmbeddedDamagedSkipped)
-        }
-        if this.probeEmbeddedDiskSkipped
-        {
-            skipTotal += this.probeEmbeddedDiskSkipped
-            skipParts.Push("临时盘不足 " this.probeEmbeddedDiskSkipped)
-        }
-        if this.probeEmbeddedUnreadable
-        {
-            skipTotal += this.probeEmbeddedUnreadable
-            skipParts.Push("无法读取 " this.probeEmbeddedUnreadable)
-        }
-        if this.probeTruncated
-            skipParts.Push("候选总数超过 " this.maxProbeCandidates " 个")
-        if this.probeEmbeddedFound > this.probeEmbeddedOK
-            skipParts.Push("已发现 " (this.probeEmbeddedFound - this.probeEmbeddedOK) " 个待解锁或无法展开")
+        for kind, n in counts
+            skipTotal += n
         examined := this.probeEmbeddedExamined
         checkedCount := this.probeEmbeddedChecked
         state := this.probeEmbeddedFound > 0 ? "found" : "none"
         text := ""
         if this.probeEmbeddedFound > 0
-            text := "已检查 " checkedCount " 个候选，发现 " this.probeEmbeddedFound " 个内藏压缩包"
+            text := Format(LocTr("已检查 {1} 个候选，发现 {2} 个内藏压缩包"), checkedCount, this.probeEmbeddedFound)
         else if checkedCount = 0 && examined > 0
-            text := "本次没有实际检查内藏候选"
+            text := LocTr("本次没有实际检查内藏候选")
+        else if checkedCount = 0 && examined = 0
+            text := LocTr("未发现内藏压缩包")
         else
-            text := "已检查 " checkedCount " 个候选，未发现内藏压缩包"
-        if skipParts.Length
-        {
-            detail := ""
-            for i, part in skipParts
-                detail .= (i > 1 ? "、" : "") part
-            if skipTotal > 0
-                text .= "；另有 " skipTotal " 个候选未完成检查（" detail "）"
-            else
-                text .= "；" detail
-        }
-        ; 具体是哪个候选、多大、为什么没检查，能拿到对象时补在后面；拿不到就只留分类计数。
-        objectText := this.EmbeddedSkipText()
-        if objectText != ""
-            text .= "；" objectText
+            text := Format(LocTr("已检查 {1} 个候选，未发现内藏压缩包"), checkedCount)
+        ; 分类计数 + 最多 3 个对象示例；不再重复写总数或「其余 N 个候选未完成检查」。
+        suffix := EmbeddedSkipStatusSuffix(this.embeddedSkipDetails, counts,
+            Map("truncated", this.probeTruncated, "maxCandidates", this.maxProbeCandidates
+                , "foundPending", this.probeEmbeddedFound > this.probeEmbeddedOK ? this.probeEmbeddedFound - this.probeEmbeddedOK : 0),
+            ObjBindMethod(this.zip, "SizeText"))
+        text .= suffix
         ; 密码来源写进最终状态，命中密码后重新探测的结果能看出用的是哪来的密码。
         if this.password != "" && this.passwordSource != ""
-            text .= "；" (this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入")
+            text .= (LocIsEnglish() ? "; " : "；") LocTr(this.passwordSource = "library" ? "密码来自密码库" : "密码由你输入")
         if this.HasEncryptedSkip()
         {
             ; 只有外层也还没解锁、并且已经走过/跳过密码库时才给手动入口；
@@ -400,7 +346,7 @@
                 this.ShowPasswordEntry(text)
             }
             if this.probeEmbeddedFound = 0
-                text .= "；输入密码后可重新检查"
+                text .= (LocIsEnglish() ? "; " : "；") LocTr("输入密码后可重新检查")
         }
         if this.historyEvidenceUsed
         {
@@ -898,6 +844,8 @@
 
     MaterializeProbeEntry(srcArchive, entryPath, timeout := 15, budgetBytes := 0, node := "")
     {
+        this.lastMaterializeKind := ""
+        this.lastMaterializeDetail := ""
         if entryPath = ""
             return ""
         if budgetBytes > 0 && !this.ProbeDiskBudget(budgetBytes, node, "解出候选")
@@ -910,8 +858,13 @@
         }
         try return this.ExtractNestedArchive(srcArchive, entryPath, timeout, ObjBindMethod(this, "ProbeCancelled"),
             ObjBindMethod(this, "ProbeBytes"))
-        catch
+        catch as err
+        {
+            kind := this.HasOwnProp("lastExtractKind") ? this.lastExtractKind : ""
+            this.lastMaterializeKind := kind != "" && kind != "cancelled" ? kind : "extract"
+            this.lastMaterializeDetail := this.lastExtractDetail != "" ? this.lastExtractDetail : err.Message
             return ""
+        }
     }
 
 

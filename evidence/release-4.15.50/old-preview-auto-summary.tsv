@@ -1,0 +1,25 @@
+﻿outer-auto|ok=True|ms=4564|
+zipcrypto-large-vault-hit|ok=True|ms=3594|
+seven-compressed-large-vault-hit|ok=True|ms=3541|
+seven-stored-large-vault-hit|ok=True|ms=3777|
+rar5-large-vault-hit|ok=True|ms=3814|
+unknown-budget-prompt|ok=True|ms=3217|
+manual-wrong-large-stored-rejected|ok=True|ms=5457|
+nested-auto-probe|ok=True|ms=13813|
+miss-manual|ok=True|ms=6919|
+inner-manual-explicit|ok=True|ms=8566|
+big-inner-no-confirm|ok=True|ms=4053|
+plain-no-password|ok=True|ms=4511|
+embedded-auto-probe|ok=True|ms=12692|
+unity-disguised-7z-filter|ok=False|ms=13336|tree=carrier.pdf,baselib.dll,boot.config,data.pak,default.resS,game.so,globalgamemanagers.assets,level1.dat,level2.bin,level3.bin,mono.dll,resources.assets,resources.resource,sharedassets0.assets,UnityPlayer.dll embedded=已检查 12 个候选，发现 1 个内藏压缩包；另有 3 个候选未完成检查（超过单次检查上限 3）；resources.resource 2.0 KB，超过单次检查数量上限；sharedassets0.assets 2.0 KB，超过单次检查数量上限；UnityPlayer.dll 2.0 KB，超过单次检查数量上限；密码来自密码库 steps=15 inner=14 tempAfter=0
+unity-disguised-rar5-filter|ok=False|ms=13380|tree=carrier.pdf,baselib.dll,boot.config,data.pak,default.resS,game.so,globalgamemanagers.assets,level1.dat,level2.bin,level3.bin,mono.dll,resources.assets,resources.resource,sharedassets0.assets,UnityPlayer.dll embedded=已检查 12 个候选，发现 1 个内藏压缩包；另有 3 个候选未完成检查（超过单次检查上限 3）；resources.resource 512 字节，超过单次检查数量上限；sharedassets0.assets 512 字节，超过单次检查数量上限；UnityPlayer.dll 512 字节，超过单次检查数量上限；密码来自密码库 steps=15 inner=14 tempAfter=0
+embedded-budget-wording|ok=False|ms=12060|embedded=已检查 2 个候选，未发现内藏压缩包；另有 13 个候选未完成检查（超过单次检查上限 13）；clip03.mp4 2.0 KB，超过单次检查数量上限；clip04.mp4 2.0 KB，超过单次检查数量上限；clip05.mp4 2.0 KB，超过单次检查数量上限；其余 10 个候选未完成检查 tree=inner-many.zip,clip01.mp4,clip02.mp4,clip03.mp4,clip04.mp4,clip05.mp4,clip06.mp4,clip07.mp4,clip08.mp4,clip09.mp4,clip10.mp4,clip11.mp4,clip12.mp4,clip13.mp4,clip14.mp4,clip15.mp4 tempAfter=0
+embedded-timeout-reason|ok=False|ms=11500|embedded=已检查 1 个候选，未发现内藏压缩包 tempAfter=0
+unlock-button-redaction|ok=True|ms=4043|
+cancel-trying|ok=True|ms=5458|
+select-light|ok=True|ms=3575|
+select-dark|ok=True|ms=3580|
+single-select-extract|ok=True|ms=4503|
+checkbox-all-extract|ok=True|ms=4914|
+inner-subitem-extract|ok=True|ms=13533|
+inner-reading-button|ok=True|ms=4719|

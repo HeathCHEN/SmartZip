@@ -987,6 +987,89 @@
         }
     }
 
+    ; 执行 7-Zip 并捕获 stdout/stderr 与退出码：用于预览解出候选时区分超时/密码/格式失败，
+    ; 避免把底层原因全吞成「无法读取」。超时/取消会结束子进程。
+    Run7zCaptureTimeout(cmd, seconds, cancel := 0, progress := 0)
+    {
+        result := { exitCode: -1, output: "", timedOut: false, cancelled: false }
+        temp := A_Temp "\SmartZip-probe7z-" DllCall("GetCurrentProcessId", "UInt") "-" A_TickCount "-" Random(1000, 9999) ".txt"
+        output := DllCall("CreateFileW", "Str", temp, "UInt", 0xC0000000, "UInt", 0, "Ptr", 0,
+            "UInt", 1, "UInt", 0x04000100, "Ptr", 0, "Ptr") ; CREATE_NEW, DELETE_ON_CLOSE, TEMPORARY
+        if output = -1
+            return result
+        input := 0, pid := 0
+        try
+        {
+            input := DllCall("CreateFileW", "Str", "NUL", "UInt", 0x80000000, "UInt", 3, "Ptr", 0, "UInt", 3, "UInt", 0, "Ptr", 0, "Ptr")
+            if input = -1
+                return result
+            for handle in [input, output]
+                if !DllCall("SetHandleInformation", "Ptr", handle, "UInt", 1, "UInt", 1)
+                    return result
+            x64 := A_PtrSize = 8
+            startup := Buffer(x64 ? 104 : 68, 0)
+            NumPut("UInt", startup.Size, startup)
+            NumPut("UInt", 0x100, startup, x64 ? 60 : 44) ; STARTF_USESTDHANDLES
+            NumPut("Ptr", input, "Ptr", output, "Ptr", output, startup, x64 ? 80 : 56)
+            info := Buffer(A_PtrSize * 2 + 8, 0)
+            command := Buffer(StrPut(cmd, "UTF-16") * 2)
+            StrPut(cmd, command, "UTF-16")
+            if !DllCall("CreateProcessW", "Str", this.zip.7z, "Ptr", command, "Ptr", 0, "Ptr", 0, "Int", true,
+                "UInt", 0x08000000, "Ptr", 0, "Ptr", 0, "Ptr", startup, "Ptr", info, "Int")
+                return result
+            pid := NumGet(info, 0, "Ptr")
+            DllCall("CloseHandle", "Ptr", NumGet(info, A_PtrSize, "Ptr"))
+            deadline := A_TickCount + Round(seconds * 1000)
+            loop
+            {
+                wait := DllCall("WaitForSingleObject", "Ptr", pid, "UInt", 35, "UInt")
+                if wait != 258
+                    break
+                if IsObject(progress)
+                    progress.Call(0, 0)
+                if IsObject(cancel) && cancel.Call()
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    result.cancelled := true
+                    break
+                }
+                if A_TickCount > deadline
+                {
+                    DllCall("TerminateProcess", "Ptr", pid, "UInt", 1)
+                    result.timedOut := true
+                    break
+                }
+            }
+            if !result.cancelled && !result.timedOut
+            {
+                DllCall("WaitForSingleObject", "Ptr", pid, "UInt", 1000, "UInt")
+                if DllCall("GetExitCodeProcess", "Ptr", pid, "UInt*", &code := 0)
+                    result.exitCode := code
+            }
+            try
+            {
+                report := FileOpen(output, "h", "UTF-8-RAW")
+                if report
+                {
+                    report.Seek(0, 0)
+                    result.output := report.Read()
+                }
+            }
+            catch
+            {
+            }
+            return result
+        }
+        finally
+        {
+            if pid
+                DllCall("CloseHandle", "Ptr", pid)
+            if input && input != -1
+                DllCall("CloseHandle", "Ptr", input)
+            DllCall("CloseHandle", "Ptr", output)
+        }
+    }
+
     ; 10 GB 上限下，解出/解密大候选需要的时间远超原来的 15 秒；按体积放宽，
     ; 但仍保留上限，避免异常候选无限占用预览进程。
 

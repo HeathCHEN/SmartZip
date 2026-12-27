@@ -18,6 +18,13 @@ $ErrorActionPreference = 'Stop'
 # 测试夹具删除走永久删除，避免污染真实回收站（产品正常运行时无此变量）。
 $env:SMARTZIP_TEST_PERMANENT_DELETE = '1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('szemb_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+# 隔离 LOCALAPPDATA/TEMP，避免测试里 SmartZip.exe 把预览/任务结果缓存写进真实用户目录。
+$isoLocal = Join-Path $root 'localappdata'
+$isoTemp = Join-Path $root 'temp'
+New-Item -ItemType Directory -Path $isoLocal, $isoTemp -Force | Out-Null
+$env:LOCALAPPDATA = $isoLocal
+$env:TEMP = $isoTemp
+$env:TMP = $isoTemp
 $fix = Join-Path $root 'fixtures'
 $sliceDir = Join-Path $root 'slices'
 $src = Join-Path $root '_src'
@@ -298,6 +305,21 @@ $zp = New-Prefix 'jpg' 1000000 308
 $sevenHead = New-Object byte[] 16
 [Array]::Copy($seven, 0, $sevenHead, 0, 16)
 New-Embedded (Join-Path $fix 'truncated_7z.jpg') 'jpg' $zp $sevenHead 40000 309
+# Unity 数据文件形态：真实内藏 ZIP 必须识别；仅含魔数/截断本地头的 .assets 不得误报。
+$assetRealPrefix = New-RandomBytes 350000 350
+New-Embedded (Join-Path $fix 'unity_real_embedded.assets') 'bin' $assetRealPrefix $zip 120000 351
+$fakeMagic = New-RandomBytes 420000 352
+[Array]::Copy([byte[]](0x50, 0x4B, 0x03, 0x04), 0, $fakeMagic, 777, 4)
+[Array]::Copy([byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00), 0, $fakeMagic, 9999, 8)
+[Array]::Copy([byte[]](0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C), 0, $fakeMagic, 21000, 6)
+[IO.File]::WriteAllBytes((Join-Path $fix 'unity_fake_magic.assets'), $fakeMagic)
+$assetCorruptPrefix = New-RandomBytes 420000 353
+$assetCorruptTail = New-RandomBytes 40000 354
+$assetCorrupt = New-Object byte[] ($assetCorruptPrefix.Length + $cut.Length + $assetCorruptTail.Length)
+[Array]::Copy($assetCorruptPrefix, 0, $assetCorrupt, 0, $assetCorruptPrefix.Length)
+[Array]::Copy($cut, 0, $assetCorrupt, $assetCorruptPrefix.Length, $cut.Length)
+[Array]::Copy($assetCorruptTail, 0, $assetCorrupt, $assetCorruptPrefix.Length + $cut.Length, $assetCorruptTail.Length)
+[IO.File]::WriteAllBytes((Join-Path $fix 'unity_truncated_zip.assets'), $assetCorrupt)
 
 # ---------- 清单 ----------
 $manifest = New-Object System.Collections.Generic.List[string]
@@ -331,6 +353,9 @@ Add-Case 'fake_pk.bin' '-' 0 -1 'no-candidate'
 Add-Case 'corrupt_zip.mp4' '-' 1300000 -1 'damaged'
 if ($hasRar) { Add-Case 'truncated_rar5.pdf' '-' 0 -1 'no-candidate' }
 Add-Case 'truncated_7z.jpg' '-' 0 -1 'no-candidate'
+Add-Case 'unity_real_embedded.assets' 'ZIP' $assetRealPrefix.Length ($assetRealPrefix.Length + $zip.Length) '' 1
+Add-Case 'unity_fake_magic.assets' '-' 0 -1 'no-candidate'
+Add-Case 'unity_truncated_zip.assets' '-' 420000 -1 'damaged'
 
 # Tester 只读样例：直接按 manifest.json 追加扫描器用例
 if ($SamplesDir) {

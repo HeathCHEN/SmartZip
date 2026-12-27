@@ -46,6 +46,7 @@ $suites = @(
     @{ Name = 'pipeline-unit'; File = 'test-pipeline-unit.ps1'; Mode = 'unit'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'settings-contract'; File = 'test-settings-contract.ps1'; Mode = 'contract'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'pipeline-matrix'; File = 'test-pipeline-matrix.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
+    @{ Name = 'probe-policy'; File = 'test-probe-policy.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'selftest'; File = 'selftest.ps1'; Mode = 'selftest'; Profiles = @('headless', 'full') },
     @{ Name = 'detect'; File = 'test-detect.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },
     @{ Name = 'cli-agent'; File = 'test-cli-agent.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },

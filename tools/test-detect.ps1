@@ -278,6 +278,17 @@ try {
     $rar5R32 = Join-Path $fx 'native_hp.r32'; Write-BytesFile $rar5R32 $rar5Hp
     # P4 大文件快路径：64MB 前导 + 尾部 ZIP，detect 不应整文件扫描
     $largePath = Join-Path $fx 'large_mp4_zip.mp4'
+    # item329：.assets 数据文件里仅有魔数/截断头不算内嵌包；真实内藏 ZIP 仍要识别
+    $assetFake = Get-RandomBytes 300000 44
+    [Array]::Copy([byte[]](0x50, 0x4B, 0x03, 0x04), 0, $assetFake, 1024, 4)
+    [Array]::Copy([byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00), 0, $assetFake, 4096, 8)
+    [Array]::Copy([byte[]](0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C), 0, $assetFake, 8192, 6)
+    $assetFakePath = Join-Path $fx 'fake_magic.assets'
+    Write-BytesFile $assetFakePath $assetFake
+    $assetPrefix = Get-RandomBytes 110000 45
+    $assetRealPath = Join-Path $fx 'real_embedded.assets'
+    $assetRealStream = [IO.File]::Open($assetRealPath, [IO.FileMode]::Create)
+    try { $assetRealStream.Write($assetPrefix, 0, $assetPrefix.Length); $assetRealStream.Write($zipBytes, 0, $zipBytes.Length) } finally { $assetRealStream.Dispose() }
     $lfs = [IO.File]::Open($largePath, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite)
     try {
         $lfs.SetLength(64 * 1024 * 1024)
@@ -579,6 +590,19 @@ try {
     Report 'detect_native_rar5_hp_embedded_false_and_fast_failure' ([bool]$rarOk) (
         "rar=$($rRar.Code)/emb$($jRar.items[0].embedded.found)/$($jRar.items[0].embedded.format) " +
         "r32=$($rRar32.Code)/emb$($jRar32.items[0].embedded.found)/renamed$($jRar32.items[0].renamed) x=$($rRarX.Code)/ms$($swRar.ElapsedMilliseconds)")
+
+    # item329：数据容器 .assets 的伪魔数不误报 embedded；真实内藏 ZIP 仍定位到偏移/结束位置
+    $rAsset = Invoke-Cli $ws @('detect', '--verify=off', $assetFakePath, $assetRealPath)
+    $jAsset = Parse-Json $rAsset.Out
+    $assetFakeItem = if ($jAsset) { $jAsset.items[0] } else { $null }
+    $assetRealItem = if ($jAsset) { $jAsset.items[1] } else { $null }
+    $assetOk = $rAsset.Code -eq 0 -and $jAsset -and $jAsset.status -eq 'ok' -and $assetFakeItem -and $assetRealItem -and
+        $assetFakeItem.isArchive -eq $false -and $assetFakeItem.embedded.found -eq $false -and
+        $assetRealItem.isArchive -eq $true -and $assetRealItem.embedded.found -eq $true -and
+        $assetRealItem.embedded.format -eq 'ZIP' -and $assetRealItem.embedded.offset -eq $assetPrefix.Length -and
+        $assetRealItem.embedded.end -eq ($assetPrefix.Length + $zipBytes.Length) -and $assetRealItem.embedded.endKnown -eq $true
+    Report 'detect_assets_fake_magic_vs_real_embedded' ([bool]$assetOk) (
+        "fakeFound=$($assetFakeItem.embedded.found)/$($assetFakeItem.status) realFound=$($assetRealItem.embedded.found)/off$($assetRealItem.embedded.offset)/end$($assetRealItem.embedded.end)")
 
     # P4：大文件内嵌扫描走尾部 ZIP 快路径（64MB；不整文件扫描）
     $swLarge = [Diagnostics.Stopwatch]::StartNew()

@@ -1,0 +1,9 @@
+PreviewCacheTrim end-to-end verification (SmartZip 4.15.50, isolated LOCALAPPDATA/TEMP)
+seed_preview_cache_files=261
+seed_times=descending 1..260 minutes old + 1 new result file
+cli_x_exit=0
+cache_files_after=200
+newest_file_present=True
+kept_preview_00000001=True
+removed_preview_000000D2=True
+maxFiles=200 respected: True

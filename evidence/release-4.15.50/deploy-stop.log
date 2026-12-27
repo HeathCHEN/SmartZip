@@ -1,0 +1,8 @@
+BEFORE:
+  PID 40592 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" --watch
+  PID 41024 SmartZip cmd="F:\系统软件\SmartZip\SmartZip.exe" preview -- "<redacted-user-download>"
+  PID 51572 SmartZip.Settings cmd="F:\系统软件\SmartZip\SmartZip.Settings.exe" SmartZip.Settings.41024.1930410672 41024 preview light
+closing settings PID 51572 hwnd=120396178
+closing main host PID 41024 hwnd=1447610
+closing watcher PID 40592 hwnd=15535934
+AFTER remaining=0

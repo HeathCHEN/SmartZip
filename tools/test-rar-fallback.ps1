@@ -21,6 +21,13 @@ if (!(Test-Path $Rar)) { throw "找不到 Rar.exe（真实加密 RAR5 样例需�
 if (!(Test-Path $Ahk2Exe) -or !(Test-Path $AutoHotkey)) { throw '缺少 Ahk2Exe.exe / AutoHotkey64.exe，无法编译受控失败的 7z.exe' }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('szrarfb_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+# 隔离 LOCALAPPDATA/TEMP，避免测试里的 SmartZip.exe 把结果缓存写入真实用户目录。
+$isoLocal = Join-Path $root 'localappdata'
+$isoTemp = Join-Path $root 'temp'
+New-Item -ItemType Directory -Path $isoLocal, $isoTemp -Force | Out-Null
+$env:LOCALAPPDATA = $isoLocal
+$env:TEMP = $isoTemp
+$env:TMP = $isoTemp
 $fix = Join-Path $root 'fixtures'
 $src = Join-Path $root '_src'
 New-Item -ItemType Directory -Path $fix, $src -Force | Out-Null

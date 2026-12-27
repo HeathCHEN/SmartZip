@@ -75,7 +75,7 @@ UpdateLockActive()
     }
     try
     {
-        if DateDiff("S", FileGetTime(path, "M"), A_Now) > 120
+        if DateDiff(A_Now, FileGetTime(path, "M"), "Seconds") > 120
         {
             FileDelete(path)
             return false

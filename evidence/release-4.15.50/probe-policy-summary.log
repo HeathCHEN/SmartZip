@@ -1,0 +1,12 @@
+CASE|carrier_allows_media_docs_unknown|PASS|mp4=1 png=1 pdf=1 unknown=1 archiveBranch=0
+CASE|carrier_excludes_data_installer_system_containers|PASS|excluded=21
+CASE|sfx_executables_gated_separately|PASS|exe=1 dll=0
+CASE|classify_extract_failures|PASS|timeout=timeout cancel=cancelled auth=auth extract=extract ok=
+CASE|skip_status_reason_counts_and_object_limit|PASS|；4 个候选未检查：解出超时 2、无法解出 1、无法读取 1；未检查对象示例（共 4 个，仅列前 3 个）：globalgamemanagers.assets 123648 B（解出超时）、resources.assets 60188262 B（解出超时）、sharedassets0.assets 17511137 B（无法解出）
+CASE|skip_status_budget_clear_not_error_like|PASS|；3 个候选未检查：受单次检查上限限制 3；未检查对象：a.mp4 1000 B（受单次检查上限限制）、b.mp4 2000 B（受单次检查上限限制）、c.mp4 3000 B（受单次检查上限限制）
+CASE|skip_status_truncated_note|PASS|；候选总数超过 60 个
+CASE|skip_status_english_localized|PASS|; 3 candidate(s) not checked: Extraction timed out 2, Extraction failed 1; Unchecked candidates: a.mp4 1000 B (Extraction timed out), b.pdf 2000 B (Extraction failed), c.png 3000 B (Extraction failed)
+CASE|localization_templates_present|PASS|keys=14
+CASE|preview_cache_trim_maxfiles|PASS|count=200 newest=A cut=1
+CASE|preview_cache_trim_maxdays|PASS|count=199 expiredRemoved=1
+SUMMARY|total=11 fail=0

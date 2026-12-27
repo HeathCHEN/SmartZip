@@ -52,6 +52,13 @@
         this.probeEmbeddedExamined := 0
         this.probeEmbeddedChecked := 0
         this.probeEmbeddedDiskSkipped := 0
+        this.probeEmbeddedTimeoutSkipped := 0
+        this.probeEmbeddedExtractFailed := 0
+        this.probeEmbeddedAuthFailed := 0
+        this.lastMaterializeKind := ""
+        this.lastMaterializeDetail := ""
+        this.lastExtractKind := ""
+        this.lastExtractDetail := ""
         ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
         this.directFail := ""
         ; 预览展开树缓存：命中后直接复用上次解析好的内层结构，不重新扫描。

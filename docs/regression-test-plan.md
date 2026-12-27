@@ -16,7 +16,7 @@
 
 | 层 | Profile | 内容 | 是否交互 | 目标 |
 | --- | --- | --- | --- | --- |
-| L0 契约/静态 | `quick` | `test-pipeline-unit.ps1`、`test-settings-contract.ps1`、`test-pipeline-matrix.ps1` | 否 | 引擎语义、设置键/doc/本地化/许可/版本/CLI/runner 登记契约、40 项解压行为矩阵；日常改动最快回归 |
+| L0 契约/静态 | `quick` | `test-pipeline-unit.ps1`、`test-settings-contract.ps1`、`test-pipeline-matrix.ps1`、`test-probe-policy.ps1` | 否 | 引擎语义、设置键/doc/本地化/许可/版本/CLI/runner 登记契约、40 项解压行为矩阵、预览内藏候选/状态文案/缓存清理单测；日常改动最快回归 |
 | L1 无头核心 | `headless` | `quick` + `selftest.ps1` + `test-detect.ps1` + `test-cli-agent.ps1` + `test-embedded.ps1` + `test-rar-fallback.ps1`(需 WinRAR，否则显式 SKIPPED_PREREQ) + `test-watch-volume-pending.ps1` | 否 | 全格式解压/密码/分卷/预览计划/CLI/detect/内嵌/SFX/下载监视无头链路 |
 | L2 交互界面 | `ui` | `selftest-ui.ps1`、`test-preview-auto.ps1`、`test-preview-layout.ps1`、`test-i18n-ui.ps1`、`test-theme-icons.ps1`、`test-about-links-ui.ps1`、`test-cli-reference-ui.ps1`、`test-settings-switches-ui.ps1`、各历史下载监视 UI 页面测试、`test-item280-explorer-refresh.ps1` | 是（桌面会话/STA） | 设置窗口全部页面、开关持久化与真实行为联动、预览（自动内层/内藏、密码标签、点击复制）、主题/图标/语言/任务列表/监视记录/资源管理器刷新 |
 | L3 通知 | `notify` | `test-item317-watch-copy-notify.ps1`、`test-item318-watch-chain-ui.ps1`、`test-item301-watch-notify.ps1`、`test-item301-watch-notify-ui.ps1` | 是（允许通知） | 下载监视分阶段 toast、完成/复制通知、链路摘要、通知开关，不能静音掩盖 |
@@ -146,3 +146,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
   - 发现产品问题 P1–P5 与流程问题 P6（P1 detect 目录入参报错、P2 MP4+ZIP64 复合 list 失败、P3 浏览器 `(01)` 分卷命名/仅主卷缺卷提示、P4 原生 RAR5 `embedded` 误报与大文件内嵌扫描耗时、P5 `--as-ext` 与默认行为不一致、P6 历史 `delSource` 回归污染真实回收站 311 项），详见 evidence 报告；
   - 缺口用例（后续修复时应补进 `headless` 合成夹具）：`detect` 目录入参、MP4+ZIP64 复合 `list`（及预览）、浏览器 `(01)` 分卷命名与仅主卷缺 `.z01` 提示、原生 RAR5 `embedded=false`、`--as-ext` 与默认行为一致性；另 >4GB 新建 zip64、3–4GB 大包 VM 预览/watcher、以及加密/RAR5/分卷真实成功解压仍为空缺，继续由合成夹具与后续专项覆盖。
   - 4.15.49（build 164）已修复 P1–P5 产品问题与 P6 测试删源回收站污染，合成回归用例补入 `test-detect.ps1`、`test-cli-agent.ps1`、`test-pipeline-matrix.ps1`；修复与部署证据见 `evidence/release-4.15.49/`。真实大包加密成功解压、>4GB 新建 zip64、VM 大包预览/watcher 等缺口仍保留。
+  - 4.15.50（build 165）预览内藏候选收窄（数据/安装器/系统/Office/EPUB 容器不再逐条解出扫描，SFX 仍按 PE+overlay 识别）、解出失败按超时/解出失败/解密失败/无法读取分类并按源包体积放宽固实包超时、状态文案去重及中英文同步、`PreviewCacheTrim` DateDiff 参数修复；新增 `test-probe-policy.ps1`（已登记 quick/headless/full）与 `test-embedded`/`test-detect`/`test-preview-auto` 合成用例，证据见 `evidence/release-4.15.50/`。

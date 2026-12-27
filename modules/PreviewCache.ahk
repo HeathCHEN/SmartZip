@@ -110,7 +110,7 @@ PreviewCacheTrim()
     total := 0, kept := 0
     for item in arr
     {
-        expired := maxDays > 0 && DateDiff("D", item.time, A_Now) > maxDays
+        expired := maxDays > 0 && DateDiff(A_Now, item.time, "Days") > maxDays
         tooMany := maxFiles > 0 && kept >= maxFiles
         tooLarge := maxMB > 0 && total + item.size > maxMB * 1024 * 1024
         if (expired || tooMany || tooLarge)

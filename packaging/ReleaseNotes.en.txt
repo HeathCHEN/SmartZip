@@ -2,6 +2,17 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.50
+==================================================
+[Preview embedded-candidate noise, extraction failure reasons and status wording]
+- Narrowed preview embedded candidates: data/installer/system containers (.assets/.dll/.pak/.bin/.dat/.msi/.sys/.img etc.), plain-text files and Office/EPUB containers are no longer extracted and scanned one by one; only reasonable carriers such as media/images/documents/unknown extensions are probed, archive suffixes still take the nested-archive branch, and .exe/.com/.scr are recognized only as PE+overlay SFX archives.
+- Extraction failures no longer all report "cannot read": the status now distinguishes extraction timeout, extraction failure, decryption failure, insufficient temp disk space, damaged structure and read failure. Solid/encrypted archive timeouts now scale with source archive size so normal entries in large archives are not misjudged by a 15-second limit.
+- Embedded archive detection still requires structural confirmation (headers/EOCD/central directory/CRC), so magic bytes alone never match; added synthetic .assets false-magic and real embedded ZIP cases.
+- Removed duplicated totals and the confusing "the remaining N candidates were not checked" wording: status now reads "Checked N candidates, found/no embedded archive; X candidates not checked: reason counts; examples (X total, first 3 shown)", in both Chinese and English.
+- Fixed preview cache trimming: PreviewCacheTrim passed DateDiff arguments in the wrong order, so maxFiles/maxDays/maxMB never took effect and cache files grew without bound; fixed the same DateDiff misuse in the update-lock check. Existing cache files are left untouched; later normal previews will trim them to the configured limits.
+[Verification]
+- Built 4.15.50 (build 165); quick (including new test-probe-policy), test-detect, test-cli-agent, test-embedded, pipeline-matrix, VM test-preview-auto and deploy verification.
+==================================================
 SmartZip 4.15.49
 ==================================================
 [Fix 5 product issues from real-data testing and test source-delete Recycle Bin pollution]

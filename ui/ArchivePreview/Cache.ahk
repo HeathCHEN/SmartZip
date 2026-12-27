@@ -166,8 +166,8 @@
         state := this.embeddedLastState != "" ? this.embeddedLastState : this.embeddedState
         text := this.embeddedLastText != "" ? this.embeddedLastText : this.embeddedStatusText
         ; 状态里的密码来源只属于上一次打开，不写进缓存，避免下次误报。
-        text := StrReplace(text, "；密码来自密码库", "")
-        text := StrReplace(text, "；密码由你输入", "")
+        for note in ["；密码来自密码库", "；密码由你输入", "; Password from password library", "; Password entered by you"]
+            text := StrReplace(text, note, "")
         if text = ""
             text := "已缓存上次预览结构"
         time := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")

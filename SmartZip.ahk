@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.49.0
-;@Ahk2Exe-SetProductVersion 4.15.49
+;@Ahk2Exe-SetFileVersion 4.15.50.0
+;@Ahk2Exe-SetProductVersion 4.15.50
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 164
-MainVersion := "4.15.49"
+buildVersion := 165
+MainVersion := "4.15.50"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/28 09:00:00"
+buileTime := "2026/12/27 14:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
@@ -34,6 +34,7 @@ app := "SmartZip"
 #Include NetworkCopy.ahk
 #Include modules\PreviewCache.ahk
 #Include modules\ZipProbe.ahk
+#Include modules\PreviewProbePolicy.ahk
 #Include modules\TaskLog.ahk
 #Include modules\Notify.ahk
 #Include modules\WatchState.ahk

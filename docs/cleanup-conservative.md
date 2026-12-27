@@ -236,3 +236,13 @@ SmartZip.ahk                入口：版本、组装 #Include、启动流程（v
 ## 部署状态
 
 已按主人/协调者要求部署到 `F:\系统软件\SmartZip`（版本 `4.15.5` / build `120`），部署前已备份并逐键核对主人 `SmartZip.ini` 仅迁移 `version=119→120`；watcher 已恢复且 watch-state/watch-records 哈希未变。最终提交已推送到 `origin/main`（提交 SHA 见回报）。
+
+## 4.15.50（item 329）：预览内藏候选收敛、失败原因、状态文案与缓存清理
+
+- 预览内藏候选：新增 `modules/PreviewProbePolicy.ahk`（共享纯函数）；`IsEmbeddedShape` 仅保留媒体/图片/文档/未知后缀等合理载体，数据/安装器/系统/Office/EPUB 容器与压缩包后缀不再当内藏候选；`.exe/.com/.scr` 仅在解出后通过 `ArchiveDetect.SfxCandidate` 确认是 PE+尾部归档的自解压包才继续扫描。
+- 解出失败原因：`ExtractNestedArchive` 改用 `Run7zCaptureTimeout` 捕获 stdout/stderr/退出码，区分解出超时、无法解出、解密失败、临时盘不足、结构损坏、无法读取；固实/加密包按源包体积放宽超时；`SMARTZIP_PREVIEW_PROBE_TIMEOUT_MS` 供测试验证超时文案。
+- 内藏判定：`EmbeddedArchive.Probe` 继续以完整头/尾/中央目录/CRC 结构确认为准；新增 `.assets` 形态伪魔数（no-candidate）、截断本地头（damaged）与真实内藏 ZIP（命中）用例，未发现纯魔数误报。
+- 状态文案：`EmbeddedSkipStatusSuffix` 统一生成“已检查 N 个候选…；X 个候选未检查：原因计数…；未检查对象示例（共 X 个，仅列前 3 个）：…”；去掉重复总数与“其余 N 个候选未完成检查”，中英文词条加入 `LocalizationExtra.tsv`/`LocalizationStrings.ahk` 并经 `LocTr` 输出。
+- 缓存清理：`PreviewCacheTrim` 的 `DateDiff` 参数顺序错误导致 maxFiles/maxDays/maxMB 从未生效、缓存无限增长；同步修复 `AppMaintenance.UpdateLockActive` 同类问题。旧缓存文件未手动删除；后续正常预览会按上限自动清理。
+- 测试隔离：`test-embedded.ps1`/`test-rar-fallback.ps1` 补齐隔离 `LOCALAPPDATA`/`TEMP`，避免测试里的 SmartZip.exe 写真实预览缓存。
+- 验证：quick（pipeline-unit/settings-contract/pipeline-matrix/probe-policy 共 93 PASS）、`test-embedded`（scanFail=0 slices=20 e2e=57）、`test-detect`（16 PASS）、`test-cli-agent`（10 PASS）、`test-rar-fallback`（7 PASS）、VM `test-preview-auto`（25/25，含加密固实 7z/RAR5、预算与超时文案）与 `test-preview-layout`（5/5）；证据见 `evidence/release-4.15.50/`。

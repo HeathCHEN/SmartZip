@@ -1,0 +1,24 @@
+before/after preview-auto new cases (4.15.49 old vs 4.15.50 new)
+[unity-disguised-7z-filter]
+  4.15.49 embedded: 已检查 12 个候选，发现 1 个内藏压缩包；另有 3 个候选未完成检查（超过单次检查上限 3）；resources.resource 2.0 KB，超过单次检查数量上限；sharedassets0.assets 2.0 KB，超过单次检查数量上限；UnityPlayer.dll 2.0 KB，超过单次检查数量上限；密码来自密码库
+  4.15.49 ok=False
+  4.15.50 embedded: 已检查 1 个候选，发现 1 个内藏压缩包；密码来自密码库
+  4.15.50 ok=True
+[unity-disguised-rar5-filter]
+  4.15.49 embedded: 已检查 12 个候选，发现 1 个内藏压缩包；另有 3 个候选未完成检查（超过单次检查上限 3）；resources.resource 512 字节，超过单次检查数量上限；sharedassets0.assets 512 字节，超过单次检查数量上限；UnityPlayer.dll 512 字节，超过单次检查数量上限；密码来自密码库
+  4.15.49 ok=False
+  4.15.50 embedded: 已检查 1 个候选，发现 1 个内藏压缩包；密码来自密码库
+  4.15.50 ok=True
+[embedded-budget-wording]
+  4.15.49 embedded: 已检查 2 个候选，未发现内藏压缩包；另有 13 个候选未完成检查（超过单次检查上限 13）；clip03.mp4 2.0 KB，超过单次检查数量上限；clip04.mp4 2.0 KB，超过单次检查数量上限；clip05.mp4 2.0 KB，超过单次检查数量上限；其余 10 个候选未完成检查
+  4.15.49 ok=False
+  4.15.50 embedded: 已检查 2 个候选，未发现内藏压缩包；13 个候选未检查：受单次检查上限限制 13；未检查对象示例（共 13 个，仅列前 3 个）：clip03.mp4 2.0 KB（受单次检查上限限制）、clip04.mp4 2.0 KB（受单次检查上限限制）、clip05.mp4 2.0 KB（受单次检查上限限制）
+  4.15.50 ok=True
+[embedded-timeout-reason]
+  4.15.49 embedded: 已检查 1 个候选，未发现内藏压缩包
+  4.15.49 ok=False
+  4.15.50 embedded: 本次没有实际检查内藏候选；1 个候选未检查：解出超时 1；未检查对象：movie.mp4 64.0 MB（解出超时）
+  4.15.50 ok=True
+
+old 4.15.49 preview-auto existing 21 cases: all ok=True; new 4 cases old behavior fails as expected.
+new 4.15.50 preview-auto 25/25 ok=True; preview-layout 5/5 PASS.

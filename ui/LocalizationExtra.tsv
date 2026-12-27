@@ -158,3 +158,30 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 只读预览：未自动展开嵌套或内藏压缩包	Read-only preview: nested and embedded archives were not auto-expanded
 已开启自动复制解压结果	Auto-copy extraction results enabled
 已关闭自动复制解压结果	Auto-copy extraction results disabled
+已检查 {1} 个候选，发现 {2} 个内藏压缩包	Checked {1} candidate(s); found {2} embedded archive(s)
+已检查 {1} 个候选，未发现内藏压缩包	Checked {1} candidate(s); no embedded archive found
+本次没有实际检查内藏候选	No embedded candidates were actually checked
+未发现内藏压缩包	No embedded archive found
+密码来自密码库	Password from password library
+密码由你输入	Password entered by you
+输入密码后可重新检查	Enter the password to check again
+{1} 个候选未检查：{2}	{1} candidate(s) not checked: {2}
+候选总数超过 {1} 个	More than {1} candidates in total
+已发现 {1} 个内藏压缩包待解锁或无法展开	{1} embedded archive(s) found but locked or not expandable
+未检查对象示例（共 {1} 个，仅列前 {2} 个）：{3}	Unchecked candidates (examples, {2} of {1}): {3}
+未检查对象：	Unchecked candidates: 
+已加密	Encrypted
+超过体积上限	Exceeds size limit
+超过嵌套上限	Exceeds nesting limit
+受单次检查上限限制	Per-run check limit reached
+结构损坏	Damaged structure
+临时盘不足	Insufficient temp disk space
+解出超时	Extraction timed out
+无法解出	Extraction failed
+解密失败	Decryption failed
+无法读取	Could not read
+需要密码	Password required
+临时盘空间不足	Insufficient temp disk space
+未检查	Not checked
+内藏包需要密码	Embedded archive requires a password
+解密失败（密码错误或文件损坏）	Decryption failed (wrong password or damaged file)

@@ -57,6 +57,13 @@
         this.probeEmbeddedExamined := 0
         this.probeEmbeddedChecked := 0
         this.probeEmbeddedDiskSkipped := 0
+        this.probeEmbeddedTimeoutSkipped := 0
+        this.probeEmbeddedExtractFailed := 0
+        this.probeEmbeddedAuthFailed := 0
+        this.lastMaterializeKind := ""
+        this.lastMaterializeDetail := ""
+        this.lastExtractKind := ""
+        this.lastExtractDetail := ""
         this.fileHash := ""
         this.lastResult := ""
         this.polyglot := false
