@@ -4,19 +4,20 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.54.0
-;@Ahk2Exe-SetProductVersion 4.15.54
+;@Ahk2Exe-SetFileVersion 4.15.55.0
+;@Ahk2Exe-SetProductVersion 4.15.55
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 169
-MainVersion := "4.15.54"
+buildVersion := 170
+MainVersion := "4.15.55"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/27 19:30:00"
+buileTime := "2026/12/27 20:30:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon
 
 ; ---- 共享核心模块（按职责拆分；不反向依赖具体 tab/窗口）----
 #Include modules\Util.ahk
+#Include modules\SettingsDeepLink.ahk
 #Include modules\Pipeline.ahk
 #Include modules\FlowTrace.ahk
 #Include modules\PreviewPipeline.ahk
@@ -39,6 +40,7 @@ app := "SmartZip"
 #Include modules\Notify.ahk
 #Include modules\WatchState.ahk
 #Include modules\WatchVolumes.ahk
+#Include modules\WatchNotifyHost.ahk
 #Include modules\WatchService.ahk
 #Include modules\Cli.ahk
 ; ---- 共享 UI 组件与页面入口（依赖公共模块）----
@@ -47,6 +49,14 @@ app := "SmartZip"
 #Include ui\LocalizationStrings.ahk
 #Include ui\SettingsPanel.ahk
 #Include ui\ArchivePreview.ahk
+
+; 下载监视通知宿主：隐藏进程只负责显示系统通知并处理点击，watcher 退出后仍可点击通知打开任务列表。
+; 必须在读取/迁移 ini 之前启动，避免宿主进程触碰配置或预览缓存。
+if A_Args.Length >= 2 && A_Args[1] = "--watch-notify"
+{
+    WatchNotificationHost(A_Args[2])
+    ExitApp(0)
+}
 
 ; 外部密码库可能在 UNC/映射网络盘上。父进程没法给 FileRead 加超时，这里提供一个
 ; 只读探测子进程：父进程限时等待，超时就结束子进程，避免界面卡在 SMB 超时。
@@ -116,7 +126,10 @@ if UpdateLockActive()
     ExitApp
 }
 
-if A_Args.Length
+deepLinkPage := SettingsDeepLinkPage(A_Args)
+if deepLinkPage != ""
+    Setting(deepLinkPage)
+else if A_Args.Length
     zip.Init(A_Args).Exec()
 else
     Setting

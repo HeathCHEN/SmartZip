@@ -22,7 +22,7 @@ namespace SmartZip.Settings
         {
             uint hostId;
             Localization.SetCurrent(args.Length > 4 ? args[4] : "");
-            if ((args.Length < 2 || args.Length > 5) || !uint.TryParse(args[1], out hostId))
+            if ((args.Length < 2 || args.Length > 6) || !uint.TryParse(args[1], out hostId))
             {
                 SettingsMessageDialog.ShowStandalone(Localization.T("SmartZip"), Localization.T("请运行 SmartZip.exe 打开设置。"));
                 return;
@@ -40,8 +40,9 @@ namespace SmartZip.Settings
                     var app = LoadApplication();
                     string mode = args.Length > 2 ? args[2] : "settings";
                     string appearance = args.Length > 3 ? args[3] : "";
+                    string initialPage = args.Length > 5 ? args[5] : "";
                     if (mode == "settings")
-                        RunWindow(app, pipe, appearance);
+                        RunWindow(app, pipe, appearance, initialPage);
                     else
                         RunToolWindow(app, pipe, mode, appearance);
                 }
@@ -71,7 +72,7 @@ namespace SmartZip.Settings
             return app;
         }
 
-        private static void RunWindow(Application app, NamedPipeClientStream pipe, string appearance = "")
+        private static void RunWindow(Application app, NamedPipeClientStream pipe, string appearance = "", string initialPage = "")
         {
             // 外观在窗口构造前就定好：调色板、DWM 明暗和 Mica 从第一帧起就是目标主题。
             // 不能等 ini 通过管道传过来再切，否则夜间打开浅色主题会先闪一帧深色。
@@ -79,7 +80,7 @@ namespace SmartZip.Settings
             SettingsTheme.Apply(app, SettingsTheme.EffectiveDark);
             using (var outgoing = new BlockingCollection<string>())
             {
-                var window = new SettingsWindow(values => outgoing.Add(Encode(values)));
+                var window = new SettingsWindow(values => outgoing.Add(Encode(values)), initialPage);
                 var encoding = new UnicodeEncoding(false, false);
                 var writer = new Thread(() =>
                 {

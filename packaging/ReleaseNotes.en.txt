@@ -2,6 +2,15 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.55
+==================================================
+[Download-watch notifications open the task list]
+- Download-watch notifications ("Extraction started", "Extraction completed", "Copy completed", plus startup/pause/scan notifications) are now clickable: clicking opens SmartZip Settings directly on Task Log -> Task List; notification titles, wording, switches (`watchNotifyEnabled` and the three sub-switches) and test-silence behavior are unchanged, with no duplicate notifications and no extra visible window or console.
+- Added deep-link entry `SmartZip.exe --task-list`: when Settings is closed it opens with Task List as the first frame; when Settings is already open (including minimized) it restores/brings it to front and switches to Task List without opening a second Settings window; tray "Open SmartZip Settings", context-menu extraction and normal settings navigation keep their default behavior.
+- Notification clicks are handled by a background notification host, so clicking a notification or using the deep link still opens Task List after the watcher has exited or is not running.
+[Verification]
+- Built 4.15.55 (build 170); host quick (including `test-settings-deeplink.ps1`), test-cli-agent, VM SmartZipTest11 deep-link/notification-click UI regression and deploy verification.
+==================================================
 SmartZip 4.15.54
 ==================================================
 [Second-round recycled-real-sample test fixes and delete-source settings cleanup]

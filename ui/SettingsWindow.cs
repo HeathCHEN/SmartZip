@@ -28,6 +28,12 @@ namespace SmartZip.Settings
     {
         private const string TaskPageTitle = "任务列表";
         private static readonly FontFamily PageTitleFont = new FontFamily("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
+        private const string NavigateTaskListMessageName = "SmartZip.NavigateTaskList";
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint RegisterWindowMessageW(string lpString);
+        private static readonly uint NavigateTaskListMessage = RegisterWindowMessageW(NavigateTaskListMessageName);
+        private SettingsPage taskPage;
+        private HwndSource windowSource;
         private readonly Action<string[]> send;
         private readonly BitmapDecoder brandIcon;
         private readonly Dictionary<string, Control> fields = new Dictionary<string, Control>();
@@ -122,7 +128,7 @@ namespace SmartZip.Settings
 
         internal string ExitCommand { get; private set; }
 
-        internal SettingsWindow(Action<string[]> send)
+        internal SettingsWindow(Action<string[]> send, string initialPage = "")
         {
             this.send = send;
             using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("SmartZip.ico"))
@@ -201,6 +207,8 @@ namespace SmartZip.Settings
             InitializeAppearance();
             InitializeLanguageField();
             AddNavigation(shell);
+            if (NormalizeSettingsPageKey(initialPage) != "")
+                NavigateToPage(initialPage);
             AddTitleBar(shell);
             ConfigureAutoSave();
             InitializeLocalization();
@@ -240,6 +248,15 @@ namespace SmartZip.Settings
         private void ConfigureNativeFrame()
         {
             windowHandle = new WindowInteropHelper(this).Handle;
+            try
+            {
+                windowSource = HwndSource.FromHwnd(windowHandle);
+                if (windowSource != null)
+                    windowSource.AddHook(SettingsWndProc);
+            }
+            catch
+            {
+            }
             // Enable 会在确认 DWM 已经合成出 Mica 之后再把背景换成透明；
             // 在那之前保持主题不透明底色，第一次可见的帧不会闪黑。
             micaEnabled = SettingsBackdrop.Enable(this);
@@ -505,7 +522,8 @@ namespace SmartZip.Settings
                     watchIntervalRow,
                     watchStableRow),
                 WatchRecordsSection());
-            pages.Add(new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks())));
+            taskPage = new SettingsPage(TaskPageTitle, "任务日志", "\uE9D5", Page(TaskPageTitle, BuildTasks()));
+            pages.Add(taskPage);
             pages.Add(new SettingsPage("流水线", "任务日志", "\uE7B8", Page("流水线", BuildPipelineTabs())));
 
             AddPage("关联", "资源管理器", "\uE71B",
@@ -2521,6 +2539,9 @@ namespace SmartZip.Settings
                 case "flow-state":
                     if (data.Length > 2) UpdateFlowPanel(data[1], data[2], data.Length > 3 ? data[3] : "");
                     break;
+                case "navigate":
+                    NavigateToPage(data.Length > 1 ? data[1] : "");
+                    break;
                 case "detail":
                     var row = logTable.SelectedItem as LogRow;
                     if (row != null && data[1] == logGeneration && data[2] == row.Key)
@@ -2885,6 +2906,55 @@ namespace SmartZip.Settings
             statusTimer.Stop();
             if (status.Text.Length != 0)
                 statusTimer.Start();
+        }
+
+        // 深链接口：命令行参数（首帧页面）与宿主管道命令 "navigate <page>" 共用同一页面键。
+        private static string NormalizeSettingsPageKey(string value)
+        {
+            string key = (value ?? "").Trim().ToLowerInvariant();
+            if (key == "tasks" || key == "task-list" || key == "tasklist" || key == "task-log" || key == "tasklog" || key == "任务列表")
+                return "tasks";
+            return "";
+        }
+
+        private SettingsPage PageForKey(string value)
+        {
+            if (NormalizeSettingsPageKey(value) == "tasks")
+                return taskPage;
+            return null;
+        }
+
+        internal bool NavigateToPage(string value)
+        {
+            var page = PageForKey(value);
+            if (page == null)
+                return false;
+            SelectPage(page);
+            return true;
+        }
+
+        private void BringToFront()
+        {
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            if (!IsVisible)
+                Show();
+            Activate();
+        }
+
+        // 已打开的设置窗口通过注册窗口消息切换页面并置前（不另开第二个窗口）。
+        private IntPtr SettingsWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != 0 && (uint)msg == NavigateTaskListMessage)
+            {
+                handled = true;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    NavigateToPage("tasks");
+                    BringToFront();
+                }));
+            }
+            return IntPtr.Zero;
         }
 
         internal void Disconnect()

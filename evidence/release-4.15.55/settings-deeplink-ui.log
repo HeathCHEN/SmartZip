@@ -1,0 +1,7 @@
+﻿CASE|deeplink_fresh_open_first_frame_tasks|PASS|first=tasks observed=[tasks] settingsProcs=1 windows=1
+CASE|deeplink_existing_minimized_restore_switch_single_window|PASS|normalStartPage=home minimized=True deepExited=True exit=0 tasks=True restored=True fg=False settingsProcs=1 sameProc=True singleHost=True
+CASE|deeplink_existing_other_page_switches_to_tasks|PASS|watchPage=True exited=True tasks=True settingsProcs=1
+CASE|notification_click_opens_settings_task_list|PASS|watchPid=11132 helper=True helperAfter=True recorded=True tasks=True settingsProcs=1 windows=1
+CASE|notification_click_after_watcher_exit_opens_task_list|PASS|watcherExited=True helperStill=True tasks=True settingsProcs=1
+CASE|deeplink_without_watcher_running_opens_task_list|PASS|noWatcherProcs=True tasks=True
+CASE|silent_env_still_suppresses_notifications_and_host|PASS|watchPid=8740 helperProcs=0

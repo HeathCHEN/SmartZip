@@ -711,6 +711,8 @@ class WatchService
 
     static SetupTray()
     {
+        ; 注册托盘通知图标的回调消息，点击“开始解压/解压完成/复制完成”等系统通知可直达任务列表。
+        OnMessage(0x404, WatchTrayMessage)
         A_IconHidden := false
         TraySetIcon(this.TrayIconPath())
         A_IconTip := LocTr("SmartZip 下载监视")

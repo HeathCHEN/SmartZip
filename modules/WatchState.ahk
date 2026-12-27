@@ -1008,9 +1008,13 @@ WatchModeStatusText()
 
 ; 下载监视托盘/系统通知统一入口：测试占用会话时用环境变量静音，避免把合成测试文件的
 ; 「开始解压/解压完成」通知弹到主人桌面通知中心（恢复的正式监视进程不继承该变量）。
+; 正常情况下交给隐藏通知宿主显示（点击可打开设置到任务列表，watcher 退出后仍可响应）；
+; 宿主启动/入队失败时回退为原 TrayTip。
 WatchTrayTip(text, title := "SmartZip 下载监视")
 {
     if EnvGet("SMARTZIP_WATCH_TEST_SILENCE") = "1"
+        return
+    if WatchNotifyPublish(title, text)
         return
     TrayTip(text, title, 1)
 }

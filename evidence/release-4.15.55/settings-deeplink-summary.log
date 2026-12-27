@@ -1,0 +1,29 @@
+CASE|deeplink_arg_canonical|PASS|tasks
+CASE|deeplink_arg_alias_and_case|PASS|
+CASE|deeplink_reject_other_or_non_first|PASS|
+CASE|page_key_normalize|PASS|
+CASE|message_name_and_click_constant|PASS|
+CASE|window_args_legacy_no_page|PASS| settings auto
+CASE|window_args_with_page_placeholders|PASS|
+CASE|navigate_fields|PASS|
+TOTAL=8 PASS=8 FAIL=0
+CASE|deeplink_unit_cases_ran|PASS|cases=8 exit=0
+CASE|main_includes_deeplink_module|PASS|
+CASE|main_routes_task_list_arg_before_cli|PASS|
+CASE|setting_accepts_initial_page_and_activates_existing|PASS|
+CASE|setting_reuses_single_instance_and_posts_message|PASS|
+CASE|settings_panel_passes_page_and_pipe_navigate|PASS|
+CASE|cs_program_accepts_six_args_and_passes_initial_page|PASS|
+CASE|cs_window_selects_task_page_before_first_frame|PASS|
+CASE|cs_window_registered_navigate_message|PASS|
+CASE|cs_window_pipe_navigate_command|PASS|
+CASE|deep_link_message_name_matches_between_ahk_and_cs|PASS|
+CASE|main_routes_watch_notify_host_before_ini|PASS|
+CASE|watch_registers_tray_callback_message|PASS|
+CASE|watch_tray_callback_checks_balloon_user_click_only|PASS|
+CASE|watch_click_opens_task_list_via_deeplink_even_without_ctx|PASS|
+CASE|watch_notify_entry_keeps_title_text_switch_and_silence|PASS|
+CASE|watch_notify_host_hidden_icon_and_queue|PASS|
+CASE|watch_notify_host_persists_for_click_after_watcher_exit|PASS|
+CASE|watch_notify_switches_unchanged|PASS|
+CASE|package_has_tray_deeplink_markers|PASS|package=C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.55

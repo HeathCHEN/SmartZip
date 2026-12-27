@@ -1,4 +1,4 @@
-﻿# SmartZip 回归测试统一入口（重新设计后的分层回归）。
+# SmartZip 回归测试统一入口（重新设计后的分层回归）。
 # 设计文档见 docs/regression-test-plan.md。
 # Profiles:
 #   quick    : 管道单元/设置契约/解压行为矩阵（快速，覆盖步骤注册与开关矩阵）
@@ -52,6 +52,7 @@ $suites = @(
     @{ Name = 'probe-policy'; File = 'test-probe-policy.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'preview-cache-fixes'; File = 'test-preview-cache-fixes.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'fixes-41554'; File = 'test-4.15.54-fixes.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
+    @{ Name = 'settings-deeplink'; File = 'test-settings-deeplink.ps1'; Mode = 'standard'; Profiles = @('quick', 'headless', 'full') },
     @{ Name = 'selftest'; File = 'selftest.ps1'; Mode = 'selftest'; Profiles = @('headless', 'full') },
     @{ Name = 'detect'; File = 'test-detect.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },
     @{ Name = 'cli-agent'; File = 'test-cli-agent.ps1'; Mode = 'standard'; Profiles = @('headless', 'full') },
@@ -69,6 +70,7 @@ $suites = @(
     @{ Name = 'about-links-ui'; File = 'test-about-links-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'cli-reference-ui'; File = 'test-cli-reference-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'settings-switches-ui'; File = 'test-settings-switches-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
+    @{ Name = 'settings-deeplink-ui'; File = 'test-settings-deeplink-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'watch-vault-ui'; File = 'test-item256-watch-vault-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'watch-log-ui'; File = 'test-item262-watch-log-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },
     @{ Name = 'watch-flow-ui'; File = 'test-item264-watch-ui.ps1'; Mode = 'standard'; Profiles = @('ui', 'full') },

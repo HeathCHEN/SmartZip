@@ -1,11 +1,11 @@
 ; 设置页后端分区（CoreShell.ahk）：SmartZip 设置窗口对应页面/功能的 AHK 桥接逻辑。
 ; 由 ui/SettingsPanel.ahk 的 class SettingsPanel 通过 #Include 组成；只调用公共核心模块。
 
-    __New(zip, exe)
+    __New(zip, exe, initialPage := "")
     {
         this.zip := zip
-        ; 把 ini 里的外观带到设置窗口命令行，窗口构造时就已经是目标明暗。
-        super.__New(exe, "settings", ini.appearance, ini.language)
+        ; 把 ini 里的外观、语言和深链目标页带到设置窗口命令行，窗口构造时就已经是目标明暗/页面。
+        super.__New(exe, "settings", ini.appearance, ini.language, initialPage)
         zip.setShow := true
         this.pollTimer := ObjBindMethod(this, "Poll")
         this.refreshTimer := ObjBindMethod(zip, "RefreshLog")
@@ -171,10 +171,20 @@
         catch as err
             this.Send("status", err.Message)
         this.Send("ready")
+        ; 深链启动时再经管道确认一次目标页（窗口构造参数已保证首帧就是任务列表）。
+        if this.initialPage != ""
+            this.NavigateToPage(this.initialPage)
         if !A_IsCompiled
             this.SetUpdateStatus("unavailable", , "源码运行模式，自动更新仅适用于编译版。")
         else if ini.autoUpdate
             SetTimer(this.checkUpdateTimer, -1)
+    }
+
+    NavigateToPage(page)
+    {
+        fields := SettingsNavigateFields(page)
+        if fields.Length
+            this.Send(fields*)
     }
 
     Close()

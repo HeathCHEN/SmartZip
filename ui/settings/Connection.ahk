@@ -1,6 +1,6 @@
 ; 设置/工具窗口连接层：命名管道与 SmartZip.Settings.exe 通信，启动设置窗口入口 Setting()。
 
-Setting()
+Setting(initialPage := "")
 {
     if FileExist(UpdateFailedPath())
     {
@@ -10,6 +10,7 @@ Setting()
         MsgBox("上次更新" (failed ? "到 " failed : "") "没有完成，SmartZip 已继续使用当前版本。`n`n可在「关于」页重新检查更新，或用「回滚到上一版本」恢复更新前的程序文件。`n`n详细记录见程序目录的 update.log。",
             app " - 更新未完成", "Icon!")
     }
+    page := SettingsPageKeyNormalize(initialPage)
     try
     {
         exe := SettingsPanel.ExecutablePath()
@@ -29,10 +30,15 @@ Setting()
                 if WinGetMinMax(window) = -1
                     WinRestore(window)
                 WinActivate(window)
+                if page != "" && SettingsPostNavigateMessage(hwnd)
+                    WinActivate(window)
                 ExitApp(0)
             }
         }
-        zip.settingsPanel := SettingsPanel(zip, exe)
+        zip.settingsPanel := SettingsPanel(zip, exe, page)
+        ; 深链打开时等设置窗口出现并置前，避免由后台 watcher 拉起后落在其他窗口后面。
+        if page != ""
+            SettingsActivateWindow(exe, 3000)
     }
     catch as err
     {
@@ -41,11 +47,50 @@ Setting()
     }
 }
 
+; 向已打开的设置窗口发送页面切换消息（注册窗口消息）；不额外启动第二个设置窗口。
+SettingsPostNavigateMessage(hwnd)
+{
+    msgId := DllCall("RegisterWindowMessageW", "Str", SettingsDeepLinkMessageName(), "UInt")
+    if !msgId
+        return false
+    return DllCall("PostMessageW", "Ptr", hwnd, "UInt", msgId, "Ptr", 0, "Ptr", 0, "Int") ? true : false
+}
+
+; 等待指定设置窗口出现并恢复/置前（最多 timeoutMs 毫秒）；找不到时静默返回 false。
+SettingsActivateWindow(exe, timeoutMs := 3000)
+{
+    deadline := A_TickCount + timeoutMs
+    loop
+    {
+        for hwnd in WinGetList("SmartZip ahk_exe SmartZip.Settings.exe")
+        {
+            window := "ahk_id " hwnd
+            try
+            {
+                if WinGetTitle(window) != "SmartZip 设置"
+                    continue
+                if WinGetProcessPath(window) != exe
+                    continue
+            }
+            catch
+                continue
+            if WinGetMinMax(window) = -1
+                WinRestore(window)
+            WinActivate(window)
+            return true
+        }
+        if A_TickCount >= deadline
+            return false
+        Sleep(40)
+    }
+}
+
 class SmartZipWindowConnection
 {
     handle := 0
     pid := 0
     incoming := ""
+    initialPage := ""
 
     static ExecutablePath()
     {
@@ -57,8 +102,9 @@ class SmartZipWindowConnection
         return exe
     }
 
-    __New(exe, windowType := "settings", appearance := "", language := "")
+    __New(exe, windowType := "settings", appearance := "", language := "", initialPage := "")
     {
+        this.initialPage := SettingsPageKeyNormalize(initialPage)
         hostPid := DllCall("GetCurrentProcessId", "UInt")
         name := "SmartZip.Settings." hostPid "." Random(1, 0x7FFFFFFF)
         ; PIPE_ACCESS_DUPLEX, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_NOWAIT.
@@ -69,12 +115,8 @@ class SmartZipWindowConnection
         this.handle := pipe
         try
         {
-            ; 设置窗口和工具窗口都要在启动前带上外观和语言，窗口第一帧就是目标主题/语言。
-            args := " " windowType
-            if appearance != "" || language != ""
-                args .= " " appearance
-            if language != ""
-                args .= " " language
+            ; 设置窗口和工具窗口都要在启动前带上外观、语言和初始页面，窗口第一帧就是目标主题/语言/页面。
+            args := SettingsWindowCommandArgs(windowType, appearance, language, this.initialPage)
             Run('"' exe '" ' name ' ' hostPid args, A_ScriptDir, , &pid)
             this.pid := pid
             deadline := A_TickCount + 5000
