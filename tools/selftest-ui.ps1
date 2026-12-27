@@ -423,15 +423,14 @@ try {
         $folder = Find-Element $window '文档\' 'TreeViewItem'
         $folder.GetCurrentPattern($expand).Expand()
         $null = Wait-Ui { Find-Element $window '安装指南.txt' 'TreeViewItem' } '展开目录后未显示文件'
-        # 回归：预览默认必须成功计算「预计解压结构」，不能因规则/相对路径计算异常退回「包内目录」。
-        $viewCombo = Find-Element $window '目录视图' 'ComboBox'
-        $viewSelection = $viewCombo.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
-        if (!$viewSelection -or $viewSelection[0].Current.Name -ne '预计解压结构') { throw '预览默认没有显示预计解压结构' }
+        # 回归：预览只保留「预计解压结构」标签，不再有视图下拉框或包内目录/上次实际结果入口。
+        $viewCombo = Find-Element $window '目录视图'
+        if ($viewCombo) { throw '预览仍保留目录视图下拉框' }
+        if (!(Find-Element $window '预计解压结构')) { throw '预览没有显示预计解压结构标签' }
         $previewTexts = @($window.FindAll($types::Descendants, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::Text)) | ForEach-Object { [string]$_.Current.Name })
-        if ($previewTexts -match '无法计算预计解压结构') { throw '预览计算预计解压结构失败（退回包内目录）' }
+        if ($previewTexts -match '无法计算预计解压结构') { throw '预览计算预计解压结构失败' }
+        if ($previewTexts -match '包内目录|上次实际结果') { throw '预览仍显示包内目录或上次实际结果入口' }
         Save-Window $window 'smartzip-preview.png'
-        Select-SecondChoice $window $viewCombo
-        $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $publicZip } '未切到包内目录'
         Select-SecondChoice $window (Find-Element $window '压缩包' 'ComboBox')
         # 加密包现在会自动按密码库逐条试出并解锁，不再等待点击底部「输入密码预览」；
         # 只有密码库没命中时才回退到手动输入入口。
@@ -461,8 +460,7 @@ try {
             $candidate = Read-Window 'SmartZip - 解压前预览'
             if (Find-Element $candidate '文档\' 'TreeViewItem') { $candidate }
         } '预览未显示目录'
-        Select-SecondChoice $window (Find-Element $window '目录视图' 'ComboBox')
-        $null = Wait-Ui { $path = Find-Element $window '目标路径' 'TextBox'; $path -and $path.GetCurrentPattern($valuePattern).Current.Value -eq $singleZip } '未切到包内目录'
+        if (Find-Element $window '目录视图') { throw '预览仍保留目录视图下拉框' }
         $folder = Find-Element $window '文档\' 'TreeViewItem'
         $folder.GetCurrentPattern($expand).Expand()
         $file = Wait-Ui { Find-Element $window '安装指南.txt' 'TreeViewItem' } '展开目录后未显示文件'

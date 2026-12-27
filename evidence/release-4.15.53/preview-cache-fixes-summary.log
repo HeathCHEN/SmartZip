@@ -1,0 +1,27 @@
+--- helper fingerprint-tests ---
+CASE|multi_volume_second_volume_change_invalidates|PASS|h1=9D301B5A8090 h2=E4D5F1A880C1
+CASE|multi_volume_second_volume_mtime_change_invalidates|PASS|h2=E4D5F1A880C1 h3=53EA8F89DD3B
+CASE|multi_volume_missing_volume_invalidates|PASS|h3=53EA8F89DD3B h4=30677D00E041
+CASE|multi_volume_third_volume_change_invalidates|PASS|h4=30677D00E041 h5=74F8F8581A5B
+CASE|single_volume_fingerprint_unchanged|PASS|hash=71EA6235691E
+CASE|multi_volume_hash_from_member_covers_group|PASS|vol2Before=5BE40EF974BE vol2After=656F24ACDBE1
+--- helper cache-tests ---
+CASE|trim_maxFiles_zero_unlimited|PASS|maxFiles=0 kept=205 expected=205
+CASE|trim_maxDays_zero_unlimited|PASS|maxDays=0 kept=3 expected=3
+CASE|trim_maxMB_zero_unlimited|PASS|maxMB=0 kept=3 expected=3
+CASE|trim_blank_maxFiles_falls_back_to_default|PASS|blank kept=200 expected=200
+CASE|trim_positive_maxFiles_works|PASS|maxFiles=2 kept=2
+CASE|trim_positive_maxDays_works|PASS|maxDays=3 old10d kept=0
+CASE|clear_removes_tmp_residue_and_counts_it|PASS|cleared=2 tmpLeft=0
+CASE|trim_removes_stale_tmp_and_keeps_current_pid_and_cache|PASS|staleRemoved=1 cacheKept=A currentPidKept=A
+CASE|clear_removes_legacy_r1_r2_tree_listing_and_tmp|PASS|cleared=5 remain=0
+CASE|trim_removes_expired_legacy_r1_r2_and_keeps_fresh_tree|PASS|kept=1
+--- helper status-tests ---
+CASE|probe_limit_status_reports_limit_and_examples|PASS|；2 个候选未检查：超过嵌套上限 2；未检查对象：twoA.zip 1000 B（超过嵌套上限）、twoB.zip 2000 B（超过嵌套上限）
+CASE|probe_size_skip_status_reports_size_limit|PASS|；1 个候选未检查：超过体积上限 1；未检查对象：big.mp4 4096 B（超过体积上限）
+CASE|localization_templates_for_new_wording_present|PASS|keys=12
+CASE|obsolete_view_localization_entries_removed|PASS|ok
+CASE|plain_extract_writes_no_result_cache|PASS|exit=0 cacheCount=0
+CASE|marked_source_extract_writes_no_result_cache|PASS|exit=0 cacheCount=0
+CASE|protected_vault_encrypted_extract_writes_no_result_cache|PASS|exit=0 extracted=True cacheCount=0
+CASE|real_preview_cache_untouched|PASS|before=0 after=0

@@ -1,23 +1,18 @@
-    TryApplyCachedTree(viewMode := 0)
+    TryApplyCachedTree()
     {
         if !ini.previewCache || this.fileHash = ""
             return false
         ; 加密/使用过密码的预览不能直接命中缓存跳过密码阶段。
         if this.encrypted || this.password != "" || this.recentPasswords.Length || this.archivePasswords.Count
             return false
-        if viewMode = 0
-            viewMode := this.viewMode
-        if viewMode != 1 && viewMode != 2
-            return false
-        model := viewMode = 2 ? this.source : this.output
+        model := this.output
         if !IsObject(model)
             return false
-        cache := this.ReadTreeCache(viewMode)
+        cache := this.ReadTreeCache()
         if !IsObject(cache)
             return false
         model.items := cache.items
         this.cacheTreeUsed := true
-        this.cacheTreeView := viewMode
         this.cacheTreeTime := cache.time
         this.cacheTreeState := cache.state
         this.cacheTreeText := cache.text
@@ -29,11 +24,11 @@
     }
 
 
-    ReadTreeCache(viewMode)
+    ReadTreeCache()
     {
         if !ini.previewCache || this.fileHash = ""
             return ""
-        file := PreviewCacheFile(this.path, "tree" viewMode, this.fileHash)
+        file := PreviewCacheFile(this.path, "tree1", this.fileHash)
         if !file || !FileExist(file)
             return ""
         try lines := StrSplit(FileRead(file, "UTF-8"), Chr(10), Chr(13))
@@ -78,7 +73,7 @@
             return ""
         if header.Get("partial", "0") = "1"
             return ""
-        if Integer(header.Get("view", "0")) != viewMode
+        if header.Get("view", "0") != "1"
             return ""
         ; 探测上限/预算/分页等设置变化必须让旧展开树缓存失效。
         probeSettings := this.TreeCacheProbeSettings()
@@ -188,18 +183,16 @@
 
     WriteTreeCache()
     {
-        if !ini.previewCache || this.fileHash = "" || this.statusOnly
-            return false
-        if this.viewMode != 1 && this.viewMode != 2
+        if !ini.previewCache || this.fileHash = ""
             return false
         ; 主包或内层使用过密码的预览结构不写明文缓存。
         if this.encrypted || this.password != "" || this.recentPasswords.Length || this.archivePasswords.Count
             return false
         ; 密码未解开、临时盘不足、达到探测上限/截断/损坏等不完整结果不写缓存，下次打开仍应重新尝试。
-        if this.historyEvidenceUsed || this.probePasswordBlocked || this.probeEmbeddedPasswordSkipped
+        if this.probePasswordBlocked || this.probeEmbeddedPasswordSkipped
             || this.probeDiskSkipped || this.TreeCacheProbePartial()
             return false
-        model := this.viewMode = 2 ? this.source : this.output
+        model := this.output
         if !IsObject(model) || !model.items.Length
             return false
         lines := []
@@ -214,13 +207,13 @@
         if text = ""
             text := LocTr("已缓存上次预览结构")
         time := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
-        file := PreviewCacheFile(this.path, "tree" this.viewMode, this.fileHash)
+        file := PreviewCacheFile(this.path, "tree1", this.fileHash)
         if !file
             return false
         nl := Chr(10)
         out := "t2" nl "probe=1" nl "path=" CacheEncode(this.path) nl "hash=" this.fileHash
             . nl "rules=" this.zip.PreviewRulesKey() nl "embeddedAuto=" this.embeddedAuto
-            . nl "view=" this.viewMode nl "encrypted=0" nl "partial=0"
+            . nl "view=1" nl "encrypted=0" nl "partial=0"
         probeSettings := this.TreeCacheProbeSettings()
         for key, value in probeSettings
             out .= nl key "=" value
@@ -279,142 +272,6 @@
                     tab (base ? 1 : 0) tab (base ? CacheEncode(node.path) : "-"))
             }
         }
-    }
-
-
-    ReadActualResult(hash)
-    {
-        if !ini.previewCache || hash = ""
-            return ""
-        file := PreviewCacheFile(this.path, "result", hash)
-        if !file || !FileExist(file)
-            return ""
-        ; r1 旧缓存直接校验读取；r2 密封缓存先尝试当前会话已解锁的密码库凭据，
-        ; 没有可用凭据时再提示输入密码库解锁密码（每个预览窗口、每个源包只提示一次）。
-        vaultId := ""
-        try
-        {
-            if this.zip.IsVaultProtectedNow()
-            {
-                currentVault := PasswordVault.Read()
-                if currentVault
-                    vaultId := currentVault.id
-            }
-        }
-        catch
-            vaultId := ""
-        res := PreviewActualResultLoad(file, this.path, hash, this.UnlockedVaultCredential(), "", vaultId)
-        if res.status = "stale-vault"
-        {
-            ; r2 绑定密码库标识：主密码轮换后的旧缓存直接判失效，不拿当前密码库提示框误导尝试。
-            this.actualResultNotice := LocTr("此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。")
-            return ""
-        }
-        if res.status = "need-unlock" && this.actualResultPromptedPath != this.path
-        {
-            this.actualResultPromptedPath := this.path
-            res := this.UnlockActualResultCache(file, hash)
-        }
-        if res.status = "stale-vault"
-        {
-            this.actualResultNotice := LocTr("此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。")
-            return ""
-        }
-        if res.status = "need-unlock" || res.status = "wrong-password"
-        {
-            this.actualResultLocked := true
-            this.actualResultNotice := LocTr("上次实际结果已加密保存，解锁密码库后可查看。")
-            return ""
-        }
-        if res.status = "locked"
-        {
-            this.actualResultNotice := LocTr("上次实际结果已加密保存，但当前密码库保护未开启，无法解密。")
-            return ""
-        }
-        if res.status != "ok"
-            return ""
-        meta := res.meta
-        listing := { root: this.NewFolder(""), encrypted: false, locked: false, incomplete: false, readable: true, entries: [] }
-        for item in meta.entries
-        {
-            if item.kind = "D"
-                entry := { path: item.path, folder: true, size: 0, encrypted: false, anti: false }
-            else
-                entry := { path: item.path, folder: false, size: item.size, encrypted: false, anti: false }
-            this.AddEntry(listing, entry)
-        }
-        if !listing.root.items.Length
-            return ""
-        meta.root := listing.root
-        meta.stale := meta.rules != "" && meta.rules != this.zip.PreviewRulesKey()
-        return meta
-    }
-
-
-    UnlockedVaultCredential()
-    {
-        if this.zip.HasOwnProp("vaultCredential") && this.zip.vaultCredential
-            return this.zip.vaultCredential
-        try
-        {
-            if !this.zip.IsVaultProtectedNow()
-                return 0
-            vault := PasswordVault.Read()
-            if vault
-                return PasswordVault.Remembered(vault)
-        }
-        catch
-        {
-        }
-        return 0
-    }
-
-
-    UnlockActualResultCache(file, hash)
-    {
-        vault := 0
-        try
-        {
-            if !this.zip.IsVaultProtectedNow()
-                return { status: "locked" }
-            vault := PasswordVault.Read()
-        }
-        catch
-            return { status: "locked" }
-        if !vault
-            return { status: "locked" }
-        description := LocTr("上次实际结果已加密保存，请输入密码库解锁密码后查看。")
-        loop 3
-        {
-            input := SmartZipWindowConnection.Prompt("password", "prompt", LocTr("SmartZip - 解锁密码库"), description)
-            if !input.Has(2) || input[1] != "ok"
-            {
-                ; 用户已在本窗口拒绝解锁同一密码库：后续密码阶段不再重复弹同一个解锁框。
-                this.zip.vaultPrompted := true
-                return { status: "need-unlock" }
-            }
-            res := PreviewActualResultLoad(file, this.path, hash, 0, input[2], vault.id)
-            if res.status = "ok"
-            {
-                if res.HasProp("credential") && res.credential
-                {
-                    ; 解锁成功后在本预览会话内复用，后续解压密码阶段不再重复弹密码库解锁框。
-                    this.zip.vaultCredential := res.credential
-                    if vault.mode = "restart"
-                        try PasswordVault.Cache(res.credential, true)
-                }
-                return res
-            }
-            if res.status = "wrong-password"
-            {
-                description := LocTr("解锁密码不正确，请重试；取消后不显示加密的上次实际结果。")
-                continue
-            }
-            this.zip.vaultPrompted := true
-            return res
-        }
-        this.zip.vaultPrompted := true
-        return { status: "wrong-password" }
     }
 
 

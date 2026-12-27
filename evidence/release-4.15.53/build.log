@@ -1,0 +1,10 @@
+Successfully compiled as:
+"C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\SmartZip.exe"
+Successfully compiled as:
+"C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\Contextmenu.exe"
+未指定 -Test，跳过解压自测（发版时才跑全量回归）。
+ZIP: C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.53.zip
+SHA256: 441FA607A46AE7BF8FEEC12368A0C9004D8BAFC9EEFE72BE5A6EA6000BBDE846
+Package: C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.53
+Version: 4.15.53 (build 168)
+INI: C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\Releases\SmartZip_4.15.53\SmartZip.ini

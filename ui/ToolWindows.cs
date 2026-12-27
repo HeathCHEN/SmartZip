@@ -280,7 +280,7 @@ namespace SmartZip.Settings
             internal readonly Window Window;
             private readonly Action<string[]> send;
             private readonly ComboBox archive = new ComboBox();
-            private readonly ComboBox view = new ComboBox();
+            private readonly TextBlock viewLabel = ToolText("预计解压结构", 13);
             private readonly TextBox destination = new TextBox { IsReadOnly = true, IsTabStop = false };
             private readonly TreeView tree = new TreeView();
             private readonly Grid treeHost = new Grid();
@@ -316,7 +316,6 @@ namespace SmartZip.Settings
             private string foundPassword = "";
             private string foundPasswordSource = "";
             private string foundPasswordScope = "";
-            private bool loadingSelection;
             private bool loading;
             private bool fileActionPending;
             private bool batchPending;
@@ -376,15 +375,16 @@ namespace SmartZip.Settings
                 cancelPassword.Visibility = Visibility.Collapsed;
                 header.Children.Add(passwordRow);
 
-                view.ItemsSource = new[] { "预计解压结构", "包内目录", "上次实际结果" };
-                view.SelectedIndex = 0;
-                view.MinWidth = 152;
-                view.Margin = new Thickness(0, 0, 10, 0);
-                AutomationProperties.SetName(view, "目录视图");
+                // 预览只保留「预计解压结构」视图；不再显示只有一项的视图下拉框。
+                viewLabel.FontWeight = FontWeights.SemiBold;
+                viewLabel.VerticalAlignment = VerticalAlignment.Center;
+                viewLabel.Margin = new Thickness(0, 0, 10, 0);
+                AutomationProperties.SetAutomationId(viewLabel, "PreviewViewLabel");
+                AutomationProperties.SetName(viewLabel, "预计解压结构");
                 AutomationProperties.SetName(destination, "目标路径");
                 var pathRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-                DockPanel.SetDock(view, Dock.Left);
-                pathRow.Children.Add(view);
+                DockPanel.SetDock(viewLabel, Dock.Left);
+                pathRow.Children.Add(viewLabel);
                 pathRow.Children.Add(destination);
                 header.Children.Add(pathRow);
 
@@ -508,18 +508,13 @@ namespace SmartZip.Settings
                 tree.ItemContainerGenerator.StatusChanged += (sender, args) => PositionPasswordTag();
                 passwordTag.SizeChanged += (sender, args) => PositionPasswordTag();
                 tree.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((sender, args) => PositionPasswordTag()));
-                Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !view.IsDropDownOpen && !archive.IsDropDownOpen) Window.Close(); };
+                Window.KeyDown += (sender, args) => { if (args.Key == Key.Escape && !archive.IsDropDownOpen) Window.Close(); };
                 archive.SelectionChanged += (sender, args) =>
                 {
                     if (archive.SelectedIndex < 0)
                         return;
                     StartLoading();
                     send(new[] { "select", (archive.SelectedIndex + 1).ToString() });
-                };
-                view.SelectionChanged += (sender, args) =>
-                {
-                    if (!loadingSelection && view.SelectedIndex >= 0)
-                        send(new[] { "view", (view.SelectedIndex + 1).ToString() });
                 };
                 tree.SelectedItemChanged += (sender, args) => SelectNode(args.NewValue as TreeViewItem);
                 StartLoading();
@@ -530,7 +525,7 @@ namespace SmartZip.Settings
                 loading = true;
                 fileActionPending = false;
                 selectedNode = null;
-                archive.IsEnabled = view.IsEnabled = extract.IsEnabled = false;
+                archive.IsEnabled = extract.IsEnabled = false;
                 unlock.Visibility = Visibility.Collapsed;
                 summary.Text = Localization.T("正在读取压缩包目录…");
                 detail.Text = hint.Text = destination.Text = "";
@@ -1022,13 +1017,9 @@ namespace SmartZip.Settings
                         summary.Text = fields[1];
                         detail.Text = fields[2];
                         hint.Text = fields[3];
-                        loadingSelection = true;
-                        view.SelectedIndex = int.Parse(fields[4]) - 1;
-                        loadingSelection = false;
                         archive.IsEnabled = true;
-                        view.IsEnabled = fields[5] == "1";
-                        unlock.Visibility = fields[6] == "1" ? Visibility.Visible : Visibility.Collapsed;
-                        extract.IsEnabled = fields[7] == "1";
+                        unlock.Visibility = fields[5] == "1" ? Visibility.Visible : Visibility.Collapsed;
+                        extract.IsEnabled = fields[6] == "1";
                         loading = false;
                         fileActionPending = false;
                         batchPending = false;

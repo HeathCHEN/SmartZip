@@ -32,15 +32,6 @@
         this.embeddedLastState := ""
         this.embeddedLastText := ""
         this.embeddedScanDone := false
-        this.statusOnly := false
-        ; 大体积载体无法低成本解出时，用指纹匹配的上次实际结果补内藏层级（只补已核对目录骨架）。
-        this.historyEvidenceUsed := 0
-        this.historyEvidenceCarrier := ""
-        this.historyEvidenceSizeText := ""
-        this.historyEvidenceReason := ""
-        this.historyEvidenceTime := ""
-        this.historyEvidenceStale := false
-        this.historyEvidenceNote := ""
         ; 内藏候选未检查的具体对象与原因；状态栏据此写出文件名/体积，不只给计数。
         this.embeddedSkipDetails := []
         this.probeProgressLabel := ""
@@ -61,13 +52,8 @@
         this.lastExtractDetail := ""
         ; 后缀规则阶段解出的临时文件与失败原因，供内藏探测兜底复用，避免重复解出。
         this.directFail := ""
-        ; 加密保存的「上次实际结果」缓存：解锁提示与每个源包只提示一次的标记。
-        this.actualResultLocked := false
-        this.actualResultNotice := ""
-        this.actualResultPromptedPath := ""
         ; 预览展开树缓存：命中后直接复用上次解析好的内层结构，不重新扫描。
         this.cacheTreeUsed := false
-        this.cacheTreeView := 0
         this.cacheTreeTime := ""
         this.cacheTreeState := ""
         this.cacheTreeText := ""
@@ -134,12 +120,11 @@
             choices.Push(name "    ·    " parent)
         }
         this.connection.Send("archives", choices*)
-        this.selected := this.viewMode := 1
+        this.selected := 1
         this.nodeSerial := 0
         this.deferred := []
         this.probeSerial := 0
         this.probeActive := false
-        this.userChoseView := false
     }
 
     PreviewSession_LoadDown(frame) => this.Load()
@@ -207,18 +192,9 @@
             case "select":
                 this.ResetPasswordFlow()
                 this.selected := Integer(args[2])
-                ; 切换源包后按新包重新选择默认视图（有上次实际结果则默认结果视图，否则回落预计结构）。
-                this.userChoseView := false
                 this.AbortProbe()
                 this.deferred := []
                 this.Load()
-                this.StartProbe()
-            case "view":
-                this.viewMode := Integer(args[2])
-                this.userChoseView := true
-                this.AbortProbe()
-                this.deferred := []
-                this.ShowTree()
                 this.StartProbe()
             case "unlock":
                 this.ResetPasswordFlow()
@@ -333,7 +309,7 @@
             this.deferred.Push(args)
             switch args[1]
             {
-                case "select", "view", "unlock", "extract", "close":
+                case "select", "unlock", "extract", "close":
                     this.probeAbort := true
                     this.probeAbortMsg := args[1]
                     this.ProbeLog("poll abort " args[1])
@@ -362,7 +338,7 @@
 
     ActionDestination()
     {
-        dir := this.viewMode = 2 ? "" : this.target
+        dir := this.target
         if dir = ""
             SplitPath(this.path, , &dir)
         return dir

@@ -1,0 +1,43 @@
+[1/5] Zip payload
+      C:\Users\Administrator\orca\workspaces\SmartZip\cleanup-conservative\build\cleanup-vm\payload-run.zip (10.1 MB)
+[2/5] Clean guest test dirs
+[3/5] Copy payload and expand
+guest version: FileVersion=4.15.53.0 ProductVersion=4.15.53
+[4/5] Register scheduled task for run (tester interactive)
+      waiting 0.1 min
+      waiting 0.2 min
+      waiting 0.3 min
+      waiting 0.3 min
+      waiting 0.4 min
+      waiting 0.5 min
+      waiting 0.6 min
+      waiting 0.7 min
+      waiting 0.8 min
+      waiting 0.9 min
+      waiting 0.9 min
+      waiting 1.0 min
+      waiting 1.1 min
+      waiting 1.2 min
+      waiting 1.3 min
+      waiting 1.4 min
+      waiting 1.5 min
+      waiting 1.6 min
+      waiting 1.6 min
+      waiting 1.7 min
+      waiting 1.8 min
+      waiting 1.9 min
+      waiting 2.0 min
+      waiting 2.1 min
+      waiting 2.2 min
+      waiting 2.2 min
+      waiting 2.3 min
+      elapsed 2.4 min, done=True
+[5/5] Copy results back
+
+Name                               Length
+----                               ------
+done.txt                                6
+exit-preview-cache-fixes-ui.txt         4
+preview-cache-fixes-ui-console.log   3818
+
+

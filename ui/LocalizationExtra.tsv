@@ -185,12 +185,6 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 未检查	Not checked
 内藏包需要密码	Embedded archive requires a password
 解密失败（密码错误或文件损坏）	Decryption failed (wrong password or damaged file)
-上次实际结果已加密保存，请输入密码库解锁密码后查看。	The last actual result is stored encrypted. Enter the password-library unlock password to view it.
-解锁密码不正确，请重试；取消后不显示加密的上次实际结果。	Incorrect unlock password. Try again, or cancel to keep the encrypted last actual result hidden.
-上次实际结果已加密保存，解锁密码库后可查看。	The last actual result is stored encrypted. Unlock the password library to view it.
-上次实际结果已加密保存，但当前密码库保护未开启，无法解密。	The last actual result is stored encrypted, but password-library protection is currently off, so it cannot be decrypted.
-当前为按当前设置实时计算的预计解压结构，不是上次实际解压结果。	This is the live projected extraction structure calculated from current settings, not the last actual extraction result.
-当前为实时读取的包内目录，不是上次实际解压结果。	This is the live archive listing, not the last actual extraction result.
 压缩包	Archive
 正在校验文件指纹…	Verifying file fingerprint…
 正在应用解压规则…	Applying extraction rules…
@@ -198,7 +192,6 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 预计结构按当前解压设置计算；嵌套包会在后台逐步展开，改名规则已应用。	Planned structure is calculated from current extraction settings; nested archives expand progressively in the background, and rename rules are applied.
 预览后台自动探测已关闭（设置 → 解压设置 → 预览设置）	Background auto-probe for preview is off (Settings → Extraction → Preview)
 已缓存上次预览结构	Cached last preview structure
-此缓存由旧密码库加密，已失效；请重新解压以生成新的上次实际结果。	This cache was encrypted by an old password vault and is no longer valid; extract again to create a new last actual result.
 已检查 {1} 个候选，仍有候选未检查	Checked {1} candidate(s); some candidates remain unchecked
 内藏压缩包未完全检查	Embedded archive check incomplete
 展开嵌套 {1} 个	Expanded {1} nested archive(s)
@@ -214,16 +207,10 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 已展开内层压缩包。	Inner archive expanded.
 未能展开内层压缩包。	Could not expand inner archive.
 预览已刷新，请重新选择文件。	Preview refreshed; select a file again.
-暂无上次实际解压记录	No last actual extraction result
-暂无上次实际解压记录。	No last actual extraction result.
-上次实际结果（条目过多，仅显示部分）	Last actual result (too many entries; showing only part)
-上次实际结果为空	Last actual result is empty
-这是上次实际解压产物；规则变化或产物被移动时仅供参考。	This is the last actual extraction result; for reference only if rules changed or outputs were moved.
-这是上次实际解压产物，但当前改名/排除规则已变化，仅供参考。	This is the last actual extraction result, but current rename/exclusion rules have changed; for reference only.
 压缩包可能不完整。以上统计和目录来自已读取的条目。	Archive may be incomplete. The statistics and listing above come from entries that could be read.
 压缩包不完整，请检查文件是否已下载完整、分卷是否齐全。	Archive is incomplete. Check that the download completed and all volumes are present.
 无法读取压缩包目录。文件可能已损坏，或格式不受支持。	Cannot read archive listing. The file may be damaged or the format is not supported.
-无法预览应用排除规则后的目录。可切换到「包内目录」。	Cannot preview the listing after exclusion rules; switch to Archive contents.
+无法预览应用排除规则后的目录。	Cannot preview the listing after exclusion rules.
 无法预览	Cannot preview
 无法预览此结构	Cannot preview this structure
 按当前设置预计没有解压产物	No extraction output is expected with current settings
@@ -245,13 +232,13 @@ detect 检测：每个输入输出真实格式、分卷是否齐全/缺失卷/�
 预览已取消。	Preview cancelled.
 读取压缩包目录超时。文件可能不是压缩包，或体积过大。	Timed out reading archive listing. The file may not be an archive or may be too large.
 内藏识别已关闭（设置 → 自动识别），本次未扫描	Embedded archive detection is off (Settings → Auto-detect); skipped this time
-内藏压缩包识别已取消（切换视图或关闭预览）	Embedded archive check cancelled (view switched or preview closed)
+内藏压缩包识别已取消（切换压缩包或关闭预览）	Embedded archive check cancelled (archive switched or preview closed)
 部分内藏候选仍加密：请输入密码后重试。	Some embedded candidates are still encrypted; enter the password and try again.
 部分内藏候选已加密，输入密码后可重新探测。	Some embedded candidates are encrypted; enter the password to probe again.
 部分内藏候选已加密：请输入密码后重新探测。	Some embedded candidates are encrypted; enter the password to probe again.
 部分内层或内藏压缩包已加密，输入密码后可预览内层。	Some inner or embedded archives are encrypted; enter the password to preview inner contents.
 没有可继续展开的嵌套压缩包	No more nested archives to expand
-没有可扫描的包内目录，本次未扫描内藏压缩包	No archive listing to scan; embedded archives were not checked this time
+没有可扫描的预计解压结构，本次未扫描内藏压缩包	No projected structure to scan; embedded archives were not checked this time
 无法读取压缩包目录，本次未扫描内藏压缩包	Cannot read archive listing; embedded archives were not checked this time
 无法为后缀规则创建预览临时文件。	Cannot create a temporary preview file for the extension rule.
 已按当前嵌套设置跳过自动展开	Auto-expansion skipped by current nesting settings
@@ -308,8 +295,6 @@ SmartZip - 直接打开	SmartZip - Open directly
 包内顶层 {1} 项（{2} 个文件夹、{3} 个文件）	{1} item(s) at archive root ({2} folder(s), {3} file(s))
 无法计算预计解压结构：{1}	Cannot calculate planned extraction structure: {1}
 双击显示更多（剩余 {1} 项）	Double-click to show more ({1} remaining)
-上次实际结果 · {1}	Last actual result · {1}
-任务时间 {1}	Task time {1}
 来自预览缓存（{1}）：{2}	From preview cache ({1}): {2}
 内层结构来自预览缓存（{1}），本次未重新解析。	Inner structure from preview cache ({1}); not re-parsed this time.
 预览缓存	preview cache

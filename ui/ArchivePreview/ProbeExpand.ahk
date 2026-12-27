@@ -101,10 +101,6 @@
             this.probeSkipBig++
             this.probeEmbeddedSizeSkipped++
             this.NoteEmbeddedSkip("size", node)
-            ; 体积限制阻止重新解出时，若指纹匹配的上次实际结果已确认内藏层级，补目录骨架。
-            evidence := this.HistoryEvidenceFor(node)
-            if evidence
-                return evidence
             return ""
         }
         srcArchive := node.HasOwnProp("archivePath") && node.archivePath ? node.archivePath : this.path
@@ -113,9 +109,6 @@
             this.NotePassword()
             this.probeEmbeddedPasswordSkipped++
             this.NoteEmbeddedSkip("encrypted", node)
-            evidence := this.HistoryEvidenceFor(node, "候选加密未检查")
-            if evidence
-                return evidence
             return ""
         }
         this.embeddedProbes++

@@ -74,8 +74,7 @@
     PreviewFlowMeta()
     {
         SplitPath(this.path, &name)
-        view := this.viewMode = 1 ? "预计解压结构" : this.viewMode = 2 ? "包内目录" : "上次实际结果"
-        text := "文件: " name " · 视图: " view
+        text := "文件: " name " · 视图: 预计解压结构"
         if this.HasOwnProp("previewFlowNote") && this.previewFlowNote != ""
             text .= " · " this.previewFlowNote
         if this.HasOwnProp("previewTempDirs") && this.previewTempDirs.Length

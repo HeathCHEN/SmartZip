@@ -168,6 +168,8 @@ function Is-AllowedCjk([string]$text) {
     if ($t -match '^(xhere|x |list |t |detect |plan |info|copy |a |o |xc |xto )') { return $false }
     # 语言下拉选项保留语言本名；菜单示例名等用户/配置值允许保留。
     if ($t -match '^简体中文$') { return $true }
+    # 下载监视的临时文件名后缀固定为「.解压中」，英文版更新说明/日志引用它属于真实文件名而非未翻译界面。
+    if ($t -match '\.解压中') { return $true }
     return $false
 }
 function Chinese-Leftover($window, [bool]$includeEdits = $true) {

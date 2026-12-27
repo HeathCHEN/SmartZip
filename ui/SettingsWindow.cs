@@ -523,7 +523,7 @@ namespace SmartZip.Settings
                     TextField("addZipName", "「创建压缩包」的菜单名称", "用于把选中的文件或文件夹打包。"),
                     TextField("unZipCPName", "「指定文件名编码解压」的菜单名称", "用于先选择文件名编码再解压。"),
                     TextField("panelName", "「打开 SmartZip 设置」的菜单名称", "用于打开此设置窗口。"),
-                    TextField("previewName", "「解压前预览」的菜单名称", "用于查看包内目录和预计解压结构。")));
+                    TextField("previewName", "「解压前预览」的菜单名称", "用于查看预计解压结构。")));
 
             var aboutLinks = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             aboutLinks.Children.Add(AboutIconButton("\uE774", "GitHub 项目", "打开 GitHub 项目主页", "github", true));
@@ -1164,7 +1164,7 @@ namespace SmartZip.Settings
                 case "embedded-expand": return "内容识别内藏压缩包";
                 case "probe-cleanup": return "失败/取消时清理探测临时目录";
                 case "preview-rules": return "排除/删除/重命名规则";
-                case "tree-projection": return "投影预计解压结构/包内目录";
+                case "tree-projection": return "投影预计解压结构";
                 case "write-cache": return "写入目录/树缓存";
                 case "close-cleanup": return "关闭连接并清理预览临时目录";
                 default: return "";

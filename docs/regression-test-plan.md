@@ -16,9 +16,9 @@
 
 | 层 | Profile | 内容 | 是否交互 | 目标 |
 | --- | --- | --- | --- | --- |
-| L0 契约/静态 | `quick` | `test-pipeline-unit.ps1`、`test-settings-contract.ps1`、`test-pipeline-matrix.ps1`、`test-probe-policy.ps1`、`test-result-cache-vault.ps1` | 否 | 引擎语义、设置键/doc/本地化/许可/版本/CLI/runner 登记契约、40 项解压行为矩阵、预览内藏候选/状态文案/缓存清理单测、密码库保护下 r2 密封「上次实际结果」缓存端到端与单测；日常改动最快回归 |
+| L0 契约/静态 | `quick` | `test-pipeline-unit.ps1`、`test-settings-contract.ps1`、`test-pipeline-matrix.ps1`、`test-probe-policy.ps1`、`test-preview-cache-fixes.ps1` | 否 | 引擎语义、设置键/doc/本地化/许可/版本/CLI/runner 登记契约、40 项解压行为矩阵、预览内藏候选/状态文案/缓存清理单测、分卷指纹/缓存上限与旧结果缓存清理/无结果缓存写入；日常改动最快回归 |
 | L1 无头核心 | `headless` | `quick` + `selftest.ps1` + `test-detect.ps1` + `test-cli-agent.ps1` + `test-embedded.ps1` + `test-rar-fallback.ps1`(需 WinRAR，否则显式 SKIPPED_PREREQ) + `test-watch-volume-pending.ps1` | 否 | 全格式解压/密码/分卷/预览计划/CLI/detect/内嵌/SFX/下载监视无头链路 |
-| L2 交互界面 | `ui` | `selftest-ui.ps1`、`test-preview-auto.ps1`、`test-preview-layout.ps1`、`test-result-cache-vault-ui.ps1`、`test-i18n-ui.ps1`、`test-theme-icons.ps1`、`test-about-links-ui.ps1`、`test-cli-reference-ui.ps1`、`test-settings-switches-ui.ps1`、各历史下载监视 UI 页面测试、`test-item280-explorer-refresh.ps1` | 是（桌面会话/STA） | 设置窗口全部页面、开关持久化与真实行为联动、预览（自动内层/内藏、密码标签、点击复制、加密结果缓存解锁/取消/会话自动解密）、主题/图标/语言/任务列表/监视记录/资源管理器刷新 |
+| L2 交互界面 | `ui` | `selftest-ui.ps1`、`test-preview-auto.ps1`、`test-preview-layout.ps1`、`test-preview-cache-fixes-ui.ps1`、`test-i18n-ui.ps1`、`test-theme-icons.ps1`、`test-about-links-ui.ps1`、`test-cli-reference-ui.ps1`、`test-settings-switches-ui.ps1`、各历史下载监视 UI 页面测试、`test-item280-explorer-refresh.ps1` | 是（桌面会话/STA） | 设置窗口全部页面、开关持久化与真实行为联动、预览（只保留预计解压结构、无视图下拉/旧入口、自动内层/内藏、密码标签与点击复制、树缓存、加密无明文缓存、英文界面）、主题/图标/语言/任务列表/监视记录/资源管理器刷新 |
 | L3 通知 | `notify` | `test-item317-watch-copy-notify.ps1`、`test-item318-watch-chain-ui.ps1`、`test-item301-watch-notify.ps1`、`test-item301-watch-notify-ui.ps1` | 是（允许通知） | 下载监视分阶段 toast、完成/复制通知、链路摘要、通知开关，不能静音掩盖 |
 | L4 全量 | `full` | `headless` + `ui` + `notify` | 是（VM 桌面） | 发布前/大重构后的完整回归 |
 | 真实素材层（独立） | 无（独立受控人工执行） | 按 `docs/realdata-testing.md` 的 checklist 抽测回收站等真实素材（主机无头 CLI + VM `SmartZipTest11` 预览/监视） | 预览/监视用例在 VM 桌面 | 真实形态/真实失败路径抽测与匿名证据沉淀；不并入日常 profile，不参与自动发布门禁 |
@@ -118,7 +118,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
 | delSource / delWhenHasPass / copyTo / delAfterCopy | pipeline-matrix 删源/复制 4 项、item317 无头/通知、settings-switches-ui |
 | addDir2Pass | pipeline-matrix 目录名密码、settings-contract 引用 |
 | extractPrecheck | settings-contract、settings-switches-ui、selftest 预检 |
-| previewCache / 预览 | preview-auto、preview-layout、result-cache-vault、result-cache-vault-ui、selftest U25、settings-switches-ui |
+| previewCache / 预览 | preview-auto、preview-layout、preview-cache-fixes、preview-cache-fixes-ui、selftest U25、settings-switches-ui |
 | watchShowChain / 监视通知 | item318 无头/UI、item317 copy notify、item301 notify、preview/监视 UI 测试 |
 | watchAuto/watchSilent/watchRecursive 等 | selftest U30–U47、watch-volume-pending、监视 UI 测试、通知测试 |
 | Pipeline 注册/回溯 | pipeline-unit、pipeline-matrix、settings-contract |
@@ -149,3 +149,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\SmartZipCleanupTest\scrip
   - 4.15.50（build 165）预览内藏候选收窄（数据/安装器/系统/Office/EPUB 容器不再逐条解出扫描，SFX 仍按 PE+overlay 识别）、解出失败按超时/解出失败/解密失败/无法读取分类并按源包体积放宽固实包超时、状态文案去重及中英文同步、`PreviewCacheTrim` DateDiff 参数修复；新增 `test-probe-policy.ps1`（已登记 quick/headless/full）与 `test-embedded`/`test-detect`/`test-preview-auto` 合成用例，证据见 `evidence/release-4.15.50/`。
   - 4.15.51（build 166）开启密码库保护时缓存加密/用过密码任务的「上次实际结果」为 r2 密封格式（复用 `PasswordVault.Seal/Open` 的 PBKDF2 + AES-256-GCM），未开保护仍不写明文缓存；预览自动/提示解锁后显示、取消给出解锁引导、损坏/错密码优雅忽略、旧 r1 兼容、r1/r2 统一 trim；新增 `test-result-cache-vault.ps1`（quick/headless/full）与 `test-result-cache-vault-ui.ps1`（ui/full），证据见 `evidence/release-4.15.51/`。
   - 4.15.52（build 167）修复 4.15.51 复查确认的 12 项预览/缓存/上次实际结果问题：watcher `.解压中` 结果缓存原路径键、分卷整组指纹、缓存上限 0=不限制、t2 探测设置入头与不完整树不缓存、预览英文界面、多源切换视图/按钮状态、r2 绑定 vault id 与轮换失效、包内目录预览内层、取消 r2 解锁不重复弹框、超大 r2 写入前裁剪与 Parse 逐行扫描、清理残留 `.tmp.<pid>`、嵌套上限状态文案；新增 `test-preview-cache-fixes.ps1`（quick/headless/full，26 CASE）与 `test-preview-cache-fixes-ui.ps1`（ui/full，10 CASE），证据见 `evidence/release-4.15.52/`。
+  - 4.15.53（build 168）按主人决定移除预览「包内目录」「上次实际结果」两个视图与入口，只保留「预计解压结构」（不再显示目录视图下拉框，改为不可下拉标题标签）；移除 `RecordTaskResult` 结果缓存 r1/r2 读写、密码库解锁/重试弹窗与 `PreviewActualResult*` 低层函数，删除 `test-result-cache-vault.ps1/.ahk`、`test-result-cache-vault-ui.ps1`，改写 `test-preview-cache-fixes.ps1/.ahk`（分卷指纹、缓存上限、清理/裁剪含旧 r1/r2/t2/v2、解压不写结果缓存、状态/词条）与 `test-preview-cache-fixes-ui.ps1`（单一预计结构、无下拉/旧入口、多源切换、内层预览、全选/解压选中、树缓存写入/失效/复用、英文、加密包无明文/无结果缓存、多卷失效），保留 `tools/test-vault-fixture.ahk` 供受保护密码库合成夹具使用；证据见 `evidence/release-4.15.53/`。

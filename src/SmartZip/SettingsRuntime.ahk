@@ -162,9 +162,7 @@
         this.externalVaultNoted := false
         this.externalVaultIssue := false
         this.vaultLockedIssue := false
-        ; 若此前已在本窗口取消过密码库解锁（例如取消 r2 缓存解锁），保留已提示状态，避免同一解锁框再次弹出。
-        if !this.HasOwnProp("vaultPrompted")
-            this.vaultPrompted := false
+        this.vaultPrompted := false
         if !this.vaultProtected
             this.LoadTaskPasswords(ReadPasswordSection(ini.path))
     }

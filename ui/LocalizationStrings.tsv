@@ -3746,7 +3746,7 @@ WinRAR 安装位置	WinRAR installation location
 
 
 
-用于查看包内目录和预计解压结构。	View archive directory and planned extraction structure.
+用于查看预计解压结构。	View the planned extraction structure.
 
 
 
@@ -5554,7 +5554,6 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
-包内目录	Archive contents
 
 
 
@@ -5562,7 +5561,6 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
-上次实际结果	Last actual result
 
 
 
@@ -5570,7 +5568,6 @@ SmartZip - 解压前预览	SmartZip - Preview before extraction
 
 
 
-目录视图	Directory view
 
 
 

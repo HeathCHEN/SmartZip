@@ -343,123 +343,6 @@
             try FileAppend("`n" this.FormatTaskStep(entry, value), path, "UTF-8")
     }
 
-    RecordTaskResult(entry)
-    {
-        if !ini.previewCache || entry.action != "x" || (entry.result != "成功" && entry.result != "部分成功")
-            return
-        passwordUsed := entry.HasProp("passwordUsed") && entry.passwordUsed
-        vaultProtected := this.IsVaultProtectedNow()
-        ; 未开启密码库保护时保持原状：使用过密码的任务不写明文结果缓存。
-        if passwordUsed && !vaultProtected
-            return
-        if entry.sources.Length > 1 || !entry.outputs.Length
-            return
-        source := entry.sources.Length ? entry.sources[1] : entry.file
-        if !FileExist(source)
-            return
-        ; 下载监视解压期间源文件临时改名为「原名.解压中」：结果缓存键与正文都记录还原后的原始路径，
-        ; 否则还原原名后预览端按原路径查找永远命中不了。
-        cacheSource := source
-        try cacheSource := this.DisplayArchivePath(source)
-        catch
-            cacheSource := source
-        if !cacheSource
-            cacheSource := source
-        if WatchIsInProgressPath(cacheSource)
-            cacheSource := WatchStripInProgressSuffix(cacheSource)
-        hash := PreviewFileHash(source)
-        if !hash
-            return
-        entries := [], truncated := false
-        for out in entry.outputs
-        {
-            if DirExist(out)
-            {
-                SplitPath(out, &name)
-                entries.Push("D" Chr(9) CacheEncode(name))
-                prefix := StrLen(out) + 2
-                loop files out "\*.*", "FR"
-                {
-                    relative := SubStr(A_LoopFileFullPath, prefix)
-                    entries.Push("F" Chr(9) CacheEncode(name "\" relative) Chr(9) A_LoopFileSize)
-                    if entries.Length >= 4000
-                    {
-                        truncated := true
-                        break 2
-                    }
-                }
-            }
-            else if FileExist(out)
-            {
-                SplitPath(out, &name)
-                entries.Push("F" Chr(9) CacheEncode(name) Chr(9) FileGetSize(out))
-            }
-        }
-        if !entries.Length
-            return
-        file := PreviewCacheFile(cacheSource, "result", hash, true)
-        if !file
-            return
-        if passwordUsed
-        {
-            ; 开启密码库保护：使用过密码的任务缓存必须用当前解锁的密码库凭据密封；
-            ; 没有可用凭据时直接跳过写入，绝不回退成明文。
-            vault := this.TaskResultVault()
-            if !vault
-                return
-            credential := this.TaskResultVaultCredential(vault)
-            if !credential
-                return
-            ; 先按密文读取上限裁剪条目，保证写出的 r2 一定能被 PasswordVault.Parse 读回。
-            fit := PreviewActualResultFitText(cacheSource, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
-            if !fit.text
-                return
-            text := fit.text
-            try text := PreviewActualResultSeal(text, hash, credential, vault.mode)
-            catch
-                return
-        }
-        else
-            text := PreviewActualResultText(cacheSource, hash, entry.id, entry.time, this.PreviewRulesKey(), truncated, entries)
-        try
-        {
-            dir := PreviewCacheDir()
-            if !DirExist(dir)
-                DirCreate(dir)
-            WriteTextAtomic(file, text, "UTF-8")
-            PreviewCacheTrim()
-        }
-        catch
-        {
-        }
-    }
-
-    TaskResultVault()
-    {
-        try
-        {
-            if !this.IsVaultProtectedNow()
-                return 0
-            return PasswordVault.Read()
-        }
-        catch
-            return 0
-    }
-
-    ; 结果缓存加密凭据：优先用本次任务已解锁的密码库凭据，其次复用当前登录会话记住的凭据。
-    TaskResultVaultCredential(vault)
-    {
-        if !vault
-            return 0
-        credential := this.HasOwnProp("vaultCredential") ? this.vaultCredential : 0
-        if credential && PasswordVault.Matches(vault, credential)
-            return credential
-        try credential := PasswordVault.Remembered(vault)
-        catch
-            credential := 0
-        return credential && PasswordVault.Matches(vault, credential) ? credential : 0
-    }
-
     FinishTask(result := "")
     {
         if !(entry := this.currentLog)
@@ -514,7 +397,6 @@
         }
 
         this.RecordTaskPassword(entry)
-        this.RecordTaskResult(entry)
         this.currentLog := ""
         this.completedEntry := entry
         try this.CommitTask(entry)

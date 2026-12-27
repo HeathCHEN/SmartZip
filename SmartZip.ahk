@@ -4,13 +4,13 @@
 ;@Ahk2Exe-SetCompanyName  viv
 ;@Ahk2Exe-SetOrigFilename SmartZip.exe
 ;@Ahk2Exe-SetMainIcon     ico.ico
-;@Ahk2Exe-SetFileVersion 4.15.52.0
-;@Ahk2Exe-SetProductVersion 4.15.52
+;@Ahk2Exe-SetFileVersion 4.15.53.0
+;@Ahk2Exe-SetProductVersion 4.15.53
 ;@Ahk2Exe-ExeName SmartZip.exe
-buildVersion := 167
-MainVersion := "4.15.52"
+buildVersion := 168
+MainVersion := "4.15.53"
 ;Msgbox FormatTime(A_Now, "yyyy/M/d H:m:s")
-buileTime := "2026/12/27 16:55:00"
+buileTime := "2026/12/27 18:00:00"
 app := "SmartZip"
 #SingleInstance off
 #NoTrayIcon

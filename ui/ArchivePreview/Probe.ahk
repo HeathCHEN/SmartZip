@@ -3,7 +3,7 @@
         this.previewFlowState := "cancelled"
         this.previewFlowNote := "已停止探测"
         try this.WritePreviewFlow()
-        this.ProbeLog("abort probe serial " this.probeSerial " view=" this.viewMode)
+        this.ProbeLog("abort probe serial " this.probeSerial)
         this.probeSerial++
         this.probeActive := false
         this.probeAbort := false
@@ -15,16 +15,15 @@
     {
         this.AbortProbe()
         this.probeActive := false
-        this.statusOnly := this.viewMode = 3
         ; 预览展开树缓存命中：直接显示上次解析好的内层结构，不重新解析/扫描/走密码阶段。
-        if this.cacheTreeUsed && this.cacheTreeView = this.viewMode
+        if this.cacheTreeUsed
         {
             when := this.cacheTreeTime != "" ? this.cacheTreeTime : LocTr("上次")
             this.EmbeddedStatus(this.cacheTreeState, LocTrFormat("来自预览缓存（{1}）：{2}", when, this.cacheTreeText))
             this.SendProbeDone(LocTr("内层结构来自预览缓存"))
             return
         }
-        if (this.viewMode = 1 || this.viewMode = 2) && this.TryApplyCachedTree(this.viewMode)
+        if this.TryApplyCachedTree()
         {
             this.ShowTree()
             this.SendProbeDone(LocTr("内层结构来自预览缓存"))
@@ -42,28 +41,10 @@
             this.EmbeddedStatus("unavailable", LocTr("无法读取压缩包目录，本次未扫描内藏压缩包"))
             return
         }
-        resultView := this.viewMode = 3
-        if resultView
-        {
-            ; 历史视图保持只读：不把探测结果写进树/缓存。自动识别关闭时直接说明原因；
-            ; 开启时仍用同一套探测在后台给出本次状态，避免默认历史视图下再次静默。
-            if !this.embeddedAuto
-            {
-                this.EmbeddedStatus("disabled", this.EmbeddedDisabledText())
-                return
-            }
-            if this.embeddedScanDone && this.embeddedLastState != ""
-            {
-                this.EmbeddedStatus(this.embeddedLastState, this.embeddedLastText)
-                return
-            }
-        }
-        this.statusOnly := resultView
-        model := resultView ? (IsObject(this.output) ? this.output : this.source)
-            : this.viewMode = 2 ? this.source : this.output
+        model := this.output
         if !IsObject(model)
         {
-            this.EmbeddedStatus("unavailable", LocTr("没有可扫描的包内目录，本次未扫描内藏压缩包"))
+            this.EmbeddedStatus("unavailable", LocTr("没有可扫描的预计解压结构，本次未扫描内藏压缩包"))
             return
         }
         if !this.previewAutoProbe
@@ -76,8 +57,8 @@
             return
         }
         items := model.items
-        ; 预计结构尊重现有嵌套开关；包内目录是用户主动查看，仍然渐进探测。
-        if this.viewMode != 2 && items.Length = 1
+        ; 预计结构尊重现有嵌套开关。
+        if items.Length = 1
         {
             if (items[1].folder && !this.nestingMuilt) || (!items[1].folder && !this.nesting)
             {
@@ -113,13 +94,6 @@
         this.lastMaterializeDetail := ""
         this.lastExtractKind := ""
         this.lastExtractDetail := ""
-        this.historyEvidenceUsed := 0
-        this.historyEvidenceCarrier := ""
-        this.historyEvidenceSizeText := ""
-        this.historyEvidenceReason := ""
-        this.historyEvidenceTime := ""
-        this.historyEvidenceStale := false
-        this.historyEvidenceNote := ""
         this.embeddedSkipDetails := []
         this.probeProgressLabel := ""
         this.probeProgressTick := 0
@@ -127,26 +101,10 @@
         this.probeDiskSkipped := 0
         this.directFail := ""
         this.cacheTreeUsed := false
-        this.cacheTreeView := 0
         this.cacheTreeTime := ""
         this.cacheTreeState := ""
         this.cacheTreeText := ""
         this.nestedCount := 0
-        ; 已在本窗口确认过历史内藏层级：切换视图时把同一骨架补到新模型，
-        ; 不再因为证据节点里没有文件而把状态覆盖成「未发现」。
-        if this.embeddedScanDone && this.embeddedLastState = "history"
-        {
-            this.ApplyHistoryEvidenceForModel(model)
-            if this.historyEvidenceUsed
-            {
-                if !InStr(this.hint, "内藏层级来自")
-                    this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
-                this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
-            }
-            this.EmbeddedStatus("history", this.embeddedLastText)
-            this.SendProbeDone("内藏层级来自上次实际结果")
-            return
-        }
         candidates := []
         this.CollectProbeCandidates(items, 0, candidates)
         if !candidates.Length
@@ -162,7 +120,7 @@
             this.probeTruncated := true
         ; 只有密码库已经尝试过且没解开（用户跳过/取消/全不命中）时才给手动输入入口；
         ; 已有密码或正在自动尝试时不再出现「用密码库试 / 输入密码」的选择分支。
-        if this.password = "" && this.passwordSkipped && !this.statusOnly
+        if this.password = "" && this.passwordSkipped
         {
             for node in candidates
             {
@@ -173,7 +131,7 @@
                         this.hint .= (this.hint ? " " : "") LocTr("部分内藏候选已加密，输入密码后可重新探测。")
                     text := this.passwordNotice != "" ? this.passwordNotice : LocTr("部分内藏候选已加密：请输入密码后重新探测。")
                     this.ShowPasswordEntry(text)
-                    try this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+                    try this.connection.Send("state", this.summary, this.detail, this.hint, this.canView, this.canUnlock, this.canExtract)
                     break
                 }
             }
@@ -182,7 +140,7 @@
         this.probeNodes := candidates
         this.probeIndex := 0
         this.probeActive := true
-        this.ProbeLog("start probe view=" this.viewMode " stage=" this.probeStage " nodes=" this.probeNodes.Length)
+        this.ProbeLog("start probe stage=" this.probeStage " nodes=" this.probeNodes.Length)
         if this.embeddedAuto
             this.EmbeddedStatus("scanning", this.EmbeddedScanText(this.probeStage, 0, this.probeNodes.Length))
         else
@@ -199,7 +157,7 @@
     {
         this.embeddedState := state
         this.embeddedStatusText := text
-        if state = "found" || state = "none" || state = "history" || state = "partial"
+        if state = "found" || state = "none" || state = "partial"
         {
             this.embeddedLastState := state
             this.embeddedLastText := text
@@ -369,102 +327,7 @@
             if this.probeEmbeddedFound = 0
                 text .= (LocIsEnglish() ? "; " : "；") LocTr("输入密码后可重新检查")
         }
-        if this.historyEvidenceUsed
-        {
-            htext := this.HistoryEvidenceText()
-            if this.probeEmbeddedFound > 0
-                htext := "发现 " this.probeEmbeddedFound " 个内藏压缩包；另有 " htext
-            this.EmbeddedStatus("history", htext)
-            return
-        }
         this.EmbeddedStatus(state, text)
-    }
-
-    ; 历史证据的状态文案：只说明已核对的来源、本次没重新解出的真实限制。
-
-    HistoryEvidenceText()
-    {
-        carrier := this.historyEvidenceUsed > 1 ? this.historyEvidenceUsed " 个载体"
-            : this.historyEvidenceCarrier != "" ? this.historyEvidenceCarrier : "载体"
-        text := "已确认 " carrier " 的内藏层级（来自 " this.historyEvidenceTime " 实际结果，源包指纹匹配）；本次未重新解出"
-        if this.historyEvidenceReason != ""
-            text .= "：" this.historyEvidenceReason
-        return text
-    }
-
-    ; 只在「单一顶层文件夹名 = 载体文件名去扩展名」时，把历史结果视为该载体的内藏层级证据。
-    ; 只取目录骨架（默认两层），不复制文件列表，避免把历史树整棵搬进当前预览。
-
-    HistoryEvidenceFor(node, reason := "")
-    {
-        if !IsObject(this.lastResult) || !IsObject(this.lastResult.root)
-            return ""
-        if !this.lastResult.root.items.Length || this.lastResult.root.items.Length != 1
-            return ""
-        top := this.lastResult.root.items[1]
-        if !top.folder
-            return ""
-        if this.nodeDepth.Has(node) && this.nodeDepth[node] != 0
-            return ""
-        name := node.HasOwnProp("name") ? node.name : ""
-        if name = ""
-            return ""
-        SplitPath(name, , , , &stem)
-        if stem = "" || StrLower(top.name) != StrLower(stem)
-            return ""
-        skeleton := this.HistoryEvidenceSkeleton(top, 2)
-        this.historyEvidenceUsed++
-        this.historyEvidenceCarrier := node.name
-        this.historyEvidenceSizeText := node.HasOwnProp("bytes") ? this.zip.SizeText(node.bytes) : ""
-        this.historyEvidenceReason := reason != "" ? reason
-            : (node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit()
-                ? this.historyEvidenceSizeText " 超过 " this.zip.SizeText(this.ProbeByteLimit()) " 预览上限" : "")
-        this.historyEvidenceTime := this.lastResult.time
-        this.historyEvidenceStale := this.lastResult.stale
-        this.historyEvidenceNote := "树中 " node.name " 的内藏层级来自 " this.lastResult.time
-            . " 实际结果（" (this.lastResult.task != "" ? "任务 " this.lastResult.task "，" : "")
-            . "源包指纹匹配，共 " this.lastResult.root.files " 个文件 / "
-            . this.zip.SizeText(this.lastResult.root.bytes) "）；本次未重新解出"
-        if this.historyEvidenceReason != ""
-            this.historyEvidenceNote .= "：" this.historyEvidenceReason
-        if this.lastResult.stale
-            this.historyEvidenceNote .= "；当前改名/排除规则与上次不同，仅供参考"
-        ; 保留载体文件名作为父节点，下面才是历史已确认的内藏目录层级。
-        return { name: node.name, folder: true, items: [skeleton] }
-    }
-
-
-    HistoryEvidenceSkeleton(folder, depth)
-    {
-        node := { name: folder.name, folder: true, items: [] }
-        if depth <= 1
-            return node
-        for child in folder.items
-            if child.folder
-                node.items.Push(this.HistoryEvidenceSkeleton(child, depth - 1))
-        return node
-    }
-
-    ; 视图切换复用历史证据：只找顶层、因体积上限没检查的内藏形状载体。
-
-    ApplyHistoryEvidenceForModel(model)
-    {
-        if !IsObject(model) || !this.embeddedAuto
-            return
-        carriers := []
-        for node in model.items
-        {
-            if node.folder
-                continue
-            if node.HasOwnProp("bytes") && node.bytes > this.ProbeByteLimit() && this.IsEmbeddedShape(node)
-                carriers.Push(node)
-        }
-        for node in carriers
-        {
-            evidence := this.HistoryEvidenceFor(node)
-            if evidence
-                this.ApplyExpandedNode(node, evidence)
-        }
     }
 
 
@@ -663,16 +526,14 @@
             }
             this.SendProgress("预览检查已取消", "0", "0", true, "")
             if this.embeddedAuto
-                this.EmbeddedStatus("cancelled", LocTr("内藏压缩包识别已取消（切换视图或关闭预览）"))
+                this.EmbeddedStatus("cancelled", LocTr("内藏压缩包识别已取消（切换压缩包或关闭预览）"))
             return
         }
         this.probed[key] := true
         this.probeDone++
         if expanded
         {
-            ; 历史视图只在后台给出内藏状态，不把探测节点写进只读的上次实际结果树。
-            if !this.statusOnly
-                this.ApplyExpandedNode(node, expanded)
+            this.ApplyExpandedNode(node, expanded)
             this.ProbeLog("add deeper")
             this.AddDeeperCandidates(node, expanded, depth + 1)
             this.ProbeLog("deeper done")
@@ -718,18 +579,12 @@
         ; 记录本次实际展开好的树，下次打开预览直接复用，不再重复解析和扫描。
         this.WriteTreeCache()
         ; 只刷新提示区，不重建树，避免抢走用户选中、展开和滚动位置。
-        ; 历史视图的 summary/detail/hint 属于上次实际结果，不能被探测摘要覆盖。
-        if !this.statusOnly
-        {
-            if this.historyEvidenceUsed && !InStr(this.hint, "内藏层级来自")
-                this.hint .= (this.hint ? "。" : "") this.historyEvidenceNote
-            ; 越限/截断/跳过摘要也写进主提示区（progress detail 在界面里不会常驻显示）。
-            if (this.probeLimit || this.probeSkipBig || this.probeDamaged || this.probeTruncated)
-                && detail != ""
-                && !InStr(this.hint, detail)
-                this.hint .= (this.hint ? " " : "") LocTr("本次预览未完全展开：") detail
-            this.connection.Send("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
-        }
+        ; 越限/截断/跳过摘要也写进主提示区（progress detail 在界面里不会常驻显示）。
+        if (this.probeLimit || this.probeSkipBig || this.probeDamaged || this.probeTruncated)
+            && detail != ""
+            && !InStr(this.hint, detail)
+            this.hint .= (this.hint ? " " : "") LocTr("本次预览未完全展开：") detail
+        this.connection.Send("state", this.summary, this.detail, this.hint, this.canView, this.canUnlock, this.canExtract)
     }
 
 
@@ -931,14 +786,9 @@
     {
         this.ProbeLog("apply start")
         loc := ""
-        for model in [this.source, this.output]
-        {
-            if !IsObject(model)
-                continue
+        model := this.output
+        if IsObject(model)
             loc := this.FindNodeLocation(model.items, oldNode)
-            if loc
-                break
-        }
         this.ProbeLog("apply loc=" (loc ? "yes" : "no"))
         if !loc
             return
@@ -991,10 +841,10 @@
         id := String(++this.nodeSerial)
         expandable := node.folder && node.items.Length
         nestedArchive := expandable && node.HasOwnProp("nestedArchive") && node.nestedArchive
-        isArchive := !node.folder && this.viewMode != 3 && this.IsArchiveNode(node)
+        isArchive := !node.folder && this.IsArchiveNode(node)
         type := expandable ? (nestedArchive ? "nested" : "folder") : isArchive ? "archive" : "leaf"
-        entryPath := this.viewMode = 3 ? "" : node.HasOwnProp("path") ? node.path : ""
-        archivePath := this.viewMode = 3 ? "" : node.HasOwnProp("archivePath") ? node.archivePath : ""
+        entryPath := node.HasOwnProp("path") ? node.path : ""
+        archivePath := node.HasOwnProp("archivePath") ? node.archivePath : ""
         size := node.HasOwnProp("bytes") ? node.bytes : 0
         time := node.HasOwnProp("time") ? node.time : ""
         nestedPassword := nestedArchive && node.HasOwnProp("nestedPassword") ? node.nestedPassword : ""

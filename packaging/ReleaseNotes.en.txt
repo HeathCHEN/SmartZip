@@ -2,6 +2,17 @@ SmartZip release notes
 Latest first. For the complete version history in Chinese, run SmartZip in Simplified Chinese or see GitHub Releases.
 
 ==================================================
+SmartZip 4.15.53
+==================================================
+[Preview keeps only "Planned extraction structure"]
+- Per the owner's decision, removed the "Archive contents" and "Last actual result" preview views/entries; the window no longer shows a single-item view dropdown and instead uses a fixed "Planned extraction structure" label.
+- The planned extraction structure still lists the archive live using current settings, expands nested/embedded archives in the background, reuses the t2 tree cache, and keeps multi-source/volume/encrypted/password-library unlock, search, Select all/Clear selection/Extract selected, Extract this file/Preview inner/Open directly, double-click and context-menu behavior.
+- Removed the "Last actual result" result cache: extraction tasks no longer write r1/r2 result caches, and preview no longer reads, unlocks, prompts for or shows old results; removed `RecordTaskResult`, the low-level `PreviewActualResult*` functions and unused old wording/hints.
+- Preview cache clear/trim still deletes `preview_*.cache` and residual `.tmp.<pid>` files under `%LOCALAPPDATA%\SmartZip\PreviewCache`, including legacy r1/r2 result caches and old tree/listing caches; no migration is needed.
+- Preview tree/listing caches (t2/v2), whole-volume-set fingerprints, limits (0 = unlimited) and no-plaintext caching for encrypted archives are preserved; Chinese and English UI strings were updated together.
+[Verification]
+- Built 4.15.53 (build 168); host quick, test-preview-cache-fixes, test-cli-agent, VM test-preview-cache-fixes-ui / test-preview-auto / test-preview-layout / selftest-ui and deploy verification.
+==================================================
 SmartZip 4.15.52
 ==================================================
 [Preview / cache / last actual result: 12 audit fixes]

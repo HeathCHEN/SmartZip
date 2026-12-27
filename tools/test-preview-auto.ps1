@@ -263,23 +263,6 @@ function Click-Button($dialog, [string]$name) {
     foreach ($b in $btns) { if ([string]$b.Current.Name -eq $name) { $b.GetCurrentPattern($invoke).Invoke(); return $true } }
     return $false
 }
-function Set-View([string]$name) {
-    $w = Get-Window (Get-PreviewWindow)
-    if (!$w) { return $false }
-    $combo = Find-Name $w '目录视图'
-    if (!$combo) { return $false }
-    try {
-        $combo.GetCurrentPattern($expandPattern).Expand()
-        Start-Sleep -Milliseconds 400
-        $cond = [Windows.Automation.AndCondition]::new(
-            [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
-            [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem))
-        $item = $uia::RootElement.FindFirst($types::Descendants, $cond)
-        if (!$item) { $item = $combo.FindFirst($types::Descendants, $cond) }
-        if ($item) { $item.GetCurrentPattern($selectionPattern).Select(); Start-Sleep -Milliseconds 300; return $true }
-        return $false
-    } catch { return $false } finally { try { $combo.GetCurrentPattern($expandPattern).Collapse() } catch { } }
-}
 function Get-TreeNames($w) {
     if (!$w) { return @() }
     try {

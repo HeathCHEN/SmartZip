@@ -285,7 +285,7 @@
         this.EmbeddedStatus("password", text)
         this.manualTarget := target
         this.manualHeaderLocked := headerLocked
-        if !allowPrompt || this.statusOnly
+        if !allowPrompt
         {
             this.MarkPasswordSkipped(target, false)
             this.TrySend("password", "0", "1", "0", text "，可手动输入密码。")
@@ -491,7 +491,7 @@
         this.canUnlock := true
         this.TrySend("password", "0", "1", "0", this.passwordNotice)
         this.EmbeddedStatus("password", "已取消密码库尝试，继续只读检查")
-        this.TrySend("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+        this.TrySend("state", this.summary, this.detail, this.hint, this.canView, this.canUnlock, this.canExtract)
         this.StartProbe()
     }
 
@@ -531,7 +531,7 @@
             this.canUnlock := true
         this.EmbeddedStatus("password", "已跳过密码，继续只读检查")
         if !isInner
-            this.TrySend("state", this.summary, this.detail, this.hint, this.viewMode, this.canView, this.canUnlock, this.canExtract)
+            this.TrySend("state", this.summary, this.detail, this.hint, this.canView, this.canUnlock, this.canExtract)
         this.StartProbe()
     }
 
