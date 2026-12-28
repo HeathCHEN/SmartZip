@@ -2,9 +2,9 @@
 
 SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供右键批量解压、解压前预览、完整性检查、创建压缩包、下载目录监视、密码库、嵌套/内嵌解压以及解压后的文件整理能力。
 
-> **维护状态：当前暂停维护。** `v4.16` 是现阶段最后一个稳定归档版本，后续不再持续添加功能或发布更新，请以本标签对应源码和发布包为准。
+> **项目已迁移到 [ArcFlow](https://github.com/HeathCHEN/ArcFlow)。** SmartZip 已停止维护，`v4.16` 是最后一个稳定归档版本，后续不再持续添加功能或发布更新。新用户请直接使用 ArcFlow：它是纯 C# / .NET Framework 4.8 WPF 重写版本，运行时不再依赖 AutoHotkey；ArcFlow 1.0.0 已包含 SmartZip 4.15~4.16 的全部更新，并兼容读取 SmartZip 的 INI 配置、CLI 命令与任务日志。
 
-当前 `main` 对应 **4.16.0（build 174）**，正式版本和下载包见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)。本文是项目主文档；更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
+当前 `main` 对应 **4.16.0（build 174）**；本文仅作为 SmartZip 4.16 的归档文档。SmartZip 归档版下载见 [GitHub Releases](https://github.com/HeathCHEN/SmartZip/releases/)；后续开发、修复与下载请前往 [HeathCHEN/ArcFlow](https://github.com/HeathCHEN/ArcFlow)。本文更细的功能示例和界面说明见 [功能说明.md](packaging/功能说明.md)，完整 ini 键说明见 [ini.md](ini.md)，面向 AI Agent 的命令行速查见 [SmartZip-Agent.md](packaging/SmartZip-Agent.md)。
 
 ## 目录
 
@@ -40,6 +40,8 @@ SmartZip 是 Windows 上的绿色压缩和解压工具，基于 7-Zip，提供�
 - **绿色版**：不需要安装，配置保存在程序目录；发布包内含 7-Zip ZS 26.05 和 bsdtar（`tar.exe`），可选 WinRAR/UnRAR 兜底。
 
 ## 快速开始
+
+> **新用户请直接使用 [ArcFlow](https://github.com/HeathCHEN/ArcFlow)**；以下说明仅适用于需要继续使用 SmartZip 4.16 归档版的用户。
 
 ### 系统要求
 
@@ -698,6 +700,8 @@ A：确认安装包内有同目录的 `SmartZip.Settings.exe` 和 .NET Framework
 ## 项目来源与许可证
 
 本仓库是在 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip) 基础上的**二次开发版本（fork/衍生作品）**，由 [HeathCHEN/SmartZip](https://github.com/HeathCHEN/SmartZip) 维护。
+
+- **后续版本**：SmartZip 4.16 之后项目迁移为 [HeathCHEN/ArcFlow](https://github.com/HeathCHEN/ArcFlow)，以纯 C# / .NET Framework 4.8 WPF 重写并保持配置、CLI、日志等兼容；SmartZip 仓库作为 4.16 归档保留。
 
 - **原始项目与版权**：SmartZip 原始项目来自 [vvyoko/SmartZip](https://github.com/vvyoko/SmartZip)，原始版权归 **vvyoko** 所有（`Copyright (c) 2022 vvyoko`）；原始项目以 **MIT License** 发布，许可全文见 [LICENSE](LICENSE)。
 - **本仓库的修改与新增**：`HeathCHEN/SmartZip` 在原项目基础上进行了持续二次开发，包括但不限于：主程序按页面/模块拆分与共享核心抽取、注册式步骤/帧栈主流程重构、下载监视嵌套解压/当前层 `.解压中`/链路进度与通知、窗口单实例与版本接管、自解压（SFX）与分卷等待续解、密码库/预览/命令行/多语言/主题等增强；这些修改和新增部分的版权归 HeathCHEN 及对应贡献者所有（`Copyright (c) 2026 HeathCHEN (modifications and additions)`）。
