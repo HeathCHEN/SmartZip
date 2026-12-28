@@ -308,10 +308,52 @@ namespace SmartZip.Settings
             DockPanel.SetDock(actions, Dock.Right);
             row.Children.Add(actions);
             row.Children.Add(versionInfo);
-            var card = Card(row);
+            var content = new StackPanel();
+            content.Children.Add(row);
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 10, 0, 9) };
+            divider.SetResourceReference(Border.BorderBrushProperty, "Line");
+            content.Children.Add(divider);
+            content.Children.Add(BuildArcFlowNotice());
+            var card = Card(content);
             card.Padding = new Thickness(15, 10, 15, 10);
             card.Margin = new Thickness(0, 0, 0, 13);
             return card;
+        }
+
+        private FrameworkElement BuildArcFlowNotice()
+        {
+            var notice = new StackPanel();
+            var download = Button("前往 ArcFlow 仓库下载", () => Send("open", "arcflow"),
+                "打开 https://github.com/HeathCHEN/ArcFlow，查看 ArcFlow 1.0.0 的重构、修复与新增内容并下载最新版本。");
+            download.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            download.VerticalAlignment = VerticalAlignment.Center;
+
+            var header = new DockPanel();
+            DockPanel.SetDock(download, Dock.Right);
+            header.Children.Add(download);
+            var title = Text("SmartZip 已停止维护，项目已迁移到 ArcFlow 1.0.0", 15, FontWeights.Medium);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.Margin = new Thickness(0, 0, 10, 0);
+            header.Children.Add(title);
+            notice.Children.Add(header);
+
+            notice.Children.Add(ArcFlowBullet("重构：纯 C# / .NET Framework 4.8 WPF 重写，运行时不再依赖 AutoHotkey；任务、帧、扫描、密码会话、缓存和监视状态按上下文隔离，不再使用全局可变静态状态。"));
+            notice.Children.Add(ArcFlowBullet("修复与增强：汇总 SmartZip 4.15~4.16 的全部更新，包括全局解压互斥锁、改名规则后置到最终产物、默认改名规则清空与安全迁移、7-Zip 警告自动关闭、「原名.解压中」标记开关、分卷快速识别和预览缓存加固等。"));
+            notice.Children.Add(ArcFlowBullet("新增核心：统一检测与无头命令（list / detect / plan / info）、下载监视实时化与多目录支持、中英双语界面、下载监视系统通知、预览密码复制和独立预览宿主等。"));
+            notice.Children.Add(ArcFlowBullet("兼容：可继续读取 SmartZip 的 INI 配置、旧日志/占位符/注册表标记，命令行参数与结果 JSON 保持兼容。"));
+            return notice;
+        }
+
+        private static FrameworkElement ArcFlowBullet(string text)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 7, 0, 0) };
+            var marker = Hint("•");
+            marker.Margin = new Thickness(0, 0, 8, 0);
+            marker.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(marker, Dock.Left);
+            row.Children.Add(marker);
+            row.Children.Add(Text(text, 13));
+            return row;
         }
 
         private FrameworkElement LinkedToggle(string key, string description)

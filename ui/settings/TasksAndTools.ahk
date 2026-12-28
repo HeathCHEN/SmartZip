@@ -23,7 +23,9 @@
     Open(key)
     {
         static files := Map("ini", "SmartZip.ini", "log", "SmartZip.log", "debug", "log.txt", "command", "cmdLog.txt")
-        if key = "github"
+        if key = "arcflow"
+            Run("https://github.com/HeathCHEN/ArcFlow")
+        else if key = "github"
             Run("https://github.com/HeathCHEN/SmartZip")
         else if key = "feedback"
             Run("https://github.com/HeathCHEN/SmartZip/issues/new/choose")
